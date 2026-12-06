@@ -2,24 +2,70 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
 import { isPersonOf, type OptionalPeople } from "../people/personRecord";
-import { isEvidenceType, type EvidenceTypeFilter } from "./evidenceType";
-import type { ReviewFilter } from "./reviewFilter";
+import type { PersonRecord } from "../ui/Person";
+import type { FreshnessState } from "../ui/status/FreshnessText";
+import type { EvidenceInterval } from "./evidencePeriodsTransport";
+import { isEvidenceType, type EvidenceType, type EvidenceTypeFilter } from "./evidenceType";
+import type { ReviewFilter, ReviewState } from "./reviewFilter";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
+export type ControlApplicability = "applicable" | "excluded";
+export type ControlSort = "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
+export type ControlFreshness = { state: FreshnessState; date: string | null };
+export type ControlListFilters = {
+  q?: string;
+  applicability?: ControlApplicability;
+  evidenceCadence?: EvidenceTypeFilter;
+  owner?: string;
+  review?: ReviewState;
+  sort?: ControlSort;
+  page?: number;
+};
+export type ControlFieldChange =
+  | { field: "title"; before: string; after: string }
+  | { field: "objective"; before: string; after: string }
+  | { field: "scope"; before: string; after: string }
+  | { field: "owner"; before: PersonRecord; after: PersonRecord }
+  | { field: "applicability"; before: ControlApplicability; after: ControlApplicability }
+  | { field: "applicability_rationale"; before: string | null; after: string | null }
+  | { field: "next_review_on"; before: string; after: string }
+  | { field: "evidence_cadence"; before: EvidenceType | null; after: EvidenceType | null }
+  | { field: "automated_rule"; before: string | null; after: string | null }
+  | { field: "evidence_interval"; before: EvidenceInterval | null; after: EvidenceInterval | null }
+  | { field: "evidence_grace_days"; before: number | null; after: number | null }
+  | { field: "evidence_assignee"; before: PersonRecord | null; after: PersonRecord | null };
 /** `owner` and `revisedBy` are absent from older releases, which send only the member IDs. */
-export type Control = OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">;
-export type ControlPage = Omit<ControlsEndpoint["get"]["responses"][200]["content"]["application/json"], "controls">
-  & { controls: Control[] };
+export type Control = Omit<
+  OptionalPeople<components["schemas"]["Control"], "owner" | "revisedBy">,
+  "reviewState" | "freshness"
+> & {
+  reviewState?: ReviewState | null;
+  freshness?: ControlFreshness | null;
+};
+export type ControlRevision = Control & { changes?: ControlFieldChange[] };
+export type ControlPage = Omit<
+  ControlsEndpoint["get"]["responses"][200]["content"]["application/json"],
+  "controls" | "hasMore" | "owners"
+> & {
+  controls: Control[];
+  hasMore: boolean;
+  owners: PersonRecord[];
+};
 export type ControlDefinition = components["schemas"]["ControlDefinition"];
 export type ControlWriteResult = { status: 200 | 201; control: Control };
 type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
-type ControlHistoryPage = Omit<RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"], "revisions">
-  & { revisions: Control[] };
+export type ControlHistoryPage = Omit<
+  RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"],
+  "revisions"
+> & { revisions: ControlRevision[] };
 const controlsPath = "/api/controls";
 /** Upper bound for one control request, matching the control views' existing bound. */
 export const CONTROL_REQUEST_TIMEOUT_MS = 10_000;
+const REVIEW_STATES: ReadonlySet<string> = new Set<ReviewState>(["overdue", "due_soon", "upcoming"]);
+const FRESHNESS_STATES: ReadonlySet<string> = new Set<FreshnessState>(["current", "due_soon", "stale", "never_provided"]);
+const EVIDENCE_INTERVALS: ReadonlySet<string> = new Set<EvidenceInterval>(["monthly", "quarterly", "half_yearly", "yearly"]);
 
 export class ControlScopeError extends Error {}
 
@@ -59,11 +105,70 @@ export async function requestWorkspaceRoleResponse(path: string, access: Workspa
   return { payload, status };
 }
 
+function isApplicability(value: unknown): value is ControlApplicability {
+  return value === "applicable" || value === "excluded";
+}
+
+function isReviewState(value: unknown): value is ReviewState {
+  return typeof value === "string" && REVIEW_STATES.has(value);
+}
+
+function isFreshnessState(value: unknown): value is FreshnessState {
+  return typeof value === "string" && FRESHNESS_STATES.has(value);
+}
+
+function isControlFreshness(value: unknown): value is ControlFreshness {
+  return isRecord(value) && isFreshnessState(value.state) && (value.date === null || isControlDate(value.date));
+}
+
+function isEvidenceInterval(value: unknown): value is EvidenceInterval {
+  return typeof value === "string" && EVIDENCE_INTERVALS.has(value);
+}
+
+function isPersonRef(value: unknown): value is PersonRecord {
+  return isRecord(value) && isValidMemberId(value.id) && typeof value.displayName === "string"
+    && (value.active === undefined || typeof value.active === "boolean");
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isControlFieldChange(value: unknown): value is ControlFieldChange {
+  if (!isRecord(value) || typeof value.field !== "string") return false;
+  const { before, after } = value;
+  switch (value.field) {
+    case "title":
+    case "objective":
+    case "scope":
+      return typeof before === "string" && typeof after === "string";
+    case "owner":
+      return isPersonRef(before) && isPersonRef(after);
+    case "applicability":
+      return isApplicability(before) && isApplicability(after);
+    case "applicability_rationale":
+    case "automated_rule":
+      return (before === null || typeof before === "string") && (after === null || typeof after === "string");
+    case "next_review_on":
+      return isControlDate(before) && isControlDate(after);
+    case "evidence_cadence":
+      return (before === null || isEvidenceType(before)) && (after === null || isEvidenceType(after));
+    case "evidence_interval":
+      return (before === null || isEvidenceInterval(before)) && (after === null || isEvidenceInterval(after));
+    case "evidence_grace_days":
+      return (before === null || isNonNegativeInt(before)) && (after === null || isNonNegativeInt(after));
+    case "evidence_assignee":
+      return (before === null || isPersonRef(before)) && (after === null || isPersonRef(after));
+    default:
+      return false;
+  }
+}
+
 function isControl(value: unknown): value is Control {
   return isRecord(value) && isId(value.id) && typeof value.title === "string"
     && typeof value.objective === "string" && typeof value.scope === "string"
     && isValidMemberId(value.ownerMemberId) && typeof value.ownerActive === "boolean"
-    && (value.applicability === "applicable" || value.applicability === "excluded")
+    && isApplicability(value.applicability)
     && (value.applicabilityRationale == null || typeof value.applicabilityRationale === "string")
     && isControlDate(value.nextReviewOn) && isValidMemberId(value.createdByMemberId)
     && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt))
@@ -78,7 +183,14 @@ function isControl(value: unknown): value is Control {
     && (value.reviewDueOn == null || isControlDate(value.reviewDueOn))
     && (value.reviewIntervalMonths == null
       || (typeof value.reviewIntervalMonths === "number" && Number.isSafeInteger(value.reviewIntervalMonths)
-        && value.reviewIntervalMonths > 0));
+        && value.reviewIntervalMonths > 0))
+    && (value.reviewState == null || isReviewState(value.reviewState))
+    && (value.freshness == null || isControlFreshness(value.freshness));
+}
+
+function isControlRevision(value: unknown): value is ControlRevision {
+  return isControl(value)
+    && (value.changes === undefined || (Array.isArray(value.changes) && value.changes.every(isControlFieldChange)));
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
@@ -98,6 +210,45 @@ async function request(path: string, options: RequestInit): Promise<{ payload: u
   return { payload, status: response.status };
 }
 
+function decodeControlPage(payload: unknown, access: WorkspaceAccess): ControlPage {
+  requireScope(payload, access);
+  const { controls, nextBefore, hasMore, owners } = payload;
+  if (
+    !Array.isArray(controls) || !controls.every(isControl)
+    || (nextBefore !== null && !isId(nextBefore))
+    || (hasMore !== undefined && typeof hasMore !== "boolean")
+    || (owners !== undefined && (!Array.isArray(owners) || !owners.every(isPersonRef)))
+  ) {
+    throw new Error("Invalid control page");
+  }
+  return {
+    access,
+    controls,
+    nextBefore,
+    hasMore: hasMore ?? nextBefore !== null,
+    owners: owners ?? [],
+  };
+}
+
+export async function listControlsPage(
+  access: WorkspaceAccess,
+  filters: ControlListFilters,
+  signal: AbortSignal,
+): Promise<ControlPage> {
+  const query = new URLSearchParams();
+  const needle = filters.q?.trim();
+  if (needle) query.set("q", needle);
+  if (filters.applicability) query.set("applicability", filters.applicability);
+  if (filters.evidenceCadence) query.set("evidenceCadence", filters.evidenceCadence);
+  if (filters.owner) query.set("owner", filters.owner);
+  if (filters.review) query.set("review", filters.review);
+  if (filters.sort && filters.sort !== "newest") query.set("sort", filters.sort);
+  if (filters.page !== undefined && filters.page > 1) query.set("page", String(filters.page));
+  const path = query.size ? `${controlsPath}?${query}` : controlsPath;
+  const { payload } = await request(path, { signal });
+  return decodeControlPage(payload, access);
+}
+
 export async function listControls(
   access: WorkspaceAccess,
   before: string | null,
@@ -114,12 +265,7 @@ export async function listControls(
   }
   const path = query.size ? `${controlsPath}?${query}` : controlsPath;
   const { payload } = await request(path, { signal });
-  requireScope(payload, access);
-  const { controls, nextBefore } = payload;
-  if (!Array.isArray(controls) || !controls.every(isControl) || (nextBefore !== null && !isId(nextBefore))) {
-    throw new Error("Invalid control page");
-  }
-  return { access, controls, nextBefore };
+  return decodeControlPage(payload, access);
 }
 
 export async function createControl(
@@ -156,7 +302,7 @@ export async function listControlRevisions(
   const { payload } = await request(path, { signal });
   requireScope(payload, access);
   const { revisions, nextBefore } = payload;
-  if (!Array.isArray(revisions) || !revisions.every(isControl) || (nextBefore !== null && !isId(nextBefore))) {
+  if (!Array.isArray(revisions) || !revisions.every(isControlRevision) || (nextBefore !== null && !isId(nextBefore))) {
     throw new Error("Invalid control history");
   }
   if (revisions.some((revision) => revision.id !== controlId)) throw new ControlScopeError();
