@@ -211,20 +211,9 @@ pub fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Library, Ve
     let mappable: HashMap<(&str, &str), HashSet<&str>> = packs
         .iter()
         .map(|pack| {
-            let sections: HashSet<&str> = pack
-                .file
-                .requirements
-                .iter()
-                .filter_map(|requirement| requirement.parent.as_deref())
-                .collect();
             (
                 (pack.file.framework.as_str(), pack.file.edition.as_str()),
-                pack.file
-                    .requirements
-                    .iter()
-                    .map(|requirement| requirement.identifier.as_str())
-                    .filter(|identifier| !sections.contains(identifier))
-                    .collect(),
+                pack.mappable(),
             )
         })
         .collect();
@@ -306,21 +295,14 @@ fn entry_id_shape(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::framework_packs::format;
 
     /// Mappable requirements of a pack and how many of them the library covers.
     fn coverage(library: &Library, pack: &ValidPack, prefix: &str) -> (usize, usize) {
-        let sections: HashSet<&str> = pack
-            .file
-            .requirements
-            .iter()
-            .filter_map(|requirement| requirement.parent.as_deref())
-            .collect();
         let mappable: HashSet<&str> = pack
-            .file
-            .requirements
-            .iter()
-            .map(|requirement| requirement.identifier.as_str())
-            .filter(|identifier| !sections.contains(identifier) && identifier.starts_with(prefix))
+            .mappable()
+            .into_iter()
+            .filter(|identifier| identifier.starts_with(prefix))
             .collect();
         let covered: HashSet<&str> = library
             .entries
@@ -360,6 +342,35 @@ mod tests {
         let mut unknown_pack = library.clone();
         unknown_pack.entries[0].mappings[0].edition = "1999".into();
         assert!(validate(unknown_pack, catalogue::all()).is_err());
+    }
+
+    #[test]
+    fn a_code_may_name_a_parent_its_pack_marks_as_a_requirement() {
+        let pack = format::parse_json(
+            &serde_json::json!({
+                "formatVersion": 2, "framework": "nist-sp-800-53", "name": "NIST SP 800-53",
+                "edition": "r5", "sourceNote": "NIST", "licenceNote": "Public domain",
+                "requirements": [
+                    {"identifier": "AC", "title": "Access control"},
+                    {"identifier": "AC-2", "title": "Account management", "parent": "AC", "section": false},
+                    {"identifier": "AC-2(1)", "title": "Automated account management", "parent": "AC-2"}
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let mut library = parse(SHIPPED).unwrap();
+        library.entries.truncate(1);
+        library.entries[0].mappings = vec![EntryMapping {
+            framework: "nist-sp-800-53".into(),
+            edition: "r5".into(),
+            requirements: vec!["AC-2".into(), "AC-2(1)".into()],
+        }];
+        assert!(validate(library.clone(), std::slice::from_ref(&pack)).is_ok());
+        library.entries[0].mappings[0]
+            .requirements
+            .push("AC".into());
+        assert!(validate(library, std::slice::from_ref(&pack)).is_err());
     }
 
     #[test]

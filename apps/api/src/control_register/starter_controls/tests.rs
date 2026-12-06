@@ -1369,3 +1369,51 @@ async fn a_shown_list_outside_the_offered_entries_is_refused_and_records_nothing
     assert_eq!(count(&pool, "control_adoptions", &workspace).await, 1);
     assert_eq!(count(&pool, "program_controls", &workspace).await, 1);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_csv_control_list_splits_codes_on_semicolons_so_a_code_may_hold_a_space() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let pack = json!({
+        "formatVersion": 2, "framework": "nist-csf", "name": "NIST Cybersecurity Framework",
+        "edition": "2-0", "sourceNote": "NIST CSF 2.0 identifiers.",
+        "licenceNote": "Work of the United States Government.",
+        "requirements": [
+            {"identifier": "GOVERN", "title": "Govern"},
+            {"identifier": "GOVERN 1.1", "title": "Legal requirements are understood", "parent": "GOVERN"},
+            {"identifier": "GOVERN 1.2", "title": "Leadership is accountable", "parent": "GOVERN"}
+        ]
+    });
+    let (status, imported) = call(
+        &app,
+        "/api/framework-packs/imports",
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"pack","format":"json",
+                "content":pack.to_string()}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let (status, adopted) = call(
+        &app,
+        IMPORTS,
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"list","ownerMemberId":"operator",
+                "format":"csv","content":"Legal duties,Track legal duties,Organization,quarterly, GOVERN 1.1 ;GOVERN 1.2\n"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let (_, view) = call(
+        &app,
+        "/api/framework-packs/custom/nist-csf/2-0/requirements",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(view["counts"], json!({"noControl":0,"mapped":2}), "{view}");
+}
