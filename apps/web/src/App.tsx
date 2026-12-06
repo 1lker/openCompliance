@@ -187,7 +187,7 @@ function WorkspaceApp({
       </VStack>
     );
   } else if (roleRestricted && access) {
-    content = <ViewUnavailable access={access} refused={refusedConnector} />;
+    content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
   } else if (isProtectedView(view) && hideProtectedContent) {
     content = <WorkspacePending view={view} />;
   } else {

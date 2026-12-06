@@ -31,13 +31,18 @@ export class ScreenLoadError extends Error {
 
 /**
  * The shared denied state for a view the current role may not open: it names the role's start screen as that screen's
- * title reads and links to it. A member who is not an operator is told who can change their role. The sentence is
- * running text, so its link keeps the line instead of growing to a touch target. A member sent back from a
- * connector they cannot connect reads which one, and who to ask.
+ * title reads and links to it, except on the start screen itself, where the link would lead to the page already
+ * open. A member who is not an operator is told who can change their role. The sentence is running text, so its
+ * link keeps the line instead of growing to a touch target. A member sent back from a connector they cannot connect
+ * reads which one, and who to ask.
  */
-export function ViewUnavailable({ access, refused }: { access: WorkspaceAccess; refused?: ConnectorReturn }) {
+export function ViewUnavailable({ access, view, refused }: {
+  access: WorkspaceAccess;
+  view: WorkspaceView;
+  refused?: ConnectorReturn;
+}) {
   const start = roleStartView(access);
-  const back = <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
+  const back = view === start ? null : <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
   if (refused) return <ConnectorRefusedBanner returned={refused} back={back} />;
   return (
     <Banner
@@ -47,8 +52,8 @@ export function ViewUnavailable({ access, refused }: { access: WorkspaceAccess; 
       description={(
         <span>
           Your role in this workspace does not include this view.
-          {access.role !== "operator" && " An operator of this workspace can change your role."}{" "}
-          {back}
+          {access.role !== "operator" && " An operator of this workspace can change your role."}
+          {back && <>{" "}{back}</>}
         </span>
       )}
     />
@@ -63,7 +68,7 @@ export function ViewUnavailable({ access, refused }: { access: WorkspaceAccess; 
 export function WorkspaceRouteError({ error }: ErrorComponentProps) {
   const router = useRouter();
   const { access } = useWorkspaceRoute();
-  if (error instanceof ViewRestrictedError && access) return <ViewUnavailable access={access} />;
+  if (error instanceof ViewRestrictedError && access) return <ViewUnavailable access={access} view={error.view} />;
   const retry = error instanceof ScreenLoadError ? () => window.location.reload() : () => void router.invalidate();
   return (
     <Banner

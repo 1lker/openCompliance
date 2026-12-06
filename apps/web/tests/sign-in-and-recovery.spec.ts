@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { SlackConnection } from "../src/slack-connection/transport";
 
@@ -149,13 +149,32 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
 
       await page.goto(path);
       await expect(refusal(page)).toBeVisible();
-      await expect(refusal(page).getByRole("link")).toHaveAttribute("href", "/");
       await expect(workspaceNavigation(page)).toBeVisible();
       await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
       expect(new URL(page.url()).pathname).toBe(path);
       await expect.poll(() => session.reads).toBe(2);
     });
   }
+
+  test("a refused start screen offers no way back to itself, and any other refused view links to the start screen", async ({ page }) => {
+    const session = await routeWorkspace(page, operator);
+    const refuse = (route: Route) => route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    await page.route("**/api/overview", refuse);
+    await page.route("**/api/connectors/github", refuse);
+    await page.route(/\/api\/my-work(?:\?|$)/, refuse);
+
+    await page.goto("/");
+    await expect(refusal(page)).toBeVisible();
+    await expect(refusal(page).getByRole("link")).toHaveCount(0);
+
+    await page.goto("/github");
+    await expect(refusal(page).getByRole("link")).toHaveAttribute("href", "/");
+
+    session.access = participant;
+    await page.goto("/my-work");
+    await expect(refusal(page)).toBeVisible();
+    await expect(refusal(page).getByRole("link")).toHaveCount(0);
+  });
 
   for (const ending of ["signs out", "finds the session ended"] as const) {
     test(`a member refused who ${ending} and signs in again with an access code gets the screen on the same address`, async ({ page }) => {
