@@ -66,6 +66,8 @@ async function serve(page: Page, initial: State, writes: Array<{ method: string;
         ...state,
         schedule: { intervalHours: (request.postDataJSON() as { intervalHours: number }).intervalHours, nextRunAt: "2026-12-05T10:00:00Z" },
       };
+    } else if (url.endsWith("/schedule")) {
+      state = { ...state, schedule: null };
     } else {
       state = empty;
     }
@@ -137,13 +139,15 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   await open(page, listed, writes);
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByText("A run is in progress. Results update here when it ends.")).toBeVisible();
-  await page.getByRole("button", { name: "Edit schedule" }).click();
-  const drawer = page.getByRole("dialog", { name: "Edit schedule" });
-  await drawer.getByLabel("Interval (hours)").fill("0");
-  await expect(drawer.getByRole("button", { name: "Save schedule" })).toBeDisabled();
-  await drawer.getByLabel("Interval (hours)").fill("12");
-  await drawer.getByRole("button", { name: "Save schedule" }).click();
-  await expect(page.getByText("Every 12 hours.")).toBeVisible();
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit schedule" });
+  await dialog.getByLabel("Interval (hours)").fill("0");
+  await expect(dialog.getByRole("button", { name: "Save schedule" })).toBeDisabled();
+  await dialog.getByLabel("Interval (hours)").fill("12");
+  await dialog.getByRole("button", { name: "Save schedule" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("region", { name: "Schedule" })).toContainText("12 hours");
   await page.getByRole("button", { name: "Actions for northwind.example" }).click();
   await page.getByRole("menuitem", { name: "Remove domain" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
@@ -151,20 +155,155 @@ test("runs now, edits the schedule and removes a domain", async ({ page }) => {
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "POST /api/email-domains/run", "PUT /api/email-domains/schedule", "DELETE /api/email-domains/northwind.example",
   ]);
+  expect(writes.find(({ method }) => method === "PUT")?.body).toEqual({ intervalHours: 12 });
+});
+
+test("opens Edit schedule with the saved interval, and Cancel saves nothing and asks nothing", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, listed, writes);
+  const edit = async () => {
+    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+    return page.getByRole("dialog", { name: "Edit schedule" });
+  };
+  const dialog = await edit();
+  await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
+  await dialog.getByLabel("Interval (hours)").fill("48");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await expect((await edit()).getByLabel("Interval (hours)")).toHaveValue("24");
 });
 
 test("starts no schedule until the operator enables it, and offers 24 hours", async ({ page }) => {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, { ...listed, schedule: null, lastRun: null }, writes);
-  await expect(page.getByText("No schedule. Domains are read when you choose Run now.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
   await page.getByRole("button", { name: "Enable schedule" }).click();
-  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
-  await expect(drawer.getByLabel("Interval (hours)")).toHaveValue("24");
+  const dialog = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(dialog.getByLabel("Interval (hours)")).toHaveValue("24");
   expect(writes).toEqual([]);
-  await drawer.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(page.getByText("Every 24 hours.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
   expect(writes).toEqual([{ method: "PUT", path: "/api/email-domains/schedule", body: { intervalHours: 24 } }]);
+});
+
+test("turns the schedule off, keeps the domains for Run now, and turns it on again", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, listed, writes);
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "northwind.example" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
+  expect(writes).toEqual([{ method: "DELETE", path: "/api/email-domains/schedule", body: null }]);
+  await page.getByRole("button", { name: "Enable schedule" }).click();
+  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
+  expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
+    "DELETE /api/email-domains/schedule", "PUT /api/email-domains/schedule",
+  ]);
+});
+
+test("cannot edit the schedule while it is being turned off", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    await held;
+    return route.fallback();
+  });
+  try {
+    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+    await page.getByRole("button", { name: "Schedule actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toBeDisabled();
+    await expect(page.getByRole("menuitem", { name: "Disable schedule" })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+});
+
+test("keeps the schedule on when turning it off fails, and turns it off on Retry", async ({ page }) => {
+  let failing = true;
+  const deletes: number[] = [];
+  page.on("response", (response) => {
+    if (response.request().method() === "DELETE" && response.url().endsWith("/api/email-domains/schedule")) deletes.push(response.status());
+  });
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", (route) => {
+    if (failing && route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+  failing = false;
+  await retry.click();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Schedule actions" })).toHaveCount(0);
+  expect(deletes).toEqual([500, 200]);
+});
+
+test("a turn-off that fails and is then done from the menu leaves no failure toast behind", async ({ page }) => {
+  let failing = true;
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", (route) => {
+    if (failing && route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  failing = false;
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(page.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
+test("opening Edit schedule after a failed turn-off clears the failure toast", async ({ page }) => {
+  await open(page, listed);
+  await page.route("**/api/email-domains/schedule", (route) => {
+    if (route.request().method() === "DELETE") return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.getByRole("button", { name: "Schedule actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit schedule" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit schedule" })).toBeVisible();
+  // The toast viewport moves into the modal; a toast that is still there would be in the page's markup.
+  await expect(page.locator("button", { hasText: "Retry" })).toHaveCount(0);
+});
+
+test("lists a parked domain whatever the hidden DKIM selectors field holds", async ({ page }) => {
+  const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  await open(page, empty, writes);
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add domain" });
+  const add = drawer.getByRole("button", { name: "Add domain" });
+  await drawer.getByRole("textbox", { name: "Domain" }).fill("parked.example");
+  await drawer.getByLabel("DKIM selectors").fill("bad selector!");
+  await expect(add).toBeDisabled();
+  await drawer.getByRole("checkbox", { name: "This domain never sends mail" }).check();
+  await expect(drawer.getByLabel("DKIM selectors")).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.getByRole("region", { name: "parked.example" })).toBeVisible();
+  expect(writes).toEqual([{
+    method: "POST", path: "/api/email-domains",
+    body: { name: "parked.example", sendsMail: false, selectors: [] },
+  }]);
 });
 
 test("asks for an international name in its xn-- form and refuses a name too long for its DMARC record", { tag: "@matrix" }, async ({ page }) => {

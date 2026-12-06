@@ -189,20 +189,9 @@ pub fn validate(
     let mappable: HashMap<(&str, &str), HashSet<&str>> = packs
         .iter()
         .map(|pack| {
-            let sections: HashSet<&str> = pack
-                .file
-                .requirements
-                .iter()
-                .filter_map(|requirement| requirement.parent.as_deref())
-                .collect();
             (
                 (pack.file.framework.as_str(), pack.file.edition.as_str()),
-                pack.file
-                    .requirements
-                    .iter()
-                    .map(|requirement| requirement.identifier.as_str())
-                    .filter(|identifier| !sections.contains(identifier))
-                    .collect(),
+                pack.mappable(),
             )
         })
         .collect();

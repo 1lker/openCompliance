@@ -395,10 +395,18 @@ pub fn validate(rules: &[CatalogRule], library: &Library) -> Result<(), Vec<Cata
     }
 }
 
-/// Refuses to start, and refuses to print the API contract, when the shipped test catalog or
-/// the shipped starter control library is invalid or the two disagree.
+/// Refuses to start, and refuses to print the API contract, when a shipped framework pack, the
+/// shipped test catalog or the shipped starter control library is invalid, or they disagree. A
+/// refused pack is named first, so a library entry that cites it does not hide why it is missing.
 pub fn ensure_shipped_valid() -> io::Result<()> {
-    ensure_valid(SHIPPED, library::SHIPPED)
+    match (
+        catalogue::require_valid(),
+        ensure_valid(SHIPPED, library::SHIPPED),
+    ) {
+        (Ok(()), result) => result,
+        (Err(packs), Ok(())) => Err(packs),
+        (Err(packs), Err(rest)) => Err(io::Error::other(format!("{packs}; {rest}"))),
+    }
 }
 
 /// The one check of the catalog and the library file that runs before the API starts. It

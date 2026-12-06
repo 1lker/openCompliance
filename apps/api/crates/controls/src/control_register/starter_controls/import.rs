@@ -92,7 +92,7 @@ pub(crate) enum ControlListSource {
     /// `{"formatVersion":1,"controls":[{"title","objective","scope","reviewInterval","requirements":[...]}]}`.
     Json { content: String },
     /// Rows of title, objective, scope, review interval and requirement codes separated by
-    /// semicolons; an optional header row is skipped.
+    /// semicolons, each trimmed, so a code may hold a space; an optional header row is skipped.
     Csv { content: String },
 }
 
@@ -194,9 +194,8 @@ impl ControlListSource {
                             scope,
                             review_interval: review_interval.trim().to_owned(),
                             requirements: requirements
-                                .split(|character: char| {
-                                    character == ';' || character.is_whitespace()
-                                })
+                                .split(';')
+                                .map(str::trim)
                                 .filter(|code| !code.is_empty())
                                 .map(str::to_owned)
                                 .collect(),
