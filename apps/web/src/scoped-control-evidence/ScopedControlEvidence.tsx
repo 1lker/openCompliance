@@ -128,7 +128,7 @@ export default function ScopedControlEvidence({
           title="Could not load program scope entries."
           endContent={
             <Button
-              label="Retry loading program scope entries"
+              label="Retry"
               variant="secondary"
               onClick={() => retryScopes()}
             />
@@ -165,7 +165,7 @@ export default function ScopedControlEvidence({
                 title="Could not load older scope entries."
                 endContent={
                   <Button
-                    label="Retry loading older scope entries"
+                    label="Retry"
                     variant="secondary"
                     onClick={() => loadOlderScopes(loadOlderScopesRef.current)}
                   />
@@ -205,7 +205,7 @@ export default function ScopedControlEvidence({
                   }
                   endContent={
                     <Button
-                      label="Retry loading scoped control evidence"
+                      label="Retry"
                       variant="secondary"
                       onClick={() => retryReadiness()}
                     />

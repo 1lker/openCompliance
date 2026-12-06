@@ -189,7 +189,7 @@ test("rechecks a missing statement once and waits for an explicit retry", async 
   await expect(pinned.getByRole("alert").filter({ hasText: "Pinned statement unavailable" })).toBeVisible();
   await expect(pinned.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   expect(reads).toBe(1);
-  await pinned.getByRole("button", { name: "Retry pinned statement" }).click();
+  await pinned.getByRole("button", { name: "Retry" }).click();
   await expect(pinned.getByRole("list", { name: "Statement controls" })).toContainText(entry.controlTitle);
   expect(reads).toBe(2);
 });
@@ -228,7 +228,7 @@ test("rechecks engagement access on a second missing response after the first re
   expect(statementReads).toBe(1);
   await expect(sibling).toBeVisible();
   revoked = true;
-  await pinned.getByRole("button", { name: "Retry pinned statement" }).click();
+  await pinned.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(pinned).toHaveCount(0);
   await expect(sibling).toHaveCount(0);

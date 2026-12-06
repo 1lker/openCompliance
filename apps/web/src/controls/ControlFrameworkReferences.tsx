@@ -119,11 +119,11 @@ export default function ControlFrameworkReferences({
       {(listBusy || mapped.state.status === "loading") && <Spinner label="Loading framework references" />}
       {mapped.state.status === "error" && (
         <Banner status="error" role="alert" title="Could not load framework requirements."
-          endContent={<Button label="Retry loading framework requirements" variant="secondary" onClick={mapped.retry} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={mapped.retry} />} />
       )}
       {vm.listStatus === "error" && (
         <Banner status="error" role="alert" title={nextBefore ? "Could not load older framework references." : "Could not load framework references."}
-          endContent={<Button label="Retry loading framework references" variant="secondary"
+          endContent={<Button label="Retry" variant="secondary"
             isDisabled={vm.busy || vm.formOpen} onClick={() => void vm.load(nextBefore)} />} />
       )}
       {listed > 0 ? (

@@ -234,7 +234,7 @@ test("keeps the loaded risks under the failure banner and retries the older page
   expect(olderReads).toBe(1);
 
   olderAvailable = true;
-  await page.getByRole("button", { name: "Retry loading risks", exact: true }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(risks).toContainText(vendorRisk.title);
   await expect(risks).toContainText(restoreRisk.title);
   await expect(failure).toHaveCount(0);

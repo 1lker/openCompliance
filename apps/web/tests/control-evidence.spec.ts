@@ -700,7 +700,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
   await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
   await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
   await expect(receiptRegion.getByText(validCheck.rule)).toHaveCount(0);
-  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Retry receipt" }));
+  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Retry" }));
   await assertTouchTarget(receiptRegion.getByRole("button", { name: "Close receipt" }));
   await assertAccessibleAndContained(page);
 
@@ -711,7 +711,7 @@ test("handles 404 retry and close and rejects tampered or mismatched receipt pay
   await firstTrigger.click();
   await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
   validMode = "ok";
-  await receiptRegion.getByRole("button", { name: "Retry receipt" }).click();
+  await receiptRegion.getByRole("button", { name: "Retry" }).click();
   await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
   await expect(receiptRegion.getByRole("heading", { name: validCheck.title })).toBeVisible();
   await expect(receiptRegion.getByText("Missing deployment approval")).toBeVisible();

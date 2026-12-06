@@ -62,7 +62,7 @@ export default function RiskRegister({ access, onAccessChange }: {
         <Banner status={failed ? "warning" : "info"} role={failed ? "alert" : "status"}
           title={`Risk revision ${vm.receipt.risk.revision} was saved`}
           description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
-          endContent={failed ? <Button label="Retry loading current revision" onClick={vm.retryReceipt} /> : undefined} />
+          endContent={failed ? <Button label="Retry" onClick={vm.retryReceipt} /> : undefined} />
       </VStack>
     );
   }

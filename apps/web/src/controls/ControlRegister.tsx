@@ -125,7 +125,7 @@ export default function ControlRegister({
         title={`Revision ${receiptRefresh.receipt.revision} was saved`}
         description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
         endContent={failed ? (
-          <Button label="Retry loading current revision" onClick={() => loadSavedControl(receiptRefresh.receipt)} />
+          <Button label="Retry" onClick={() => loadSavedControl(receiptRefresh.receipt)} />
         ) : undefined}
       />
     );
@@ -237,7 +237,7 @@ export default function ControlRegister({
           {state.nextBefore && (
             <VStack hAlign="start">
               <Button
-                label={paging === "error" ? "Retry loading older controls" : "Load older controls"}
+                label={paging === "error" ? "Retry" : "Load older controls"}
                 variant="secondary"
                 isLoading={paging === "loading"}
                 onClick={() => void loadOlder()}

@@ -232,7 +232,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await expect(details.getByRole("alert")).toContainText("Could not load older statement controls.");
   await expect(details).toContainText("Showing 30 of 31 controls");
   olderPage = "truncated";
-  await details.getByRole("button", { name: "Retry loading statement controls" }).click();
+  await details.getByRole("button", { name: "Retry" }).click();
   await expect(unavailable).toBeVisible();
   await expect(details).toHaveCount(0);
   for (const malformed of ["continuation", "overflow"] as const) {

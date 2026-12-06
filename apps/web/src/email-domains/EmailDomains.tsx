@@ -142,7 +142,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
   if (!state) {
     return <Banner status="error" role="alert" title="Email domains could not be loaded."
-      endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />;
+      endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />;
   }
 
   const lastRun = state.lastRun;
@@ -171,7 +171,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
     <VStack gap={5}>
       {vm.status === "error" && (
         <Banner status="error" role="alert" title="The latest results could not be loaded."
-          endContent={<Button label="Try again" variant="secondary" onClick={() => void vm.reload()} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />
       )}
       {error && <Banner status="error" role="alert" title={error} />}
       {running && <Banner status="info" role="status" title="A run is in progress. Results update here when it ends." />}

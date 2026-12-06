@@ -76,10 +76,10 @@ export default function FocusedCheckException({ access, target, onAccessChange }
       <Heading level={2} id="focused-exception-heading" ref={heading} tabIndex={-1}>Exception evidence</Heading>
       {!allowed || state.kind === "unavailable" ? (
         <Banner role="alert" status="warning" title="Exception evidence unavailable."
-          endContent={allowed ? <Button label="Retry exception evidence" variant="secondary" onClick={retry} /> : undefined} />
+          endContent={allowed ? <Button label="Retry" variant="secondary" onClick={retry} /> : undefined} />
       ) : state.kind === "error" ? (
         <Banner role="alert" status="error" title="Could not load exception evidence."
-          endContent={<Button label="Retry exception evidence" variant="secondary" onClick={retry} />} />
+          endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
       ) : state.kind === "ready" && target ? (
         <>
           <Heading level={3}>{state.receipt.evidence.title}</Heading>

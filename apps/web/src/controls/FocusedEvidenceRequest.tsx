@@ -52,7 +52,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>
       {!focus || status === "unavailable" ? <Banner status="warning" role="alert" title="Evidence request unavailable." />
         : status === "error" ? <Banner status="error" role="alert" title="Could not load the control."
-          endContent={<Button label="Retry loading control" onClick={() => setAttempt((current) => current + 1)} />} />
+          endContent={<Button label="Retry" onClick={() => setAttempt((current) => current + 1)} />} />
           : control ? <ControlEvidenceRequests access={access} control={control} requestId={focus.requestId} onAccessError={onAccessError} />
             : <Spinner label="Loading control for evidence request" />}
     </VStack>

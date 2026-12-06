@@ -97,7 +97,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
         {panel.kind === "error" && (
           <Banner status={receipt ? "warning" : "error"} role="alert" title={receipt ? receipt.message : "Could not load the policy."}
             description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
-            endContent={<Button label="Retry loading policy" variant="secondary" onClick={vm.retry} />} />
+            endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />} />
         )}
         {panel.kind === "stale" && (
           <Banner status="warning" role="alert" title="The policy revision changed."

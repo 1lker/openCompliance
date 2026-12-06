@@ -54,7 +54,7 @@ export default function ControlHistory({
           {state.nextBefore && (
             <VStack hAlign="start">
               <Button
-                label={paging === "error" ? "Retry loading older revisions" : "Load older revisions"}
+                label={paging === "error" ? "Retry" : "Load older revisions"}
                 variant="secondary"
                 isLoading={paging === "loading"}
                 onClick={() => void loadOlder()}
