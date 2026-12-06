@@ -103,7 +103,10 @@ fn facts(
         code_owners_file: Ok(true),
         dependabot_alerts: Ok(true),
         secret_scanning: Ok((Some("enabled".to_owned()), Some("enabled".to_owned()))),
-        code_scanning: Ok(CodeScanning::DefaultSetup),
+        code_scanning: CodeScanning {
+            default_setup: Ok(true),
+            analyses: None,
+        },
     }
 }
 
@@ -380,30 +383,49 @@ fn organization_two_factor_never_fails_on_a_hidden_or_defaulted_value() {
 #[test]
 fn code_scanning_passes_on_default_setup_or_an_analysis_and_fails_only_when_github_shows_neither() {
     use Outcome::*;
-    let with = |code_scanning| RepositoryFacts {
-        code_scanning,
+    let with = |default_setup, analyses| RepositoryFacts {
+        code_scanning: CodeScanning {
+            default_setup,
+            analyses,
+        },
         ..facts(Ok(None), Ok(Vec::new()))
     };
-    assert_eq!(
-        evaluate::code_scanning(&with(Ok(CodeScanning::DefaultSetup))).outcome,
-        Passed
-    );
-    assert_eq!(
-        evaluate::code_scanning(&with(Ok(CodeScanning::Analyses))).outcome,
-        Passed
-    );
-    assert_eq!(
-        evaluate::code_scanning(&with(Ok(CodeScanning::Off))).outcome,
-        Failed
-    );
-    // Not readable without the permission, or not shown on the plan: never a failure.
-    for gap in [
-        Gap::missing(SECURITY_EVENTS),
-        Gap::because(CoverageReason::SourceUnavailable),
+    let decided =
+        |default_setup, analyses| evaluate::code_scanning(&with(default_setup, analyses)).outcome;
+    let no_administration = Err(missing_administration());
+    let no_alerts = Err(Gap::missing(SECURITY_EVENTS));
+    assert_eq!(decided(Ok(true), None), Passed);
+    // Advanced setup: default setup off, or not readable, and an analysis of the default branch.
+    assert_eq!(decided(Ok(false), Some(Ok(true))), Passed);
+    assert_eq!(decided(no_administration, Some(Ok(true))), Passed);
+    assert_eq!(decided(Ok(false), Some(Ok(false))), Failed);
+    // Either source unread while the other shows nothing on: never a failure, and the gap names
+    // what was not read.
+    for (default_setup, analyses, gaps) in [
+        (
+            no_administration,
+            Some(Ok(false)),
+            vec![missing_administration()],
+        ),
+        (
+            Ok(false),
+            Some(no_alerts),
+            vec![Gap::missing(SECURITY_EVENTS)],
+        ),
+        (
+            no_administration,
+            Some(no_alerts),
+            vec![missing_administration(), Gap::missing(SECURITY_EVENTS)],
+        ),
+        (
+            Err(Gap::because(CoverageReason::SourceUnavailable)),
+            Some(Ok(false)),
+            vec![Gap::because(CoverageReason::SourceUnavailable)],
+        ),
     ] {
-        let evaluation = evaluate::code_scanning(&with(Err(gap)));
+        let evaluation = evaluate::code_scanning(&with(default_setup, analyses));
         assert_eq!(evaluation.outcome, InsufficientEvidence);
-        assert_eq!(evaluation.gaps, vec![gap]);
+        assert_eq!(evaluation.gaps, gaps);
     }
 }
 
@@ -575,6 +597,7 @@ fn an_account_listed_twice_is_counted_and_named_once() {
     assert_eq!(named_accounts(&evaluation), vec!["member-2fa_disabled-2"]);
     let now = chrono::Utc::now();
     let result = run::result(
+        "workspace",
         rules::MEMBERS_TWO_FACTOR,
         Target {
             id: "9001".to_owned(),
@@ -619,6 +642,19 @@ fn each_unread_listing_is_named_with_its_own_reason_once() {
 }
 
 #[test]
+fn an_organization_read_that_timed_out_is_recorded_against_the_organization() {
+    let evaluation =
+        evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable));
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+    let keys: Vec<&str> = evaluation
+        .facts
+        .iter()
+        .map(|(key, _, _)| key.as_str())
+        .collect();
+    assert_eq!(keys, vec!["organization"]);
+}
+
+#[test]
 fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept() {
     let unread = facts(Err(missing_administration()), Ok(Vec::new()));
     let target = Target {
@@ -627,6 +663,7 @@ fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept(
     };
     let now = chrono::Utc::now();
     let result = run::result(
+        "workspace",
         rules::BRANCH_PROTECTED,
         target.clone(),
         evaluate::branch_protected(&unread),
@@ -646,6 +683,7 @@ fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept(
     // A complete read records the rule's result with complete coverage and no permission.
     let read = facts(Ok(Some(classic(1, true, true, &["ci"]))), Ok(Vec::new()));
     let result = run::result(
+        "workspace",
         rules::BRANCH_PROTECTED,
         target,
         evaluate::branch_protected(&read),
@@ -1571,7 +1609,10 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
     let (_, repository, _) = read(&source).await;
     assert_eq!(
         repository.unwrap().code_scanning,
-        Ok(CodeScanning::DefaultSetup)
+        CodeScanning {
+            default_setup: Ok(true),
+            analyses: None,
+        }
     );
     source.with(|github| {
         assert!(
@@ -1586,15 +1627,19 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
     let (_, repository, _) = read(&source).await;
     assert_eq!(
         repository.unwrap().code_scanning,
-        Ok(CodeScanning::Analyses)
+        CodeScanning {
+            default_setup: Ok(false),
+            analyses: Some(Ok(true)),
+        }
     );
     // Neither: GitHub's 404 for no analysis is a real "off".
     source.with(|github| github.analyses = 0);
     let (_, repository, _) = read(&source).await;
     let facts = repository.unwrap();
-    assert_eq!(facts.code_scanning, Ok(CodeScanning::Off));
+    assert_eq!(facts.code_scanning.analyses, Some(Ok(false)));
     assert_eq!(evaluate::code_scanning(&facts).outcome, Outcome::Failed);
-    // Refused, for example without GitHub Code Security on a private repository: insufficient.
+    // Default setup refused, for example without GitHub Code Security on a private repository,
+    // and no analysis: insufficient.
     source.with(|github| {
         github.refused.insert(
             "/repos/northwind/payments-api/code-scanning/default-setup".to_owned(),
@@ -1607,21 +1652,6 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
         evaluate::code_scanning(&facts).outcome,
         Outcome::InsufficientEvidence
     );
-    // Not accepted: never read, and the gap names the permission.
-    let source = Synthetic::new(&["metadata", ADMINISTRATION, CONTENTS]);
-    let (_, repository, _) = read(&source).await;
-    assert_eq!(
-        repository.unwrap().code_scanning,
-        Err(Gap::missing(SECURITY_EVENTS))
-    );
-    source.with(|github| {
-        assert!(
-            !github
-                .requests
-                .iter()
-                .any(|path| path.contains("code-scanning"))
-        );
-    });
 }
 
 /// The code scanning evaluation of the synthetic repository as the run reads it.
@@ -2551,7 +2581,7 @@ async fn an_organization_result_counts_only_through_the_installation_that_read_i
             id: "9001".to_owned(),
             name: "northwind".to_owned(),
         };
-        let result = run::result(rule, target, complete.clone(), now, now);
+        let result = run::result(&test.workspace, rule, target, complete.clone(), now, now);
         crate::connector_contract::store::record(&mut tx, &test.workspace, &result)
             .await
             .unwrap();

@@ -8,8 +8,8 @@ use serde_json::Value;
 
 use super::{
     evaluate::{
-        Account, AccountKind, CodeScanning, Gap, OrganizationFacts, RepositoryFacts, Source,
-        TwoFactorAccounts,
+        Account, AccountKind, CodeScanning, EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR,
+        OrganizationFacts, RepositoryFacts, Source, TwoFactorAccounts, WITHOUT_TWO_FACTOR,
     },
     rules::{
         ADMINISTRATION, CONTENTS, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
@@ -18,6 +18,7 @@ use super::{
 };
 use crate::{
     connector_contract::{CoverageReason, github::reason},
+    github_schedule::PREPARE_TIMEOUT,
     github_transport::{Answer, AppCredentials, GitHubTransport, Installation, SourceError},
 };
 
@@ -46,9 +47,6 @@ const ACCOUNT_LISTINGS: [(AccountKind, &str); 2] = [
     (AccountKind::Members, "members"),
     (AccountKind::OutsideCollaborators, "outside_collaborators"),
 ];
-const EVERY_ACCOUNT: &str = "all";
-const WITHOUT_TWO_FACTOR: &str = "2fa_disabled";
-const INSECURE_TWO_FACTOR: &str = "2fa_insecure";
 
 pub fn gap(error: SourceError) -> Gap {
     Gap::because(reason(Some(error)))
@@ -217,10 +215,7 @@ pub async fn repository(
         }
     };
 
-    let code_scanning = match require(installation, SECURITY_EVENTS) {
-        Err(gap) => Err(gap),
-        Ok(()) => code_scanning(transport, &token, &base, &branch).await,
-    };
+    let code_scanning = code_scanning(transport, &token, installation, &base, &branch).await;
 
     Ok(RepositoryFacts {
         default_branch: branch,
@@ -233,43 +228,64 @@ pub async fn repository(
     })
 }
 
-/// Whether code scanning runs on the default branch: default setup, or else any analysis of the
-/// branch, as advanced setup uploads them. A setup GitHub does not show is never "off".
+/// Whether code scanning runs on the default branch: default setup, read with Administration
+/// (read), and, unless default setup is on, any analysis of the branch, as advanced setup uploads
+/// them, listed with Code scanning alerts (read). A setup GitHub does not show is never "off".
 /// https://docs.github.com/en/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration
 /// https://docs.github.com/en/rest/code-scanning/code-scanning#list-code-scanning-analyses-for-a-repository
+/// https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps
 async fn code_scanning(
     transport: &GitHubTransport,
     token: &str,
+    installation: &Installation,
     base: &[&str],
     branch: &str,
-) -> Source<CodeScanning> {
-    let path = [base, &["code-scanning", "default-setup"]].concat();
-    let state = match transport.read_setting(token, &path, &[]).await {
-        Ok(Answer::Body(body)) => status(&body, "/state"),
-        Ok(_) => None,
-        Err(error) => return Err(gap(error)),
+) -> CodeScanning {
+    let default_setup = match require(installation, ADMINISTRATION) {
+        Err(gap) => Err(gap),
+        Ok(()) => {
+            let path = [base, &["code-scanning", "default-setup"]].concat();
+            match transport.read_setting(token, &path, &[]).await {
+                Ok(Answer::Body(body)) => match status(&body, "/state").as_deref() {
+                    Some("configured") => Ok(true),
+                    Some("not-configured") => Ok(false),
+                    _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                },
+                Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                Err(error) => Err(gap(error)),
+            }
+        }
     };
-    match state.as_deref() {
-        Some("configured") => return Ok(CodeScanning::DefaultSetup),
-        Some("not-configured") => {}
-        _ => return Err(Gap::because(CoverageReason::SourceUnavailable)),
+    if default_setup == Ok(true) {
+        return CodeScanning {
+            default_setup,
+            analyses: None,
+        };
     }
-    let path = [base, &["code-scanning", "analyses"]].concat();
-    let reference = format!("refs/heads/{branch}");
-    match transport
-        .read_setting(
-            token,
-            &path,
-            &[("ref", reference.as_str()), ("per_page", ONE_ANALYSIS)],
-        )
-        .await
-    {
-        Ok(Answer::Body(Value::Array(analyses))) if analyses.is_empty() => Ok(CodeScanning::Off),
-        Ok(Answer::Body(Value::Array(_))) => Ok(CodeScanning::Analyses),
-        // GitHub answers 404 when the repository has no analysis.
-        Ok(Answer::NotFound) => Ok(CodeScanning::Off),
-        Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
-        Err(error) => Err(gap(error)),
+    let analyses = match require(installation, SECURITY_EVENTS) {
+        Err(gap) => Err(gap),
+        Ok(()) => {
+            let path = [base, &["code-scanning", "analyses"]].concat();
+            let reference = format!("refs/heads/{branch}");
+            match transport
+                .read_setting(
+                    token,
+                    &path,
+                    &[("ref", reference.as_str()), ("per_page", ONE_ANALYSIS)],
+                )
+                .await
+            {
+                Ok(Answer::Body(Value::Array(analyses))) => Ok(!analyses.is_empty()),
+                // GitHub answers 404 when the repository has no analysis.
+                Ok(Answer::NotFound) => Ok(false),
+                Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                Err(error) => Err(gap(error)),
+            }
+        }
+    };
+    CodeScanning {
+        default_setup,
+        analyses: Some(analyses),
     }
 }
 
@@ -295,42 +311,54 @@ fn accounts_of(records: &[Value]) -> Source<Vec<Account>> {
 
 /// Reads the organization's members and outside collaborators: every account of each, then the
 /// accounts each two-factor filter returns, every listing through all its pages. Without Members
-/// (read) nothing is read and the gap names the permission.
+/// (read) nothing is read and the gap names the permission. Each kind of account has its own
+/// time limit, so a slow listing of one leaves the other read.
 pub async fn two_factor_accounts(
     transport: &GitHubTransport,
     credentials: &AppCredentials,
     installation: &Installation,
 ) -> Vec<TwoFactorAccounts> {
-    let unread = |gap: Gap| -> Vec<TwoFactorAccounts> {
+    let unread = |kind: AccountKind, gap: Gap| TwoFactorAccounts {
+        kind,
+        all: Err(gap),
+        disabled: Err(gap),
+        insecure: Err(gap),
+    };
+    let all_unread = |gap: Gap| -> Vec<TwoFactorAccounts> {
         ACCOUNT_LISTINGS
             .into_iter()
-            .map(|(kind, _)| TwoFactorAccounts {
-                kind,
-                all: Err(gap),
-                disabled: Err(gap),
-                insecure: Err(gap),
-            })
+            .map(|(kind, _)| unread(kind, gap))
             .collect()
     };
     if let Err(gap) = require(installation, MEMBERS) {
-        return unread(gap);
+        return all_unread(gap);
     }
-    let token = match transport
-        .settings_token(credentials, None, &[MEMBERS])
-        .await
+    let token = match tokio::time::timeout(
+        PREPARE_TIMEOUT,
+        transport.settings_token(credentials, None, &[MEMBERS]),
+    )
+    .await
+    .unwrap_or(Err(SourceError::Unavailable))
     {
         Ok(token) => token,
-        Err(error) => return unread(gap(error)),
+        Err(error) => return all_unread(gap(error)),
     };
     let login = installation.account_login.as_str();
     let mut read = Vec::with_capacity(ACCOUNT_LISTINGS.len());
     for (kind, listing) in ACCOUNT_LISTINGS {
-        read.push(TwoFactorAccounts {
-            kind,
-            all: accounts(transport, &token, login, listing, EVERY_ACCOUNT).await,
-            disabled: accounts(transport, &token, login, listing, WITHOUT_TWO_FACTOR).await,
-            insecure: accounts(transport, &token, login, listing, INSECURE_TWO_FACTOR).await,
-        });
+        let listed = async {
+            TwoFactorAccounts {
+                kind,
+                all: accounts(transport, &token, login, listing, EVERY_ACCOUNT).await,
+                disabled: accounts(transport, &token, login, listing, WITHOUT_TWO_FACTOR).await,
+                insecure: accounts(transport, &token, login, listing, INSECURE_TWO_FACTOR).await,
+            }
+        };
+        read.push(
+            tokio::time::timeout(PREPARE_TIMEOUT, listed)
+                .await
+                .unwrap_or_else(|_| unread(kind, gap(SourceError::Unavailable))),
+        );
     }
     read
 }

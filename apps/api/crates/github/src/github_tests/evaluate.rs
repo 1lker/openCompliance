@@ -5,7 +5,7 @@
 //! needs was read and none shows the setting on; otherwise its evidence is insufficient and
 //! names the gaps.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
@@ -54,20 +54,19 @@ pub struct RepositoryFacts {
     pub dependabot_alerts: Source<bool>,
     /// Secret scanning and push protection statuses, such as `enabled` or `disabled`.
     pub secret_scanning: Source<(Option<String>, Option<String>)>,
-    /// How code scanning runs on the default branch.
-    pub code_scanning: Source<CodeScanning>,
+    /// Code scanning on the default branch.
+    pub code_scanning: CodeScanning,
 }
 
-/// How code scanning runs on a repository's default branch.
+/// What was read about code scanning on a repository's default branch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CodeScanning {
-    /// Default setup is configured.
-    DefaultSetup,
-    /// Default setup is not configured, and an analysis of the default branch exists, as
-    /// advanced setup uploads them.
-    Analyses,
-    /// Default setup is not configured and no analysis of the default branch exists.
-    Off,
+pub struct CodeScanning {
+    /// Whether default setup is configured, read with Administration (read).
+    pub default_setup: Source<bool>,
+    /// Whether any analysis of the default branch exists, as advanced setup uploads them, listed
+    /// with Code scanning alerts (read). `None` when default setup already shows code scanning
+    /// on, so the analyses were not listed.
+    pub analyses: Option<Source<bool>>,
 }
 
 /// One GitHub account as an organization listing names it.
@@ -141,6 +140,10 @@ pub struct Evaluation {
     pub gaps: Vec<Gap>,
     /// `(key, label, detail)` of each fact the decision rests on.
     pub facts: Vec<(String, String, String)>,
+    /// How many of the last facts each name one account of the kind that a two-factor filter
+    /// returned. A recorded result keeps as many of them as its export allows and counts the rest
+    /// in one fact ([`left_out`]).
+    pub named: Option<(AccountKind, usize)>,
 }
 
 /// A source's answer to one question: on, off, or unread.
@@ -176,16 +179,19 @@ fn decide(
             outcome: Outcome::Passed,
             gaps: Vec::new(),
             facts,
+            named: None,
         },
         Ok(false) => Evaluation {
             outcome: Outcome::Failed,
             gaps: Vec::new(),
             facts,
+            named: None,
         },
         Err(_) => Evaluation {
             outcome: Outcome::InsufficientEvidence,
             gaps: gaps(findings),
             facts,
+            named: None,
         },
     }
 }
@@ -527,73 +533,173 @@ pub fn organization_two_factor(facts: &OrganizationFacts) -> Evaluation {
 }
 
 pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
-    let finding: Finding = facts
-        .code_scanning
-        .map(|scanning| scanning != CodeScanning::Off);
+    let CodeScanning {
+        default_setup,
+        analyses,
+    } = facts.code_scanning;
     let branch = &facts.default_branch;
-    let detail = vec![fact(
-        "code-scanning",
-        "Code scanning",
-        match facts.code_scanning {
-            Ok(CodeScanning::DefaultSetup) => "Default setup is configured.".to_owned(),
-            Ok(CodeScanning::Analyses) => {
-                format!(
-                    "Default setup is not configured; code scanning analyses of {branch} exist."
-                )
-            }
-            Ok(CodeScanning::Off) => format!(
-                "Default setup is not configured and no code scanning analysis of {branch} exists."
-            ),
-            Err(gap) => unread(&gap),
-        },
+    let findings: Vec<Finding> = [Some(default_setup), analyses]
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut detail = vec![fact(
+        "code-scanning-default-setup",
+        "Code scanning default setup",
+        describe(
+            &default_setup,
+            "Default setup is configured.",
+            "Default setup is not configured.",
+        ),
     )];
-    decide(finding, &[finding], detail)
+    if let Some(analyses) = analyses {
+        detail.push(fact(
+            "code-scanning-analyses",
+            "Code scanning analyses",
+            describe(
+                &analyses,
+                &format!("Code scanning analyses of {branch} exist."),
+                &format!("No code scanning analysis of {branch} exists."),
+            ),
+        ));
+    }
+    decide(any_on(&findings), &findings, detail)
 }
 
-/// Whether a filtered listing returned every account of a non-empty unfiltered one: a filter
-/// GitHub ignored cannot be told from a real answer.
-fn every_account(listed: &[Account], all: &BTreeSet<u64>) -> bool {
-    !all.is_empty()
-        && listed
-            .iter()
-            .map(|account| account.id)
-            .collect::<BTreeSet<_>>()
-            == *all
+/// The filter of the unfiltered listing, and the two-factor filters GitHub applies to the
+/// organization's listings of members and outside collaborators:
+/// https://docs.github.com/en/rest/orgs/members#list-organization-members
+pub const EVERY_ACCOUNT: &str = "all";
+pub const WITHOUT_TWO_FACTOR: &str = "2fa_disabled";
+pub const INSECURE_TWO_FACTOR: &str = "2fa_insecure";
+
+/// A listing's accounts by ID, each once: an account that moved from one page to the next while
+/// the pages were read is listed twice, and the first answer stands.
+fn by_id(listed: &[Account]) -> BTreeMap<u64, &Account> {
+    let mut accounts = BTreeMap::new();
+    for account in listed {
+        accounts.entry(account.id).or_insert(account);
+    }
+    accounts
+}
+
+/// The fact that counts the named accounts a recorded result leaves out to stay within its
+/// export size.
+pub fn left_out(kind: AccountKind, count: usize) -> (String, String, String) {
+    fact(
+        &format!("{}-not-listed", kind.key()),
+        "Not listed",
+        format!(
+            "{count} more {} that the two-factor filters returned are counted above and not listed here.",
+            kind.noun(count)
+        ),
+    )
 }
 
 /// The members, or the outside collaborators, without two-factor authentication or with only an
-/// insecure method. Every listing must be read in full; a filtered listing that returned every
-/// account decides nothing.
+/// insecure method. Every listing must be read in full and the filtered listings must agree with
+/// the unfiltered one: a filtered listing that returned every account may be a filter GitHub
+/// ignored, and one that names an account the unfiltered listing did not was read while the
+/// organization changed. Either decides nothing and names no account.
 pub fn two_factor_accounts(accounts: &TwoFactorAccounts) -> Evaluation {
     let kind = accounts.kind;
-    let mut gaps: Vec<Gap> = [&accounts.all, &accounts.disabled, &accounts.insecure]
-        .into_iter()
-        .filter_map(|source| source.as_ref().err().copied())
+    let label = format!("{}s read", kind.label());
+    let listings = [
+        (EVERY_ACCOUNT, &accounts.all),
+        (WITHOUT_TWO_FACTOR, &accounts.disabled),
+        (INSECURE_TWO_FACTOR, &accounts.insecure),
+    ];
+    let unread: Vec<(&str, Gap)> = listings
+        .iter()
+        .filter_map(|(filter, source)| source.as_ref().err().map(|gap| (*filter, *gap)))
         .collect();
-    gaps.dedup();
     let (Ok(all), Ok(disabled), Ok(insecure)) =
         (&accounts.all, &accounts.disabled, &accounts.insecure)
     else {
-        let detail = vec![fact(
-            &format!("{}-listing", kind.key()),
-            &format!("{}s read", kind.label()),
-            unread(&gaps[0]),
-        )];
+        let mut gaps: Vec<Gap> = Vec::new();
+        for (_, gap) in &unread {
+            if !gaps.contains(gap) {
+                gaps.push(*gap);
+            }
+        }
+        // One fact when nothing was read for one reason; otherwise one per listing not read.
+        let facts = match (unread.len() == listings.len(), gaps.as_slice()) {
+            (true, [gap]) => vec![fact(
+                &format!("{}-listing", kind.key()),
+                &label,
+                unread(gap),
+            )],
+            _ => unread
+                .iter()
+                .map(|(filter, gap)| {
+                    fact(
+                        &format!("{}-listing-{filter}", kind.key()),
+                        &format!("{label}, filter {filter}"),
+                        unread(gap),
+                    )
+                })
+                .collect(),
+        };
         return Evaluation {
             outcome: Outcome::InsufficientEvidence,
             gaps,
-            facts: detail,
+            facts,
+            named: None,
         };
     };
-    let ids: BTreeSet<u64> = all.iter().map(|account| account.id).collect();
-    let ignored: Vec<&str> = [("2fa_disabled", disabled), ("2fa_insecure", insecure)]
-        .into_iter()
-        .filter(|(_, listed)| every_account(listed, &ids))
-        .map(|(filter, _)| filter)
+    let all = by_id(all);
+    let filtered = [
+        (WITHOUT_TWO_FACTOR, by_id(disabled)),
+        (INSECURE_TWO_FACTOR, by_id(insecure)),
+    ];
+    let unlisted: Vec<&str> = filtered
+        .iter()
+        .filter(|(_, listed)| listed.keys().any(|id| !all.contains_key(id)))
+        .map(|(filter, _)| *filter)
         .collect();
-    let mut detail = vec![fact(
+    let ignored: Vec<&str> = filtered
+        .iter()
+        .filter(|(_, listed)| !all.is_empty() && all.keys().all(|id| listed.contains_key(id)))
+        .map(|(filter, _)| *filter)
+        .collect();
+    if !unlisted.is_empty() || !ignored.is_empty() {
+        let mut facts = vec![fact(
+            &format!("{}-listing", kind.key()),
+            &label,
+            format!("{} {}.", all.len(), kind.noun(all.len())),
+        )];
+        if !unlisted.is_empty() {
+            facts.push(fact(
+                &format!("{}-filter-inconsistent", kind.key()),
+                "Listings disagree",
+                format!(
+                    "The {} filter returned {} the unfiltered listing did not, so the organization changed while it was read.",
+                    unlisted.join(" and "),
+                    kind.noun(2)
+                ),
+            ));
+        } else {
+            facts.push(fact(
+                &format!("{}-filter-ignored", kind.key()),
+                "Filter not applied",
+                format!(
+                    "The {} filter returned every one of the {} {}, so GitHub may not have applied it.",
+                    ignored.join(" and "),
+                    all.len(),
+                    kind.noun(all.len())
+                ),
+            ));
+        }
+        return Evaluation {
+            outcome: Outcome::InsufficientEvidence,
+            gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
+            facts,
+            named: None,
+        };
+    }
+    let [(_, disabled), (_, insecure)] = &filtered;
+    let mut facts = vec![fact(
         &format!("{}-listing", kind.key()),
-        &format!("{}s read", kind.label()),
+        &label,
         format!(
             "{} {}; {} without two-factor authentication; {} with only an insecure method.",
             all.len(),
@@ -602,22 +708,22 @@ pub fn two_factor_accounts(accounts: &TwoFactorAccounts) -> Evaluation {
             insecure.len()
         ),
     )];
-    for (filter, listed, label) in [
+    for (filter, listed, description) in [
         (
-            "2fa_disabled",
+            WITHOUT_TWO_FACTOR,
             disabled,
             "without two-factor authentication",
         ),
         (
-            "2fa_insecure",
+            INSECURE_TWO_FACTOR,
             insecure,
             "with only an insecure two-factor method",
         ),
     ] {
-        for account in listed {
-            detail.push(fact(
+        for account in listed.values() {
+            facts.push(fact(
                 &format!("{}-{filter}-{}", kind.key(), account.id),
-                &format!("{} {label}", kind.label()),
+                &format!("{} {description}", kind.label()),
                 format!(
                     "{} (ID {}), returned by the {filter} filter.",
                     account.login, account.id
@@ -625,31 +731,16 @@ pub fn two_factor_accounts(accounts: &TwoFactorAccounts) -> Evaluation {
             ));
         }
     }
-    if !ignored.is_empty() {
-        detail.push(fact(
-            &format!("{}-filter-ignored", kind.key()),
-            "Filter not applied",
-            format!(
-                "The {} filter returned every one of the {} {}, so GitHub may not have applied it.",
-                ignored.join(" and "),
-                all.len(),
-                kind.noun(all.len())
-            ),
-        ));
-        return Evaluation {
-            outcome: Outcome::InsufficientEvidence,
-            gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
-            facts: detail,
-        };
-    }
+    let named = disabled.len() + insecure.len();
     Evaluation {
-        outcome: if disabled.is_empty() && insecure.is_empty() {
+        outcome: if named == 0 {
             Outcome::Passed
         } else {
             Outcome::Failed
         },
         gaps: Vec::new(),
-        facts: detail,
+        facts,
+        named: Some((kind, named)),
     }
 }
 
@@ -674,5 +765,16 @@ pub fn unreadable(gap: Gap) -> Evaluation {
         outcome: Outcome::InsufficientEvidence,
         gaps: vec![gap],
         facts: vec![fact("repository", "Repository", unread(&gap))],
+        named: None,
+    }
+}
+
+/// The evaluation of an organization rule when the organization could not be read in time.
+pub fn organization_unreadable(gap: Gap) -> Evaluation {
+    Evaluation {
+        outcome: Outcome::InsufficientEvidence,
+        gaps: vec![gap],
+        facts: vec![fact("organization", "Organization", unread(&gap))],
+        named: None,
     }
 }

@@ -17,7 +17,8 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, RuleIdentity, Target,
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation,
+        RuleIdentity, Target, portable,
         store::{self, StoreError},
     },
     github_repositories::SelectedRepository,
@@ -31,8 +32,11 @@ const SOURCE: &str = "GitHub REST API";
 /// Observation keys that name a permission the installation has not accepted.
 pub const MISSING_PERMISSION_KEY: &str = "missing-permission-";
 
-/// Records one evaluation as a check of `rule` on `target`.
+/// Records one evaluation as a check of `rule` on `target` for `workspace`. A result that names
+/// accounts keeps as many of them as its export for the workspace allows, and counts the rest in
+/// one observation, so it exports and verifies offline within the size `portable::verify` reads.
 pub fn result(
+    workspace: &str,
     rule: RuleIdentity,
     target: Target,
     evaluation: Evaluation,
@@ -45,45 +49,76 @@ pub fn result(
         .fold(Coverage::complete(), |coverage, gap| {
             coverage.and(false, gap.reason)
         });
-    let mut observations: Vec<Observation> = evaluation
-        .facts
-        .into_iter()
-        .map(|(key, label, detail)| Observation {
-            key,
-            label,
-            detail,
-            source: format!("{SOURCE}, {}", target.name),
-            observed_at: finished_at,
+    let observation = |(key, label, detail): (String, String, String)| Observation {
+        key,
+        label,
+        detail,
+        source: format!("{SOURCE}, {}", target.name),
+        observed_at: finished_at,
+    };
+    let missing: Vec<Observation> = evaluation
+        .gaps
+        .iter()
+        .filter_map(|gap| {
+            gap.permission.map(|permission| {
+                observation((
+                    format!("{MISSING_PERMISSION_KEY}{permission}"),
+                    "Permission to accept".to_owned(),
+                    permission.to_owned(),
+                ))
+            })
         })
         .collect();
-    observations.extend(evaluation.gaps.iter().filter_map(|gap| {
-        gap.permission.map(|permission| Observation {
-            key: format!("{MISSING_PERMISSION_KEY}{permission}"),
-            label: "Permission to accept".to_owned(),
-            detail: permission.to_owned(),
-            source: format!("{SOURCE}, {}", target.name),
-            observed_at: finished_at,
-        })
-    }));
-    let description = format!("{} on {}.", rule.title, target.name);
-    CheckResult::new(
-        Collection {
-            rule,
-            run: CollectionRun {
-                requested_scope: vec![target.id.clone()],
-                window_from: None,
-                as_of: finished_at,
-                collector_version: COLLECTOR_VERSION,
-                started_at,
-                finished_at,
+    let (kind, named) = match evaluation.named {
+        Some((kind, named)) => (Some(kind), named.min(evaluation.facts.len())),
+        None => (None, 0),
+    };
+    let listed = evaluation.facts.len() - named;
+    // The result with the first `kept` named accounts.
+    let keeping = |kept: usize| {
+        let mut observations: Vec<Observation> = evaluation.facts[..listed + kept]
+            .iter()
+            .cloned()
+            .map(observation)
+            .collect();
+        if let Some(kind) = kind.filter(|_| kept < named) {
+            observations.push(observation(evaluate::left_out(kind, named - kept)));
+        }
+        observations.extend(missing.iter().cloned());
+        CheckResult::new(
+            Collection {
+                rule,
+                run: CollectionRun {
+                    requested_scope: vec![target.id.clone()],
+                    window_from: None,
+                    as_of: finished_at,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at,
+                    finished_at,
+                },
+                target: target.clone(),
+                coverage: coverage.clone(),
             },
-            target,
-            coverage,
-        },
-        evaluation.outcome,
-        observations,
-        description,
-    )
+            evaluation.outcome,
+            observations,
+            format!("{} on {}.", rule.title, target.name),
+        )
+    };
+    let whole = keeping(named);
+    if named == 0 || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    // The most named accounts whose result still fits.
+    let (mut fitting, mut over) = (0, named);
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &keeping(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    keeping(fitting)
 }
 
 /// Every result of one run, ready to record.
@@ -102,6 +137,7 @@ pub async fn collect(
         }
         Err(error) => Err(error),
     };
+    let workspace = connection.workspace();
     let mut results = Vec::new();
     for repository in repositories {
         let target = Target {
@@ -124,6 +160,7 @@ pub async fn collect(
         let finished_at = Utc::now();
         for (rule, evaluation) in REPOSITORY_RULES.into_iter().zip(evaluations) {
             results.push(result(
+                workspace,
                 rule,
                 target.clone(),
                 evaluation,
@@ -135,7 +172,9 @@ pub async fn collect(
     if let Ok((credentials, installation)) = &described
         && installation.organization
     {
-        results.extend(organization(transport, credentials, installation, started_at).await);
+        results.extend(
+            organization(workspace, transport, credentials, installation, started_at).await,
+        );
     }
     results
 }
@@ -143,45 +182,30 @@ pub async fn collect(
 /// Every organization rule's result on the installation's organization, in
 /// [`ORGANIZATION_RULES`] order.
 async fn organization(
+    workspace: &str,
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
     started_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
-    let timed_out = || {
-        evaluate::unreadable(Gap::because(
-            crate::connector_contract::CoverageReason::SourceUnavailable,
-        ))
-    };
     let two_factor = tokio::time::timeout(
         PREPARE_TIMEOUT,
         collect::organization(transport, credentials, installation),
     )
     .await
     .map_or_else(
-        |_| timed_out(),
+        |_| evaluate::organization_unreadable(Gap::because(CoverageReason::SourceUnavailable)),
         |facts| evaluate::organization_two_factor(&facts),
     );
-    let accounts: Vec<(RuleIdentity, Evaluation)> = match tokio::time::timeout(
-        PREPARE_TIMEOUT,
-        collect::two_factor_accounts(transport, credentials, installation),
-    )
-    .await
-    {
-        Ok(read) => read
-            .iter()
-            .map(|accounts| {
-                (
-                    account_rule(accounts.kind),
-                    evaluate::two_factor_accounts(accounts),
-                )
-            })
-            .collect(),
-        Err(_) => [MEMBERS_TWO_FACTOR, COLLABORATORS_TWO_FACTOR]
-            .into_iter()
-            .map(|rule| (rule, timed_out()))
-            .collect(),
-    };
+    let accounts = collect::two_factor_accounts(transport, credentials, installation)
+        .await
+        .into_iter()
+        .map(|accounts| {
+            (
+                account_rule(accounts.kind),
+                evaluate::two_factor_accounts(&accounts),
+            )
+        });
     let target = Target {
         id: installation.account_id.to_string(),
         name: installation.account_login.clone(),
@@ -190,7 +214,16 @@ async fn organization(
     [(ORGANIZATION_TWO_FACTOR, two_factor)]
         .into_iter()
         .chain(accounts)
-        .map(|(rule, evaluation)| result(rule, target.clone(), evaluation, started_at, finished_at))
+        .map(|(rule, evaluation)| {
+            result(
+                workspace,
+                rule,
+                target.clone(),
+                evaluation,
+                started_at,
+                finished_at,
+            )
+        })
         .collect()
 }
 

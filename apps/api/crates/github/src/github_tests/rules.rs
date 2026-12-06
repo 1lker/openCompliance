@@ -14,7 +14,7 @@ pub const CONTENTS: &str = "contents";
 pub const ORGANIZATION_ADMINISTRATION: &str = "organization_administration";
 /// Organization "Members": the organization's members and outside collaborators.
 pub const MEMBERS: &str = "members";
-/// Repository "Code scanning alerts": code scanning's setup and analyses.
+/// Repository "Code scanning alerts": the code scanning analyses.
 pub const SECURITY_EVENTS: &str = "security_events";
 
 /// Repository permissions a repository token asks for, when the installation has accepted them.
@@ -118,7 +118,11 @@ pub const ORGANIZATION_TWO_FACTOR: RuleIdentity = rule(
 pub const CODE_SCANNING: RuleIdentity = rule(
     "github.code-scanning-enabled",
     "github.code-scanning-enabled@1",
-    &["metadata:read", "security_events:read"],
+    &[
+        "metadata:read",
+        "administration:read",
+        "security_events:read",
+    ],
     "Code scanning on",
     "Code scanning runs on the default branch of every selected repository.",
 );
@@ -273,13 +277,13 @@ pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
         rule: CODE_SCANNING,
         resource_scope: "The default branch of every repository selected for the GitHub connection.",
-        how_to_fix: "Turn on code scanning default setup in the repository's Code security settings, or run a code scanning workflow on the default branch. When evidence is insufficient, accept the Code scanning alerts (read) permission for the GitHub App; on private and internal repositories code scanning also needs GitHub Code Security.",
+        how_to_fix: "Turn on code scanning default setup in the repository's Code security settings, or run a code scanning workflow on the default branch. When evidence is insufficient, accept the Administration (read) permission for the GitHub App, which reads default setup, and Code scanning alerts (read), which lists the analyses; on private and internal repositories code scanning also needs GitHub Code Security.",
         versions: &[RuleVersion {
             version: CODE_SCANNING.version,
-            checks: "Whether code scanning default setup is configured on the repository and, when it is not, whether any code scanning analysis of the default branch exists, as advanced setup uploads them.",
+            checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
             passes_when: "Default setup is configured, or at least one code scanning analysis of the default branch exists.",
             fails_when: "Default setup is not configured and GitHub reports no code scanning analysis of the default branch.",
-            insufficient_when: "Default setup or the analyses could not be read, for example because the GitHub App has not been granted Code scanning alerts (read), code scanning is not available on the plan, or GitHub limited requests.",
+            insufficient_when: "Neither passes and default setup or the analyses could not be read, for example because the GitHub App has not been granted Administration (read) or Code scanning alerts (read), code scanning is not available on the plan, or GitHub limited requests.",
         }],
     },
     CatalogRule {
