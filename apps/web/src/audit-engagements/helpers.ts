@@ -1,4 +1,4 @@
-import { ApiError, decodeSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
+import { ApiError, decodeSelfReported, isCheckStatus, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isPersonOf, peopleOf } from "../people/personRecord";
@@ -257,10 +257,6 @@ function isObservation(value: unknown): value is Observation {
     && typeof value.detail === "string"
     && isTimestamp(value.recordedAt)
     && typeof value.source === "string";
-}
-
-function isCheckStatus(value: unknown): value is Check["status"] {
-  return value === "passed" || value === "failed" || value === "insufficient_evidence";
 }
 
 /** Validates whether an opaque `Receipt.evidence` payload matches the standard `Check` shape. */
