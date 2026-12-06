@@ -30,6 +30,7 @@ use super::{
 };
 
 mod essential_eight;
+mod essential_eight_backup_r2;
 mod resources;
 mod storage;
 use crate::connector_contract::{
@@ -4659,6 +4660,64 @@ fn a_run_that_could_not_open_a_session_records_every_test_as_insufficient() {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
     }
+}
+
+#[tokio::test]
+async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_health() {
+    use crate::connector_contract::health::HealthState;
+
+    let mut fake = healthy();
+    assert!(!fake.ssm_parameters.is_empty());
+    assert!(!fake.has_log_events.is_empty());
+    for value in fake.ssm_parameters.values_mut() {
+        *value = Err(CallError::Denied);
+    }
+    for value in fake.has_log_events.values_mut() {
+        *value = Err(CallError::Denied);
+    }
+    let evaluations = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
+    let (_, cw_eval) = evaluations
+        .iter()
+        .find(|(rule, _)| rule.id == rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id)
+        .expect("cloudwatch app-control evaluation present");
+    assert_eq!(cw_eval.outcome, Outcome::InsufficientEvidence);
+    assert!(
+        cw_eval
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+    let health = super::run_health(None, &evaluations);
+    assert_eq!(
+        health.state,
+        HealthState::Verified,
+        "missing opt-in ssm:GetParameter / logs:FilterLogEvents must never degrade AWS connector health: {health:?}"
+    );
+    assert_eq!(health.reason, None);
+
+    // Denying a required permission (logs:DescribeLogGroups) must still degrade connector health.
+    let mut required_denied = healthy();
+    required_denied
+        .log_groups
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    let degraded_evals = collect::run_all(
+        &required_denied,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
+    let degraded = super::run_health(None, &degraded_evals);
+    assert_eq!(degraded.state, HealthState::Degraded);
+    assert_eq!(degraded.reason, Some(CoverageReason::MissingPermission));
 }
 
 mod settings {

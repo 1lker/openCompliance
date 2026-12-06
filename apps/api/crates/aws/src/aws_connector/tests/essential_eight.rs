@@ -2303,3 +2303,178 @@ async fn unsupported_online_service_runtimes_evaluates_security_hub_controls() {
         Outcome::InsufficientEvidence
     );
 }
+
+// ---------------------------------------------------------------------------
+// P1 regression tests (281-3, 281-4)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_association() {
+    let mut fake = healthy();
+    let mut params = healthy_params();
+    params.app_control_compliance_type = None;
+    params.app_control_association = Some("app-control-wdac".to_owned());
+
+    for region in [EU, US] {
+        fake.ssm_associations.insert(
+            (region.to_owned(), None),
+            page(vec![
+                SsmAssociation {
+                    id: "assoc-wdac".to_owned(),
+                    name: "app-control-wdac".to_owned(),
+                    overview_status: Some("Success".to_owned()),
+                },
+                SsmAssociation {
+                    id: "assoc-inventory".to_owned(),
+                    name: "AWS-GatherSoftwareInventory".to_owned(),
+                    overview_status: Some("Success".to_owned()),
+                },
+            ]),
+        );
+        fake.describe_ssm_association.insert(
+            (region.to_owned(), "assoc-wdac".to_owned()),
+            Ok(SsmAssociation {
+                id: "assoc-wdac".to_owned(),
+                name: "app-control-wdac".to_owned(),
+                overview_status: Some("Success".to_owned()),
+            }),
+        );
+    }
+    fake.compliance_items.insert(
+        (EU.to_owned(), "Association".to_owned(), None),
+        page(vec![
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: LINUX_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: WIN_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+        ]),
+    );
+    // In US, WIN_INSTANCE_ID only has a COMPLIANT Association item from an unrelated
+    // association (AWS-GatherSoftwareInventory), not app-control-wdac.
+    fake.compliance_items.insert(
+        (US.to_owned(), "Association".to_owned(), None),
+        page(vec![
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: LINUX_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: WIN_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+        ]),
+    );
+    assert_eq!(
+        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &params)
+            .await
+            .0,
+        Outcome::Failed,
+        "unrelated compliant Association item must not pass app-control-wdac (281-3)"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_3_ssm_app_control_association_mode_ignores_unrelated_non_compliant_association() {
+    let mut fake = healthy();
+    let mut params = healthy_params();
+    params.app_control_compliance_type = None;
+    params.app_control_association = Some("app-control-wdac".to_owned());
+
+    for region in [EU, US] {
+        fake.ssm_associations.insert(
+            (region.to_owned(), None),
+            page(vec![
+                SsmAssociation {
+                    id: "assoc-wdac".to_owned(),
+                    name: "app-control-wdac".to_owned(),
+                    overview_status: Some("Success".to_owned()),
+                },
+                SsmAssociation {
+                    id: "assoc-agent-update".to_owned(),
+                    name: "AWS-UpdateSSMAgent".to_owned(),
+                    overview_status: Some("Failed".to_owned()),
+                },
+            ]),
+        );
+        fake.describe_ssm_association.insert(
+            (region.to_owned(), "assoc-wdac".to_owned()),
+            Ok(SsmAssociation {
+                id: "assoc-wdac".to_owned(),
+                name: "app-control-wdac".to_owned(),
+                overview_status: Some("Success".to_owned()),
+            }),
+        );
+    }
+    fake.compliance_items.insert(
+        (EU.to_owned(), "Association".to_owned(), None),
+        page(vec![
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: LINUX_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: WIN_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+        ]),
+    );
+    // In US, app-control-wdac is COMPLIANT on both servers while an unrelated association
+    // (AWS-UpdateSSMAgent) reports NON_COMPLIANT on WIN_INSTANCE_ID.
+    fake.compliance_items.insert(
+        (US.to_owned(), "Association".to_owned(), None),
+        page(vec![
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: LINUX_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: WIN_INSTANCE_ID.to_owned(),
+                status: Some("COMPLIANT".to_owned()),
+            },
+            SsmComplianceItem {
+                compliance_type: "Association".to_owned(),
+                resource_id: WIN_INSTANCE_ID.to_owned(),
+                status: Some("NON_COMPLIANT".to_owned()),
+            },
+        ]),
+    );
+    assert_eq!(
+        settled_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &params).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new()),
+        "unrelated non-compliant Association item must not fail app-control-wdac (281-3)"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_4_unsupported_online_service_runtimes_does_not_pass_without_control_enablement() {
+    let mut fake = healthy();
+    fake.hub.insert(US.to_owned(), Ok(true));
+    // Region has a Ready standard (e.g. CIS AWS Foundations Benchmark) that does not enable
+    // Lambda.2, EKS.2, or EKS.9, so GetFindings returns empty.
+    fake.standards
+        .insert((US.to_owned(), None), page(vec![StandardStatus::Ready]));
+    fake.security_hub_runtime_findings
+        .insert((US.to_owned(), None), page(Vec::new()));
+
+    assert_eq!(
+        settled(&fake, rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Complete,
+            Vec::new()
+        ),
+        "must not pass on zero findings without proving Lambda.2, EKS.2, and EKS.9 are enabled (281-4)"
+    );
+}

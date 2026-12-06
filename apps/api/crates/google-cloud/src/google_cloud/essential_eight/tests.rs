@@ -1995,3 +1995,590 @@ async fn malformed_provider_resource_paths_are_rejected_and_never_fetched() {
             || req.url().contains("inject=1")
     }));
 }
+
+// =========================================================================
+// 3. Review r2 P1 regression tests (281-5, 281-6, 281-7)
+// =========================================================================
+
+#[tokio::test]
+async fn p1_281_5_window_unset_skips_entries_list_and_reports_insufficient_evidence() {
+    let source = e8_compliant();
+    let results = run_with(&source, project(), &Parameters::default()).await;
+    assert!(insufficient(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS));
+    assert!(
+        !source
+            .sent()
+            .iter()
+            .any(|req| req.url().contains("entries:list")),
+        "entries:list must not be called when app_control_log_window_hours is unset"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_5_entries_list_filters_window_orders_newest_first_and_stops_early() {
+    let mut source = e8_compliant();
+    let params = full_parameters();
+    let recent_1h = (now() - Duration::hours(1)).to_rfc3339();
+    let recent_2h = (now() - Duration::hours(2)).to_rfc3339();
+    source.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({
+            "entries": [
+                {
+                    "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                    "timestamp": recent_1h,
+                    "jsonPayload": {
+                        "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                        "EventID": 8002
+                    }
+                },
+                {
+                    "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                    "timestamp": recent_1h,
+                    "jsonPayload": {
+                        "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                        "EventID": 3077
+                    }
+                }
+            ],
+            "nextPageToken": "page-2"
+        })),
+    );
+    source.set_post(
+        format!("{LOGGING}/entries:list"),
+        Some("page-2"),
+        Ok(json!({
+            "entries": [{
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": recent_2h,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                    "EventID": 8002
+                }
+            }]
+        })),
+    );
+
+    let results = run_with(&source, project(), &params).await;
+    assert!(passed(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS));
+
+    let sent = source.sent();
+    let entries_bodies: Vec<&Value> = sent
+        .iter()
+        .filter_map(|req| match req {
+            Request::Read { url, body, .. } if url.ends_with("/entries:list") => Some(body),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        entries_bodies.len(),
+        1,
+        "entries:list must stop paginating as soon as allowed and blocked events are observed"
+    );
+    assert_eq!(
+        entries_bodies[0]["orderBy"].as_str(),
+        Some("timestamp desc"),
+        "entries:list must query newest entries first"
+    );
+    let filter = entries_bodies[0]["filter"].as_str().unwrap_or_default();
+    let expected_cutoff =
+        (now() - Duration::hours(24)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    assert!(
+        filter.contains("timestamp >=") && filter.contains(&expected_cutoff),
+        "entries:list filter must bound timestamp to lookback window ({expected_cutoff}), got: {filter}"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_5_ops_agent_windows_event_log_filter_and_channel_classification() {
+    let params = full_parameters();
+    let recent_1h = (now() - Duration::hours(1)).to_rfc3339();
+
+    let mut ops_agent = e8_compliant();
+    ops_agent.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({ "entries": [
+            {
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": recent_1h,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                    "EventID": 8002
+                }
+            },
+            {
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": recent_1h,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                    "EventID": 3077
+                }
+            }
+        ] })),
+    );
+    let results = run_with(&ops_agent, project(), &params).await;
+    assert!(passed(&results, CLOUD_LOGGING_APP_CONTROL_EVENTS));
+
+    let sent = ops_agent.sent();
+    let filter = sent
+        .iter()
+        .find_map(|req| match req {
+            Request::Read { url, body, .. } if url.ends_with("/entries:list") => {
+                body["filter"].as_str()
+            }
+            _ => None,
+        })
+        .unwrap_or_default();
+    assert!(
+        filter.contains("windows_event_log")
+            && filter.contains("jsonPayload.Channel")
+            && filter.contains("Microsoft-Windows-CodeIntegrity")
+            && filter.contains("Microsoft-Windows-AppLocker"),
+        "entries:list filter must match Ops Agent windows_event_log and jsonPayload.Channel, got: {filter}"
+    );
+
+    // Unrelated Windows Event Log channel (Application) sharing EventID 8002 must not count as allowed.
+    let mut unrelated_channel = e8_compliant();
+    unrelated_channel.set_post(
+        format!("{LOGGING}/entries:list"),
+        None,
+        Ok(json!({ "entries": [
+            {
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": recent_1h,
+                "jsonPayload": {
+                    "Channel": "Application",
+                    "EventID": 8002
+                }
+            },
+            {
+                "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+                "timestamp": recent_1h,
+                "jsonPayload": {
+                    "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                    "EventID": 3077
+                }
+            }
+        ] })),
+    );
+    assert!(
+        failed(
+            &run_with(&unrelated_channel, project(), &params).await,
+            CLOUD_LOGGING_APP_CONTROL_EVENTS
+        ),
+        "unrelated Windows Event Log channel must not satisfy allowed execution evidence"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_6_wdac_3076_3089_3099_are_never_classified_as_allowed_events() {
+    let params = full_parameters();
+    let recent_1h = (now() - Duration::hours(1)).to_rfc3339();
+    let log_name = format!("projects/{PROJECT}/logs/windows_event_log");
+    let channel = "Microsoft-Windows-CodeIntegrity/Operational";
+
+    let cases: [(&str, Value); 4] = [
+        (
+            "3077 + paired 3089 signature metadata",
+            json!({ "entries": [
+                { "logName": log_name, "timestamp": recent_1h, "jsonPayload": { "Channel": channel, "EventID": 3077 } },
+                { "logName": log_name, "timestamp": recent_1h, "jsonPayload": { "Channel": channel, "EventID": 3089 } }
+            ] }),
+        ),
+        (
+            "3076 audit-mode block alone",
+            json!({ "entries": [
+                { "logName": log_name, "timestamp": recent_1h, "jsonPayload": { "Channel": channel, "EventID": 3076 } }
+            ] }),
+        ),
+        (
+            "3076 audit-mode block + 3077 enforced block",
+            json!({ "entries": [
+                { "logName": log_name, "timestamp": recent_1h, "jsonPayload": { "Channel": channel, "EventID": 3076 } },
+                { "logName": log_name, "timestamp": recent_1h, "jsonPayload": { "Channel": channel, "EventID": 3077 } }
+            ] }),
+        ),
+        (
+            "3077 enforced block + 3099 policy refreshed",
+            json!({ "entries": [
+                { "logName": log_name, "timestamp": recent_1h, "jsonPayload": { "Channel": channel, "EventID": 3077 } },
+                { "logName": log_name, "timestamp": recent_1h, "jsonPayload": { "Channel": channel, "EventID": 3099 } }
+            ] }),
+        ),
+    ];
+
+    for (label, payload) in cases {
+        let mut source = e8_compliant();
+        source.set_post(format!("{LOGGING}/entries:list"), None, Ok(payload));
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "WDAC case '{label}' must fail without genuine allowed-execution evidence"
+        );
+    }
+}
+
+#[tokio::test]
+async fn p1_281_6_required_sink_and_unrelated_filter_sinks_do_not_count() {
+    let params = full_parameters();
+    let recent_1h = (now() - Duration::hours(1)).to_rfc3339();
+    let valid_entries = json!({ "entries": [
+        {
+            "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+            "timestamp": recent_1h,
+            "jsonPayload": {
+                "Channel": "Microsoft-Windows-AppLocker/EXE and DLL",
+                "EventID": 8002
+            }
+        },
+        {
+            "logName": format!("projects/{PROJECT}/logs/windows_event_log"),
+            "timestamp": recent_1h,
+            "jsonPayload": {
+                "Channel": "Microsoft-Windows-CodeIntegrity/Operational",
+                "EventID": 3077
+            }
+        }
+    ] });
+
+    let invalid_sink_cases: [(&str, Value); 4] = [
+        (
+            "only _Required enabled while _Default disabled",
+            json!({ "sinks": [
+                {
+                    "name": "_Required",
+                    "disabled": false,
+                    "filter": "LOG_ID(\"cloudaudit.googleapis.com/activity\") OR LOG_ID(\"cloudaudit.googleapis.com/system_event\")"
+                },
+                {
+                    "name": "_Default",
+                    "disabled": true,
+                    "filter": ""
+                }
+            ] }),
+        ),
+        (
+            "_Required never counts even with omitted filter",
+            json!({ "sinks": [
+                { "name": "_Required", "disabled": false }
+            ] }),
+        ),
+        (
+            "custom sink restricted solely to Cloud Audit Logs",
+            json!({ "sinks": [
+                {
+                    "name": "audit-only-siem",
+                    "disabled": false,
+                    "filter": "logName:\"cloudaudit.googleapis.com\""
+                }
+            ] }),
+        ),
+        (
+            "custom sink restricted solely to unrelated resource type",
+            json!({ "sinks": [
+                {
+                    "name": "gke-only-siem",
+                    "disabled": false,
+                    "filter": "resource.type=\"k8s_cluster\""
+                }
+            ] }),
+        ),
+    ];
+
+    for (label, sinks_payload) in invalid_sink_cases {
+        let mut source = e8_compliant();
+        source.set(format!("{LOGGING}/projects/{PROJECT}/sinks"), Ok(sinks_payload));
+        source.set_post(
+            format!("{LOGGING}/entries:list"),
+            None,
+            Ok(valid_entries.clone()),
+        );
+        assert!(
+            failed(
+                &run_with(&source, project(), &params).await,
+                CLOUD_LOGGING_APP_CONTROL_EVENTS
+            ),
+            "sink case '{label}' must fail because no enabled sink routes application control logs"
+        );
+    }
+
+    // Standard GCP _Default sink excluding only audit logs must still count and pass.
+    let mut default_sink = e8_compliant();
+    default_sink.set(
+        format!("{LOGGING}/projects/{PROJECT}/sinks"),
+        Ok(json!({ "sinks": [
+            {
+                "name": "_Required",
+                "disabled": false,
+                "filter": "LOG_ID(\"cloudaudit.googleapis.com/activity\")"
+            },
+            {
+                "name": "_Default",
+                "disabled": false,
+                "filter": "NOT LOG_ID(\"cloudaudit.googleapis.com/activity\") AND NOT LOG_ID(\"externalaudit.googleapis.com/activity\") AND NOT LOG_ID(\"cloudaudit.googleapis.com/system_event\") AND NOT LOG_ID(\"externalaudit.googleapis.com/system_event\") AND NOT LOG_ID(\"cloudaudit.googleapis.com/access_transparency\") AND NOT LOG_ID(\"externalaudit.googleapis.com/access_transparency\")"
+            }
+        ] })),
+    );
+    default_sink.set_post(format!("{LOGGING}/entries:list"), None, Ok(valid_entries));
+    assert!(passed(
+        &run_with(&default_sink, project(), &params).await,
+        CLOUD_LOGGING_APP_CONTROL_EVENTS
+    ));
+}
+
+#[tokio::test]
+async fn p1_281_7_osconfig_proto3_omitted_fix_ids_are_unfixable_and_items_fix_is_enforced() {
+    let params = full_parameters();
+    let vuln_url =
+        format!("{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/vulnerabilityReports");
+    let overdue_time = (now() - Duration::days(45)).to_rfc3339();
+    let recent_update = now().to_rfc3339();
+
+    // Proto3 JSON omits empty `availableInventoryItemIds`: unfixable CVE must NOT fail.
+    let mut omitted_fix = e8_compliant();
+    omitted_fix.set(
+        vuln_url.as_str(),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": [{
+                    "createTime": overdue_time,
+                    "installedInventoryItemIds": ["pkg-installed-1"],
+                    "details": { "cve": "CVE-2026-7001", "severity": "CRITICAL" }
+                }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    assert!(
+        passed(
+            &run_with(&omitted_fix, project(), &params).await,
+            VM_OS_VULNERABILITY_REMEDIATION_SLA
+        ),
+        "overdue CVE with proto3-omitted availableInventoryItemIds must be treated as unfixable"
+    );
+
+    // v1 `items[]` without `availableInventoryItemId`: unfixable CVE must NOT fail.
+    let mut items_no_fix = e8_compliant();
+    items_no_fix.set(
+        vuln_url.as_str(),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": [{
+                    "createTime": overdue_time,
+                    "items": [{ "installedInventoryItemId": "pkg-installed-1" }],
+                    "details": { "cve": "CVE-2026-7002", "severity": "CRITICAL" }
+                }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    assert!(
+        passed(
+            &run_with(&items_no_fix, project(), &params).await,
+            VM_OS_VULNERABILITY_REMEDIATION_SLA
+        ),
+        "overdue CVE with items[] lacking availableInventoryItemId must be treated as unfixable"
+    );
+
+    // v1 `items[].availableInventoryItemId` populated with legacy `availableInventoryItemIds: []`: MUST fail.
+    let mut items_with_fix = e8_compliant();
+    items_with_fix.set(
+        vuln_url.as_str(),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": [{
+                    "createTime": (now() - Duration::hours(49)).to_rfc3339(),
+                    "availableInventoryItemIds": [],
+                    "items": [{
+                        "installedInventoryItemId": "pkg-installed-1",
+                        "availableInventoryItemId": "pkg-fix-1"
+                    }],
+                    "details": { "cve": "CVE-2026-7003", "severity": "CRITICAL" }
+                }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    assert!(
+        failed(
+            &run_with(&items_with_fix, project(), &params).await,
+            VM_OS_VULNERABILITY_REMEDIATION_SLA
+        ),
+        "overdue CVE with items[].availableInventoryItemId must fail SLA check"
+    );
+
+    // Pure v1 `items[].availableInventoryItemId` populated with deprecated `availableInventoryItemIds` omitted: MUST fail.
+    let mut items_only_fix = e8_compliant();
+    items_only_fix.set(
+        vuln_url.as_str(),
+        Ok(json!({ "vulnerabilityReports": [
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": [{
+                    "createTime": (now() - Duration::hours(49)).to_rfc3339(),
+                    "items": [{
+                        "installedInventoryItemId": "pkg-installed-1",
+                        "availableInventoryItemId": "pkg-fix-2"
+                    }],
+                    "details": { "cve": "CVE-2026-7004", "severity": "CRITICAL" }
+                }]
+            },
+            {
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/vulnerabilityReport"),
+                "updateTime": recent_update,
+                "vulnerabilities": []
+            }
+        ] })),
+    );
+    assert!(
+        failed(
+            &run_with(&items_only_fix, project(), &params).await,
+            VM_OS_VULNERABILITY_REMEDIATION_SLA
+        ),
+        "overdue CVE with pure v1 items[].availableInventoryItemId must fail SLA check"
+    );
+}
+
+#[tokio::test]
+async fn p1_281_7_scc_proto3_omitted_upstream_fix_and_non_cve_findings() {
+    let params = full_parameters();
+    let scc_url = format!(
+        "{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"
+    );
+
+    // Proto3 JSON omits `upstreamFixAvailable: false` on CVE findings -> unfixable, must PASS.
+    let mut omitted_fix = e8_compliant();
+    omitted_fix.set(
+        scc_url.as_str(),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": "f-unfixable-proto3",
+                "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/api"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "CRITICAL",
+                "createTime": (now() - Duration::days(40)).to_rfc3339(),
+                "vulnerability": {
+                    "cve": {
+                        "id": "CVE-2026-7771"
+                    }
+                }
+            }
+        }] })),
+    );
+    assert!(
+        passed(
+            &run_with(&omitted_fix, project(), &params).await,
+            SCC_VULNERABILITY_SLA
+        ),
+        "CVE finding with proto3-omitted upstreamFixAvailable and no fixedPackage must be treated as unfixable"
+    );
+
+    // CVE finding with omitted `upstreamFixAvailable` but populated `fixedPackage` -> fixable and overdue, must FAIL.
+    let mut fixed_pkg = e8_compliant();
+    fixed_pkg.set(
+        scc_url.as_str(),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": "f-fixed-package",
+                "resourceName": format!("//run.googleapis.com/projects/{PROJECT}/locations/{LOCATION}/services/api"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "CRITICAL",
+                "createTime": (now() - Duration::hours(49)).to_rfc3339(),
+                "vulnerability": {
+                    "cve": {
+                        "id": "CVE-2026-7772"
+                    },
+                    "fixedPackage": {
+                        "packageName": "openssl",
+                        "packageType": "OS",
+                        "packageVersion": "3.0.15-1"
+                    }
+                }
+            }
+        }] })),
+    );
+    assert!(
+        failed(
+            &run_with(&fixed_pkg, project(), &params).await,
+            SCC_VULNERABILITY_SLA
+        ),
+        "overdue CVE finding with fixedPackage metadata must fail SLA check"
+    );
+
+    // Non-CVE Web Security Scanner XSS finding overdue (>14 days) -> must FAIL (not InsufficientEvidence).
+    let mut non_cve_overdue = e8_compliant();
+    non_cve_overdue.set(
+        scc_url.as_str(),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": "f-wss-xss-overdue",
+                "category": "XSS_SCRIPTING",
+                "resourceName": format!("//websecurityscanner.googleapis.com/projects/{PROJECT}/scanConfigs/daily-web"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "HIGH",
+                "createTime": (now() - Duration::days(15)).to_rfc3339()
+            }
+        }] })),
+    );
+    assert!(
+        failed(
+            &run_with(&non_cve_overdue, project(), &params).await,
+            SCC_VULNERABILITY_SLA
+        ),
+        "overdue non-CVE VULNERABILITY finding must fail SLA check instead of InsufficientEvidence"
+    );
+
+    // Non-CVE Web Security Scanner XSS finding within 14-day SLA -> must PASS.
+    let mut non_cve_fresh = e8_compliant();
+    non_cve_fresh.set(
+        scc_url.as_str(),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": "f-wss-xss-fresh",
+                "category": "XSS_SCRIPTING",
+                "resourceName": format!("//websecurityscanner.googleapis.com/projects/{PROJECT}/scanConfigs/daily-web"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "VULNERABILITY",
+                "severity": "HIGH",
+                "createTime": (now() - Duration::days(3)).to_rfc3339()
+            }
+        }] })),
+    );
+    assert!(
+        passed(
+            &run_with(&non_cve_fresh, project(), &params).await,
+            SCC_VULNERABILITY_SLA
+        ),
+        "non-CVE VULNERABILITY finding within SLA must pass"
+    );
+}

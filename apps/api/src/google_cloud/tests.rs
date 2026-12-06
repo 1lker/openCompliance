@@ -1281,6 +1281,179 @@ async fn in_organization_scope_verify_checks_the_policy_permissions_on_each_fold
     );
 }
 
+fn parse_gcp_setup_script_grants(
+    script: &str,
+) -> (
+    std::collections::BTreeSet<String>,
+    std::collections::BTreeSet<String>,
+) {
+    let mut predefined_roles = std::collections::BTreeSet::new();
+    let mut custom_permissions = std::collections::BTreeSet::new();
+    for line in script.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let code = trimmed.split(" #").next().unwrap_or(trimmed);
+        for token in code.split(|ch: char| {
+            ch.is_whitespace() || matches!(ch, '"' | '\'' | '(' | ')' | ',' | '=' | ';')
+        }) {
+            if token.starts_with("roles/") {
+                if token != "roles/iam.serviceAccountTokenCreator" {
+                    predefined_roles.insert(token.to_owned());
+                }
+                continue;
+            }
+            let parts: Vec<&str> = token.split('.').collect();
+            if parts.len() == 3
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric()))
+                && !matches!(
+                    parts[2],
+                    "com" | "sh" | "json" | "org" | "net" | "example" | "name"
+                )
+            {
+                custom_permissions.insert(token.to_owned());
+            }
+        }
+    }
+    (predefined_roles, custom_permissions)
+}
+
+fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'static str]> {
+    Some(match role {
+        "roles/iam.securityReviewer" => &[
+            "resourcemanager.projects.getIamPolicy",
+            "resourcemanager.folders.getIamPolicy",
+            "resourcemanager.organizations.getIamPolicy",
+            "resourcemanager.projects.list",
+            "resourcemanager.folders.list",
+            "iam.serviceAccounts.list",
+            "iam.serviceAccountKeys.list",
+            "storage.buckets.list",
+            "storage.buckets.getIamPolicy",
+            "compute.networks.list",
+            "compute.firewalls.list",
+            "cloudsql.instances.list",
+        ],
+        "roles/osconfig.viewer" => &[
+            "osconfig.vulnerabilityReports.list",
+            "osconfig.inventories.list",
+            "osconfig.osPolicyAssignments.list",
+            "osconfig.osPolicyAssignmentReports.list",
+        ],
+        "roles/securitycenter.findingsViewer" => &["securitycenter.findings.list"],
+        "roles/serviceusage.serviceUsageViewer" => &["serviceusage.services.list"],
+        "roles/cloudfunctions.viewer" => &["cloudfunctions.functions.list"],
+        "roles/appengine.appViewer" => &["appengine.services.list", "appengine.versions.list"],
+        "roles/container.clusterViewer" => &["container.clusters.list"],
+        _ => return None,
+    })
+}
+
+struct DefaultRoleIamFetch {
+    inner: Recorded,
+    granted: std::collections::BTreeSet<String>,
+}
+
+impl Fetch for DefaultRoleIamFetch {
+    async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
+        if let Request::Read { url, body, .. } = &request
+            && url.ends_with(":testIamPermissions")
+        {
+            let permitted: Vec<String> = body["permissions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|perm| self.granted.contains(*perm))
+                .map(str::to_owned)
+                .collect();
+            self.inner.requests.lock().unwrap().push(request);
+            return Ok(json!({ "permissions": permitted }));
+        }
+        self.inner.fetch(request).await
+    }
+}
+
+#[tokio::test]
+async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_entries() {
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("workspace root");
+    let script = std::fs::read_to_string(repo_root.join("deploy/gcp/setup-read-only.sh"))
+        .expect("read deploy/gcp/setup-read-only.sh");
+    let (predefined_roles, custom_permissions) = parse_gcp_setup_script_grants(&script);
+    assert!(
+        !predefined_roles.is_empty(),
+        "setup script must grant predefined read-only roles"
+    );
+    assert!(
+        !custom_permissions.contains("logging.logEntries.list"),
+        "default setup script must keep opt-in logging.logEntries.list out"
+    );
+
+    let mut granted = custom_permissions;
+    for role in &predefined_roles {
+        let perms = documented_non_data_gcp_role_permissions(role).unwrap_or_else(|| {
+            panic!("unexpected or data-access role in setup-read-only.sh: {role}")
+        });
+        granted.extend(perms.iter().map(|perm| (*perm).to_owned()));
+    }
+
+    // Project scope verification with default unset opt-in settings.
+    let project_scope = Scope::Projects(vec![PROJECT.into()]);
+    let fetch = DefaultRoleIamFetch {
+        inner: compliant(),
+        granted: granted.clone(),
+    };
+    let (projects, complete) = verify_with(&fetch, &project_scope).await;
+    assert!(complete);
+    let value = serde_json::to_value(&projects).unwrap();
+    assert_eq!(value[0]["reachable"], true);
+    assert_eq!(
+        value[0]["missingPermissions"],
+        json!([]),
+        "default setup-read-only.sh roles must satisfy Verify in project scope"
+    );
+    let probed_log_entries = fetch.inner.sent().into_iter().any(|request| {
+        matches!(
+            request,
+            Request::Read { url, body, .. }
+                if url.ends_with(":testIamPermissions")
+                    && body["permissions"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|p| p.as_str() == Some("logging.logEntries.list"))
+        )
+    });
+    assert!(
+        !probed_log_entries,
+        "Verify must not probe opt-in logging.logEntries.list when window setting is unset"
+    );
+
+    // Organization scope verification with default unset opt-in settings.
+    let org_scope = Scope::Organization("1234".into());
+    let mut org_inner = compliant();
+    organization(&mut org_inner);
+    let org_fetch = DefaultRoleIamFetch {
+        inner: org_inner,
+        granted,
+    };
+    let (org_projects, org_complete) = verify_with(&org_fetch, &org_scope).await;
+    assert!(org_complete);
+    let org_value = serde_json::to_value(&org_projects).unwrap();
+    assert_eq!(org_value[0]["reachable"], true);
+    assert_eq!(
+        org_value[0]["missingPermissions"],
+        json!([]),
+        "default setup-read-only.sh roles must satisfy Verify in organization scope"
+    );
+}
+
 #[test]
 fn every_rule_is_read_only_and_in_the_catalog() {
     for rule in RULES {

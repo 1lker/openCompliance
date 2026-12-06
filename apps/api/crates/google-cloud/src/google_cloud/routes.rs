@@ -633,3 +633,35 @@ pub async fn configure_schedule(
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(connection))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{CoverageReason, HealthState, ProjectAccess, verified_health};
+
+    #[test]
+    fn p1_281_8_gcp_missing_opt_in_log_entries_permission_never_degrades_verify_health() {
+        let opt_in_only = vec![ProjectAccess {
+            project_id: "northwind-prod-421".to_owned(),
+            project_name: "Northwind production".to_owned(),
+            reachable: true,
+            missing_permissions: vec!["logging.logEntries.list".to_owned()],
+        }];
+        let healthy = verified_health(&opt_in_only, true);
+        assert_eq!(
+            healthy.state,
+            HealthState::Verified,
+            "missing opt-in logging.logEntries.list must never degrade GCP connector health: {healthy:?}"
+        );
+        assert_eq!(healthy.reason, None);
+
+        let required_missing = vec![ProjectAccess {
+            project_id: "northwind-prod-421".to_owned(),
+            project_name: "Northwind production".to_owned(),
+            reachable: true,
+            missing_permissions: vec!["logging.sinks.list".to_owned()],
+        }];
+        let degraded = verified_health(&required_missing, true);
+        assert_eq!(degraded.state, HealthState::Degraded);
+        assert_eq!(degraded.reason, Some(CoverageReason::MissingPermission));
+    }
+}
