@@ -2343,6 +2343,7 @@ enum FilterExpr {
     Or(Vec<FilterExpr>),
     Not(Box<FilterExpr>),
     LogId(String),
+    Exists(String),
     Compare {
         field: String,
         op: FilterOp,
@@ -2551,15 +2552,41 @@ impl FilterParser {
         self.depth = self.depth.saturating_sub(1);
     }
 
-    fn take_string(&mut self) -> Option<String> {
+    fn take_value(&mut self) -> Option<(String, bool)> {
         match self.tokens.get(self.pos)? {
-            FilterToken::Word(s) | FilterToken::Quoted(s) => {
+            FilterToken::Word(s) => {
                 let owned = s.clone();
                 self.pos += 1;
-                Some(owned)
+                Some((owned, false))
+            }
+            FilterToken::Quoted(s) => {
+                let owned = s.clone();
+                self.pos += 1;
+                Some((owned, true))
             }
             _ => None,
         }
+    }
+
+    // Cloud Logging query language field-existence (`:*`) vs literal quoted `"*"`:
+    // Unquoted `field:*` tests explicit field presence (`#missing_fields`); `*` is a special
+    // character that must be double-quoted to search for a literal asterisk (`Values and
+    // conversions`), so any other unquoted `*` fails closed as unparseable.
+    // Reference: https://cloud.google.com/logging/docs/view/logging-query-language#missing_fields
+    fn build_comparison(
+        field: String,
+        op: FilterOp,
+        value: String,
+        is_quoted: bool,
+    ) -> Option<FilterExpr> {
+        if !is_quoted && value.contains('*') {
+            return if op == FilterOp::Has && value == "*" {
+                Some(FilterExpr::Exists(field))
+            } else {
+                None
+            };
+        }
+        Some(FilterExpr::Compare { field, op, value })
     }
 
     // Cloud Logging query language Boolean operator precedence (highest to lowest):
@@ -2638,7 +2665,7 @@ impl FilterParser {
                 let func_name = name.clone();
                 self.pos += 2;
                 if func_name.eq_ignore_ascii_case("LOG_ID") {
-                    let arg = self.take_string()?;
+                    let (arg, _) = self.take_value()?;
                     if self.peek() != Some(&FilterToken::RParen) {
                         return None;
                     }
@@ -2658,12 +2685,15 @@ impl FilterParser {
                 }
             }
             FilterToken::Word(_) | FilterToken::Quoted(_) => {
-                let field = self.take_string()?;
+                let (field, field_quoted) = self.take_value()?;
                 let next_op = match self.peek() {
                     Some(FilterToken::Op(op)) => Some(*op),
                     _ => None,
                 };
                 if let Some(op) = next_op {
+                    if !field_quoted && field.contains('*') {
+                        return None;
+                    }
                     self.pos += 1;
                     if self.peek() == Some(&FilterToken::LParen) {
                         self.pos += 1;
@@ -2674,8 +2704,8 @@ impl FilterParser {
                         self.pos += 1;
                         Some(expr)
                     } else {
-                        let value = self.take_string()?;
-                        Some(FilterExpr::Compare { field, op, value })
+                        let (value, is_quoted) = self.take_value()?;
+                        Self::build_comparison(field, op, value, is_quoted)
                     }
                 } else {
                     Some(FilterExpr::Unknown)
@@ -2748,12 +2778,8 @@ impl FilterParser {
                 inner
             }
             FilterToken::Word(_) | FilterToken::Quoted(_) => {
-                let value = self.take_string()?;
-                FilterExpr::Compare {
-                    field: field.to_owned(),
-                    op,
-                    value,
-                }
+                let (value, is_quoted) = self.take_value()?;
+                Self::build_comparison(field.to_owned(), op, value, is_quoted)?
             }
             _ => return None,
         };
@@ -2937,6 +2963,11 @@ fn eval_log_filter(expr: &FilterExpr, probe: &LogProbe, project_id: &str) -> Tri
         FilterExpr::LogId(raw) => {
             Tri::from_bool(normalize_log_id(raw) == normalize_log_id(probe.log_id))
         }
+        FilterExpr::Exists(field) => match lookup_probe_field(field, probe) {
+            ProbeField::Present(_) => Tri::True,
+            ProbeField::Missing => Tri::False,
+            ProbeField::Defaultable(_) | ProbeField::Unknown => Tri::Unknown,
+        },
         FilterExpr::Compare { field, op, value } => match lookup_probe_field(field, probe) {
             ProbeField::Present(field_value) | ProbeField::Defaultable(field_value) => {
                 eval_field_compare(field_value, *op, value, project_id)
