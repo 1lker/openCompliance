@@ -244,22 +244,32 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
     json: {
       access: reviewer,
       engagement: openEngagement,
+      reviewers: [],
       selections: [
         { kind: "check", checkId: pinnedCheck.id, evidenceRevisionDigest: digestPinned, title: pinnedCheck.title },
         { kind: "check", checkId: pinnedCustomCheck.id, evidenceRevisionDigest: digestCustom, title: pinnedCustomCheck.title },
       ],
+      reviewSummary: { accepted: 0, waitingForReview: 2, flagged: 0 },
     },
   }));
   await page.route("**/api/audit-engagements/eng-2", (route) => route.fulfill({
-    json: { access: reviewer, engagement: secondOpenEngagement, selections: [] },
+    json: {
+      access: reviewer,
+      engagement: secondOpenEngagement,
+      reviewers: [],
+      selections: [],
+      reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
+    },
   }));
   await page.route("**/api/audit-engagements/eng-closed", (route) => route.fulfill({
     json: {
       access: reviewer,
       engagement: completedEngagement,
+      reviewers: [],
       selections: [
         { kind: "check", checkId: "github-approval-5e02", evidenceRevisionDigest: digestClosed, title: "Closed PR #183" },
       ],
+      reviewSummary: { accepted: 1, waitingForReview: 0, flagged: 0 },
     },
   }));
   await page.route(`**/api/audit-engagements/eng-1/checks/${pinnedCheck.id}/revisions/*`, (route) => route.fulfill({
@@ -339,9 +349,11 @@ test("a reviewer's custom rule result links to its pinned item inside their enga
     json: {
       access: reviewer,
       engagement: openEngagement,
+      reviewers: [],
       selections: [
         { kind: "check", checkId: pinnedCustomCheck.id, evidenceRevisionDigest: digestCustom, title: pinnedCustomCheck.title },
       ],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
     },
   }));
   await page.route(`**/api/audit-engagements/eng-1/checks/${pinnedCustomCheck.id}/revisions/*`, (route) => route.fulfill({

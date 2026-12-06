@@ -35,8 +35,8 @@ export function EngagementsSkeleton({ label = "Loading audit engagements" }: { l
             <VStack key={index} gap={3}>
               {index > 0 && <Divider />}
               <VStack gap={1.5}>
-                <SkeletonBlock width={index % 2 === 0 ? "min(60%, 18rem)" : "min(48%, 14rem)"} height={4} />
-                <SkeletonBlock width={index % 2 === 0 ? "min(42%, 12rem)" : "min(36%, 10rem)"} height={3} />
+                <SkeletonBlock width={index % 2 === 0 ? "60%" : "48%"} height={4} />
+                <SkeletonBlock width={index % 2 === 0 ? "42%" : "36%"} height={3} />
               </VStack>
             </VStack>
           ))}
@@ -54,18 +54,18 @@ export function EngagementRecordSkeleton({ label = "Loading engagement details" 
       <div aria-busy="true">
         <VStack aria-hidden="true" gap={5}>
           <VStack gap={2}>
-            <SkeletonBlock width="min(70%, 18rem)" height={6} />
-            <SkeletonBlock width="min(40%, 10rem)" height={4} />
+            <SkeletonBlock width="70%" height={6} />
+            <SkeletonBlock width="40%" height={4} />
           </VStack>
           <SkeletonBlock width="100%" height={12} radius={2} />
           <Divider />
           <VStack gap={2}>
-            <SkeletonBlock width="min(45%, 10rem)" height={5} />
+            <SkeletonBlock width="45%" height={5} />
             <SkeletonBlock width="100%" height={10} radius={2} />
           </VStack>
           <Divider />
           <VStack gap={2}>
-            <SkeletonBlock width="min(50%, 12rem)" height={5} />
+            <SkeletonBlock width="50%" height={5} />
             <SkeletonBlock width="100%" height={10} radius={2} />
           </VStack>
         </VStack>

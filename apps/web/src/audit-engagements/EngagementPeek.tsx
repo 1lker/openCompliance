@@ -15,6 +15,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
+import { withRequestTimeout } from "../requestTimeout";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
@@ -77,7 +78,7 @@ export function EngagementPeek({
 
     void getAuditEngagement(
       peekId,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      withRequestTimeout(controller.signal),
     ).then(
       (detail) => {
         if (controller.signal.aborted) return;

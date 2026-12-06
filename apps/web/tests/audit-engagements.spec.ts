@@ -898,6 +898,7 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
     disposition: null,
     message: "Confirm scope of external report.",
     authorMemberId: "auditor",
+    authorDisplayName: "Daniel Okafor",
     authorRole: "reviewer",
     recordedAt: "2026-01-15T11:00:00Z",
   };
@@ -925,6 +926,7 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
         engagement,
         reviewers: [],
         selections: [pinnedCheck, pinnedReport],
+        reviewSummary: { accepted: 0, waitingForReview: 2, flagged: 0 },
         githubWindowSample,
       },
     });
@@ -1086,7 +1088,13 @@ test("shows a record-shaped loading skeleton without register header flash while
     json: { access: operatorAccess, engagements: [engagement], nextAfter: null },
   }));
   await page.route("**/api/audit-engagements/eng-record-skeleton", (route) => route.fulfill({
-    json: { access: operatorAccess, engagement, reviewers: [], selections: [pinnedCheck] },
+    json: {
+      access: operatorAccess,
+      engagement,
+      reviewers: [],
+      selections: [pinnedCheck],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
+    },
   }));
   await page.route("**/api/audit-engagements/eng-record-skeleton/checks/check-1/revisions/*", (route) => route.fulfill({
     json: {

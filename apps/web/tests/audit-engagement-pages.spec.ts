@@ -113,10 +113,17 @@ test("operator opens engagements via peek then full record page, pages with Pagi
         },
       ],
       selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
     },
   }));
   await page.route("**/api/audit-engagements/eng-both", (route) => route.fulfill({
-    json: { access: operator, engagement: completedAndRevoked, reviewers: [], selections: [] },
+    json: {
+      access: operator,
+      engagement: completedAndRevoked,
+      reviewers: [],
+      selections: [],
+      reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
+    },
   }));
   await page.route("**/api/audit-engagements/*/checks/*/revisions/*", (route) => route.fulfill({
     json: { access: operator, evidenceRevisionDigest: digestA, captureDigest: null, evidence: sampleCheck, exception: null, coveredBy: null },
@@ -205,7 +212,13 @@ test("reviewer start list rows are real links with period and review counts and 
     });
   });
   await page.route("**/api/audit-engagements/eng-2", (route) => route.fulfill({
-    json: { access: reviewer, engagement: secondEngagement, reviewers: [], selections: [] },
+    json: {
+      access: reviewer,
+      engagement: secondEngagement,
+      reviewers: [],
+      selections: [],
+      reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
+    },
   }));
   await page.route("**/api/audit-engagements/eng-2/feedback*", (route) => route.fulfill({
     json: { access: reviewer, entries: [], nextBefore: null },
@@ -246,6 +259,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
     disposition: null,
     message: "Please confirm branch protection on release branches.",
     authorMemberId: reviewer.memberId,
+    authorDisplayName: "Daniel Okafor",
     author: daniel,
     authorRole: "reviewer",
     recordedAt: "2026-11-10T10:00:00Z",
@@ -259,6 +273,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
       engagement: activeEngagement,
       reviewers: [],
       selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
       githubWindowSample: { window: windowData, samples: [{ checkId: sampleCheck.id, evidenceRevisionDigest: digestA }] },
     },
   }));
@@ -282,6 +297,7 @@ test("feedback ledger moves row actions into MoreMenu and reviewer feedback form
           disposition: body.disposition ?? null,
           message: body.rationale ?? body.prompt ?? null,
           authorMemberId: reviewer.memberId,
+          authorDisplayName: "Daniel Okafor",
           author: daniel,
           authorRole: "reviewer",
           recordedAt: "2026-11-11T10:00:00Z",
@@ -339,7 +355,7 @@ async function mockControlsRoute(page: Page) {
     json: { access: operator, version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] },
   }));
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [] },
+    json: { access: operator, packs: [], nextBefore: null },
   }));
 }
 
@@ -520,10 +536,17 @@ test("Browser Back closes an open peek and never reopens a peek closed via Escap
       engagement: activeEngagement,
       reviewers: [],
       selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
     },
   }));
   await page.route("**/api/audit-engagements/eng-2", (route) => route.fulfill({
-    json: { access: operator, engagement: secondEngagement, reviewers: [], selections: [] },
+    json: {
+      access: operator,
+      engagement: secondEngagement,
+      reviewers: [],
+      selections: [],
+      reviewSummary: { accepted: 0, waitingForReview: 0, flagged: 0 },
+    },
   }));
 
   await page.goto("/controls");
@@ -599,6 +622,7 @@ test("EngagementPeek handles 500 with Retry recovery and 404 with stale row remo
         engagement: activeEngagement,
         reviewers: [],
         selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+        reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
       },
     });
   });
@@ -642,6 +666,7 @@ test("EngagementPeek preserves the Package exported toast when closing the expor
       engagement: activeEngagement,
       reviewers: [],
       selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
     },
   }));
   await page.route("**/api/audit-engagements/eng-1/exports", (route) => route.fulfill({
@@ -693,6 +718,7 @@ test("EngagementPeek Open full record opens in-app on plain click and leaves mod
       engagement: activeEngagement,
       reviewers: [],
       selections: [{ kind: "check", checkId: sampleCheck.id, evidenceRevisionDigest: digestA, title: sampleCheck.title }],
+      reviewSummary: { accepted: 0, waitingForReview: 1, flagged: 0 },
     },
   }));
   await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) => route.fulfill({
