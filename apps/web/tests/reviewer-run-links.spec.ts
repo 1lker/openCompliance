@@ -277,7 +277,7 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
   }));
 
   await page.goto("/tests?rule=github.change-approval");
-  await expect(page.getByRole("heading", { name: "Change approval", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
   // While engagements are loading, never flash a /evidence?check=... link to the reviewer.
   await expect(page.getByText("Pull request #184")).toBeVisible();
   await expect(page.getByRole("link", { name: "Pull request #184" })).toHaveCount(0);
@@ -305,6 +305,22 @@ test("a reviewer's test run link opens the pinned evidence item at its pinned re
   await expect(page.getByRole("heading", { name: openEngagement.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: pinnedCheck.title })).toBeVisible();
   await expect(page.getByText("sha256:aaaaaa…aaaa", { exact: true })).toBeVisible();
+
+  // TestPeek also links pinned runs into the engagement and renders unpinned runs as plain text.
+  await page.goto("/tests?peek=test:github.change-approval");
+  const testPeek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(testPeek.getByRole("link", { name: "Pull request #184" })).toHaveAttribute("href", expectedHref);
+  await expect(testPeek.getByText("Pull request #183")).toBeVisible();
+  await expect(testPeek.getByRole("link", { name: "Pull request #183" })).toHaveCount(0);
+  await expect(testPeek.getByText("Pull request #181")).toBeVisible();
+  await expect(testPeek.getByRole("link", { name: "Pull request #181" })).toHaveCount(0);
+  await testPeek.getByRole("link", { name: "Pull request #184" }).click();
+  await expect(page).toHaveURL((url) =>
+    url.pathname === "/audit-engagements"
+    && url.searchParams.get("engagement") === "eng-1"
+    && url.searchParams.get("item") === "check"
+    && url.searchParams.get("check") === pinnedCheck.id
+    && url.searchParams.get("revision") === digestPinned);
   expect(checkApiReads).toBe(0);
 });
 
@@ -371,6 +387,13 @@ test("an operator's run links stay pointed at Evidence and never read audit enga
   await expect(page.getByRole("link", { name: "Pull request #184" }))
     .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
   await expect(page.getByRole("link", { name: "Pull request #183" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-5e02");
+
+  await page.goto("/tests?peek=test:github.change-approval");
+  const testPeek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(testPeek.getByRole("link", { name: "Pull request #184" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
+  await expect(testPeek.getByRole("link", { name: "Pull request #183" }))
     .toHaveAttribute("href", "/evidence?check=github-approval-5e02");
 
   await page.goto("/tests?custom=backups.restore-tested");
