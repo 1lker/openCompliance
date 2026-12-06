@@ -324,21 +324,20 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
       <ReadinessSummary pack={pack} readiness={readiness.data} failed={readinessFailed} active={missingList ? missing : undefined}
         narrow={narrow} onRetry={() => void readiness.refetch()} />
       {missingList ?? (<>
-      <VStack as="section" gap={2} aria-labelledby="framework-requirements-heading">
-      <Heading id="framework-requirements-heading" level={3} className="framework-requirements-heading">Requirements</Heading>
-      <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
-        <TextInput label="Search requirements" value={query} onChange={setQuery} />
-        <SegmentedControl label="Requirement state" value={filter} onChange={(value) => setFilter(value as Filter)}>
-          <SegmentedControlItem value="all" label="All" />
-          <SegmentedControlItem value="no_control" label="No control" />
-          <SegmentedControlItem value="mapped" label="Mapped" />
-        </SegmentedControl>
-        <Text type="supporting" role="status" className="framework-result-count">
-          {shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}
-        </Text>
-      </HStack>
       <HStack gap={4} className="framework-gap-layout">
-        <VStack gap={2} className="framework-tree">
+        <VStack as="section" gap={2} aria-labelledby="framework-requirements-heading" className="framework-requirements">
+          <Heading id="framework-requirements-heading" level={3}>Requirements</Heading>
+          <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
+            <TextInput label="Search requirements" value={query} onChange={setQuery} />
+            <SegmentedControl label="Requirement state" value={filter} onChange={(value) => setFilter(value as Filter)}>
+              <SegmentedControlItem value="all" label="All" />
+              <SegmentedControlItem value="no_control" label="No control" />
+              <SegmentedControlItem value="mapped" label="Mapped" />
+            </SegmentedControl>
+            <Text type="supporting" role="status" className="framework-result-count">
+              {shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}
+            </Text>
+          </HStack>
           {tree.length ? <TreeList items={tree} density="compact" aria-labelledby="framework-requirements-heading" />
             : <EmptyState title="No requirements match" headingLevel={2}
               actions={<Button label="Clear filters" variant="secondary" onClick={() => { setFilter("all"); setQuery(""); }} />} />}
@@ -375,7 +374,6 @@ export default function GapView({ access, pack, requirement, missing, onNavigate
           </VStack>
         )}
       </HStack>
-      </VStack>
       {view.unmappedCitations.length > 0 && (
         <VStack gap={2} as="section" aria-labelledby="framework-citations-heading">
           <Heading id="framework-citations-heading" level={3}>Unmapped citations</Heading>
