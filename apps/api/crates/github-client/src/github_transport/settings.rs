@@ -158,6 +158,18 @@ impl GitHubTransport {
         (collected.records, failure)
     }
 
+    /// Every page of a settings listing narrowed by `query`, such as an organization's members
+    /// filtered by their two-factor authentication.
+    pub async fn read_setting_pages_where(
+        &self,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> (Vec<Value>, Option<SourceError>) {
+        let (collected, failure) = self.pages_where::<Value>(token, segments, query).await;
+        (collected.records, failure)
+    }
+
     /// Whether the organization requires two-factor authentication, as GraphQL reports it.
     /// https://docs.github.com/en/graphql/reference/objects#organization
     pub async fn organization_requires_two_factor(

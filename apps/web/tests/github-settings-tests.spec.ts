@@ -176,7 +176,10 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
         redirect_url: "https://compliance.example.com/?view=github-connection",
         hook_attributes: { url: "https://compliance.example.com", active: false },
         default_events: [],
-        default_permissions: { metadata: "read", pull_requests: "read", administration: "read", contents: "read", organization_administration: "read" },
+        default_permissions: {
+          metadata: "read", pull_requests: "read", administration: "read", contents: "read", security_events: "read",
+          organization_administration: "read", members: "read",
+        },
       },
     },
   }));
@@ -198,7 +201,8 @@ test("creates the GitHub App from the shipped manifest and shows its key once on
   await drawer.getByRole("button", { name: "Continue to GitHub" }).click();
   await expect.poll(() => posted?.url).toMatch(/^https:\/\/github\.com\/organizations\/northwind\/settings\/apps\/new\?state=/);
   expect(posted?.manifest.default_permissions).toEqual({
-    metadata: "read", pull_requests: "read", administration: "read", contents: "read", organization_administration: "read",
+    metadata: "read", pull_requests: "read", administration: "read", contents: "read", security_events: "read",
+    organization_administration: "read", members: "read",
   });
   expect(posted?.manifest.hook_attributes).toMatchObject({ active: false });
   expect(String(posted?.manifest.redirect_url)).toMatch(/\/github$/);

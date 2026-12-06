@@ -146,8 +146,96 @@ pub(crate) const SECURITY_HUB: RuleIdentity = identity(
     "Security Hub CSPM is on with a ready security standard in every selected Region.",
 );
 
+pub(crate) const CONSOLE_USERS_MFA: RuleIdentity = identity(
+    "aws-iam-console-users-mfa",
+    "aws-iam-console-users-mfa@1",
+    "aws-iam-console-users-mfa",
+    &["iam:GenerateCredentialReport", "iam:GetCredentialReport"],
+    "MFA for IAM users with a console password",
+    "Every IAM user with a console password has MFA.",
+);
+
+pub(crate) const ADMIN_USERS_MFA: RuleIdentity = identity(
+    "aws-iam-admin-users-mfa",
+    "aws-iam-admin-users-mfa@1",
+    "aws-iam-admin-users-mfa",
+    &[
+        "iam:GetAccountAuthorizationDetails",
+        "iam:GenerateCredentialReport",
+        "iam:GetCredentialReport",
+    ],
+    "MFA for IAM administrators",
+    "Every IAM user with administrator rights, directly or through a group, has MFA.",
+);
+
+pub(crate) const FULL_ADMIN_POLICIES: RuleIdentity = identity(
+    "aws-iam-no-full-admin-custom-policies",
+    "aws-iam-no-full-admin-custom-policies@1",
+    "aws-iam-no-full-admin-custom-policies",
+    &["iam:GetAccountAuthorizationDetails"],
+    "No custom policy grants full administrator access",
+    "No customer managed policy in use and no inline policy allows every action on every resource.",
+);
+
+pub(crate) const ADMIN_PORTS: RuleIdentity = identity(
+    "aws-ec2-no-admin-ports-open",
+    "aws-ec2-no-admin-ports-open@1",
+    "aws-ec2-no-admin-ports-open",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeNetworkInterfaces",
+    ],
+    "No remote administration port open to the internet",
+    "No security group allows SSH or RDP from the whole internet in any selected Region.",
+);
+
+pub(crate) const HIGH_RISK_PORTS: RuleIdentity = identity(
+    "aws-ec2-no-high-risk-ports-open",
+    "aws-ec2-no-high-risk-ports-open@1",
+    "aws-ec2-no-high-risk-ports-open",
+    &["ec2:DescribeRegions", "ec2:DescribeSecurityGroupRules"],
+    "No high-risk port open to the internet",
+    "No security group allows a high-risk port from the whole internet in any selected Region.",
+);
+
+pub(crate) const VOLUMES_ENCRYPTED: RuleIdentity = identity(
+    "aws-ec2-ebs-volumes-encrypted",
+    "aws-ec2-ebs-volumes-encrypted@1",
+    "aws-ec2-ebs-volumes-encrypted",
+    &["ec2:DescribeRegions", "ec2:DescribeVolumes"],
+    "Attached EBS volumes encrypted",
+    "Every attached EBS volume in every selected Region is encrypted.",
+);
+
+pub(crate) const PUBLIC_SNAPSHOTS: RuleIdentity = identity(
+    "aws-ec2-ebs-snapshots-not-public",
+    "aws-ec2-ebs-snapshots-not-public@1",
+    "aws-ec2-ebs-snapshots-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSnapshots",
+        "ec2:GetSnapshotBlockPublicAccessState",
+    ],
+    "No public EBS snapshots",
+    "No snapshot of the account can be restored by everyone, and snapshot block public access blocks all sharing in every selected Region.",
+);
+
+pub(crate) const PUBLIC_IMAGES: RuleIdentity = identity(
+    "aws-ec2-no-public-amis",
+    "aws-ec2-no-public-amis@1",
+    "aws-ec2-no-public-amis",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeImages",
+        "ec2:GetImageBlockPublicAccessState",
+    ],
+    "No public AMIs",
+    "No AMI of the account is public, and AMI block public access is on in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub(crate) const ALL: [RuleIdentity; 10] = [
+pub const ALL: [RuleIdentity; 18] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -158,6 +246,14 @@ pub(crate) const ALL: [RuleIdentity; 10] = [
     ACCESS_ANALYZER,
     CONFIG_RECORDER,
     SECURITY_HUB,
+    CONSOLE_USERS_MFA,
+    ADMIN_USERS_MFA,
+    FULL_ADMIN_POLICIES,
+    ADMIN_PORTS,
+    HIGH_RISK_PORTS,
+    VOLUMES_ENCRYPTED,
+    PUBLIC_SNAPSHOTS,
+    PUBLIC_IMAGES,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -305,5 +401,114 @@ pub const CATALOG_SECURITY_HUB: CatalogRule = catalog(
         passes_when: "Every selected Region has Security Hub CSPM enabled with at least one ready standard.",
         fails_when: "Never: Security Hub is a paid service the team may not use.",
         insufficient_when: "Security Hub is not enabled or has no ready standard in a selected Region, or a Region could not be read.",
+    }],
+);
+
+/// When the credential report cannot settle a test.
+const REPORT_FAILURE: &str = "The credential report could not be read or parsed, for example because the role lacks a permission or a service control policy denies it, or IAM was still generating the report when the run's time ran out. A user's row that could not be read leaves the result unproven unless another user already fails.";
+/// When the account's authorization details cannot settle a test.
+const AUTHORIZATION_FAILURE: &str = "The account's authorization details could not be read to the last page, for example because the role lacks a permission or a service control policy denies it, or a policy document could not be parsed. A policy that could not be read leaves the result unproven unless another one already fails.";
+
+pub const CATALOG_CONSOLE_USERS_MFA: CatalogRule = catalog(
+    CONSOLE_USERS_MFA,
+    "Every IAM user of the connected AWS account, root left out.",
+    "Assign an MFA device to each IAM user who signs in to the console, or move people to IAM Identity Center and remove IAM user passwords.",
+    &[RuleVersion {
+        version: "aws-iam-console-users-mfa@1",
+        checks: "The password and MFA columns of every IAM user's row in the credential report, root left out.",
+        passes_when: "Every IAM user with a console password has MFA active, or no IAM user has a console password.",
+        fails_when: "An IAM user has a console password and no active MFA device; the result names each one.",
+        insufficient_when: REPORT_FAILURE,
+    }],
+);
+
+pub const CATALOG_ADMIN_USERS_MFA: CatalogRule = catalog(
+    ADMIN_USERS_MFA,
+    "Every IAM user of the connected AWS account with administrator rights, directly or through a group.",
+    "Require MFA for every administrator, or replace administrator IAM users with IAM Identity Center permission sets.",
+    &[RuleVersion {
+        version: "aws-iam-admin-users-mfa@1",
+        checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each.",
+        passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
+        fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
+        insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
+    }],
+);
+
+pub const CATALOG_FULL_ADMIN_POLICIES: CatalogRule = catalog(
+    FULL_ADMIN_POLICIES,
+    "The customer managed policies attached to an IAM user, group or role of the connected AWS account, and every inline policy.",
+    "Replace full-administrator custom policies with policies scoped to what each principal needs, and keep administrator access in a few named roles.",
+    &[RuleVersion {
+        version: "aws-iam-no-full-admin-custom-policies@1",
+        checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. AWS managed AdministratorAccess is not counted here.",
+        passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
+        fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
+        insufficient_when: AUTHORIZATION_FAILURE,
+    }],
+);
+
+pub const CATALOG_ADMIN_PORTS: CatalogRule = catalog(
+    ADMIN_PORTS,
+    REGION_SCOPE,
+    "Remove the open rule, and reach instances through Systems Manager Session Manager, a VPN or a narrow source range.",
+    &[RuleVersion {
+        version: "aws-ec2-no-admin-ports-open@1",
+        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, including port ranges that contain them, and the network interfaces that use each group it finds.",
+        passes_when: "No security group rule allows port 22 or 3389 from the whole internet in any selected Region.",
+        fails_when: "Such a rule exists; the result names the security group, the rule, the ports and the network interfaces that use the group.",
+        insufficient_when: READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_HIGH_RISK_PORTS: CatalogRule = catalog(
+    HIGH_RISK_PORTS,
+    REGION_SCOPE,
+    "Restrict the rule's source range or remove the rule.",
+    &[RuleVersion {
+        version: "aws-ec2-no-high-risk-ports-open@1",
+        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol.",
+        passes_when: "No security group rule allows one of these ports from the whole internet in any selected Region.",
+        fails_when: "Such a rule exists; the result names the security group, the rule and the ports.",
+        insufficient_when: READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_VOLUMES_ENCRYPTED: CatalogRule = catalog(
+    VOLUMES_ENCRYPTED,
+    REGION_SCOPE,
+    "Snapshot the volume, copy the snapshot with encryption, and replace the volume with one restored from the encrypted copy.",
+    &[RuleVersion {
+        version: "aws-ec2-ebs-volumes-encrypted@1",
+        checks: "The encryption of every EBS volume that is in use in each selected Region.",
+        passes_when: "Every in-use volume is encrypted, or no volume is in use.",
+        fails_when: "An in-use volume is not encrypted; the result names the volume and its instance.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or did not say whether an in-use volume is encrypted. The result names the call and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_PUBLIC_SNAPSHOTS: CatalogRule = catalog(
+    PUBLIC_SNAPSHOTS,
+    REGION_SCOPE,
+    "Remove public sharing from each listed snapshot, and set snapshot block public access to block all sharing in each Region.",
+    &[RuleVersion {
+        version: "aws-ec2-ebs-snapshots-not-public@1",
+        checks: "The account's own EBS snapshots that every AWS account may restore, and the snapshot block public access state, in each selected Region.",
+        passes_when: "No snapshot of the account is restorable by everyone, and block public access blocks all sharing, in every selected Region.",
+        fails_when: "A snapshot is restorable by everyone, or block public access blocks only new sharing (snapshots shared earlier stay public) or is off.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or reported a block public access state it did not document. The result names the call and every Region that could not be read.",
+    }],
+);
+
+pub const CATALOG_PUBLIC_IMAGES: CatalogRule = catalog(
+    PUBLIC_IMAGES,
+    REGION_SCOPE,
+    "Make each listed AMI private, and turn on block public access for AMIs in each Region.",
+    &[RuleVersion {
+        version: "aws-ec2-no-public-amis@1",
+        checks: "The account's own AMIs, disabled and deprecated ones included, that every AWS account may launch, and the AMI block public access state, in each selected Region.",
+        passes_when: "No AMI of the account is public, and AMI block public access is on, in every selected Region.",
+        fails_when: "An AMI of the account is public, or AMI block public access is off.",
+        insufficient_when: "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, AWS did not answer, or reported a block public access state it did not document. The result names the call and every Region that could not be read.",
     }],
 );

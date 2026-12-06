@@ -8,7 +8,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { DateText } from "../ui/DateText";
@@ -16,6 +16,7 @@ import { PolicyDate } from "./dates";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyComparison from "./PolicyComparison";
 import PolicyControls from "./PolicyControls";
+import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyHistory from "./PolicyHistory";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -37,8 +38,10 @@ function mainAction(detail: PolicyDetail): Main {
   return { label: "New draft revision", action: "revise" };
 }
 
-export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
+export default function PolicyRecord({ access, detail, vm, onAccessChange, notice }: {
   access: WorkspaceAccess; detail: PolicyDetail; vm: ViewModel; onAccessChange: (error?: ApiError) => void;
+  /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
+  notice?: ReactNode;
 }) {
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
@@ -48,7 +51,8 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
   const prior = useRef<PolicyAction | undefined>(undefined);
   useLayoutEffect(() => { heading.current?.focus(); }, [detail]);
   useLayoutEffect(() => {
-    if (!action && prior.current) (opener.current ?? heading.current)?.focus();
+    // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
+    if (!action && prior.current) (opener.current?.isConnected ? opener.current : heading.current)?.focus();
     prior.current = action;
   }, [action]);
 
@@ -104,6 +108,12 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange }: {
         </MetadataList>
       </div>
       {error && !action && <Banner status="error" role="alert" title={error} />}
+      {notice && !error && !vm.refusal && !action && notice}
+      {vm.refusal && !action && (
+        <PlaceholderRefusal placeholders={vm.refusal} subject="draft" isOpen
+          description="It cannot be submitted for review until each one is replaced in a new draft revision."
+          endContent={<Button label="New draft revision" variant="secondary" isDisabled={disabled || retired} onClick={(event) => run("revise", event)} />} />
+      )}
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
       <VStack gap={3}>
         <TabList value={tab} onChange={(value) => setTab(value as Section)} hasDivider aria-label="Policy sections">
@@ -150,7 +160,7 @@ function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; de
       onSave={(draft, change) => change && vm.submit({ kind: "revise", base: currentRevision, draft, change })} />;
   }
   if (action === "review") {
-    return <PolicyReviewForm revision={currentRevision} busy={writing} error={error} onCancel={vm.cancel} memberId={access.memberId}
+    return <PolicyReviewForm revision={currentRevision} busy={writing} error={error} refusal={vm.refusal} onCancel={vm.cancel} memberId={access.memberId}
       onSave={(review) => vm.submit({ kind: "review", base: currentRevision, review })} />;
   }
   if (action === "publish") {

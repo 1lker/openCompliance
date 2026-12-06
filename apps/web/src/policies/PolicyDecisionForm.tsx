@@ -7,13 +7,16 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { dateInputFormat } from "./dates";
+import PlaceholderRefusal from "./PlaceholderRefusal";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
 
 type DecisionProps = { revision: PolicyRevision; busy: boolean; error: string; onCancel: () => void };
 type Errors = { decision?: string; reason?: string; effectiveFrom?: string; approver?: string };
 
-export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memberId }: DecisionProps & {
+export function PolicyReviewForm({ revision, busy, error, refusal, onSave, onCancel, memberId }: DecisionProps & {
   memberId: string; onSave: (review: PolicyReview) => void;
+  /** The placeholders the server listed when it refused to approve the revision. */
+  refusal?: string[];
 }) {
   const own = revision.createdByMemberId === memberId;
   const [decision, setDecision] = useState<PolicyReview["decision"]>();
@@ -43,6 +46,10 @@ export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memb
     <FormDrawer title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`}
       submitLabel="Record review" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}
       isDirty={decision !== undefined || reason !== "" || effectiveFrom !== undefined || nextReviewOn !== undefined || singleOperator}>
+      {refusal && (
+        <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
+          description="It cannot be approved until each one is replaced in a new draft revision. A request for changes can still be recorded." />
+      )}
       <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"
         status={errors.decision ? { type: "error", message: errors.decision } : undefined}
         onChange={(value) => setDecision(value as PolicyReview["decision"])}>

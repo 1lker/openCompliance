@@ -147,6 +147,29 @@ pub fn shipped() -> Result<&'static PolicyTemplateLibrary, ApiFailure> {
     })
 }
 
+/// The placeholders of the shipped starter templates that the policy's `texts` (its title, then its
+/// content) still carry, in the order they first appear. Text the operator typed in square brackets
+/// is not a placeholder: only the strings a template declares are.
+pub fn unfilled_placeholders(texts: &[&str]) -> Result<Vec<String>, ApiFailure> {
+    let mut found: Vec<((usize, usize), &str)> = shipped()?
+        .templates
+        .iter()
+        .flat_map(|template| &template.placeholders)
+        .filter_map(|placeholder| {
+            texts.iter().enumerate().find_map(|(index, text)| {
+                text.find(placeholder.as_str())
+                    .map(|at| ((index, at), placeholder.as_str()))
+            })
+        })
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    Ok(found
+        .into_iter()
+        .map(|(_, placeholder)| placeholder.to_owned())
+        .collect())
+}
+
 pub(crate) fn parse(content: &str) -> Result<PolicyTemplateLibrary, Vec<String>> {
     let library = library::require_valid().map_err(|error| vec![error.to_string()])?;
     validate(deserialize(content)?, library, catalogue::all())
@@ -914,5 +937,83 @@ mod tests {
             message.contains(&format!("{id}: invalid source entry")),
             "{message}"
         );
+    }
+
+    fn unfilled(content: &str) -> Vec<String> {
+        unfilled_in(&[content])
+    }
+
+    fn unfilled_in(texts: &[&str]) -> Vec<String> {
+        let Ok(found) = unfilled_placeholders(texts) else {
+            panic!("the shipped templates must load");
+        };
+        found
+    }
+
+    #[test]
+    fn unfilled_placeholders_lists_each_one_still_in_the_text_in_the_order_it_appears() {
+        let set = shipped_set();
+        let template = &set.templates[0];
+        assert_eq!(unfilled(&template.content), {
+            let mut order: Vec<(usize, &String)> = template
+                .placeholders
+                .iter()
+                .map(|placeholder| {
+                    (
+                        template.content.find(placeholder.as_str()).unwrap(),
+                        placeholder,
+                    )
+                })
+                .collect();
+            order.sort();
+            order
+                .into_iter()
+                .map(|(_, placeholder)| placeholder.clone())
+                .collect::<Vec<_>>()
+        });
+        let text = "Acme Ltd, effective [Effective Date], reviewed [Review Interval - set by the operator]; \
+            see [literal text] and [Effective Date] again.";
+        assert_eq!(
+            unfilled(text),
+            [
+                "[Effective Date]",
+                "[Review Interval - set by the operator]"
+            ]
+        );
+    }
+
+    #[test]
+    fn unfilled_placeholders_reads_the_title_before_the_content_and_lists_each_once() {
+        let title = "Incident Response Policy for [Organization Name]";
+        let content = "[Effective Date]: Acme Ltd reports every incident to [Organization Name].";
+        assert_eq!(
+            unfilled_in(&[title, content]),
+            ["[Organization Name]", "[Effective Date]"],
+            "a placeholder in the title is listed, first, and once"
+        );
+        assert_eq!(
+            unfilled_in(&["Incident Response Policy", content]),
+            ["[Effective Date]", "[Organization Name]"],
+            "with the title filled in, the content alone decides the list"
+        );
+        assert_eq!(
+            unfilled_in(&[
+                "Incident Response Policy",
+                "Acme Ltd reports every incident."
+            ]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn unfilled_placeholders_is_empty_once_every_placeholder_is_replaced() {
+        let set = shipped_set();
+        for template in &set.templates {
+            let mut filled = template.content.clone();
+            for placeholder in &template.placeholders {
+                filled = filled.replace(placeholder.as_str(), "Northwind");
+            }
+            assert_eq!(unfilled(&filled), Vec::<String>::new(), "{}", template.id);
+        }
     }
 }

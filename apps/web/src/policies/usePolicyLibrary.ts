@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { refusedPlaceholders } from "./templatesTransport";
 import { knownPublication, listPolicies, readPolicy, stateOfRevision, writePolicy, type KnownPublication, type Policy,
   type PolicyDetail, type PolicyRevision, type PolicyWrite } from "./transport";
 import { useActionToast } from "../ui/feedback";
@@ -32,6 +33,8 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
   const [action, setAction] = useState<PolicyAction>();
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState("");
+  /** The placeholders the server listed when it refused to submit the open draft. */
+  const [refusal, setRefusal] = useState<string[]>();
   const toast = useActionToast();
   const active = useRef<AbortController | null>(null);
   const writePending = useRef(false);
@@ -46,6 +49,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     setPanel({ kind: "closed" });
     setAction(undefined);
     setError("");
+    setRefusal(undefined);
     onAccessChange(failure instanceof ApiError && (failure.status === 401 || failure.status === 403) ? failure : undefined);
   }, [onAccessChange]);
   const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
@@ -63,6 +67,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     writePending.current = mutation;
     setWriting(mutation);
     setError("");
+    setRefusal(undefined);
     void operation(controller.signal).catch((failure: unknown) => {
       if (!controller.signal.aborted && !records.rejectScope(failure)) onFailure(failure);
     }).finally(() => {
@@ -114,7 +119,10 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       }
     }, (failure) => {
       const code = failure instanceof ControlApiError ? failure.code : undefined;
-      if (code === "request_id_reused") {
+      const placeholders = refusedPlaceholders(failure);
+      if (placeholders) {
+        setRefusal(placeholders);
+      } else if (code === "request_id_reused") {
         pendingRequest.current = undefined;
         setError("This request conflicts with a saved operation. Review the details before retrying.");
       } else if (current && (code === "revision_changed" || code === "revision_already_reviewed"
@@ -135,7 +143,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
   }
 
   return {
-    records, panel, action, writing, canChoose, error, submit, rejectScope: records.rejectScope,
+    records, panel, action, writing, canChoose, error, refusal, submit, rejectScope: records.rejectScope,
     select: ({ id, currentRevision, latestPublishedRevision, lastPublishedAt }: Policy) => {
       if (!canChoose) return;
       const prior = "id" in panel && panel.id === id ? panel : undefined;
@@ -146,6 +154,8 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       const publication = known && (!pointer || known.revision >= pointer.revision) ? known : pointer;
       load({ id, minimum: Math.max(currentRevision, prior?.minimum ?? 0, current?.currentRevision.revision ?? 0), publication });
     },
+    /** Opens a draft that was just saved outside the library, as the receipt of the write that made it. */
+    open: (revision: PolicyRevision, message: string) => load({ id: revision.policyId, minimum: revision.revision, receipt: { revision, message } }),
     retry: () => { if (panel.kind === "error" || panel.kind === "stale") load(panel); },
     create: () => {
       if (!canChoose) return;
@@ -153,6 +163,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       active.current = null;
       setAction(undefined);
       setError("");
+      setRefusal(undefined);
       setPanel({ kind: "new" });
     },
     start: (next: PolicyAction) => {
@@ -162,11 +173,13 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       if ((next === "review" && state !== "draft" && state !== "in_review")
         || (next === "publish" && (state !== "approved" || scheduled))) return;
       setError("");
+      setRefusal(undefined);
       setAction(next);
     },
     cancel: () => {
       if (writePending.current) return;
       setError("");
+      setRefusal(undefined);
       setAction(undefined);
       if (panel.kind === "new") setPanel({ kind: "closed" });
     },
@@ -175,6 +188,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       active.current?.abort();
       active.current = null;
       setError("");
+      setRefusal(undefined);
       setAction(undefined);
       setPanel({ kind: "closed" });
     },
