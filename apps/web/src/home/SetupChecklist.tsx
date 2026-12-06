@@ -71,7 +71,7 @@ function frameworksAction(): Action {
 
 /** The first framework count of a step that is not done yet. */
 function firstOpen(step: SetupStep) {
-  return step.counts.find((count) => count.done < count.total && count.framework)?.framework;
+  return step.counts.find((count) => count.done < count.total && count.framework)?.framework ?? undefined;
 }
 
 /** The one action of a step: the page where its work is done. */

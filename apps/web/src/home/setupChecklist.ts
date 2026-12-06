@@ -35,7 +35,7 @@ function isCountValue(value: unknown): value is number {
 function isCount(value: unknown): value is SetupCount {
   if (!isRecord(value) || !isCountValue(value.done) || !isCountValue(value.total) || value.done > value.total) return false;
   const framework = value.framework;
-  return framework === undefined || (isRecord(framework) && (framework.origin === "shipped" || framework.origin === "custom")
+  return framework === undefined || framework === null || (isRecord(framework) && (framework.origin === "shipped" || framework.origin === "custom")
     && typeof framework.framework === "string" && typeof framework.edition === "string" && typeof framework.name === "string");
 }
 

@@ -269,7 +269,7 @@ test("a failed read names the setup checklist in Home's one banner, and Retry re
   const banner = page.getByRole("alert").filter({ hasText: "setup checklist" });
   await expect(banner).toBeVisible();
   fail = false;
-  await banner.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(region(page).getByRole("listitem")).toHaveCount(9);
   await expect(page.getByRole("alert").filter({ hasText: "setup checklist" })).toHaveCount(0);
 });
