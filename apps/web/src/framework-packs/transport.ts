@@ -78,8 +78,8 @@ function isCount(value: unknown): value is number {
 
 /** The readiness figure: how many requirements are met of those that apply, and the percentage, `null` when none apply. */
 function isReadinessFigure(value: unknown) {
-  return isRecord(value) && isCount(value.met) && isCount(value.applicable) && isCount(value.notMet)
-    && isCount(value.notApplicable) && (value.percent === null || isCount(value.percent));
+  return isRecord(value) && isCount(value.met) && isCount(value.applicable) && isCount(value.dueSoon)
+    && isCount(value.notMet) && isCount(value.notApplicable) && (value.percent === null || isCount(value.percent));
 }
 
 /** One readiness part: how many of its items are in place of how many it counts, and the ones that are not. */

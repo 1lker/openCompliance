@@ -28704,7 +28704,7 @@
             }
           },
           "result": {
-            "$ref": "#/components/schemas/PinnedOutcome"
+            "$ref": "#/components/schemas/CheckStatus"
           },
           "title": {
             "type": "string"
@@ -29991,15 +29991,21 @@
       },
       "ControlEvidence": {
         "type": "object",
-        "description": "A mapped control's evidence today: its freshness and its pinned checks' outcomes.",
+        "description": "A mapped control's evidence today: its freshness, its pinned checks' outcomes and its\nrequired documents not collected.",
         "required": [
           "freshness",
-          "checks"
+          "checks",
+          "documentsNotCollected"
         ],
         "properties": {
           "checks": {
             "$ref": "#/components/schemas/CheckCounts",
             "description": "Checks pinned to the control's current revision, each once, by its worst saved outcome."
+          },
+          "documentsNotCollected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active required evidence documents that are missing or stale."
           },
           "freshness": {
             "$ref": "#/components/schemas/Freshness"
@@ -30052,11 +30058,17 @@
           "title",
           "owner",
           "freshness",
+          "documentsNotCollected",
           "requirements"
         ],
         "properties": {
           "controlId": {
             "type": "string"
+          },
+          "documentsNotCollected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active required evidence documents that are missing or stale."
           },
           "freshness": {
             "$ref": "#/components/schemas/Freshness"
@@ -30177,7 +30189,7 @@
           "met": {
             "type": "integer",
             "format": "int64",
-            "description": "Applicable mapped controls whose evidence is current."
+            "description": "Applicable mapped controls whose evidence is current (due soon included)."
           },
           "missing": {
             "type": "array",
@@ -31701,6 +31713,8 @@
           "itemId",
           "name",
           "state",
+          "evidenceOn",
+          "dueOn",
           "requirements"
         ],
         "properties": {
@@ -31709,6 +31723,22 @@
           },
           "controlTitle": {
             "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When a periodic item was due again; absent for a missing or one-off item."
+          },
+          "evidenceOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date the newest linked document is evidence for; absent while none is linked."
           },
           "itemId": {
             "type": "string"
@@ -31802,7 +31832,7 @@
           "met": {
             "type": "integer",
             "format": "int64",
-            "description": "Required evidence items with a current document."
+            "description": "Required evidence items with a current document (due soon included)."
           },
           "missing": {
             "type": "array",
@@ -41142,16 +41172,6 @@
           }
         }
       },
-      "PinnedOutcome": {
-        "type": "string",
-        "description": "A pinned check's outcome on one control revision: failed when any saved receipt failed, then\ninsufficient evidence, then passed.",
-        "enum": [
-          "passed",
-          "failed",
-          "insufficient_evidence",
-          "not_applicable"
-        ]
-      },
       "PinnedSelection": {
         "oneOf": [
           {
@@ -41592,8 +41612,11 @@
       },
       "PolicyGap": {
         "type": "object",
-        "description": "A policy linked to an applicable control with no revision in force.",
+        "description": "A policy the readiness counts that is not in force: one the framework requires, or one\nlinked to an applicable mapped control.",
         "required": [
+          "title",
+          "required",
+          "state",
           "policy",
           "controls",
           "requirements"
@@ -41603,18 +41626,48 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ControlName"
-            }
+            },
+            "description": "The control that carries a required policy, or the applicable controls a policy is\nlinked to."
           },
           "policy": {
-            "$ref": "#/components/schemas/PolicyStanding"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyStanding",
+                "description": "The linked policy the state comes from; absent when none is linked."
+              }
+            ]
+          },
+          "required": {
+            "type": "boolean",
+            "description": "True when the framework lists it among its required policies."
           },
           "requirements": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Requirements it holds back, in pack order."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyGapState"
+          },
+          "title": {
+            "type": "string",
+            "description": "The framework's name for a required policy, or the linked policy's own title."
           }
         }
+      },
+      "PolicyGapState": {
+        "type": "string",
+        "description": "Why a policy the readiness counts is not in force.",
+        "enum": [
+          "control_not_adopted",
+          "no_policy_linked",
+          "not_in_force"
+        ]
       },
       "PolicyLifecycleState": {
         "type": "string",
@@ -41675,7 +41728,7 @@
           "met": {
             "type": "integer",
             "format": "int64",
-            "description": "Linked policies with a revision in force."
+            "description": "Counted policies in force."
           },
           "missing": {
             "type": "array",
@@ -41686,7 +41739,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Policies currently linked to applicable mapped controls, each once."
+            "description": "The framework's required policies, and each policy linked to another applicable mapped\ncontrol, each once."
           }
         }
       },
@@ -42888,7 +42941,7 @@
           "met",
           "applicable",
           "percent",
-          "needsAttention",
+          "dueSoon",
           "notMet",
           "notApplicable"
         ],
@@ -42898,14 +42951,15 @@
             "format": "int64",
             "description": "Requirements that apply: every requirement except sections and those not applicable."
           },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Met requirements whose evidence or a required document is due soon; part of `met`."
+          },
           "met": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements met."
-          },
-          "needsAttention": {
-            "type": "integer",
-            "format": "int64"
+            "description": "Requirements met, those due soon included."
           },
           "notApplicable": {
             "type": "integer",
@@ -44543,7 +44597,7 @@
         "description": "Where a requirement stands under the readiness rule.",
         "enum": [
           "met",
-          "needs_attention",
+          "due_soon",
           "not_met",
           "not_applicable"
         ]

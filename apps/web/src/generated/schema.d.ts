@@ -4846,7 +4846,7 @@ export interface components {
             controlId: string;
             controlTitle: string;
             requirements: string[];
-            result: components["schemas"]["PinnedOutcome"];
+            result: components["schemas"]["CheckStatus"];
             title: string;
         };
         CheckPart: {
@@ -5229,10 +5229,18 @@ export interface components {
             scope: string;
             title: string;
         };
-        /** @description A mapped control's evidence today: its freshness and its pinned checks' outcomes. */
+        /**
+         * @description A mapped control's evidence today: its freshness, its pinned checks' outcomes and its
+         *     required documents not collected.
+         */
         ControlEvidence: {
             /** @description Checks pinned to the control's current revision, each once, by its worst saved outcome. */
             checks: components["schemas"]["CheckCounts"];
+            /**
+             * Format: int64
+             * @description Active required evidence documents that are missing or stale.
+             */
+            documentsNotCollected: number;
             freshness: components["schemas"]["Freshness"];
         };
         ControlEvidenceReadiness: {
@@ -5247,6 +5255,11 @@ export interface components {
         /** @description An applicable control without current evidence. */
         ControlGap: {
             controlId: string;
+            /**
+             * Format: int64
+             * @description Active required evidence documents that are missing or stale.
+             */
+            documentsNotCollected: number;
             freshness: components["schemas"]["Freshness"];
             owner: null | components["schemas"]["PersonRef"];
             /** @description Identifiers of the requirements the control is mapped to, in pack order. */
@@ -5275,7 +5288,7 @@ export interface components {
         ControlPart: {
             /**
              * Format: int64
-             * @description Applicable mapped controls whose evidence is current.
+             * @description Applicable mapped controls whose evidence is current (due soon included).
              */
             met: number;
             missing: components["schemas"]["ControlGap"][];
@@ -5772,6 +5785,16 @@ export interface components {
         DocumentGap: {
             controlId: string;
             controlTitle: string;
+            /**
+             * Format: date
+             * @description When a periodic item was due again; absent for a missing or one-off item.
+             */
+            dueOn: string | null;
+            /**
+             * Format: date
+             * @description The date the newest linked document is evidence for; absent while none is linked.
+             */
+            evidenceOn: string | null;
             itemId: string;
             name: string;
             requirements: string[];
@@ -5797,7 +5820,7 @@ export interface components {
         DocumentPart: {
             /**
              * Format: int64
-             * @description Required evidence items with a current document.
+             * @description Required evidence items with a current document (due soon included).
              */
             met: number;
             missing: components["schemas"]["DocumentGap"][];
@@ -8541,12 +8564,6 @@ export interface components {
             manualEvidenceId: string;
             title: string;
         };
-        /**
-         * @description A pinned check's outcome on one control revision: failed when any saved receipt failed, then
-         *     insufficient evidence, then passed.
-         * @enum {string}
-         */
-        PinnedOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         /** @description A selected check revision or external report with the title people know it by. */
         PinnedSelection: {
             checkId: string;
@@ -8673,12 +8690,30 @@ export interface components {
             lastPublishedRevision: null | components["schemas"]["PolicyRevision"];
             policy: components["schemas"]["PolicySummary"];
         };
-        /** @description A policy linked to an applicable control with no revision in force. */
+        /**
+         * @description A policy the readiness counts that is not in force: one the framework requires, or one
+         *     linked to an applicable mapped control.
+         */
         PolicyGap: {
+            /**
+             * @description The control that carries a required policy, or the applicable controls a policy is
+             *     linked to.
+             */
             controls: components["schemas"]["ControlName"][];
-            policy: components["schemas"]["PolicyStanding"];
+            policy: null | components["schemas"]["PolicyStanding"];
+            /** @description True when the framework lists it among its required policies. */
+            required: boolean;
+            /** @description Requirements it holds back, in pack order. */
             requirements: string[];
+            state: components["schemas"]["PolicyGapState"];
+            /** @description The framework's name for a required policy, or the linked policy's own title. */
+            title: string;
         };
+        /**
+         * @description Why a policy the readiness counts is not in force.
+         * @enum {string}
+         */
+        PolicyGapState: "control_not_adopted" | "no_policy_linked" | "not_in_force";
         /**
          * @description Computed by the server from reviews, publications and effective dates.
          * @enum {string}
@@ -8697,13 +8732,14 @@ export interface components {
         PolicyPart: {
             /**
              * Format: int64
-             * @description Linked policies with a revision in force.
+             * @description Counted policies in force.
              */
             met: number;
             missing: components["schemas"]["PolicyGap"][];
             /**
              * Format: int64
-             * @description Policies currently linked to applicable mapped controls, each once.
+             * @description The framework's required policies, and each policy linked to another applicable mapped
+             *     control, each once.
              */
             total: number;
         };
@@ -9027,11 +9063,14 @@ export interface components {
             applicable: number;
             /**
              * Format: int64
-             * @description Requirements met.
+             * @description Met requirements whose evidence or a required document is due soon; part of `met`.
+             */
+            dueSoon: number;
+            /**
+             * Format: int64
+             * @description Requirements met, those due soon included.
              */
             met: number;
-            /** Format: int64 */
-            needsAttention: number;
             /**
              * Format: int64
              * @description Requirements left out of `applicable` because every control mapped to them is excluded.
@@ -9501,7 +9540,7 @@ export interface components {
          * @description Where a requirement stands under the readiness rule.
          * @enum {string}
          */
-        RequirementReadiness: "met" | "needs_attention" | "not_met" | "not_applicable";
+        RequirementReadiness: "met" | "due_soon" | "not_met" | "not_applicable";
         /** @description A requirement of a shipped framework pack edition, by code. */
         RequirementRef: {
             edition: string;

@@ -18,7 +18,9 @@ import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
+import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
 import { FreshnessText } from "../ui/status/FreshnessText";
+import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { packHref } from "./pack-display";
 import type { FrameworkReadiness, PackKey, ReadinessFigure } from "./transport";
@@ -32,19 +34,22 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
 }
 
 /**
- * The readiness figure as words, never a percentage without its count: `77% ready · 24 of 31 requirements met`
- * on the framework page, `77% · 24 of 31` where space is short (the framework list and Home).
+ * The readiness figure as words, never a percentage without its count: `77% ready · 24 of 31 requirements met · 5 due
+ * soon` on the framework page, `77% · 24 of 31` where space is short (the framework list and Home).
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
   if (figure.percent === null || figure.percent === undefined) return "No requirement applies";
-  return length === "long"
-    ? `${figure.percent}% ready · ${figure.met} of ${figure.applicable} requirements met`
-    : `${figure.percent}% · ${figure.met} of ${figure.applicable}`;
+  if (length === "short") return `${figure.percent}% · ${figure.met} of ${figure.applicable}`;
+  const dueSoon = figure.dueSoon > 0 ? ` · ${figure.dueSoon} due soon` : "";
+  return `${figure.percent}% ready · ${figure.met} of ${figure.applicable} requirements met${dueSoon}`;
 }
 
 /** The one rule, as the page states it under its readiness heading. */
-export const READINESS_RULE = "A requirement is met when every applicable control mapped to it has current evidence, "
-  + "no pinned check failed or lacked evidence, and every linked policy is in force. Evidence due soon or stale needs attention. "
+export const READINESS_RULE = "A requirement is met when at least one applicable control is mapped to it, each one has "
+  + "current evidence and its required evidence documents collected, no pinned check failed or lacked evidence, and every "
+  + "policy it needs is in force: the policies this framework requires for it and those linked to its controls. "
+  + "Evidence or a document due soon still counts as met and is counted as due soon; stale evidence is not met. "
+  + "A policy required only while its control applies drops out when that control is excluded. "
   + "A requirement whose mapped controls are all excluded is not applicable and is not counted.";
 
 const MISSING_TITLES: Record<MissingPart, string> = {
@@ -60,7 +65,7 @@ const NOTHING_COUNTED: Record<MissingPart, string> = {
   requirements: "Every control mapped to this framework is excluded in the Statement of Applicability.",
   controls: "No applicable control is mapped. Map a control to a requirement to count it.",
   checks: "No check is pinned to a mapped control. Pin a check to a control to count it.",
-  policies: "No policy is linked to a mapped control. Link a policy to a control from Policies to count it.",
+  policies: "This framework requires no policy and none is linked to a mapped control. Link a policy to a control from Policies to count it.",
   documents: "No mapped control asks for an evidence document. Add an evidence item to a control to count it.",
 };
 
@@ -142,9 +147,8 @@ export function ReadinessSummary({ pack, readiness, failed, active, narrow, onRe
       );
     }
     const { figure } = readiness;
-    const unmet = figure.needsAttention + figure.notMet;
+    const unmet = figure.notMet;
     const breakdown = [
-      figure.needsAttention > 0 && `${figure.needsAttention} ${figure.needsAttention === 1 ? "needs" : "need"} attention`,
       figure.notMet > 0 && `${figure.notMet} not met`,
       figure.notApplicable > 0 && `${figure.notApplicable} not applicable, not counted`,
     ].filter((piece): piece is string => Boolean(piece));
@@ -302,7 +306,15 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
             columns={stacked<ControlRow>([
               { key: "title", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.title} /> },
               { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row) => <Person person={row.owner} inline /> },
-              { key: "freshness", header: "Evidence", renderCell: (row) => <FreshnessText state={row.freshness.state} date={row.freshness.date} /> },
+              {
+                key: "freshness", header: "Evidence",
+                renderCell: (row) => (
+                  <VStack gap={0.5}>
+                    <FreshnessText state={row.freshness.state} date={row.freshness.date} />
+                    <DocumentsNotCollectedText count={row.documentsNotCollected} />
+                  </VStack>
+                ),
+              },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
         );
@@ -325,19 +337,31 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
         );
       case "policies":
         return (
-          <Table data={readiness.policies.missing.map((row) => ({ ...row, key: row.policy.policyId }))} idKey="key" emptyState={empty}
+          <Table data={readiness.policies.missing.map((row) => ({
+            ...row, key: `${row.required ? "required" : "linked"}:${row.title}:${row.policy?.policyId ?? ""}`,
+          }))} idKey="key" emptyState={empty}
             columns={stacked<PolicyRow>([
-              { key: "title", header: "Policy", renderCell: (row) => <Text type="body" dir="auto">{row.policy.title}</Text> },
-              { key: "state", header: "Status", renderCell: (row) => <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} /> },
               {
-                key: "controls", header: "Linked to", narrow: "supporting",
-                renderCell: (row) => (
-                  <Text type="body">
-                    {row.controls.map((control, index) => (
-                      <Fragment key={control.controlId}>{index > 0 && ", "}<Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link></Fragment>
-                    ))}
-                  </Text>
-                ),
+                key: "title", header: "Policy",
+                renderCell: (row) => <Text type="body" dir="auto">{row.required ? row.title : row.policy?.title ?? row.title}</Text>,
+              },
+              {
+                key: "state", header: "Status",
+                renderCell: (row) => row.state === "not_in_force" && row.policy
+                  ? <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} />
+                  : <PolicyGapText state={row.state} />,
+              },
+              {
+                key: "controls", header: "Control", narrow: "supporting",
+                renderCell: (row) => row.controls.length === 0
+                  ? <Text type="supporting" color="secondary">Starter control not adopted</Text>
+                  : (
+                    <Text type="body">
+                      {row.controls.map((control, index) => (
+                        <Fragment key={control.controlId}>{index > 0 && ", "}<Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link></Fragment>
+                      ))}
+                    </Text>
+                  ),
               },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
@@ -348,7 +372,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
             columns={stacked<DocumentRow>([
               { key: "name", header: "Evidence item", renderCell: (row) => <Text type="body" dir="auto">{row.name}</Text> },
               { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} /> },
-              { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={null} dueOn={null} /> },
+              { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} /> },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} /> },
             ], narrow)} />
         );

@@ -91,13 +91,21 @@ async function mockSession(page: Page) {
 
 const owner = { id: operator.memberId, displayName: "Priya Shah" };
 
+/** A calendar day `days` from today (negative for the past), as the API writes dates. */
+function dayFromNow(days: number) {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** ISO/IEC 27001 with A.5.9 met and A.5.15 not met: its control has no evidence, a failed check and a missing document. */
 function isoReadiness(): FrameworkReadiness {
   return {
     asOf: recordedAt,
-    figure: { met: 1, applicable: 2, percent: 50, needsAttention: 0, notMet: 1, notApplicable: 0 },
+    figure: { met: 1, applicable: 2, percent: 50, dueSoon: 0, notMet: 1, notApplicable: 0 },
     controls: { met: 1, total: 2, missing: [
-      { controlId: control.id, title: control.title, owner, freshness: { state: "never_provided", date: null }, requirements: ["A.5.15"] },
+      {
+        controlId: control.id, title: control.title, owner, freshness: { state: "never_provided", date: null },
+        documentsNotCollected: 2, requirements: ["A.5.15"],
+      },
     ] },
     checks: { met: 2, total: 3, missing: [{
       controlId: control.id, controlTitle: control.title, checkId: "31", title: "Console users sign in with MFA",
@@ -105,8 +113,14 @@ function isoReadiness(): FrameworkReadiness {
     }] },
     policies: { met: 1, total: 1, missing: [] },
     evidenceDocuments: { met: 1, total: 3, missing: [
-      { controlId: control.id, controlTitle: control.title, itemId: "4", name: "Access review sign-off", state: "missing", requirements: ["A.5.15"] },
-      { controlId: control.id, controlTitle: control.title, itemId: "5", name: "Leaver report", state: "stale", requirements: ["A.5.15"] },
+      {
+        controlId: control.id, controlTitle: control.title, itemId: "4", name: "Access review sign-off", state: "missing",
+        evidenceOn: null, dueOn: null, requirements: ["A.5.15"],
+      },
+      {
+        controlId: control.id, controlTitle: control.title, itemId: "5", name: "Leaver report", state: "stale",
+        evidenceOn: dayFromNow(-120), dueOn: dayFromNow(-29), requirements: ["A.5.15"],
+      },
     ] },
     requirements: [{ identifier: "A.5.15", title: "Access control", state: "not_met" }],
   };
@@ -121,8 +135,8 @@ function judgedGaps(): Gaps {
     item.controls = item.controls.map((mapped) => ({
       ...mapped, owner,
       evidence: mapped.controlId === control.id
-        ? { freshness: { state: "never_provided", date: null }, checks: { passed: 1, failed: 1, insufficientEvidence: 0 } }
-        : { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0 } },
+        ? { freshness: { state: "never_provided", date: null }, checks: { passed: 1, failed: 1, insufficientEvidence: 0 }, documentsNotCollected: 2 }
+        : { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0 }, documentsNotCollected: 0 },
     }));
   }
   return view;
@@ -513,6 +527,75 @@ test("a check not passing opens in Evidence", async ({ page }) => {
     .toHaveAttribute("href", /check=31/);
 });
 
+test("a requirement with evidence due soon counts as met, and the figure counts it as due soon beside the count", async ({ page }) => {
+  await openJudgedIso(page, () => ({
+    ...isoReadiness(),
+    figure: { met: 2, applicable: 2, percent: 100, dueSoon: 1, notMet: 0, notApplicable: 0 },
+    requirements: [],
+  }));
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => {
+    const view = judgedGaps();
+    for (const item of view.requirements) if (item.identifier === "A.5.15") item.readiness = "due_soon";
+    return route.fulfill({ json: view });
+  });
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  const figure = readiness.getByText(/\d+%/);
+  await expect(figure).toContainText("2 of 2");
+  await expect(figure).toContainText("1 due soon");
+  // Nothing is listed as not met, and the requirement reads met with its due date coming.
+  await expect(readiness.getByRole("link", { name: "Requirements not met" })).toHaveCount(0);
+  await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toContainText("Met");
+});
+
+test("each policy not in force says why, names its control and the requirements it holds back", async ({ page }) => {
+  const draft = {
+    policyId: "41", title: "Access control policy draft", state: "draft", currentRevision: 1,
+    inForceRevision: null, nextReviewOn: null, reviewDue: false,
+  } as unknown as NonNullable<FrameworkReadiness["policies"]["missing"][number]["policy"]>;
+  await openJudgedIso(page, () => ({
+    ...isoReadiness(),
+    policies: { met: 1, total: 4, missing: [
+      { title: "Access control policy", required: true, state: "not_in_force", policy: draft,
+        controls: [{ controlId: control.id, title: control.title }], requirements: ["A.5.15"] },
+      { title: "Information security policy", required: true, state: "control_not_adopted", policy: null,
+        controls: [], requirements: ["A.5.1"] },
+      { title: "Supplier policy", required: true, state: "no_policy_linked", policy: null,
+        controls: [{ controlId: control.id, title: control.title }], requirements: ["A.5.15", "A.5.19"] },
+    ] },
+  }));
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=policies");
+  const list = page.getByRole("region", { name: "Policies not in force" });
+  const row = (title: string) => list.getByRole("row").filter({ hasText: title });
+  await expect(list.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(3);
+  await expect(row("Access control policy")).toContainText("Draft");
+  await expect(row("Access control policy").getByRole("link", { name: control.title })).toBeVisible();
+  await expect(row("Information security policy")).toContainText("Control not adopted");
+  await expect(row("Information security policy").getByRole("link")).toHaveText(["A.5.1"]);
+  await expect(row("Supplier policy")).toContainText("No policy linked");
+  await expect(row("Supplier policy").getByRole("link", { name: /^A\.5\./ })).toHaveText(["A.5.15", "A.5.19"]);
+});
+
+test("a stale required document shows when it was collected, and a missing one says it is missing", async ({ page }) => {
+  await openJudgedIso(page);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=documents");
+  const list = page.getByRole("region", { name: "Evidence documents not collected" });
+  const stale = list.getByRole("row").filter({ hasText: "Leaver report" });
+  await expect(stale).toContainText("Stale");
+  await expect(stale).not.toContainText("No due date");
+  await expect(list.getByRole("row").filter({ hasText: "Access review sign-off" })).toContainText("Missing");
+});
+
+test("a control whose required documents are not collected says how many, on the list and on its requirement", async ({ page }) => {
+  await openJudgedIso(page);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=controls");
+  const controls = page.getByRole("region", { name: "Controls without current evidence" });
+  await expect(controls.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) })).toContainText("2 required documents");
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const detail = page.getByRole("region", { name: /A\.5\.15 Access control/ });
+  await expect(detail.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) })).toContainText("2 required documents");
+});
+
 test("the open missing list marks its readiness link current", { tag: "@matrix" }, async ({ page }) => {
   await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
@@ -643,8 +726,8 @@ test("each mapped control names its owner or says it has none, in three layers o
     const [mapped] = item.controls;
     const { owner: _owner, ...unowned } = mapped!;
     item.controls = [
-      { ...unowned, evidence: { freshness: { state: "never_provided", date: null }, checks: { passed: 0, failed: 1, insufficientEvidence: 0 } } },
-      { ...mappedTo(inventory), owner, evidence: { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0 } } },
+      { ...unowned, evidence: { freshness: { state: "never_provided", date: null }, checks: { passed: 0, failed: 1, insufficientEvidence: 0 }, documentsNotCollected: 0 } },
+      { ...mappedTo(inventory), owner, evidence: { freshness: { state: "current", date: "2026-11-30" }, checks: { passed: 1, failed: 0, insufficientEvidence: 0 }, documentsNotCollected: 0 } },
     ];
   }
   await openJudgedIso(page);

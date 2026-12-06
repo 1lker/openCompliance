@@ -10,7 +10,7 @@ type PackKey = Pick<PackSummary, "origin" | "framework" | "edition">;
 export function emptyReadiness(): FrameworkReadiness {
   return {
     asOf: "2026-12-03T10:00:00Z",
-    figure: { met: 0, applicable: 0, percent: null, needsAttention: 0, notMet: 0, notApplicable: 0 },
+    figure: { met: 0, applicable: 0, percent: null, dueSoon: 0, notMet: 0, notApplicable: 0 },
     controls: { met: 0, total: 0, missing: [] },
     checks: { met: 0, total: 0, missing: [] },
     policies: { met: 0, total: 0, missing: [] },

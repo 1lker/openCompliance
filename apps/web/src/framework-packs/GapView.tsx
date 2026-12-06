@@ -24,6 +24,7 @@ import { isScopeFailure, useFrameworkResource, useIsNarrow } from "./useFramewor
 import { packKeys, readinessQuery } from "./queries";
 import { MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
+import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { PinnedChecksText } from "../ui/status/PinnedChecksText";
 import { DateText } from "../ui/DateText";
@@ -101,10 +102,11 @@ function ControlEvidenceText({ control, inline = false }: { control: MappedContr
   const { evidence } = control;
   if (!evidence || control.applicability === "excluded") return <Text type="supporting" color="secondary">Not counted</Text>;
   const freshness = <FreshnessText state={evidence.freshness.state} date={evidence.freshness.date} />;
+  const documents = <DocumentsNotCollectedText count={evidence.documentsNotCollected} />;
   const checks = <PinnedChecksText {...evidence.checks} />;
   return inline
-    ? <HStack gap={3} wrap="wrap" vAlign="center">{freshness}{checks}</HStack>
-    : <VStack gap={1}>{freshness}{checks}</VStack>;
+    ? <HStack gap={3} wrap="wrap" vAlign="center">{freshness}{documents}{checks}</HStack>
+    : <VStack gap={1}>{freshness}{documents}{checks}</VStack>;
 }
 
 function MappedControls({ requirement, narrow, onMap }: { requirement: Requirement; narrow: boolean; onMap: () => void }) {

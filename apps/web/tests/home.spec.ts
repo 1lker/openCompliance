@@ -144,7 +144,7 @@ const soc2: Pack = {
   recorded: null,
   licenceNote: "",
   sourceNote: "",
-  readiness: { met: 12, applicable: 60, percent: 20, needsAttention: 3, notMet: 45, notApplicable: 1 },
+  readiness: { met: 12, applicable: 60, percent: 20, dueSoon: 3, notMet: 48, notApplicable: 1 },
 };
 
 async function routeWorkspace(page: Page, access: WorkspaceAccess) {

@@ -487,7 +487,7 @@ Existing lines are kept; missing ones are written here. The navigation label equ
 | Evidence | Check results from your connected sources, newest first. |
 | Evidence, Documents section | Documents your team stored or referenced as evidence. |
 | Controls | The controls you operate, with their owners, evidence and review dates. |
-| Frameworks | `No framework is active. Activate one to see which requirements have no control.`, then `2 of 3 frameworks active. Open one to see which requirements have no control.` The page never tells someone to activate what they already did. Each active framework shows `<n> of <total> have a control`, requirements counted, never sections. |
+| Frameworks | `No framework is active. Activate one to see how ready you are and which requirements have no control.`, then `2 of 3 frameworks active. Open one to see what is left before it is ready.` The page never tells someone to activate what they already did. Each active framework shows its readiness (`77% · 24 of 31`) and `<n> of <total> have a control`, requirements counted, never sections. |
 | Risks | Risks to the program, with their owners, ratings and treatment. |
 | Policies | Policy versions with their approvals, effective dates and review dates. |
 | Assigned policies (participant) | Policies assigned to you to read and acknowledge. |
@@ -873,8 +873,8 @@ Use for downloads of evidence, handoff packages and restricted exports.
 Use to show a framework's requirements, the controls mapped to them, and requirements with no control.
 
 - Components: `TreeList`, `SegmentedControl` (`All` / `No control` / `Mapped`), `TextInput`, `Text`, `Icon`, `Link`, `MetadataList`, `Table`, `Button`, `EmptyState`.
-- Each requirement node shows its reference (`CC6.1`), title and mapped-control count; requirements without a control show `No control` as warning text with icon; a mapped requirement shows its readiness (`Met`, `Needs attention`, `Not met`, `Not applicable`) per pattern 7.
-- Above the filters, a `Readiness` region states the one rule it counts by and shows the framework's figure (`77% ready · 24 of 31 requirements met`), how the other requirements stand (`3 need attention · 4 not met · 2 not applicable, not counted`) and four parts as counts in a horizontal `MetadataList`: controls with current evidence, checks passing, policies in force, evidence documents collected. Each part links to the list of exactly what it is missing, which replaces the tree until `Show requirements`; the list stacks its columns under the first one below 768 px.
+- Each requirement node shows its reference (`CC6.1`), title and mapped-control count; requirements without a control show `No control` as warning text with icon; a mapped requirement shows its readiness (`Met`, `Met, due soon`, `Not met`, `Not applicable`) per pattern 7.
+- Under the facts strip, a `Readiness` region states the one rule it counts by and shows the framework's figure (`77% ready · 24 of 31 requirements met · 5 due soon`), how the other requirements stand (`7 not met · 2 not applicable, not counted`) and four parts as counts in a `MetadataList`, horizontal from 768 px and stacked below it: controls with current evidence, checks passing, policies in force, evidence documents collected. Each part links to the list of exactly what it is missing, which replaces the Requirements section until `Show requirements`; the open list's link is marked current. Below 768 px a list row keeps three layers: its title, one supporting line, then its status with the requirements it holds back. The `Requirements` section that follows holds its heading row, the search and filters, and the tree.
 - The mapped controls table adds each control's owner and its evidence today: freshness, then its pinned checks with a badge only on Failed and Insufficient evidence.
 
 | Region | 1440 px | 360 px |
