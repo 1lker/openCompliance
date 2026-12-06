@@ -2017,7 +2017,9 @@ async fn call(
 ) -> (StatusCode, Value) {
     let response = send(router, cookie, method, path, body).await;
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap();
     (
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
@@ -2200,7 +2202,7 @@ async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offlin
         .to_str()
         .unwrap()
         .to_owned();
-    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
     let verified = crate::connector_contract::portable::verify(
         bytes.as_ref(),
         &digest,
@@ -2872,7 +2874,7 @@ async fn a_large_failing_listing_keeps_a_bounded_sample_that_exports_and_replays
         .to_str()
         .unwrap()
         .to_owned();
-    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
     let verified = crate::connector_contract::portable::verify(
         bytes.as_ref(),
         &digest,

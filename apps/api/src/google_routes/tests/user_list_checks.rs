@@ -195,7 +195,7 @@ impl Setup {
             .get("x-content-sha256")
             .map(|value| value.to_str().unwrap().to_owned())
             .unwrap_or_default();
-        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         self.client.seen.clone().write_all(&bytes).unwrap();
         (status, bytes.to_vec(), digest)
     }
@@ -292,8 +292,8 @@ fn excluding(ids: &[&str]) -> Parameters {
     Parameters::new(ids.iter().map(ToString::to_string).collect()).unwrap()
 }
 
-/// The frameworks whose codes these tests pin. The library maps the same controls to every shipped pack, so a
-/// newly shipped pack would otherwise change the exact lists below.
+/// The frameworks whose codes these tests pin. The library maps its controls to every shipped
+/// pack, so a newly shipped pack would otherwise change the exact lists below.
 const PINNED_FRAMEWORKS: [&str; 3] = ["aicpa-soc2-security", "iso-iec-27001", "eu-gdpr"];
 
 /// The `(framework, code)` pairs of `PINNED_FRAMEWORKS` that the test catalog lists for `rule`.

@@ -77,7 +77,9 @@ impl Client {
             .await
             .unwrap();
         let status = response.status();
-        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+            .await
+            .unwrap();
         self.seen.clone().write_all(&bytes).unwrap();
         (
             status,
@@ -122,7 +124,7 @@ impl Client {
             .await
             .unwrap();
         let status = response.status();
-        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         self.seen.clone().write_all(&bytes).unwrap();
         (
             status,
@@ -468,7 +470,7 @@ async fn scheduled_collection_runs_without_a_browser_and_never_absorbs_roster_ch
             .to_str()
             .unwrap()
             .to_owned();
-        let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024).await.unwrap();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         seen.clone().write_all(&bytes).unwrap();
         let replayed = crate::connector_contract::portable::verify(
             bytes.as_ref(),
