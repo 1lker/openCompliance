@@ -105,7 +105,7 @@ export function useRiskAcceptance(access: WorkspaceAccess, risk: Risk, host: Acc
       return;
     }
     if (host.rejectScope(failure)) return;
-    const conflictCode = status === 409 && code ? conflicts[code] : undefined;
+    const conflictCode = status === 409 && code && Object.hasOwn(conflicts, code) ? conflicts[code] : undefined;
     if (code === "request_id_reused") {
       requests.current.delete(key);
       setError("This request conflicts with an earlier submission. Try again.");

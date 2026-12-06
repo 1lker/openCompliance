@@ -218,7 +218,8 @@ test("a risk owner the server refuses as approver is told why at the choice and 
   await expect(alone).toHaveAttribute("aria-invalid", "true");
   await expect(drawer.getByRole("radiogroup", { name: /^Decision/ })).toHaveAccessibleDescription(/You own this risk/);
   await expect(rationale).toHaveValue("Accepted for the remaining quarter.");
-  await expect(drawer.getByRole("alert")).toHaveCount(0);
+  // The refusal is the choice's own error, not a banner of the drawer.
+  await expect(drawer.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
   await alone.check();
   await drawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
@@ -245,7 +246,7 @@ test("a decision on a risk reassessed since the proposal says so, keeps the inpu
   await rationale.fill("Proportionate for now.");
   await drawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
   const reload = drawer.getByRole("button", { name: "Reload risk", exact: true });
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator("[role='alert']:not([data-astryx-modal-live-region])")).toBeVisible();
   await expect(reload).toBeVisible();
   await expect(rationale).toHaveValue("Proportionate for now.");
   expect(revisionReads).toBe(0);
