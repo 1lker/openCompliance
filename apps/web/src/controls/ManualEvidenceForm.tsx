@@ -9,6 +9,7 @@ import { useId, useState, type FormEvent } from "react";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { validateEvidenceMetadata, type EvidenceMetadata, type EvidenceMetadataField } from "./manualEvidenceTransport";
+import { useControlSubsectionLevel } from "./outline";
 
 export default function ManualEvidenceForm({
   busy,
@@ -25,6 +26,7 @@ export default function ManualEvidenceForm({
   heading?: string;
   submitLabel?: string;
 }) {
+  const level = useControlSubsectionLevel();
   const headingId = useId();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState<ISODateString>();
@@ -53,7 +55,7 @@ export default function ManualEvidenceForm({
 
   return (
     <VStack as="section" aria-labelledby={headingId} gap={3}>
-      <Heading level={4} id={headingId}>{heading}</Heading>
+      <Heading level={level} id={headingId}>{heading}</Heading>
       <form noValidate onSubmit={submit} onChange={serverError.edited}>
         <VStack gap={4} maxWidth="42rem">
           <TextInput label="Evidence title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={busy}
