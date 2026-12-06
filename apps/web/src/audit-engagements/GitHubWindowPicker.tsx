@@ -120,7 +120,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
       {!withinPeriod && <Banner status="warning" title="The complete window must fit within the engagement’s UTC dates." />}
       {loading && <Spinner label="Loading collection window" />}
       {error && <Banner status="error" role="alert" title={error}
-        endContent={<Button type="button" label="Retry collection window" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />} />}
+        endContent={<Button type="button" label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />} />}
       {candidates && window.populationCount > 0 && !options.length && (
         <Text as="p" type="supporting">None of the window’s checks were selected in this engagement.</Text>
       )}

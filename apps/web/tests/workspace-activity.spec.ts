@@ -115,7 +115,7 @@ test("reads activity only after authorization and retries history by exact curso
   await page.getByRole("button", { name: "Load older activity", exact: true }).press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
   await expect(row).toBeVisible();
-  await page.getByRole("button", { name: "Retry loading older activity", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
 
   await expect(list.getByRole("listitem")).toHaveCount(3);
   const pinned = list.getByRole("listitem").filter({ hasText: "Pinned check viewed" });
@@ -377,7 +377,7 @@ test("rejects incomplete, invalid and unexpected control, policy or report file 
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry loading older activity)$/ }).click();
+    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
     expect((await response).status()).toBe(200);
     await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
     await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -441,7 +441,7 @@ test("rejects a vendor read that does not name its engagement and vendor", async
   for (const invalidTarget of invalidTargets) {
     target = invalidTarget;
     const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
-    await page.getByRole("button", { name: /^(Load older activity|Retry loading older activity)$/ }).click();
+    await page.getByRole("button", { name: /^(Load older activity|Retry)$/ }).click();
     expect((await response).status()).toBe(200);
     await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
     await expect(list.getByRole("listitem")).toHaveCount(1);

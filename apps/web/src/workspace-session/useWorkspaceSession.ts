@@ -18,9 +18,10 @@ import {
   isSessionView,
   resolveConfirmedReview404,
   roleStartView,
+  sameAccess,
   selectWorkspaceChecks,
 } from "./selectors";
-import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
+import type { PendingSessionDenial, ViewRefusal, WorkspaceState, WorkspaceView } from "./types";
 import { useDataViewLifecycle } from "./useDataViewLifecycle";
 import { useReviewScopeState } from "./useReviewScopeState";
 import { useSignInLanding } from "./useSignInLanding";
@@ -34,6 +35,7 @@ export function useWorkspaceSession() {
   const [attempt, setAttempt] = useState(0);
   const [verifiedNavRevision, setVerifiedNavRevision] = useState(0);
   const [sessionGateActive, setSessionGateActive] = useState(false);
+  const [refusal, setRefusal] = useState<ViewRefusal>();
 
   const accessRef = useRef(access);
   accessRef.current = access;
@@ -47,6 +49,7 @@ export function useWorkspaceSession() {
   const latestSession200SeqRef = useRef(0);
   const minGateDataSeqRef = useRef(0);
   const pendingSessionDenialRef = useRef<PendingSessionDenial | undefined>(undefined);
+  const refusalRef = useRef<ViewRefusal | undefined>(undefined);
   const verifiedNavRevisionRef = useRef(verifiedNavRevision);
   verifiedNavRevisionRef.current = verifiedNavRevision;
 
@@ -116,7 +119,14 @@ export function useWorkspaceSession() {
     verifyingNavigation || (dataViewReady && hasProtectedScope && sessionGateActive)
   ));
 
+  // A refusal answers for the session scope it was given in: when that scope is reset, discarded or changes, it goes.
+  const clearRefusal = useCallback(() => {
+    refusalRef.current = undefined;
+    setRefusal(undefined);
+  }, []);
+
   const resetScopeWatermarks = useCallback(() => {
+    clearRefusal();
     scopeRevision.current += 1;
     inFlightDataControllerRef.current?.abort();
     inFlightDataControllerRef.current = undefined;
@@ -127,7 +137,7 @@ export function useWorkspaceSession() {
     minGateDataSeqRef.current = authClock.current + 1;
     pendingSessionDenialRef.current = undefined;
     updateSessionGate(false);
-  }, [updateSessionGate]);
+  }, [clearRefusal, updateSessionGate]);
 
   const discardScope = useCallback((nextState: WorkspaceState) => {
     resetScopeWatermarks();
@@ -146,9 +156,42 @@ export function useWorkspaceSession() {
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
   const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
   const signOutState = useWorkspaceSignOut(endSession, sessionKey);
+  useEffect(() => {
+    if (refusalRef.current !== undefined && refusalRef.current.sessionKey !== sessionKey) clearRefusal();
+  }, [clearRefusal, sessionKey]);
+
+  /**
+   * A read the server refused while a session is confirmed. The session, its navigation and Sign out stay, the view
+   * shows the one shared refusal, and the session is read again: a changed role or scope reads the workspace again
+   * with what the member now holds, and an ended session goes to the sign-in.
+   */
+  const refuseView = useCallback((confirmed: WorkspaceAccess) => {
+    const next = { navRevision: navRevisionRef.current, sessionKey: JSON.stringify(sessionScopeKey(confirmed)) };
+    const current = refusalRef.current;
+    if (current?.navRevision === next.navRevision && current.sessionKey === next.sessionKey) return;
+    refusalRef.current = next;
+    setRefusal(next);
+    const revision = scopeRevision.current;
+    void loadSession().then((session) => {
+      if (revision !== scopeRevision.current || sameAccess(confirmed, session)) return;
+      resetScopeWatermarks();
+      clearReviewScope();
+      setAccess(session);
+      setSessionResolved(true);
+      setState({ kind: "loading" });
+      setAttempt((value) => value + 1);
+    }, (error: unknown) => {
+      if (revision !== scopeRevision.current) return;
+      if (error instanceof ApiError && error.status === 401) discardScope({ kind: "sign_in" });
+    });
+  }, [clearReviewScope, discardScope, navRevisionRef, resetScopeWatermarks]);
 
   const onFailure = useCallback((error: unknown) => {
     const failure = accessFailure(error);
+    if (failure.kind === "denied" && accessRef.current) {
+      refuseView(accessRef.current);
+      return;
+    }
     // A reviewer refused mid-use may have had their audit access end: the session answer says why.
     if (failure.kind === "sign_in" && accessRef.current?.role === "reviewer") void loadSession().catch(() => undefined);
     if (failure.kind === "sign_in" || failure.kind === "denied") {
@@ -159,7 +202,7 @@ export function useWorkspaceSession() {
         isReadyWorkspaceState(current) ? { ...current, stale: true } : failure,
       );
     }
-  }, [discardScope]);
+  }, [discardScope, refuseView]);
 
   const onAccessChange = useCallback((error?: ApiError) => {
     if (error) onFailure(error);
@@ -209,6 +252,7 @@ export function useWorkspaceSession() {
     clearReviewScope,
     discardScope,
     onFailure,
+    onRefused: refuseView,
     onInvalidEvidenceCursor: dropInvalidEvidenceCursor,
     landAfterSignIn,
     setAccess,
@@ -271,7 +315,8 @@ export function useWorkspaceSession() {
   }, [clearSelectionFocus, restoreSelectionFocus, verifyingNavigation, hideProtectedContent, state.kind, view, selected]);
 
   const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
-  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute);
+  const refused = refusal !== undefined && refusal.navRevision === navRevision && refusal.sessionKey === sessionKey;
+  const roleRestricted = isRouteRestricted(access, view, evidenceSessionRoute) || refused;
 
   return {
     search,

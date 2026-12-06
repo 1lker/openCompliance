@@ -12,7 +12,8 @@ import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "./credits";
 /**
  * What Open Compliance is and what its interface is built on, with the design system's license and link.
  * The visible Close button is the only control named Close: the header has no close button of its own.
- * Astryx still closes an info dialog on Escape and on a click outside it.
+ * Astryx still closes an info dialog on Escape and on a click outside it. Each fact's label sits above its value, so
+ * a link keeps its icon beside its text and a package name keeps one line at 360 px.
  */
 export default function AboutDialog({ onClose }: { onClose: () => void }) {
   return (
@@ -24,7 +25,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
           <Text as="p" type="supporting">
             A self-hosted workspace for running compliance checks and reviewing their evidence.
           </Text>
-          <MetadataList>
+          <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="License">{OPEN_COMPLIANCE_LICENSE.license}</MetadataListItem>
             <MetadataListItem label="License text">
               <Link href={OPEN_COMPLIANCE_LICENSE.licenseText} isExternalLink hasUnderline>Open Compliance license</Link>
@@ -39,7 +40,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
             {ASTRYX_CREDIT.name} is an open-source design system by {ASTRYX_CREDIT.author}. Open Compliance
             has one design language of its own, built on it.
           </Text>
-          <MetadataList>
+          <MetadataList label={{ position: "top" }}>
             <MetadataListItem label="Packages">
               <HStack gap={1} wrap="wrap">
                 {ASTRYX_CREDIT.packages.map((name) => <Code key={name}>{name}</Code>)}

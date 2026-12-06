@@ -6,13 +6,17 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { signInHref } from "../workspace-session/useSignInLanding";
 import { roleLabels } from "../workspace-nav";
 import ExampleRoleNotice from "./ExampleRoleNotice";
 import { exampleRoleSummaries } from "./transport";
 import { useExampleRoster } from "./useExampleRoster";
 
-/** Lets a visitor of the example workspace enter any roster role from the sign-in page. */
-export default function ExampleRoleChooser() {
+/**
+ * Lets a visitor of the example workspace enter any roster role from the sign-in page. Entering a role is a
+ * sign-in: it keeps the address the visitor asked for, as `requested` names it, by the rule of `signInHref`.
+ */
+export default function ExampleRoleChooser({ requested }: { requested: string }) {
   const roles = useExampleRoster(true);
   // Default installs answer 404, so nothing is shown until the example roster arrives;
   // the access-code form below stays usable meanwhile.
@@ -22,7 +26,7 @@ export default function ExampleRoleChooser() {
       <VStack as="section" gap={3} aria-labelledby="example-role-heading" className="example-role-chooser">
         <VStack gap={1}>
           <Heading level={2} id="example-role-heading">Example workspace</Heading>
-          <Text type="supporting">Choose a role to see its start screen. Every record here is synthetic.</Text>
+          <Text type="supporting">Choose a role to sign in as that person. Every record here is synthetic.</Text>
         </VStack>
         <ExampleRoleNotice />
         <div className="example-role-list">
@@ -41,7 +45,7 @@ export default function ExampleRoleChooser() {
                   ? <Spinner size="sm" aria-label={`Entering as ${roleLabels[member.role]}`} />
                   : <Icon icon="chevronRight" size="sm" />}
                 isDisabled={roles.pendingMemberId !== null}
-                onClick={() => roles.switchTo(member)}
+                onClick={() => roles.switchTo(member, (access) => signInHref(access, requested))}
               />
             ))}
           </List>

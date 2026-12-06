@@ -10,6 +10,7 @@ import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import type { FocusedEvidenceRequestTarget } from "./FocusedControl";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
 import { workspaceHref } from "../routes/paths";
+import { useRecordTitle } from "../ui/documentTitle";
 
 export default function FocusedEvidenceRequest({ access, focus, onAccessChange }: {
   access: WorkspaceAccess;
@@ -20,6 +21,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const controlId = focus?.controlId;
+  useRecordTitle(status === "ready" ? control?.title : undefined);
 
   const onAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
@@ -52,7 +54,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>
       {!focus || status === "unavailable" ? <Banner status="warning" role="alert" title="Evidence request unavailable." />
         : status === "error" ? <Banner status="error" role="alert" title="Could not load the control."
-          endContent={<Button label="Retry loading control" onClick={() => setAttempt((current) => current + 1)} />} />
+          endContent={<Button label="Retry" onClick={() => setAttempt((current) => current + 1)} />} />
           : control ? <ControlEvidenceRequests access={access} control={control} requestId={focus.requestId} onAccessError={onAccessError} />
             : <Spinner label="Loading control for evidence request" />}
     </VStack>

@@ -32,3 +32,4 @@ open-compliance-connectors.workspace = true
 
 [dev-dependencies]
 open-compliance-migrations.workspace = true
+sha2.workspace = true

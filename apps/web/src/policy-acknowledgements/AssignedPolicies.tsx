@@ -14,6 +14,7 @@ import { views } from "../workspace-nav";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { AssignedPolicy } from "./transport";
 import { useAssignedPolicies } from "./useAssignedPolicies";
+import { useRecordTitle } from "../ui/documentTitle";
 
 function AssignmentDetail({ detail, model }: { detail: AssignedPolicy; model: ReturnType<typeof useAssignedPolicies> }) {
   const [confirming, setConfirming] = useState(false);
@@ -21,6 +22,7 @@ function AssignmentDetail({ detail, model }: { detail: AssignedPolicy; model: Re
   const confirmHeading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const { assignment, policy } = detail;
+  useRecordTitle(policy.title);
   useLayoutEffect(() => { heading.current?.focus(); }, [policy.revisionDigest]);
   useLayoutEffect(() => { if (confirming) confirmHeading.current?.focus(); }, [confirming]);
   useLayoutEffect(() => { if (assignment.acknowledgedAt) heading.current?.focus(); }, [assignment.acknowledgedAt]);
@@ -77,7 +79,7 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
   if (screen.kind === "loading") return <Spinner label="Loading assigned policies" />;
   if (screen.kind === "error" || screen.kind === "unavailable") {
     return <Banner role="alert" status="error" title={screen.kind === "error" ? "Could not load assigned policies." : "Assigned policies are unavailable."}
-      endContent={<Button label="Retry loading assigned policies" onClick={model.retry} />} />;
+      endContent={<Button label="Retry" onClick={model.retry} />} />;
   }
   if (screen.kind === "list") {
     return (
@@ -108,7 +110,7 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
         {model.paging === "error" && <Banner status="error" role="alert" title="Could not load older assignments." />}
         {screen.page.nextBefore !== null && (
           <VStack hAlign="start">
-            <Button label={model.paging === "error" ? "Retry loading older assignments" : "Load older assignments"}
+            <Button label={model.paging === "error" ? "Retry" : "Load older assignments"}
               variant="secondary" isLoading={model.paging === "loading"} onClick={model.loadOlder} />
           </VStack>
         )}
@@ -123,7 +125,7 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
       </VStack>
       {screen.kind === "opening" && <Spinner label="Loading assigned policy revision" />}
       {screen.kind === "reading-error" && <Banner role="alert" status="error" title="Could not load the assigned revision."
-        endContent={<Button label="Retry loading assigned revision" onClick={model.retryDetail} />} />}
+        endContent={<Button label="Retry" onClick={model.retryDetail} />} />}
       {screen.kind === "detail" && <AssignmentDetail key={screen.detail.assignment.id} detail={screen.detail} model={model} />}
     </VStack>
   );

@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { shouldRetry } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { listPacks, type PackSummary } from "../framework-packs/transport";
 import { listPolicies, type Policy } from "../policies/transport";
 import { listScopeInPeriod, listScopeRegister, type ScopeRegisterEntry } from "../program-scope/transport";
-import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
+import { bounded } from "../program-scope/useScopeRecords";
 import { isAuthError } from "./helpers";
 import { assuranceChoiceKeys, type EngagementPeriod } from "./queries";
 
@@ -26,7 +25,6 @@ type Choices = {
   policies: RegisterChoices<Policy>;
 };
 
-const retry = (failureCount: number, failure: unknown) => !isScopeFailure(failure) && shouldRetry(failureCount, failure);
 const recordedPacks = (items: PackSummary[]) => items.filter((pack) => pack.recorded !== null);
 
 function paged<T extends { id: string }>(records: ReturnType<typeof usePagedRecordsQuery<T>>, keep: (item: T) => boolean = () => true) {
@@ -60,7 +58,6 @@ export function useAssuranceChoices(
     queryKey: assuranceChoiceKeys.frameworkPacks(access),
     queryFn: ({ signal }) => listPacks(access, bounded(signal)),
     select: recordedPacks,
-    retry,
   });
   const periodFrom = period?.from;
   const periodUntil = period?.until;
