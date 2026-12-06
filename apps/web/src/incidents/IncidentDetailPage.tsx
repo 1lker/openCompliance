@@ -531,6 +531,7 @@ function BreachAssessmentTab({
 function DetailsTab({
   incident,
   canManage,
+  redacted,
   narrow,
   unpinningId,
   onUnpinEngagement,
@@ -538,13 +539,12 @@ function DetailsTab({
 }: {
   incident: IncidentDetail;
   canManage: boolean;
+  redacted: boolean;
   narrow: boolean;
   unpinningId: string | null;
   onUnpinEngagement: (engagementId: string) => void;
   onCompleteFollowUp: (followUp: IncidentFollowUp) => void;
 }) {
-  const redacted = incident.breachAssessment?.restrictedFieldsRedacted === true
-    || incident.breach?.restrictedFieldsRedacted === true;
 
   return (
     <VStack gap={5}>
@@ -831,10 +831,14 @@ function ActivityTab({
       <VStack gap={3}>
         {query.isError && (
           <Banner
-            status="error"
+            status={page ? "warning" : "error"}
             role="alert"
             title={page ? "Activity could not be refreshed." : "Activity could not be loaded."}
-            description={page ? "Showing the last loaded events." : undefined}
+            description={page
+              ? (query.loadedAt
+                ? <>Showing events loaded at <DateText value={new Date(query.loadedAt).toISOString()} withTime />.</>
+                : "Showing the last loaded events.")
+              : undefined}
             endContent={<Button label="Retry" variant="secondary" onClick={query.retry} />}
           />
         )}
@@ -1013,15 +1017,19 @@ export default function IncidentDetailPage({
 
   const menuItems: MoreMenuProps["items"] = canManage
     ? [
-      ...(incident.state !== "closed" ? [{ id: "edit", label: "Edit incident", onClick: () => setDrawer("edit") }] : []),
-      { id: "owner", label: "Change owner", onClick: () => setSingleFact("owner") },
-      { id: "severity", label: "Change severity", onClick: () => setSingleFact("severity") },
+      ...(incident.state !== "closed"
+        ? [
+          { id: "edit", label: "Edit incident", onClick: () => setDrawer("edit") },
+          { id: "owner", label: "Change owner", onClick: () => setSingleFact("owner") },
+          { id: "severity", label: "Change severity", onClick: () => setSingleFact("severity") },
+        ]
+        : []),
       {
         id: "state",
         label: incident.state === "closed" ? "Reopen incident" : "Change status",
         onClick: () => setSingleFact("state"),
       },
-      ...(hasBreach || incident.state !== "closed"
+      ...(incident.state !== "closed"
         ? [{
           id: "breach",
           label: hasBreach ? "Update breach assessment" : "Flag as personal data breach",
@@ -1043,8 +1051,9 @@ export default function IncidentDetailPage({
       .filter(Boolean)
       .join(" · ");
 
-  const breachRedacted = incident.breachAssessment?.restrictedFieldsRedacted === true
-    || incident.breach?.restrictedFieldsRedacted === true;
+  const recordRedacted = incident.breachAssessment?.restrictedFieldsRedacted === true
+    || incident.breach?.restrictedFieldsRedacted === true
+    || (!canManage && incident.engagements.some((pin) => pin.redactRestrictedFields));
 
   return (
     <VStack gap={5}>
@@ -1060,17 +1069,17 @@ export default function IncidentDetailPage({
           : undefined}
       />
 
-      {detail.isError && (
+      {detail.isError ? (
         <Banner
-          status="error"
+          status="warning"
           role="alert"
           title="Incident could not be refreshed."
-          description="Showing the last loaded record."
+          description={detail.loadedAt
+            ? <>Showing record loaded at <DateText value={new Date(detail.loadedAt).toISOString()} withTime />.</>
+            : "Showing the last loaded record."}
           endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
         />
-      )}
-
-      {breachRedacted && (
+      ) : recordRedacted && (
         <Banner
           status="info"
           title="Restricted fields redacted for audit review"
@@ -1137,7 +1146,7 @@ export default function IncidentDetailPage({
         <BreachAssessmentTab
           assessment={incident.breachAssessment}
           settings={settings}
-          canManage={canManage}
+          canManage={canManage && incident.state !== "closed"}
           narrow={narrow}
           onUpdate={() => setDrawer("breach")}
         />
@@ -1147,6 +1156,7 @@ export default function IncidentDetailPage({
         <DetailsTab
           incident={incident}
           canManage={canManage}
+          redacted={recordRedacted}
           narrow={narrow}
           unpinningId={unpinningId}
           onUnpinEngagement={(engagementId) => unpinMutation.mutate(engagementId)}

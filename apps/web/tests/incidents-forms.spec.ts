@@ -1,10 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import {
-  DEFAULT_ART33_CHECKLIST,
-  DEFAULT_ART34_CHECKLIST,
-  DEFAULT_SEVERITY_TIERS,
-} from "../src/incidents/display";
 import type {
   BreachAssessment,
   IncidentDetail,
@@ -37,9 +32,55 @@ const omar = person("omar-haddad", "Omar Haddad");
 
 const settings: IncidentSettings = {
   breachDueSoonHours: 24,
-  severityTiers: [...DEFAULT_SEVERITY_TIERS],
-  art33Checklist: [...DEFAULT_ART33_CHECKLIST],
-  art34Checklist: [...DEFAULT_ART34_CHECKLIST],
+  severityTiers: [
+    {
+      severity: "critical",
+      code: "sev-1",
+      label: "Critical",
+      criteria: "Confirmed production compromise or sensitive personal data exposure.",
+      initialResponseSlaMinutes: null,
+    },
+    {
+      severity: "high",
+      code: "sev-2",
+      label: "High",
+      criteria: "Single account compromise or degraded security controls.",
+      initialResponseSlaMinutes: null,
+    },
+    {
+      severity: "medium",
+      code: "sev-3",
+      label: "Medium",
+      criteria: "Isolated policy violation or contained malware on one device.",
+      initialResponseSlaMinutes: null,
+    },
+    {
+      severity: "low",
+      code: "sev-4",
+      label: "Low / Security Event",
+      criteria: "Blocked phishing or noisy scanning with no unauthorized access.",
+      initialResponseSlaMinutes: null,
+    },
+  ],
+  art33Checklist: [
+    {
+      id: "art33_nature_and_counts",
+      label: "Nature of breach, categories and approximate counts of data subjects and records",
+      citation: "GDPR Art. 33(3)(a)",
+    },
+    {
+      id: "art33_dpo_contact",
+      label: "Name and contact details of the DPO or other contact point",
+      citation: "GDPR Art. 33(3)(b)",
+    },
+  ],
+  art34Checklist: [
+    {
+      id: "art34_plain_language_nature",
+      label: "Clear and plain-language description of the nature of the breach",
+      citation: "GDPR Art. 34(2)",
+    },
+  ],
 };
 
 function makeSummary(detail: IncidentDetail): IncidentSummary {

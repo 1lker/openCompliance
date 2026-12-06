@@ -64,7 +64,17 @@ const NON_CLOSED_STATES: readonly Exclude<IncidentState, "closed">[] = [
   "resolved",
 ];
 
+const REOPEN_STATES: readonly Exclude<IncidentState, "closed">[] = [
+  "open",
+  "investigating",
+];
+
 const stateOptions = NON_CLOSED_STATES.map((value) => ({
+  value,
+  label: INCIDENT_STATE_LABELS[value],
+}));
+
+const reopenStateOptions = REOPEN_STATES.map((value) => ({
   value,
   label: INCIDENT_STATE_LABELS[value],
 }));
@@ -299,7 +309,7 @@ function ChangeStateDialog({
 }) {
   const reopening = incident.state === "closed";
   const [state, setState] = useState<Exclude<IncidentState, "closed">>(
-    reopening ? "investigating" : incident.state,
+    incident.state === "closed" ? "investigating" : incident.state,
   );
   const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(incident.csfFunction);
   const [reason, setReason] = useState("");
@@ -369,8 +379,12 @@ function ChangeStateDialog({
                 {write.error && <Banner status="error" role="alert" title={write.error} />}
                 <Selector
                   label="Status"
-                  description="To close an incident with root cause and corrective actions, use Close incident."
-                  options={stateOptions}
+                  description={
+                    reopening
+                      ? "Reopening returns a closed incident to Open or Investigating."
+                      : "To close an incident with root cause and corrective actions, use Close incident."
+                  }
+                  options={reopening ? reopenStateOptions : stateOptions}
                   value={state}
                   onChange={(value) => { if (isNonClosedState(value)) setState(value); }}
                   isDisabled={write.busy}
@@ -501,7 +515,7 @@ function PinEngagementDialog({
 
   const availableOptions = useMemo(
     () => engagements
-      .filter((engagement) => !pinnedIds.has(engagement.id))
+      .filter((engagement) => !pinnedIds.has(engagement.id) && !engagement.revokedAt)
       .map((engagement) => ({
         value: engagement.id,
         label: engagement.title,

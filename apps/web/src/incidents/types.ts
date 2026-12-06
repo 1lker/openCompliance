@@ -124,7 +124,7 @@ export interface IncidentBreachSummary {
   restrictedFieldsRedacted: boolean;
 }
 
-export interface IncidentSummary {
+export type IncidentSummary = {
   id: string;
   reference: string;
   kind: IncidentKind;
@@ -151,7 +151,7 @@ export interface IncidentSummary {
   breach: IncidentBreachSummary | null;
   createdAt: string;
   updatedAt: string;
-}
+};
 
 export interface IncidentAffectedSystem {
   id: string;
@@ -252,7 +252,7 @@ export interface BreachAssessment {
   restrictedFieldsRedacted: boolean;
 }
 
-export interface IncidentDetail extends IncidentSummary {
+export type IncidentDetail = IncidentSummary & {
   affectedSystems: IncidentAffectedSystem[];
   linkedControls: IncidentLinkedControl[];
   linkedRisks: IncidentLinkedRisk[];
@@ -267,7 +267,7 @@ export interface IncidentDetail extends IncidentSummary {
   timelineNextBefore: string | null;
   createdBy: PersonRecord | null;
   updatedBy: PersonRecord | null;
-}
+};
 
 export interface IncidentPage {
   access: WorkspaceAccess;
@@ -309,7 +309,7 @@ export interface IncidentFollowUpResponse {
   followUp: IncidentFollowUp;
 }
 
-export interface IncidentActivityEvent {
+export type IncidentActivityEvent = {
   id: string;
   kind: string;
   recordedAt: string;
@@ -317,7 +317,7 @@ export interface IncidentActivityEvent {
   member: PersonRecord | null;
   auditEngagementId: string | null;
   auditEngagementTitle: string | null;
-}
+};
 
 export interface IncidentActivityPage {
   access: WorkspaceAccess;

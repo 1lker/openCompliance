@@ -4,7 +4,7 @@ import {
   DEFAULT_ART33_CHECKLIST,
   DEFAULT_ART34_CHECKLIST,
   DEFAULT_SEVERITY_TIERS,
-} from "../src/incidents/display";
+} from "../src/incidents/constants";
 import type {
   IncidentActivityPage,
   IncidentDetail,

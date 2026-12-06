@@ -16,6 +16,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
+import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
 import { PageHeaderActions } from "../ui/PageHeader";
@@ -256,9 +257,13 @@ export default function IncidentsRegister({
       },
     ];
     if (!canManage) return items;
+    if (incident.state !== "closed") {
+      items.push(
+        { id: "owner", label: "Change owner", onClick: () => setSingleFact({ action: "owner", incident }) },
+        { id: "severity", label: "Change severity", onClick: () => setSingleFact({ action: "severity", incident }) },
+      );
+    }
     items.push(
-      { id: "owner", label: "Change owner", onClick: () => setSingleFact({ action: "owner", incident }) },
-      { id: "severity", label: "Change severity", onClick: () => setSingleFact({ action: "severity", incident }) },
       {
         id: "state",
         label: incident.state === "closed" ? "Reopen incident" : "Change status",
@@ -501,10 +506,14 @@ export default function IncidentsRegister({
 
           {list.isError && (
             <Banner
-              status="error"
+              status={page ? "warning" : "error"}
               role="alert"
               title={page ? "Incidents could not be refreshed." : "Incidents could not be loaded."}
-              description={page ? "Showing the last loaded list." : undefined}
+              description={page
+                ? (list.loadedAt
+                  ? <>Showing results loaded at <DateText value={new Date(list.loadedAt).toISOString()} withTime />.</>
+                  : "Showing the last loaded list.")
+                : undefined}
               endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
             />
           )}

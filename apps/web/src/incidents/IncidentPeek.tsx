@@ -124,14 +124,18 @@ export default function IncidentPeek({
   const menuItems: MoreMenuProps["items"] = record && canManage
     ? [
       ...(detail && record.state !== "closed" ? [{ id: "edit", label: "Edit incident", onClick: () => onEdit(detail) }] : []),
-      { id: "owner", label: "Change owner", onClick: () => onSingleFact("owner", record) },
-      { id: "severity", label: "Change severity", onClick: () => onSingleFact("severity", record) },
+      ...(record.state !== "closed"
+        ? [
+          { id: "owner", label: "Change owner", onClick: () => onSingleFact("owner", record) },
+          { id: "severity", label: "Change severity", onClick: () => onSingleFact("severity", record) },
+        ]
+        : []),
       {
         id: "state",
         label: record.state === "closed" ? "Reopen incident" : "Change status",
         onClick: () => onSingleFact("state", record),
       },
-      ...(detail && (isBreachKind(record.kind) || record.state !== "closed")
+      ...(detail && record.state !== "closed"
         ? [{
           id: "breach",
           label: isBreachKind(record.kind) ? "Update breach assessment" : "Flag as personal data breach",
@@ -212,7 +216,7 @@ export default function IncidentPeek({
 
         {isError && (
           <Banner
-            status="error"
+            status={record ? "warning" : "error"}
             role="alert"
             title={record ? "Could not refresh incident details." : "Could not load incident."}
             description={record ? "Showing the last loaded summary." : undefined}

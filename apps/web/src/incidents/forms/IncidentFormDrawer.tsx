@@ -430,10 +430,16 @@ export function IncidentFormDrawer({
 
       <CheckboxInput
         label="Mark as an incident or recovery exercise"
-        description="Exercises are excluded from real incident totals and default register lists."
+        description={
+          incident
+            ? "Whether a record is an exercise is fixed when created so references and totals stay consistent."
+            : "Exercises are excluded from real incident totals and default register lists."
+        }
         value={draft.isExercise}
-        onChange={(value) => setDraft((current) => ({ ...current, isExercise: value }))}
-        isDisabled={write.busy}
+        onChange={(value) => {
+          if (!incident) setDraft((current) => ({ ...current, isExercise: value }));
+        }}
+        isDisabled={write.busy || incident !== null}
       />
 
       <Selector
