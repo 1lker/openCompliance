@@ -106,7 +106,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
       {state.kind === "ready" && (
-        <MetadataList label={{ position: "top" }} orientation="horizontal">
+        <MetadataList label={{ position: "top" }} orientation={narrow ? "vertical" : "horizontal"}>
           <MetadataListItem label="Remediation"><Code>{state.candidate.id}</Code></MetadataListItem>
           <MetadataListItem label="Proof check"><Code>{state.candidate.proof.checkId}</Code></MetadataListItem>
           <MetadataListItem label="Scheduled run"><Code>{state.candidate.proof.runId}</Code></MetadataListItem>

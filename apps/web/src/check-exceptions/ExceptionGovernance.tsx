@@ -36,12 +36,13 @@ const decisionLabels: Record<"approved" | "rejected", string> = { approved: "App
 const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
 const undecidableProposeNote = "The evidence it was proposed on changed. Use Propose exception to make a new proposal.";
 
-function ExceptionRecord({ proposal }: { proposal: CheckException }) {
+function ExceptionRecord({ proposal, narrow }: { proposal: CheckException; narrow: boolean }) {
   const { decision } = proposal;
   const expiry = expiryLabel(proposal.state);
+  const orientation = narrow ? "vertical" : "horizontal";
   return (
     <VStack gap={3}>
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
+      <MetadataList label={{ position: "top" }} orientation={orientation}>
         <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
         <MetadataListItem label="Proposed by">
           <VStack gap={0.5}>
@@ -75,7 +76,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
       {decision && (
         <>
           <Divider />
-          <MetadataList label={{ position: "top" }} orientation="horizontal">
+          <MetadataList label={{ position: "top" }} orientation={orientation}>
             <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
             <MetadataListItem label="Decided by">
               <VStack gap={0.5}>
@@ -176,12 +177,13 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
   );
 }
 
-function RetestSummary({ retest }: { retest: VerifiedRetest }) {
+function RetestSummary({ retest, narrow }: { retest: VerifiedRetest; narrow: boolean }) {
   const headingId = useId();
+  const orientation = narrow ? "vertical" : "horizontal";
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <Heading level={3} accessibilityLevel={4} id={headingId}>Verified retest</Heading>
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
+      <MetadataList label={{ position: "top" }} orientation={orientation}>
         <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
         <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
         <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
@@ -189,7 +191,7 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
           <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
         </MetadataListItem>
       </MetadataList>
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
+      <MetadataList label={{ position: "top" }} orientation={orientation}>
         <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
         <MetadataListItem label="Verified by">
           <VStack gap={0.5}>
@@ -309,8 +311,8 @@ export default function ExceptionGovernance({
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
       {proposal?.state === "undecidable" && <Text as="p" type="supporting" color="secondary">{undecidableNote}</Text>}
-      {proposal && <ExceptionRecord proposal={proposal} />}
-      {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
+      {proposal && <ExceptionRecord proposal={proposal} narrow={narrow} />}
+      {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} narrow={narrow} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
       {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} canProposeLater={followsUp} />}
       {vm.status === "ready" && !proposal && !vm.data?.coveredBy && !vm.pendingElsewhere && (

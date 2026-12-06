@@ -8,6 +8,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -23,6 +24,7 @@ import { exceptionReasons, loadCoveredRuns, type CoveredRun, type CoveringExcept
  */
 export function CoveredBy({ covering, linked = true }: { covering: CoveringException; linked?: boolean }) {
   const headingId = useId();
+  const narrow = useIsNarrow();
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <Text type="label" id={headingId}>Covered by an exception</Text>
@@ -31,7 +33,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
           : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
       </Text>
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
+      <MetadataList label={{ position: "top" }} orientation={narrow ? "vertical" : "horizontal"}>
         <MetadataListItem label="Exception">
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>
