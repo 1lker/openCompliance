@@ -1,17 +1,26 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
+import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { useActionToast } from "../ui/feedback";
+import { PageHeader } from "../ui/PageHeader";
+import { changesControl } from "../workspace-session/capabilities";
+import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
-import { ControlScopeError, listControlRevisions, type Control } from "./transport";
+import {
+  CONTROL_REQUEST_TIMEOUT_MS, ControlScopeError, listControlRevisions, reviseControl, type Control, type ControlDefinition,
+} from "./transport";
 import { workspaceHref } from "../routes/paths";
 
-export type FocusedControlTarget = { controlId: string; expectedRevision: number };
+/** The control a link opens. A link that names no revision opens the current one. */
+export type FocusedControlTarget = { controlId: string; expectedRevision?: number };
 export type FocusedEvidenceRequestTarget = { controlId: string; requestId: string };
 
 export type ControlsRoute =
@@ -54,11 +63,11 @@ export function parseControlsRoute(search: string): ControlsRoute {
   const valid = keys.every((k) => k === "view" || k === "control" || k === "revision")
     && hasSingleView
     && controls.length === 1
-    && expectedRevision !== undefined
+    && (revisions.length === 0 || expectedRevision !== undefined)
     && isProgramRecordId(controls[0]);
   return {
     kind: "control",
-    focus: valid ? { controlId: controls[0]!, expectedRevision } : null,
+    focus: valid ? { controlId: controls[0]!, ...(expectedRevision === undefined ? {} : { expectedRevision }) } : null,
   };
 }
 
@@ -95,6 +104,8 @@ export default function FocusedControl({
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
   const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
+  const [editing, setEditing] = useState<Control>();
+  const toast = useActionToast();
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
   const controlId = focus?.controlId;
@@ -113,7 +124,7 @@ export default function FocusedControl({
   }, [onAccessChange]);
 
   useLayoutEffect(() => {
-    if (!controlId || expectedRevision === undefined) {
+    if (!controlId) {
       setControl(undefined);
       setStatus("unavailable");
       return;
@@ -130,7 +141,7 @@ export default function FocusedControl({
       }
       const { revisions, nextBefore } = await listControlRevisions(access, controlId!, null, bounded(signal));
       const latest = validateControlRevisions(controlId!, revisions, nextBefore);
-      if (latest.revision < expectedRevision!) {
+      if (expectedRevision !== undefined && latest.revision < expectedRevision) {
         throw new ControlScopeError();
       }
       return latest;
@@ -180,42 +191,107 @@ export default function FocusedControl({
     }
   }
 
-  return (
-    <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
-      <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>
-      {!focus || status === "unavailable" ? (
-        <Banner status="warning" role="alert" title="Control unavailable." />
-      ) : status === "error" ? (
+  async function revise(definition: ControlDefinition, requestId: string, signal: AbortSignal) {
+    if (!editing) return undefined;
+    try {
+      return await reviseControl(access, editing.id, editing.revision, definition, requestId,
+        AbortSignal.any([signal, AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS)]));
+    } catch (failure) {
+      if (signal.aborted || handleAccessError(failure)) return undefined;
+      throw failure;
+    }
+  }
+
+  async function loadLatestForEdit(signal: AbortSignal) {
+    if (!editing) return;
+    const { revisions, nextBefore } = await listControlRevisions(access, editing.id, null, bounded(signal));
+    const latest = validateControlRevisions(editing.id, revisions, nextBefore);
+    if (latest.revision <= editing.revision) throw new Error("Latest revision unavailable");
+    if (!signal.aborted) {
+      setControl(latest);
+      setEditing(latest);
+    }
+  }
+
+  // The page names the control in its own header while it loads and once it shows; a control that cannot be shown
+  // keeps the Controls header, so the page always has one title.
+  useOwnPageHeader(focus !== null && (status === "loading" || status === "ready"));
+  const crumbs = (
+    <Breadcrumbs label="Control navigation">
+      <BreadcrumbItem href={workspaceHref("controls")}>Controls</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{control?.title ?? "Control"}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
+  const back = <VStack hAlign="start"><Link href={workspaceHref("controls")} hasUnderline>Back to controls</Link></VStack>;
+  const openedFrom = control && focus?.expectedRevision !== undefined && control.revision > focus.expectedRevision
+    ? focus.expectedRevision
+    : undefined;
+
+  let content: ReactNode;
+  if (!focus || status === "unavailable") {
+    content = <>{back}<Banner status="warning" role="alert" title="Control unavailable." /></>;
+  } else if (status === "error") {
+    content = (
+      <>
+        {back}
         <Banner
           status="error"
           role="alert"
           title="Could not load the control."
           endContent={<Button label="Retry" onClick={() => setAttempt((n) => n + 1)} />}
         />
-      ) : status === "loading" || !control ? (
-        <Spinner label="Loading control detail" />
-      ) : (
+      </>
+    );
+  } else if (status === "loading" || !control) {
+    content = <>{crumbs}<Spinner label="Loading control detail" /></>;
+  } else {
+    content = (
+      <>
+        {crumbs}
+        <PageHeader title={control.title} description={`Revision ${control.revision}`} headingRef={detailHeading}
+          primaryAction={changesControl(access, control)
+            ? <Button label="Edit control" variant="primary" isDisabled={Boolean(editing)} onClick={() => setEditing(control)} />
+            : undefined} />
+        {editing && (
+          <ControlDefinitionForm
+            key={`${editing.id}:${editing.revision}`}
+            access={access}
+            initial={editing}
+            onAccessChange={onAccessChange}
+            save={revise}
+            onLoadLatest={loadLatestForEdit}
+            onSaved={({ control: saved }) => {
+              setEditing(undefined);
+              setControl(saved);
+              toast.done("Control revision saved.");
+              detailHeading.current?.focus();
+            }}
+            onCancel={() => setEditing(undefined)}
+          />
+        )}
         <ControlDetailSection
           access={access}
           control={control}
-          openedFromRevision={control.revision > focus.expectedRevision ? focus.expectedRevision : undefined}
-          headingRef={detailHeading}
+          openedFromRevision={openedFrom}
+          titleInPageHeader
           panels={panels}
           setPanels={setPanels}
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
           onControlChange={(change) => setControl((current) => current && { ...current, ...change })}
-          banner={control.revision > focus.expectedRevision ? (
+          banner={openedFrom !== undefined ? (
             <Banner
               status="warning"
               role="alert"
               title="The control revision changed."
-              description={`Opened from revision ${focus.expectedRevision}. Showing current revision ${control.revision}.`}
+              description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
             />
           ) : undefined}
         />
-      )}
-    </VStack>
-  );
+      </>
+    );
+  }
+
+  return <VStack gap={4} style={{ overflowWrap: "anywhere" }}>{content}</VStack>;
 }
