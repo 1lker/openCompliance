@@ -3224,7 +3224,13 @@ fn cloud_logging_app_control_events(
         }
     }
 
-    finalize(failed, undecided || entry_time_undecided, observed_any, &gaps, facts)
+    finalize(
+        failed,
+        undecided || entry_time_undecided,
+        observed_any,
+        &gaps,
+        facts,
+    )
 }
 
 fn storage_bucket_lock_immutability(
