@@ -574,7 +574,10 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
     assert_eq!(history[1]["kind"], "returned");
     assert_eq!(history[1]["actor"]["id"], "priya");
     assert_eq!(history[1]["fixDocument"]["id"], first.to_string());
-    assert_eq!(history[1]["note"], "Include the updated bucket policy JSON.");
+    assert_eq!(
+        history[1]["note"],
+        "Include the updated bucket policy JSON."
+    );
     assert_eq!(
         queued_in(&app, cara, &task)
             .await
@@ -610,7 +613,10 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
     assert_eq!(refixed["fixDocument"]["id"], second.to_string());
     assert_eq!(refixed["history"].as_array().unwrap().len(), 3);
     assert_eq!(refixed["history"][2]["kind"], "fixed");
-    assert_eq!(refixed["history"][2]["fixDocument"]["id"], second.to_string());
+    assert_eq!(
+        refixed["history"][2]["fixDocument"]["id"],
+        second.to_string()
+    );
     assert!(queued_in(&app, cara, &task).await.is_empty());
     assert_eq!(
         queued_in(&app, &mona, &task)
@@ -633,7 +639,10 @@ async fn program_management_sends_a_fix_back_with_a_reason_and_the_assignee_repl
         .map(|entry| entry["kind"].as_str().unwrap())
         .collect();
     assert_eq!(kinds, ["fixed", "returned", "fixed", "verified"]);
-    assert_eq!(verified["history"][3]["fixDocument"]["id"], second.to_string());
+    assert_eq!(
+        verified["history"][3]["fixDocument"]["id"],
+        second.to_string()
+    );
 
     // A verified task cannot be sent back.
     assert_eq!(

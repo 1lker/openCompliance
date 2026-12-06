@@ -904,7 +904,10 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
     assert_eq!(fixed["fixedBy"]["id"], "operator");
     assert_eq!(fixed["verifiedBy"], Value::Null);
     assert_eq!(fixed["history"][1]["kind"], "fixed");
-    assert_eq!(fixed["history"][1]["fixDocument"]["id"], document.to_string());
+    assert_eq!(
+        fixed["history"][1]["fixDocument"]["id"],
+        document.to_string()
+    );
     assert_eq!(
         f.call(&route, &operator, Some(fix(&w, &document.to_string(), 1)))
             .await,
@@ -926,7 +929,10 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
     // The only member with program management verified their own fix, and the task says so.
     assert_eq!(closed["selfVerified"], true);
     assert_eq!(closed["history"][2]["kind"], "verified");
-    assert_eq!(closed["history"][2]["fixDocument"]["id"], document.to_string());
+    assert_eq!(
+        closed["history"][2]["fixDocument"]["id"],
+        document.to_string()
+    );
     assert_eq!(
         f.call(&verify, &operator, Some(verifying)).await,
         (StatusCode::OK, closed.clone())
