@@ -115,11 +115,10 @@ pub(crate) struct RawTarMember {
     pub(crate) payload: AttachmentPayload,
 }
 
-/// Streaming reader that computes SHA-256 and counts bytes over an underlying stream.
+/// Streaming reader that computes SHA-256 over an underlying stream.
 pub(crate) struct HashingReader<R> {
     inner: R,
     hasher: Sha256,
-    bytes_read: u64,
 }
 
 impl<R: Read> HashingReader<R> {
@@ -127,12 +126,7 @@ impl<R: Read> HashingReader<R> {
         Self {
             inner,
             hasher: Sha256::new(),
-            bytes_read: 0,
         }
-    }
-
-    pub(crate) fn bytes_read(&self) -> u64 {
-        self.bytes_read
     }
 
     /// Drains any unread trailing bytes (such as gzip trailer or padding after tar EOF) into the
@@ -149,7 +143,6 @@ impl<R: Read> Read for HashingReader<R> {
         let count = self.inner.read(buf)?;
         if count > 0 {
             self.hasher.update(&buf[..count]);
-            self.bytes_read = self.bytes_read.saturating_add(count as u64);
         }
         Ok(count)
     }
