@@ -358,9 +358,15 @@ impl OidcTestEnv {
         .await
         .unwrap();
         let mut conn = self.pool.acquire().await.unwrap();
-        link(&mut conn, &self.workspace, member_id, &self.fixture.issuer, subject)
-            .await
-            .unwrap();
+        link(
+            &mut conn,
+            &self.workspace,
+            member_id,
+            &self.fixture.issuer,
+            subject,
+        )
+        .await
+        .unwrap();
     }
 
     async fn complete(
@@ -493,16 +499,27 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         fixture,
         workspace: format!("oidc-{}", &crate::access::random_token().unwrap()[..24]),
     };
-    env.seed_member("operator", crate::access::Role::Operator, "operator-subject")
-        .await;
-    env.seed_member("reviewer", crate::access::Role::Reviewer, "reviewer-subject")
-        .await;
+    env.seed_member(
+        "operator",
+        crate::access::Role::Operator,
+        "operator-subject",
+    )
+    .await;
+    env.seed_member(
+        "reviewer",
+        crate::access::Role::Reviewer,
+        "reviewer-subject",
+    )
+    .await;
 
     // Accepted same-origin workspace deep links survive the full OIDC round trip.
     for (subject, path) in [
         ("operator-subject", "/controls?control=ctrl-1"),
         ("operator-subject", "/evidence?check=chk-1&revision=rev-2"),
-        ("reviewer-subject", "/audit-engagements?engagement=eng-1&item=item-1"),
+        (
+            "reviewer-subject",
+            "/audit-engagements?engagement=eng-1&item=item-1",
+        ),
         ("reviewer-subject", "/controls?control=ctrl-1"),
     ] {
         let location = env.complete(subject, Some(path), None).await;

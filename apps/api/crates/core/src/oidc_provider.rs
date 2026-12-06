@@ -861,7 +861,9 @@ mod tests {
         let decoded_without: PendingLogin = serde_json::from_str(&without_return).unwrap();
         assert_eq!(decoded_without.return_to(), None);
 
-        attempt.pending.set_return_to(safe_return_to("/controls?control=ctrl-1"));
+        attempt
+            .pending
+            .set_return_to(safe_return_to("/controls?control=ctrl-1"));
         let with_return = serde_json::to_string(&attempt.pending).unwrap();
         let decoded_with: PendingLogin = serde_json::from_str(&with_return).unwrap();
         assert_eq!(decoded_with.return_to(), Some("/controls?control=ctrl-1"));

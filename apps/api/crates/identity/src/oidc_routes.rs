@@ -493,7 +493,12 @@ mod tests {
             "/my-work",
             "/?view=controls&control=ctrl-1",
         ];
-        for role in [Role::Operator, Role::Reviewer, Role::Tester, Role::Participant] {
+        for role in [
+            Role::Operator,
+            Role::Reviewer,
+            Role::Tester,
+            Role::Participant,
+        ] {
             let member = Member::new("northwind", "priya-shah", role, &[]);
             for path in accepted {
                 assert_eq!(landing(&member, Some(path)), path, "{role:?} {path}");
