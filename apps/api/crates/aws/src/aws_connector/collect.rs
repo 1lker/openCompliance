@@ -1017,6 +1017,7 @@ fn is_regional(rule: &RuleIdentity) -> bool {
 }
 
 /// The contract result of one test of one run, with every sentence it listed.
+#[cfg(test)]
 pub(crate) fn result(
     account: &str,
     regions: &[String],

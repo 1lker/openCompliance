@@ -1190,7 +1190,7 @@ async fn every_resource_test_names_the_call_it_could_not_read() {
                 OWN_KEY.to_owned(),
                 rules::KEY_POLICY,
                 "KMS GetKeyPolicy",
-                "key 1234abcd",
+                "key 1234abcd-12ab-34cd-56ef-1234567890ab",
             ),
             (
                 PolicyResource::Function,
