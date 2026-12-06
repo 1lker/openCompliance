@@ -500,6 +500,11 @@
  * DESIGN.md pattern 9: the selection tray sits in the drawer footer above the button, so it never covers the form.
  * The slot passes whatever a screen puts in it to the footer's own stack, and takes no room when it is empty.
  */
+.oc-drawer-content {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 .oc-drawer-footer-slot {
   display: contents;
 }

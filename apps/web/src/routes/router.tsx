@@ -29,9 +29,10 @@ function guardView(view: WorkspaceView) {
     const search = viewSearchForLocation(location.pathname, location.searchStr);
     const { access } = context.session;
     const requests = view === "evidence" && isEvidenceRequestsRoute(search);
+    const documents = view === "evidence" && isEvidenceDocumentsRoute(search);
     const evidenceSessionRoute = view === "evidence"
-      && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || requests);
-    if (isRouteRestricted(access, view, evidenceSessionRoute, requests)) {
+      && (isFocusedExceptionRoute(search) || documents || requests);
+    if (isRouteRestricted(access, view, evidenceSessionRoute, requests, documents)) {
       throw new ViewRestrictedError(view);
     }
   };

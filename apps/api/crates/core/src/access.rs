@@ -299,6 +299,13 @@ impl Member {
     pub fn reviewer_scope(&self) -> Option<&str> {
         self.is_reviewer().then_some(self.member_id.as_str())
     }
+
+    /// The member's own ID when the only checks they read are those their open remediation tasks
+    /// name: an internal member whose contribution reaches only the work assigned to them.
+    pub fn task_scope(&self) -> Option<&str> {
+        (!self.is_operator() && self.reach(Capability::Contribution) == Some(Reach::AssignedWork))
+            .then_some(self.member_id.as_str())
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
