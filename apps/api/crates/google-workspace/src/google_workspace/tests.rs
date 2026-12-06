@@ -545,10 +545,7 @@ fn http_error_classification_distinguishes_auth_scope_quota_and_unknown_codes() 
         HttpFailure::Error(SourceError::Authentication)
     );
     assert_eq!(
-        classify_http_error(
-            401,
-            Some(br#"{"error":{"status":"PERMISSION_DENIED"}}"#)
-        ),
+        classify_http_error(401, Some(br#"{"error":{"status":"PERMISSION_DENIED"}}"#)),
         HttpFailure::Error(SourceError::Authentication)
     );
     // 400 with OAuth invalid_grant is Authentication.
@@ -558,10 +555,7 @@ fn http_error_classification_distinguishes_auth_scope_quota_and_unknown_codes() 
     );
     // 403 with UNAUTHENTICATED / authError is Authentication, not ScopeDenied.
     assert_eq!(
-        classify_http_error(
-            403,
-            Some(br#"{"error":{"status":"UNAUTHENTICATED"}}"#)
-        ),
+        classify_http_error(403, Some(br#"{"error":{"status":"UNAUTHENTICATED"}}"#)),
         HttpFailure::Error(SourceError::Authentication)
     );
     assert_eq!(

@@ -264,9 +264,7 @@ pub(crate) async fn record_tests(
         chrome_reports: test_settings::resolve(&mut *connection, workspace, &chrome_reports)
             .await?,
     };
-    for result in
-        &google_directory::essential_eight::results(&run, essential_eight, &e8_settings)
-    {
+    for result in &google_directory::essential_eight::results(&run, essential_eight, &e8_settings) {
         store::record(connection, workspace, result)
             .await
             .map_err(|_| RecordError::Check)?;

@@ -243,7 +243,10 @@ fn all_three_rules_pass_and_replay_offline_when_configured_and_compliant() {
             "{}",
             result.collection().rule.id
         );
-        assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete
+        );
         assert!(portable::fits("northwind", result));
         assert_eq!(replay(result), Outcome::Passed);
     }
@@ -466,8 +469,14 @@ fn replay_rejects_forged_overflowing_inconsistent_or_denormalized_records() {
     assert!(stripped_majors.replay_judged(RULES, &JUDGES).is_err());
 
     // Confirm rule IDs match expected stable names.
-    assert_eq!(CHROME_BROWSER_POLICIES.id, "google-workspace.chrome-browser-policies");
-    assert_eq!(CHROMEOS_MOBILE_OS_EOL.id, "google-workspace.chromeos-mobile-os-eol");
+    assert_eq!(
+        CHROME_BROWSER_POLICIES.id,
+        "google-workspace.chrome-browser-policies"
+    );
+    assert_eq!(
+        CHROMEOS_MOBILE_OS_EOL.id,
+        "google-workspace.chromeos-mobile-os-eol"
+    );
     assert_eq!(
         CHROME_BROWSER_VERSION_EXTENSIONS.id,
         "google-workspace.chrome-browser-version-extensions"

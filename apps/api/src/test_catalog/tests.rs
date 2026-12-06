@@ -587,7 +587,10 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
     for id in &all_new {
         let entry = super::find(SHIPPED, id).unwrap_or_else(|| panic!("{id} missing from SHIPPED"));
         assert!(!entry.rule.permissions.is_empty(), "{id}");
-        assert!(replayable.contains(id), "{id} missing from replayable_rules");
+        assert!(
+            replayable.contains(id),
+            "{id} missing from replayable_rules"
+        );
         let named = library
             .entries
             .iter()
@@ -599,7 +602,10 @@ fn essential_eight_azure_entra_and_google_workspace_rules_are_cataloged_replayab
         );
     }
     for id in entra_ids.into_iter().chain(gws_ids) {
-        assert!(parameterized.contains(id), "{id} missing from rule_parameters");
+        assert!(
+            parameterized.contains(id),
+            "{id} missing from rule_parameters"
+        );
         assert!(judged.contains(id), "{id} missing from replay_judges");
     }
 }

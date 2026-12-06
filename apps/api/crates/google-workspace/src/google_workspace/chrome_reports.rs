@@ -14,8 +14,7 @@ use tokio::time::Instant;
 
 use super::{
     Directory, MAX_BODY, MAX_TOKEN_LENGTH, Outcome, SourceError,
-    chrome_policy::normalize_extension_id,
-    constants::CHROME_REPORTS_PAGE_SIZE,
+    chrome_policy::normalize_extension_id, constants::CHROME_REPORTS_PAGE_SIZE,
 };
 
 const MAX_PAGE_BYTES: usize = 200 * MAX_BODY;

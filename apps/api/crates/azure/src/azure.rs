@@ -537,10 +537,8 @@ fn apply_essential_eight_parameters(
         parameters.backup_max_age_hours = Some(positive_u32("BACKUP_MAX_AGE_HOURS", &value)?);
     }
     if let Some(value) = backup_restore_interval {
-        parameters.backup_restore_test_interval_days = Some(positive_u32(
-            "BACKUP_RESTORE_TEST_INTERVAL_DAYS",
-            &value,
-        )?);
+        parameters.backup_restore_test_interval_days =
+            Some(positive_u32("BACKUP_RESTORE_TEST_INTERVAL_DAYS", &value)?);
     }
     if let Some(value) = backup_job_history {
         parameters.backup_job_history_days = Some(positive_u32("BACKUP_JOB_HISTORY_DAYS", &value)?);

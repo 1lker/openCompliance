@@ -144,11 +144,7 @@ pub fn results_of(
     }
 }
 
-fn unread_snapshot(
-    config: &Config,
-    error: AuthError,
-    now: chrono::DateTime<Utc>,
-) -> Snapshot {
+fn unread_snapshot(config: &Config, error: AuthError, now: chrono::DateTime<Utc>) -> Snapshot {
     let error = match error {
         AuthError::Refused => SourceError::NoToken,
         AuthError::Unreadable | AuthError::NotRsaKey | AuthError::Unavailable => {
@@ -230,7 +226,13 @@ pub async fn execute(
     let (results, sign_in) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
         Ok(token) => (
-            collect_all(&Graph::new(client.clone(), token), config, &settings, Some(lease)).await?,
+            collect_all(
+                &Graph::new(client.clone(), token),
+                config,
+                &settings,
+                Some(lease),
+            )
+            .await?,
             None,
         ),
         Err(error) => (unread_all(config, &settings, error), Some(error)),

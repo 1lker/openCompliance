@@ -17,7 +17,9 @@ use open_compliance_google_workspace::{
     EssentialEightReading, MOBILE_DEVICES_SCOPE, ORGUNIT_SCOPE, SourceError,
     chrome_policy::{self, Violation},
     chrome_reports,
-    devices::{self, DeviceFailureReason, DeviceGapReason, OsPlatform, OsVersion, SupportedRelease},
+    devices::{
+        self, DeviceFailureReason, DeviceGapReason, OsPlatform, OsVersion, SupportedRelease,
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -379,7 +381,9 @@ impl DeviceOsInputs {
         {
             return false;
         }
-        self.observed_versions.windows(2).all(|pair| pair[0] < pair[1])
+        self.observed_versions
+            .windows(2)
+            .all(|pair| pair[0] < pair[1])
             && self
                 .observed_versions
                 .iter()
@@ -424,7 +428,10 @@ impl ChromeReportsInputs {
                 && self.flash_player_apps == 0
                 && !self.count_overflow;
         }
-        if !self.observed_majors.windows(2).all(|pair| pair[0] < pair[1])
+        if !self
+            .observed_majors
+            .windows(2)
+            .all(|pair| pair[0] < pair[1])
             || self
                 .observed_majors
                 .iter()
@@ -445,9 +452,7 @@ impl ChromeReportsInputs {
         }
         if !strictly_sorted_unique(&self.active_app_ids)
             || self.active_app_ids.iter().any(|id| {
-                id.is_empty()
-                    || *id != id.to_ascii_lowercase()
-                    || id.chars().any(char::is_control)
+                id.is_empty() || *id != id.to_ascii_lowercase() || id.chars().any(char::is_control)
             })
         {
             return false;
@@ -465,10 +470,9 @@ fn listed(settings: &Settings, key: &str) -> Option<Vec<String>> {
 }
 
 fn chrome_policy_outcome(inputs: &ChromePolicyInputs, settings: &Settings) -> Outcome {
-    let total_policies: usize = inputs
-        .org_units
-        .iter()
-        .fold(0usize, |acc, ou| acc.saturating_add(ou.resolved_policy_count));
+    let total_policies: usize = inputs.org_units.iter().fold(0usize, |acc, ou| {
+        acc.saturating_add(ou.resolved_policy_count)
+    });
     if inputs.org_units.is_empty() || total_policies == 0 {
         return Outcome::InsufficientEvidence;
     }
@@ -619,7 +623,11 @@ fn judge_device_os_eol(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<DeviceOsInputs>(judged.judged.clone())
         .ok()
         .filter(DeviceOsInputs::consistent)?;
-    Some(device_os_outcome(&inputs, &judged.settings, judged.finished_at))
+    Some(device_os_outcome(
+        &inputs,
+        &judged.settings,
+        judged.finished_at,
+    ))
 }
 
 fn judge_chrome_reports(judged: &Judged<'_>) -> Option<Outcome> {
@@ -823,7 +831,9 @@ fn format_violation(violation: &Violation) -> String {
             "No approved ad-blocking extension is force-installed (ISM-1485)".to_owned()
         }
         Violation::RecommendedOnlyPolicy(schema) => {
-            format!("Policy {schema} is set as recommended-only and can be changed by users (ISM-1585)")
+            format!(
+                "Policy {schema} is set as recommended-only and can be changed by users (ISM-1585)"
+            )
         }
         Violation::MissingRequiredSchema(schema) => {
             format!("Required baseline schema {schema} is not enforced as mandatory (ISM-1412)")
@@ -938,7 +948,12 @@ fn chrome_policies_result(
             run,
             format!("ou-violation-{}", ou.org_unit_id),
             "Non-compliant organizational unit",
-            format!("OU {} ({}): {}.", ou.org_unit_path, ou.org_unit_id, reasons.join("; ")),
+            format!(
+                "OU {} ({}): {}.",
+                ou.org_unit_path,
+                ou.org_unit_id,
+                reasons.join("; ")
+            ),
             format!("{CHROME_POLICY_SOURCE}, orgunits/{}", ou.org_unit_id),
         ));
     }
@@ -1183,7 +1198,10 @@ fn device_os_eol_result(
                 }
                 DeviceGapReason::MissingOsVersion => "blank or unparseable OS version".to_owned(),
                 DeviceGapReason::MissingLastSync => "blank or unparseable lastSync".to_owned(),
-                DeviceGapReason::StaleLastSync { last_sync, age_days } => format!(
+                DeviceGapReason::StaleLastSync {
+                    last_sync,
+                    age_days,
+                } => format!(
                     "lastSync {} is {age_days} days old",
                     last_sync.format("%-d %b %Y")
                 ),
@@ -1227,7 +1245,8 @@ fn device_os_eol_result(
         && chromeos_read
         && mobile_read
         && total_active > 0
-        && (evaluation.missing_sync_age_setting || !evaluation.missing_releases_platforms.is_empty())
+        && (evaluation.missing_sync_age_setting
+            || !evaluation.missing_releases_platforms.is_empty())
     {
         let mut missing = Vec::new();
         if !evaluation.missing_releases_platforms.is_empty() {

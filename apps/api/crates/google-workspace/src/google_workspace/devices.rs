@@ -194,15 +194,15 @@ pub fn parse_mobile_os_version(
     release_version: Option<&str>,
     device_type: Option<&str>,
 ) -> Option<OsVersion> {
-    let os_lower = os.map(|s| s.trim().to_ascii_lowercase()).unwrap_or_default();
+    let os_lower = os
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_default();
     let type_lower = device_type
         .map(|s| s.trim().to_ascii_lowercase())
         .unwrap_or_default();
     let platform = if os_lower.contains("ipados") || os_lower.contains("ipad") {
         OsPlatform::IpadOs
-    } else if os_lower.contains("ios")
-        || os_lower.contains("iphone")
-        || type_lower.contains("ios")
+    } else if os_lower.contains("ios") || os_lower.contains("iphone") || type_lower.contains("ios")
     {
         OsPlatform::Ios
     } else if os_lower.contains("android") || type_lower.contains("android") {
@@ -454,8 +454,13 @@ pub struct Parameters {
 /// Why an active device failed the OS EOL / N-1 rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeviceFailureReason {
-    AutoUpdateExpired { expired_at: DateTime<Utc> },
-    UnsupportedOsRelease { platform: OsPlatform, observed: String },
+    AutoUpdateExpired {
+        expired_at: DateTime<Utc>,
+    },
+    UnsupportedOsRelease {
+        platform: OsPlatform,
+        observed: String,
+    },
 }
 
 /// One failing device.
@@ -472,7 +477,10 @@ pub enum DeviceGapReason {
     MissingAutoUpdateExpiration,
     MissingOsVersion,
     MissingLastSync,
-    StaleLastSync { last_sync: DateTime<Utc>, age_days: i64 },
+    StaleLastSync {
+        last_sync: DateTime<Utc>,
+        age_days: i64,
+    },
     UnconfiguredPlatformReleases(OsPlatform),
 }
 
@@ -542,7 +550,9 @@ fn check_release(
         .collect();
     if platform_releases.is_empty() {
         missing_platforms.insert(version.platform);
-        gaps.push(DeviceGapReason::UnconfiguredPlatformReleases(version.platform));
+        gaps.push(DeviceGapReason::UnconfiguredPlatformReleases(
+            version.platform,
+        ));
     } else if !platform_releases.iter().any(|r| r.matches(version)) {
         failures.push(DeviceFailureReason::UnsupportedOsRelease {
             platform: version.platform,
@@ -595,7 +605,11 @@ pub fn evaluate(
                 None => gaps.push(DeviceGapReason::MissingAutoUpdateExpiration),
             }
 
-            let raw_os = device.os_version.as_deref().map(str::trim).unwrap_or_default();
+            let raw_os = device
+                .os_version
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or_default();
             match parse_chromeos_version(raw_os) {
                 Some(version) => check_release(
                     version,

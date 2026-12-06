@@ -55,7 +55,9 @@ impl SourceError {
     pub(crate) fn describe(self) -> &'static str {
         match self {
             Self::PermissionDenied => "the identity lacks a permission at this scope",
-            Self::CredentialExpired => "the Azure credential or bearer token expired or was invalid",
+            Self::CredentialExpired => {
+                "the Azure credential or bearer token expired or was invalid"
+            }
             Self::ProviderNotRegistered => {
                 "the Azure resource provider is not registered in the subscription"
             }
@@ -297,7 +299,10 @@ pub async fn query_resource_graph(
                     break;
                 };
                 listing.items.extend(items.iter().cloned());
-                match page["$skipToken"].as_str().filter(|token| !token.is_empty()) {
+                match page["$skipToken"]
+                    .as_str()
+                    .filter(|token| !token.is_empty())
+                {
                     None => break,
                     Some(token) if !seen_tokens.insert(token.to_owned()) => {
                         listing.gap = Some(SourceError::PaginationGap);

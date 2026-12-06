@@ -305,7 +305,12 @@ fn gap_details(record: &Value) -> String {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|o| o["key"].as_str().unwrap_or_default().starts_with("evidence-gap"))
+        .filter(|o| {
+            o["key"]
+                .as_str()
+                .unwrap_or_default()
+                .starts_with("evidence-gap")
+        })
         .filter_map(|o| o["detail"].as_str())
         .collect::<Vec<_>>()
         .join(" ")
@@ -335,7 +340,10 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
         let (check_id, outcome, record) = setup.latest(rule).await;
         assert_eq!(outcome, "insufficient_evidence", "{rule}");
         assert_eq!(record["coverage"]["reasons"], json!(["missing_permission"]));
-        assert!(gap_details(&record).contains(expected_scope), "{rule}: {record}");
+        assert!(
+            gap_details(&record).contains(expected_scope),
+            "{rule}: {record}"
+        );
         assert_eq!(
             setup.replay(&check_id).await.outcome.as_str(),
             "insufficient_evidence"
@@ -423,8 +431,8 @@ async fn essential_eight_checks_pass_fail_degrade_cleanly_for_legacy_scopes_and_
     // 4. Introduce failures across all 3 checks and verify failed verdicts + offline replay.
     {
         let mut google = setup.directory.lock().unwrap();
-        google.chrome_policies.get_mut("03phroot").unwrap()[2]["value"]["value"]
-            ["adsSettingForIntrusiveAdsSites"] = json!("ADS_ALLOWED");
+        google.chrome_policies.get_mut("03phroot").unwrap()[2]["value"]["value"]["adsSettingForIntrusiveAdsSites"] =
+            json!("ADS_ALLOWED");
         let past_aue = (chrono::Utc::now() - chrono::TimeDelta::days(30))
             .timestamp_millis()
             .to_string();

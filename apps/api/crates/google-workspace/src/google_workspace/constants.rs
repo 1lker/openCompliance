@@ -79,8 +79,7 @@ pub const ISM_1407_1501_DEFAULT_MAX_SYNC_AGE_DAYS: Option<u16> = None;
 /// Office productivity suites, web browsers and their extensions, email clients, PDF applications,
 /// Adobe Flash Player, and security products no longer supported by vendors must be removed.
 pub const ISM_1704_ID: &str = "ISM-1704";
-pub const ISM_1704_TEXT: &str =
-    "Remove unsupported browsers, office suites, email clients, PDF apps, Flash, and security products";
+pub const ISM_1704_TEXT: &str = "Remove unsupported browsers, office suites, email clients, PDF apps, Flash, and security products";
 
 /// `ISM-1704` does not state a fixed Chrome major version number (Google's supported Chrome
 /// release floor advances every release cycle). Left unset until an operator sets it.

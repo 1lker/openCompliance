@@ -786,11 +786,10 @@ mod tests {
         // Excluded manual/non-automatable ISM controls and E8-CC cross-cutting controls must not
         // be directly mapped by any shipped test.
         let pack = catalogue::find("au-essential-eight", "2023-11-ism-2026.09.4").unwrap();
-        let mut forbidden: BTreeSet<&str> = [
-            "ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703",
-        ]
-        .into_iter()
-        .collect();
+        let mut forbidden: BTreeSet<&str> =
+            ["ISM-1810", "ISM-1582", "ISM-1676", "ISM-1890", "ISM-1703"]
+                .into_iter()
+                .collect();
         for requirement in &pack.file.requirements {
             if requirement.parent.as_deref() == Some("E8-CC") {
                 forbidden.insert(requirement.identifier.as_str());

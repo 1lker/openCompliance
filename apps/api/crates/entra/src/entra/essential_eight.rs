@@ -39,7 +39,9 @@ use crate::{
         portable::{Judge, Judged},
         settle,
     },
-    test_settings::{self, Kind, Parameter, RuleParameters, Settings, State, Value as SettingValue},
+    test_settings::{
+        self, Kind, Parameter, RuleParameters, Settings, State, Value as SettingValue,
+    },
 };
 
 const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
@@ -373,7 +375,10 @@ impl EssentialEightSettings {
             self.device_os,
             &SUPPORTED_OS_RELEASES,
             SettingValue::Names {
-                names: releases.iter().map(|release| (*release).to_owned()).collect(),
+                names: releases
+                    .iter()
+                    .map(|release| (*release).to_owned())
+                    .collect(),
             },
         );
         self
@@ -831,8 +836,12 @@ impl DeviceOsInputs {
         {
             return false;
         }
-        if self.oldest_active_sign_in.is_some_and(|at| at > finished_at)
-            || self.newest_active_sign_in.is_some_and(|at| at > finished_at)
+        if self
+            .oldest_active_sign_in
+            .is_some_and(|at| at > finished_at)
+            || self
+                .newest_active_sign_in
+                .is_some_and(|at| at > finished_at)
             || self.newest_stale_sign_in.is_some_and(|at| at > finished_at)
         {
             return false;
@@ -990,9 +999,8 @@ fn evaluate_device_os(
         let limit = Duration::days(i64::from(days));
         if finished_at - last_sign_in > limit {
             stale_devices = stale_devices.saturating_add(1);
-            newest_stale_sign_in = Some(
-                newest_stale_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)),
-            );
+            newest_stale_sign_in =
+                Some(newest_stale_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
             continue;
         }
         let Some(release) = normalize_observed_device_os(
@@ -1003,17 +1011,12 @@ fn evaluate_device_os(
             continue;
         };
         active_devices = active_devices.saturating_add(1);
-        oldest_active_sign_in = Some(
-            oldest_active_sign_in.map_or(last_sign_in, |prev| prev.min(last_sign_in)),
-        );
-        newest_active_sign_in = Some(
-            newest_active_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)),
-        );
+        oldest_active_sign_in =
+            Some(oldest_active_sign_in.map_or(last_sign_in, |prev| prev.min(last_sign_in)));
+        newest_active_sign_in =
+            Some(newest_active_sign_in.map_or(last_sign_in, |prev| prev.max(last_sign_in)));
         if let Some(supported) = supported_releases.as_deref() {
-            let label = device
-                .display_name
-                .as_deref()
-                .unwrap_or(device.id.as_str());
+            let label = device.display_name.as_deref().unwrap_or(device.id.as_str());
             match classify_observed_release(&release, supported) {
                 Some(true) => {}
                 Some(false) => {
@@ -1203,8 +1206,7 @@ impl BackupPoliciesInputs {
                     summary.min_retention_days.is_none()
                         && !summary.missing_or_unparseable_retention
                 } else {
-                    summary.min_retention_days.is_some()
-                        || summary.missing_or_unparseable_retention
+                    summary.min_retention_days.is_some() || summary.missing_or_unparseable_retention
                 }
         }) && self
             .workloads
@@ -1343,9 +1345,7 @@ fn evaluate_backup_policies(
             "Microsoft 365 Backup protection policies",
             match &snapshot.backup_policies.value {
                 Ok(items) => format!("Read ({} protection policies)", items.len()),
-                Err(err) => {
-                    read_error_text(*err, BACKUP_CONFIGURATION, Some(M365_BACKUP_LICENCE))
-                }
+                Err(err) => read_error_text(*err, BACKUP_CONFIGURATION, Some(M365_BACKUP_LICENCE)),
             },
             snapshot.backup_policies.observed_at,
             finished_at,
@@ -1357,7 +1357,11 @@ fn evaluate_backup_policies(
     if inputs.policies_listed {
         let workload_keys: Vec<String> = match &required_workloads {
             Some(required) => required.clone(),
-            None => inputs.workloads.iter().map(|w| w.workload.clone()).collect(),
+            None => inputs
+                .workloads
+                .iter()
+                .map(|w| w.workload.clone())
+                .collect(),
         };
         for workload in workload_keys {
             let detail = match inputs.workloads.iter().find(|w| w.workload == workload) {
@@ -1687,7 +1691,11 @@ fn evaluate_restore_sessions(
     if inputs.sessions_listed {
         let workload_keys: Vec<String> = match &required_workloads {
             Some(required) => required.clone(),
-            None => inputs.workloads.iter().map(|w| w.workload.clone()).collect(),
+            None => inputs
+                .workloads
+                .iter()
+                .map(|w| w.workload.clone())
+                .collect(),
         };
         for workload in workload_keys {
             let detail = match inputs.workloads.iter().find(|w| w.workload == workload) {

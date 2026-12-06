@@ -448,10 +448,7 @@ async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Respon
     Json(resource).into_response()
 }
 
-async fn list_org_units(
-    State(directory): State<Shared>,
-    Path(customer): Path<String>,
-) -> Response {
+async fn list_org_units(State(directory): State<Shared>, Path(customer): Path<String>) -> Response {
     let mut directory = directory.lock().unwrap();
     if !authorized(&directory, Some(&customer)) {
         return StatusCode::UNAUTHORIZED.into_response();

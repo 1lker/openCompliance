@@ -156,8 +156,7 @@ impl BackupWorkload {
             Some(Self::SharePoint)
         } else if normalized
             .eq_ignore_ascii_case("#microsoft.graph.oneDriveForBusinessProtectionPolicy")
-            || normalized
-                .eq_ignore_ascii_case("#microsoft.graph.oneDriveForBusinessRestoreSession")
+            || normalized.eq_ignore_ascii_case("#microsoft.graph.oneDriveForBusinessRestoreSession")
         {
             Some(Self::OneDrive)
         } else {
@@ -548,7 +547,10 @@ fn parse_backup_policies(items: &[Value]) -> Result<Vec<BackupProtectionPolicy>,
                 Value::Null => {}
                 Value::Array(settings) => {
                     for setting in settings {
-                        match setting["period"].as_str().and_then(parse_iso8601_duration_days) {
+                        match setting["period"]
+                            .as_str()
+                            .and_then(parse_iso8601_duration_days)
+                        {
                             Some(days) => {
                                 retention_days =
                                     Some(retention_days.map_or(days, |prev| prev.max(days)));
@@ -578,7 +580,9 @@ fn parse_backup_policies(items: &[Value]) -> Result<Vec<BackupProtectionPolicy>,
         .collect()
 }
 
-fn parse_backup_restore_sessions(items: &[Value]) -> Result<Vec<BackupRestoreSession>, SourceError> {
+fn parse_backup_restore_sessions(
+    items: &[Value],
+) -> Result<Vec<BackupRestoreSession>, SourceError> {
     items
         .iter()
         .map(|item| {
@@ -769,11 +773,12 @@ pub async fn snapshot(fetch: &impl Fetch, config: &Config) -> Snapshot {
     );
     let policies = listing(fetch, policies_url(), |items| Ok(items.to_vec())).await;
     let devices_listing = list_all(fetch, devices_url()).await;
-    let (devices, devices_unfinished) = match (devices_listing.gap, parse_devices(&devices_listing.items)) {
-        (None, parsed) => (Read::now(parsed), Vec::new()),
-        (Some(error), Ok(read)) => (Read::now(Err(error)), read),
-        (Some(error), Err(_)) => (Read::now(Err(error)), Vec::new()),
-    };
+    let (devices, devices_unfinished) =
+        match (devices_listing.gap, parse_devices(&devices_listing.items)) {
+            (None, parsed) => (Read::now(parsed), Vec::new()),
+            (Some(error), Ok(read)) => (Read::now(Err(error)), read),
+            (Some(error), Err(_)) => (Read::now(Err(error)), Vec::new()),
+        };
     let backup_service = single(fetch, backup_restore_root_url(), backup_service_status).await;
     let backup_policies = listing(
         fetch,

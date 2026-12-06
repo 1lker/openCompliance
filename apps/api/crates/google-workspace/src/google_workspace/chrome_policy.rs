@@ -128,11 +128,7 @@ pub fn normalize_extension_id(raw: &str) -> Option<String> {
         .strip_prefix("chrome:")
         .or_else(|| trimmed.strip_prefix("CHROME:"))
         .unwrap_or(trimmed);
-    let candidate = without_prefix
-        .split(';')
-        .next()
-        .unwrap_or_default()
-        .trim();
+    let candidate = without_prefix.split(';').next().unwrap_or_default().trim();
     if valid_extension_id(candidate) {
         Some(candidate.to_ascii_lowercase())
     } else {
@@ -296,7 +292,12 @@ impl Directory {
         let mut org_units = Vec::with_capacity(units.len());
         for org_unit in units {
             let policies = self
-                .resolve_chrome_policies(customer_id, &org_unit.org_unit_id, authorization, deadline)
+                .resolve_chrome_policies(
+                    customer_id,
+                    &org_unit.org_unit_id,
+                    authorization,
+                    deadline,
+                )
                 .await?;
             org_units.push(OuPolicies { org_unit, policies });
         }
@@ -577,10 +578,8 @@ pub fn evaluate(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     for ou in &snapshot.org_units {
         resolved_policy_count = resolved_policy_count.saturating_add(ou.policies.len());
     }
-    let ad_blockers: Option<BTreeSet<String>> = parameters
-        .ad_blocker_extension_ids
-        .as_ref()
-        .map(|ids| {
+    let ad_blockers: Option<BTreeSet<String>> =
+        parameters.ad_blocker_extension_ids.as_ref().map(|ids| {
             ids.iter()
                 .map(String::as_str)
                 .filter_map(normalize_extension_id)

@@ -140,8 +140,12 @@ fn normalizes_extension_ids_and_validates_policy_schemas() {
     );
     assert_eq!(normalize_extension_id("chrome:not-valid"), None);
 
-    assert!(valid_policy_schema("chrome.users.SafeBrowsingProtectionLevel"));
-    assert!(valid_policy_schema("chrome.users.DeveloperToolsAvailability"));
+    assert!(valid_policy_schema(
+        "chrome.users.SafeBrowsingProtectionLevel"
+    ));
+    assert!(valid_policy_schema(
+        "chrome.users.DeveloperToolsAvailability"
+    ));
     assert!(!valid_policy_schema(
         "chrome.users.recommended.SafeBrowsingProtectionLevel"
     ));
@@ -281,9 +285,11 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
         &params,
     );
     assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(eval.non_compliant_ous[0]
-        .violations
-        .contains(&Violation::SafeBrowsingNotEnforced));
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .contains(&Violation::SafeBrowsingNotEnforced)
+    );
 
     // 2. Site isolation disabled (ISM-1412)
     let mut site_off = compliant_policies("ou-1");
@@ -302,9 +308,11 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
         &params,
     );
     assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(eval.non_compliant_ous[0]
-        .violations
-        .contains(&Violation::SiteIsolationNotEnforced));
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .contains(&Violation::SiteIsolationNotEnforced)
+    );
 
     // 3. Intrusive ads allowed (ISM-1485)
     let mut ads_allowed = compliant_policies("ou-1");
@@ -323,9 +331,11 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
         &params,
     );
     assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(eval.non_compliant_ous[0]
-        .violations
-        .contains(&Violation::IntrusiveAdsNotBlocked));
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .contains(&Violation::IntrusiveAdsNotBlocked)
+    );
 
     // 4. Legacy plugins allowed (ISM-1486)
     for (schema, val) in [
@@ -375,9 +385,11 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
         &params,
     );
     assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(eval.non_compliant_ous[0]
-        .violations
-        .contains(&Violation::ExtensionBlocklistNotEnforced));
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .contains(&Violation::ExtensionBlocklistNotEnforced)
+    );
 
     // 6. Approved ad blocker only normal_installed (users can uninstall -> fails ISM-1485/1585)
     let mut normal_only = compliant_policies("ou-1");
@@ -402,9 +414,11 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
         &params,
     );
     assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(eval.non_compliant_ous[0]
-        .violations
-        .contains(&Violation::AdBlockerNotForceInstalled));
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .contains(&Violation::AdBlockerNotForceInstalled)
+    );
 
     // 7. Recommended-only security policy lets users override settings (ISM-1585)
     let mut rec_only = compliant_policies("ou-1");
@@ -429,10 +443,8 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
     )));
 
     // 8. Operator-specified required schema missing (ISM-1412)
-    let params_with_extra = configured_params(
-        &[AD_BLOCKER_ID],
-        &["chrome.users.PasswordManagerEnabled"],
-    );
+    let params_with_extra =
+        configured_params(&[AD_BLOCKER_ID], &["chrome.users.PasswordManagerEnabled"]);
     let eval = evaluate(
         &Snapshot {
             org_units: vec![OuPolicies {
@@ -443,10 +455,15 @@ fn fails_each_hardening_ad_blocking_plugin_and_mandatory_lock_violation() {
         &params_with_extra,
     );
     assert_eq!(eval.outcome, Outcome::Failed);
-    assert!(eval.non_compliant_ous[0].violations.iter().any(|v| matches!(
-        v,
-        Violation::MissingRequiredSchema(s) if s == "chrome.users.PasswordManagerEnabled"
-    )));
+    assert!(
+        eval.non_compliant_ous[0]
+            .violations
+            .iter()
+            .any(|v| matches!(
+                v,
+                Violation::MissingRequiredSchema(s) if s == "chrome.users.PasswordManagerEnabled"
+            ))
+    );
 }
 
 #[test]

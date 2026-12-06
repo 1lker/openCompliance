@@ -382,8 +382,8 @@ impl Evaluation {
     }
 
     pub(super) fn single_gap(&mut self, error: SourceError, what: &str) {
-        self.coverage = std::mem::replace(&mut self.coverage, Coverage::complete())
-            .and(false, error.reason());
+        self.coverage =
+            std::mem::replace(&mut self.coverage, Coverage::complete()).and(false, error.reason());
         self.fact(
             format!("gap-{what}"),
             "Not read",

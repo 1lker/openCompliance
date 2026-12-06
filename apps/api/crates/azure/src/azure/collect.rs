@@ -266,7 +266,9 @@ fn valid_resource_id(item: &Value) -> Option<&str> {
 
 async fn list_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Listing {
     match valid_resource_id(item) {
-        Some(resource_id) => list_all(fetch, format!("{RESOURCE_MANAGER}{resource_id}{suffix}")).await,
+        Some(resource_id) => {
+            list_all(fetch, format!("{RESOURCE_MANAGER}{resource_id}{suffix}")).await
+        }
         None => Listing {
             items: Vec::new(),
             gap: Some(SourceError::Unavailable),
@@ -276,9 +278,11 @@ async fn list_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Listing {
 
 async fn get_child(fetch: &impl Fetch, item: &Value, suffix: &str) -> Result<Value, SourceError> {
     match valid_resource_id(item) {
-        Some(resource_id) => fetch
-            .get(format!("{RESOURCE_MANAGER}{resource_id}{suffix}"))
-            .await,
+        Some(resource_id) => {
+            fetch
+                .get(format!("{RESOURCE_MANAGER}{resource_id}{suffix}"))
+                .await
+        }
         None => Err(SourceError::Unavailable),
     }
 }
@@ -307,8 +311,14 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
     let servers = list_all(fetch, url("Microsoft.Sql/servers", SQL_API)).await;
     let mut firewall_rules = Vec::with_capacity(servers.items.len());
     for server in &servers.items {
-        firewall_rules
-            .push(list_child(fetch, server, &format!("/firewallRules?api-version={SQL_API}")).await);
+        firewall_rules.push(
+            list_child(
+                fetch,
+                server,
+                &format!("/firewallRules?api-version={SQL_API}"),
+            )
+            .await,
+        );
     }
     let key_vaults = list_all(fetch, url("Microsoft.KeyVault/vaults", KEY_VAULT_API)).await;
     let diagnostic_settings = list_all(
@@ -340,8 +350,14 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
     let mut instance_views = Vec::with_capacity(vms.items.len());
     let mut dcr_associations = Vec::with_capacity(vms.items.len());
     for vm in &vms.items {
-        instance_views
-            .push(get_child(fetch, vm, &format!("/instanceView?api-version={COMPUTE_API}")).await);
+        instance_views.push(
+            get_child(
+                fetch,
+                vm,
+                &format!("/instanceView?api-version={COMPUTE_API}"),
+            )
+            .await,
+        );
         dcr_associations.push(
             list_child(
                 fetch,
@@ -500,8 +516,14 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, id: &str, tenant: &str) -> Snap
     let sites = list_all(fetch, url("Microsoft.Web/sites", WEB_APPS_API)).await;
     let mut site_configs = Vec::with_capacity(sites.items.len());
     for site in &sites.items {
-        site_configs
-            .push(get_child(fetch, site, &format!("/config/web?api-version={WEB_APPS_API}")).await);
+        site_configs.push(
+            get_child(
+                fetch,
+                site,
+                &format!("/config/web?api-version={WEB_APPS_API}"),
+            )
+            .await,
+        );
     }
     let aks_clusters = list_all(
         fetch,

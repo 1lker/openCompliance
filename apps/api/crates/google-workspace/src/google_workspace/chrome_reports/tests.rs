@@ -227,32 +227,34 @@ async fn collects_paginated_chrome_reports_parses_int64_strings_and_classifies_e
     let app = Router::new()
         .route(
             "/v1/customers/Cfixture/reports:countChromeVersions",
-            get(async |Query(query): Query<HashMap<String, String>>, headers: HeaderMap| {
-                assert_eq!(headers["authorization"], "Bearer fixture-access");
-                assert_eq!(query["pageSize"], "100");
-                match query.get("pageToken").map(String::as_str) {
-                    None => Json(json!({
-                        "browserVersions": [{
-                            "version": "132.0.6834.154",
-                            "channel": "STABLE",
-                            "count": "25",
-                            "system": "SYSTEM_MAC"
-                        }],
-                        "nextPageToken": "p2"
-                    }))
-                    .into_response(),
-                    Some("p2") => Json(json!({
-                        "browserVersions": [{
-                            "version": "131.0.6778.204",
-                            "channel": "EXTENDED",
-                            "count": 5,
-                            "system": "SYSTEM_WINDOWS"
-                        }]
-                    }))
-                    .into_response(),
-                    _ => StatusCode::BAD_REQUEST.into_response(),
-                }
-            }),
+            get(
+                async |Query(query): Query<HashMap<String, String>>, headers: HeaderMap| {
+                    assert_eq!(headers["authorization"], "Bearer fixture-access");
+                    assert_eq!(query["pageSize"], "100");
+                    match query.get("pageToken").map(String::as_str) {
+                        None => Json(json!({
+                            "browserVersions": [{
+                                "version": "132.0.6834.154",
+                                "channel": "STABLE",
+                                "count": "25",
+                                "system": "SYSTEM_MAC"
+                            }],
+                            "nextPageToken": "p2"
+                        }))
+                        .into_response(),
+                        Some("p2") => Json(json!({
+                            "browserVersions": [{
+                                "version": "131.0.6778.204",
+                                "channel": "EXTENDED",
+                                "count": 5,
+                                "system": "SYSTEM_WINDOWS"
+                            }]
+                        }))
+                        .into_response(),
+                        _ => StatusCode::BAD_REQUEST.into_response(),
+                    }
+                },
+            ),
         )
         .route(
             "/v1/customers/Cfixture/reports:countInstalledApps",
@@ -281,7 +283,11 @@ async fn collects_paginated_chrome_reports_parses_int64_strings_and_classifies_e
         .await
         .with_backoff_unit(Duration::from_millis(1));
     let reading = directory
-        .read_essential_eight("Cfixture", &[CHROME_REPORTS_SCOPE.to_owned()], "fixture-access")
+        .read_essential_eight(
+            "Cfixture",
+            &[CHROME_REPORTS_SCOPE.to_owned()],
+            "fixture-access",
+        )
         .await;
     let snapshot = reading.chrome_reports.unwrap();
     assert_eq!(snapshot.browser_versions.len(), 2);
@@ -308,7 +314,14 @@ async fn collects_paginated_chrome_reports_parses_int64_strings_and_classifies_e
     );
     let bad_dir = directory_serving(bad_app).await;
     let bad_reading = bad_dir
-        .read_essential_eight("Cfixture", &[CHROME_REPORTS_SCOPE.to_owned()], "fixture-access")
+        .read_essential_eight(
+            "Cfixture",
+            &[CHROME_REPORTS_SCOPE.to_owned()],
+            "fixture-access",
+        )
         .await;
-    assert_eq!(bad_reading.chrome_reports, Err(SourceError::InvalidResponse));
+    assert_eq!(
+        bad_reading.chrome_reports,
+        Err(SourceError::InvalidResponse)
+    );
 }

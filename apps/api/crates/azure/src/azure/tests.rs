@@ -734,7 +734,8 @@ fn ism_constants_match_documented_values_and_non_ism_parameters_default_unset() 
 }
 
 #[test]
-fn provider_error_codes_distinguish_expired_credential_from_missing_permission_and_reject_unknown() {
+fn provider_error_codes_distinguish_expired_credential_from_missing_permission_and_reject_unknown()
+{
     // 401 and expired/invalid token codes are credential errors, NEVER missing permission.
     for code in [
         "ExpiredAuthenticationToken",
@@ -918,10 +919,16 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
         ("BACKUP_MAX_AGE_HOURS", "24"),
         ("BACKUP_RESTORE_TEST_INTERVAL_DAYS", "14"),
         ("BACKUP_JOB_HISTORY_DAYS", "30"),
-        ("BACKUP_REDUNDANCY", "zoneredundant, GeoRedundant, georedundant"),
+        (
+            "BACKUP_REDUNDANCY",
+            "zoneredundant, GeoRedundant, georedundant",
+        ),
         ("BACKUP_SOFT_DELETE_MIN_DAYS", "14"),
         ("REQUIRE_BACKUP_MUA", "true"),
-        ("SUPPORTED_ONLINE_RUNTIMES", " NODE|22-lts , AKS:1.34 , node|22-lts "),
+        (
+            "SUPPORTED_ONLINE_RUNTIMES",
+            " NODE|22-lts , AKS:1.34 , node|22-lts ",
+        ),
     ])
     .unwrap()
     .unwrap();
@@ -2040,7 +2047,10 @@ async fn read_gaps_in_machine_config_scanning_and_sla_record_insufficient_never_
             { "name": "Containers", "properties": { "pricingTier": "Standard" } }
         ]),
     );
-    mock.set_graph("patchassessmentresults'", Err(SourceError::PermissionDenied));
+    mock.set_graph(
+        "patchassessmentresults'",
+        Err(SourceError::PermissionDenied),
+    );
     let res = evaluate_all(&mock, &Parameters::default(), now).await;
     let scan = find_rule(
         &res,
@@ -2169,7 +2179,8 @@ async fn dcr_xpath_rejects_blocked_only_negated_or_substring_event_ids_and_check
                 ]
             }]
         });
-        let mut flows = vec![json!({ "streams": ["Microsoft-Event"], "destinations": ["central-law"] })];
+        let mut flows =
+            vec![json!({ "streams": ["Microsoft-Event"], "destinations": ["central-law"] })];
         if with_log_files {
             data_sources["logFiles"] = json!([{
                 "name": "powershell-transcripts",
@@ -2221,7 +2232,11 @@ async fn dcr_xpath_rejects_blocked_only_negated_or_substring_event_ids_and_check
         mock.list(
             "Microsoft.Insights/dataCollectionRules",
             collect::MONITOR_DCR_API,
-            dcr_with("Microsoft-Windows-CodeIntegrity/Operational!*", bad_sec, true),
+            dcr_with(
+                "Microsoft-Windows-CodeIntegrity/Operational!*",
+                bad_sec,
+                true,
+            ),
         );
         let res = evaluate_all(&mock, &params, now).await;
         assert_eq!(

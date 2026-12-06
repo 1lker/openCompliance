@@ -46,7 +46,13 @@ fn past_aue_millis() -> String {
     at("2026-06-01T00:00:00Z").timestamp_millis().to_string()
 }
 
-fn chromeos(id: &str, status: &str, os_version: &str, aue: Option<&str>, last_sync: &str) -> ChromeOsDevice {
+fn chromeos(
+    id: &str,
+    status: &str,
+    os_version: &str,
+    aue: Option<&str>,
+    last_sync: &str,
+) -> ChromeOsDevice {
     ChromeOsDevice {
         device_id: id.to_owned(),
         status: Some(status.to_owned()),
@@ -167,9 +173,21 @@ fn parses_and_normalizes_releases_versions_and_expiration_timestamps() {
 fn passes_when_all_active_chromeos_and_mobile_devices_are_supported_fresh_and_not_expired() {
     let future = future_aue_millis();
     let chrome = vec![
-        chromeos("cb-1", "ACTIVE", "132.0.6834.154", Some(&future), "2026-12-05T10:00:00Z"),
+        chromeos(
+            "cb-1",
+            "ACTIVE",
+            "132.0.6834.154",
+            Some(&future),
+            "2026-12-05T10:00:00Z",
+        ),
         // Deprovisioned expired device is inactive and ignored.
-        chromeos("cb-old", "DEPROVISIONED", "90.0.1.0", Some(&past_aue_millis()), "2024-01-01T00:00:00Z"),
+        chromeos(
+            "cb-old",
+            "DEPROVISIONED",
+            "90.0.1.0",
+            Some(&past_aue_millis()),
+            "2024-01-01T00:00:00Z",
+        ),
     ];
     let mob = vec![
         mobile("m-1", "APPROVED", "Android 15", "2026-12-04T08:00:00Z"),
@@ -180,7 +198,16 @@ fn passes_when_all_active_chromeos_and_mobile_devices_are_supported_fresh_and_no
     let eval = evaluate(
         Some(&chrome),
         Some(&mob),
-        &params(&["chromeos:131", "chromeos:132", "android:14", "android:15", "ios:18"], 14),
+        &params(
+            &[
+                "chromeos:131",
+                "chromeos:132",
+                "android:14",
+                "android:15",
+                "ios:18",
+            ],
+            14,
+        ),
         now(),
     );
     assert_eq!(eval.outcome, Outcome::Passed);
@@ -223,11 +250,19 @@ fn fails_chromeos_or_mobile_device_outside_configured_supported_releases() {
         Some(&future),
         "2026-12-05T10:00:00Z",
     )];
-    let mob = vec![mobile("m-old-os", "APPROVED", "Android 12", "2026-12-05T10:00:00Z")];
+    let mob = vec![mobile(
+        "m-old-os",
+        "APPROVED",
+        "Android 12",
+        "2026-12-05T10:00:00Z",
+    )];
     let eval = evaluate(
         Some(&chrome),
         Some(&mob),
-        &params(&["chromeos:131", "chromeos:132", "android:14", "android:15"], 14),
+        &params(
+            &["chromeos:131", "chromeos:132", "android:14", "android:15"],
+            14,
+        ),
         now(),
     );
     assert_eq!(eval.outcome, Outcome::Failed);
@@ -270,10 +305,12 @@ fn insufficient_evidence_for_stale_sync_blank_fields_empty_fleet_or_unset_settin
     )];
     let eval = evaluate(Some(&stale_chrome), Some(&[]), &valid_params, now());
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
-    assert!(eval.incomplete[0]
-        .reasons
-        .iter()
-        .any(|r| matches!(r, DeviceGapReason::StaleLastSync { .. })));
+    assert!(
+        eval.incomplete[0]
+            .reasons
+            .iter()
+            .any(|r| matches!(r, DeviceGapReason::StaleLastSync { .. }))
+    );
 
     // Blank autoUpdateExpiration.
     let blank_aue = vec![chromeos(
@@ -285,17 +322,21 @@ fn insufficient_evidence_for_stale_sync_blank_fields_empty_fleet_or_unset_settin
     )];
     let eval = evaluate(Some(&blank_aue), Some(&[]), &valid_params, now());
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
-    assert!(eval.incomplete[0]
-        .reasons
-        .contains(&DeviceGapReason::MissingAutoUpdateExpiration));
+    assert!(
+        eval.incomplete[0]
+            .reasons
+            .contains(&DeviceGapReason::MissingAutoUpdateExpiration)
+    );
 
     // Blank mobile OS version.
     let blank_os = vec![mobile("m-no-os", "APPROVED", "", "2026-12-05T10:00:00Z")];
     let eval = evaluate(Some(&[]), Some(&blank_os), &valid_params, now());
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
-    assert!(eval.incomplete[0]
-        .reasons
-        .contains(&DeviceGapReason::MissingOsVersion));
+    assert!(
+        eval.incomplete[0]
+            .reasons
+            .contains(&DeviceGapReason::MissingOsVersion)
+    );
 
     // Unset max_sync_age_days -> insufficient evidence.
     let unset_sync = Parameters {
@@ -307,7 +348,12 @@ fn insufficient_evidence_for_stale_sync_blank_fields_empty_fleet_or_unset_settin
     assert!(eval.missing_sync_age_setting);
 
     // Supported releases configured for ChromeOS only, while an active iOS device is present.
-    let ios_mob = vec![mobile("m-ios", "APPROVED", "iOS 18.2", "2026-12-05T10:00:00Z")];
+    let ios_mob = vec![mobile(
+        "m-ios",
+        "APPROVED",
+        "iOS 18.2",
+        "2026-12-05T10:00:00Z",
+    )];
     let eval = evaluate(Some(&good_chrome), Some(&ios_mob), &valid_params, now());
     assert_eq!(eval.outcome, Outcome::InsufficientEvidence);
     assert!(eval.missing_releases_platforms.contains(&OsPlatform::Ios));
@@ -321,36 +367,38 @@ async fn collects_paginated_chromeos_and_mobile_devices_and_classifies_errors() 
     let app = Router::new()
         .route(
             "/admin/directory/v1/customer/Cfixture/devices/chromeos",
-            get(move |Query(query): Query<HashMap<String, String>>, headers: HeaderMap| {
-                let future = future.clone();
-                async move {
-                    assert_eq!(headers["authorization"], "Bearer fixture-access");
-                    assert_eq!(query["projection"], "FULL");
-                    assert_eq!(query["maxResults"], "300");
-                    match query.get("pageToken").map(String::as_str) {
-                        None => Json(json!({
-                            "chromeosdevices": [{
-                                "deviceId": "cb-1",
-                                "status": "ACTIVE",
-                                "lastSync": "2026-12-05T10:00:00Z",
-                                "osVersion": "132.0.6834.154",
-                                "autoUpdateExpiration": future
-                            }],
-                            "nextPageToken": "p2"
-                        }))
-                        .into_response(),
-                        Some("p2") => Json(json!({
-                            "chromeosdevices": [{
-                                "deviceId": "cb-2",
-                                "status": "DISABLED",
-                                "osVersion": "120.0.0.0"
-                            }]
-                        }))
-                        .into_response(),
-                        _ => StatusCode::BAD_REQUEST.into_response(),
+            get(
+                move |Query(query): Query<HashMap<String, String>>, headers: HeaderMap| {
+                    let future = future.clone();
+                    async move {
+                        assert_eq!(headers["authorization"], "Bearer fixture-access");
+                        assert_eq!(query["projection"], "FULL");
+                        assert_eq!(query["maxResults"], "300");
+                        match query.get("pageToken").map(String::as_str) {
+                            None => Json(json!({
+                                "chromeosdevices": [{
+                                    "deviceId": "cb-1",
+                                    "status": "ACTIVE",
+                                    "lastSync": "2026-12-05T10:00:00Z",
+                                    "osVersion": "132.0.6834.154",
+                                    "autoUpdateExpiration": future
+                                }],
+                                "nextPageToken": "p2"
+                            }))
+                            .into_response(),
+                            Some("p2") => Json(json!({
+                                "chromeosdevices": [{
+                                    "deviceId": "cb-2",
+                                    "status": "DISABLED",
+                                    "osVersion": "120.0.0.0"
+                                }]
+                            }))
+                            .into_response(),
+                            _ => StatusCode::BAD_REQUEST.into_response(),
+                        }
                     }
-                }
-            }),
+                },
+            ),
         )
         .route(
             "/admin/directory/v1/customer/Cfixture/devices/mobile",

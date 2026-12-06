@@ -51,8 +51,7 @@ const DATA_PROTECTION_GUARD_PROXIES_READ: &str =
     "Microsoft.DataProtection/backupVaults/backupResourceGuardProxies/read";
 const ROLE_ASSIGNMENTS_READ: &str = "Microsoft.Authorization/roleAssignments/read";
 const ROLE_DEFINITIONS_READ: &str = "Microsoft.Authorization/roleDefinitions/read";
-const GUEST_CONFIG_READ: &str =
-    "Microsoft.GuestConfiguration/guestConfigurationAssignments/read";
+const GUEST_CONFIG_READ: &str = "Microsoft.GuestConfiguration/guestConfigurationAssignments/read";
 const MONITOR_DCR_READ: &str = "Microsoft.Insights/dataCollectionRules/read";
 const MONITOR_DCRA_READ: &str = "Microsoft.Insights/dataCollectionRuleAssociations/read";
 const WEB_SITES_READ: &str = "Microsoft.Web/sites/read";
@@ -566,8 +565,14 @@ fn vm_id_from_patch_resource(id: &str) -> Option<String> {
 fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Evaluation {
     let mut eval = Evaluation::new();
     eval.gap(&snapshot.pricings, "Defender pricing configuration");
-    eval.gap(&snapshot.security_sub_assessments, "Defender sub-assessments");
-    eval.gap(&snapshot.patch_software_patches, "Update Manager software patches");
+    eval.gap(
+        &snapshot.security_sub_assessments,
+        "Defender sub-assessments",
+    );
+    eval.gap(
+        &snapshot.patch_software_patches,
+        "Update Manager software patches",
+    );
     eval.gap(
         &snapshot.patch_assessment_results,
         "Update Manager patch assessments",
@@ -614,10 +619,10 @@ fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Eval
             .as_str()
             .map(normalize)
             .or_else(|| {
-                sub["id"]
-                    .as_str()
-                    .map(normalize)
-                    .and_then(|id| id.split_once("/providers/microsoft.security").map(|(r, _)| r.to_owned()))
+                sub["id"].as_str().map(normalize).and_then(|id| {
+                    id.split_once("/providers/microsoft.security")
+                        .map(|(r, _)| r.to_owned())
+                })
             })
             .unwrap_or_default();
         let is_vm = resource_id.contains("/providers/microsoft.compute/virtualmachines/");
@@ -837,10 +842,7 @@ fn classify_role(role_definition_id: &str, definitions: &[Value]) -> RoleAccess 
         return RoleAccess::Unknown;
     };
     let props = properties(def);
-    let role_name = props["roleName"]
-        .as_str()
-        .unwrap_or(guid)
-        .to_owned();
+    let role_name = props["roleName"].as_str().unwrap_or(guid).to_owned();
     let Some(perms) = props["permissions"].as_array() else {
         return RoleAccess::Unknown;
     };
@@ -875,7 +877,10 @@ fn classify_role(role_definition_id: &str, definitions: &[Value]) -> RoleAccess 
 fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     let mut eval = Evaluation::new();
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
-    eval.gap(&snapshot.backup_vaults.vaults, "Data Protection backup vaults");
+    eval.gap(
+        &snapshot.backup_vaults.vaults,
+        "Data Protection backup vaults",
+    );
     eval.gap(&snapshot.role_definitions, "role definitions");
 
     let no_vaults = snapshot.recovery_vaults.vaults.items.is_empty()
@@ -1074,9 +1079,7 @@ fn machine_config_windows_hardening(snapshot: &Snapshot, parameters: &Parameters
                         eval.fact(
                             format!("mc-{vm_name}-{pkg_norm}"),
                             "Machine Configuration",
-                            format!(
-                                "{vm_name} ({exposure}): {package} reports status {status}."
-                            ),
+                            format!("{vm_name} ({exposure}): {package} reports status {status}."),
                         );
                     }
                 }
@@ -1212,15 +1215,16 @@ fn defender_vulnerability_scanning_coverage(
                     eval.fact(
                         format!("scan-{vm_name}"),
                         "VM vulnerability scan",
-                        format!("{vm_name}: scanned {}h ago (within {cadence_label}).", age.num_hours()),
+                        format!(
+                            "{vm_name}: scanned {}h ago (within {cadence_label}).",
+                            age.num_hours()
+                        ),
                     );
                 } else if defender_vm_active {
                     eval.fact(
                         format!("scan-{vm_name}"),
                         "VM vulnerability scan",
-                        format!(
-                            "{vm_name}: covered by Healthy Defender vulnerability assessment."
-                        ),
+                        format!("{vm_name}: covered by Healthy Defender vulnerability assessment."),
                     );
                 } else if defender_read_gap {
                     eval.undecided();
@@ -1550,9 +1554,9 @@ fn monitor_dcr_windows_event_logging(snapshot: &Snapshot) -> Evaluation {
                     .any(|xpath| xpath_matches_channel(xpath, channel, true))
             })
             .collect();
-        let has_powershell = routed_xpaths.iter().any(|xpath| {
-            xpath_matches_channel(xpath, constants::POWERSHELL_EVENT_CHANNEL, false)
-        });
+        let has_powershell = routed_xpaths
+            .iter()
+            .any(|xpath| xpath_matches_channel(xpath, constants::POWERSHELL_EVENT_CHANNEL, false));
         let has_process_creation = routed_xpaths
             .iter()
             .any(|xpath| xpath_matches_process_creation(xpath));
@@ -1639,7 +1643,10 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
             Some(Ok(view)) => {
                 instance_view_ok = true;
                 let os_name = view["osName"].as_str().map(str::trim).unwrap_or_default();
-                let os_ver = view["osVersion"].as_str().map(str::trim).unwrap_or_default();
+                let os_ver = view["osVersion"]
+                    .as_str()
+                    .map(str::trim)
+                    .unwrap_or_default();
                 if !os_name.is_empty() {
                     candidates.push(normalize(os_name));
                     if !os_ver.is_empty() {
@@ -1683,11 +1690,9 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
                 if candidate == &allowed_norm {
                     return true;
                 }
-                candidate
-                    .strip_prefix(&allowed_norm)
-                    .is_some_and(|rest| {
-                        rest.starts_with(' ') || rest.starts_with('.') || rest.starts_with('-')
-                    })
+                candidate.strip_prefix(&allowed_norm).is_some_and(|rest| {
+                    rest.starts_with(' ') || rest.starts_with('.') || rest.starts_with('-')
+                })
             })
         });
         let display_os = candidates.first().cloned().unwrap_or_default();
@@ -1702,9 +1707,7 @@ fn vm_os_version_and_eol(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
             eval.fact(
                 format!("os-{vm_name}"),
                 "Unsupported VM OS",
-                format!(
-                    "{vm_name}: {display_os} is not in the supported N / N-1 OS release list."
-                ),
+                format!("{vm_name}: {display_os} is not in the supported N / N-1 OS release list."),
             );
         }
     }
@@ -1720,7 +1723,10 @@ fn backup_coverage_and_jobs(
     let vms = &snapshot.virtual_machines.vms;
     eval.gap(vms, "virtual machines");
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
-    eval.gap(&snapshot.backup_vaults.vaults, "Data Protection backup vaults");
+    eval.gap(
+        &snapshot.backup_vaults.vaults,
+        "Data Protection backup vaults",
+    );
 
     let no_vms = vms.items.is_empty() && vms.gap.is_none();
     let no_vaults = snapshot.recovery_vaults.vaults.items.is_empty()
@@ -1768,8 +1774,10 @@ fn backup_coverage_and_jobs(
         );
         for policy in &policies.items {
             if let Some(id) = policy["id"].as_str() {
-                policy_retention
-                    .insert(normalize(id), data_protection_policy_max_retention_days(policy));
+                policy_retention.insert(
+                    normalize(id),
+                    data_protection_policy_max_retention_days(policy),
+                );
             }
         }
     }
@@ -1778,63 +1786,60 @@ fn backup_coverage_and_jobs(
     let mut protected_read_gap = snapshot.recovery_vaults.vaults.gap.is_some()
         || snapshot.backup_vaults.vaults.gap.is_some();
 
-    let mut check_item =
-        |eval: &mut Evaluation,
-         vault_name: &str,
-         item_name: &str,
-         source_id: Option<&str>,
-         policy_id: Option<&str>,
-         protection_state: Option<&str>,
-         last_status: Option<&str>,
-         last_time: &Value| {
-            let state = protection_state.unwrap_or("Unknown");
-            let stopped = state.eq_ignore_ascii_case("ProtectionStopped")
-                || state.eq_ignore_ascii_case("ProtectionError")
-                || state.eq_ignore_ascii_case("BackupsSuspended")
-                || state.eq_ignore_ascii_case("ProtectionPaused");
-            if stopped {
+    let mut check_item = |eval: &mut Evaluation,
+                          vault_name: &str,
+                          item_name: &str,
+                          source_id: Option<&str>,
+                          policy_id: Option<&str>,
+                          protection_state: Option<&str>,
+                          last_status: Option<&str>,
+                          last_time: &Value| {
+        let state = protection_state.unwrap_or("Unknown");
+        let stopped = state.eq_ignore_ascii_case("ProtectionStopped")
+            || state.eq_ignore_ascii_case("ProtectionError")
+            || state.eq_ignore_ascii_case("BackupsSuspended")
+            || state.eq_ignore_ascii_case("ProtectionPaused");
+        if stopped {
+            eval.fail();
+            eval.fact(
+                format!("backup-{vault_name}-{item_name}"),
+                "Backup protection stopped",
+                format!("{vault_name}/{item_name}: protectionState is {state}."),
+            );
+        } else if let Some(src) = source_id {
+            protected_sources.insert(normalize(src));
+        }
+
+        match last_status.map(normalize).as_deref() {
+            Some("completed" | "healthy") => {}
+            Some("failed" | "unhealthy") => {
                 eval.fail();
                 eval.fact(
-                    format!("backup-{vault_name}-{item_name}"),
-                    "Backup protection stopped",
-                    format!("{vault_name}/{item_name}: protectionState is {state}."),
+                    format!("backup-status-{vault_name}-{item_name}"),
+                    "Failed backup",
+                    format!(
+                        "{vault_name}/{item_name}: lastBackupStatus is {}.",
+                        last_status.unwrap_or("Failed")
+                    ),
                 );
-            } else if let Some(src) = source_id {
-                protected_sources.insert(normalize(src));
             }
-
-            match last_status.map(normalize).as_deref() {
-                Some("completed" | "healthy") => {}
-                Some("failed" | "unhealthy") => {
-                    eval.fail();
-                    eval.fact(
-                        format!("backup-status-{vault_name}-{item_name}"),
-                        "Failed backup",
-                        format!(
-                            "{vault_name}/{item_name}: lastBackupStatus is {}.",
-                            last_status.unwrap_or("Failed")
-                        ),
-                    );
-                }
-                _ => {
-                    eval.undecided();
-                    eval.fact(
-                        format!("backup-status-{vault_name}-{item_name}"),
-                        "Unknown backup status",
-                        format!(
-                            "{vault_name}/{item_name}: lastBackupStatus is not reported."
-                        ),
-                    );
-                }
+            _ => {
+                eval.undecided();
+                eval.fact(
+                    format!("backup-status-{vault_name}-{item_name}"),
+                    "Unknown backup status",
+                    format!("{vault_name}/{item_name}: lastBackupStatus is not reported."),
+                );
             }
+        }
 
-            if let Some(max_hours) = parameters.backup_max_age_hours {
-                match parse_rfc3339(last_time) {
-                    Some(ts) => {
-                        let age = as_of.signed_duration_since(ts);
-                        if age > Duration::hours(i64::from(max_hours)) {
-                            eval.fail();
-                            eval.fact(
+        if let Some(max_hours) = parameters.backup_max_age_hours {
+            match parse_rfc3339(last_time) {
+                Some(ts) => {
+                    let age = as_of.signed_duration_since(ts);
+                    if age > Duration::hours(i64::from(max_hours)) {
+                        eval.fail();
+                        eval.fact(
                                 format!("backup-age-{vault_name}-{item_name}"),
                                 "Stale backup",
                                 format!(
@@ -1842,48 +1847,48 @@ fn backup_coverage_and_jobs(
                                     age.num_hours()
                                 ),
                             );
-                        }
-                    }
-                    None => {
-                        eval.undecided();
-                        eval.fact(
-                            format!("backup-age-{vault_name}-{item_name}"),
-                            "Missing backup timestamp",
-                            format!("{vault_name}/{item_name}: lastBackupTime is not reported."),
-                        );
                     }
                 }
+                None => {
+                    eval.undecided();
+                    eval.fact(
+                        format!("backup-age-{vault_name}-{item_name}"),
+                        "Missing backup timestamp",
+                        format!("{vault_name}/{item_name}: lastBackupTime is not reported."),
+                    );
+                }
             }
+        }
 
-            if let Some(min_days) = parameters.backup_min_retention_days {
-                let retention = policy_id
-                    .map(normalize)
-                    .and_then(|id| policy_retention.get(&id).copied().flatten());
-                match retention {
-                    Some(days) if days >= min_days => {}
-                    Some(days) => {
-                        eval.fail();
-                        eval.fact(
+        if let Some(min_days) = parameters.backup_min_retention_days {
+            let retention = policy_id
+                .map(normalize)
+                .and_then(|id| policy_retention.get(&id).copied().flatten());
+            match retention {
+                Some(days) if days >= min_days => {}
+                Some(days) => {
+                    eval.fail();
+                    eval.fact(
                             format!("backup-retention-{vault_name}-{item_name}"),
                             "Short backup retention",
                             format!(
                                 "{vault_name}/{item_name}: policy retains {days} days (minimum {min_days} days)."
                             ),
                         );
-                    }
-                    None => {
-                        eval.undecided();
-                        eval.fact(
-                            format!("backup-retention-{vault_name}-{item_name}"),
-                            "Unresolved backup retention",
-                            format!(
-                                "{vault_name}/{item_name}: policy retention duration could not be read."
-                            ),
-                        );
-                    }
+                }
+                None => {
+                    eval.undecided();
+                    eval.fact(
+                        format!("backup-retention-{vault_name}-{item_name}"),
+                        "Unresolved backup retention",
+                        format!(
+                            "{vault_name}/{item_name}: policy retention duration could not be read."
+                        ),
+                    );
                 }
             }
-        };
+        }
+    };
 
     for (vault, items) in snapshot
         .recovery_vaults
@@ -1972,7 +1977,10 @@ fn backup_restore_jobs(
 ) -> Evaluation {
     let mut eval = Evaluation::new();
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
-    eval.gap(&snapshot.backup_vaults.vaults, "Data Protection backup vaults");
+    eval.gap(
+        &snapshot.backup_vaults.vaults,
+        "Data Protection backup vaults",
+    );
 
     let mut active_vaults: Vec<(String, &super::super::source::Listing)> = Vec::new();
     let mut item_gaps = snapshot.recovery_vaults.vaults.gap.is_some()
@@ -2038,7 +2046,8 @@ fn backup_restore_jobs(
         let mut older_history_present = false;
         for job in &jobs.items {
             let props = properties(job);
-            let ts = parse_rfc3339(&props["endTime"]).or_else(|| parse_rfc3339(&props["startTime"]));
+            let ts =
+                parse_rfc3339(&props["endTime"]).or_else(|| parse_rfc3339(&props["startTime"]));
             let Some(ts) = ts else {
                 continue;
             };
@@ -2092,9 +2101,7 @@ fn backup_restore_jobs(
             eval.fact(
                 format!("restore-{vault_name}"),
                 "No restore test",
-                format!(
-                    "{vault_name}: no Completed Restore job within {interval_days} days."
-                ),
+                format!("{vault_name}: no Completed Restore job within {interval_days} days."),
             );
         } else {
             eval.undecided();
@@ -2113,7 +2120,10 @@ fn backup_restore_jobs(
 fn backup_vault_immutability_lock(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     let mut eval = Evaluation::new();
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
-    eval.gap(&snapshot.backup_vaults.vaults, "Data Protection backup vaults");
+    eval.gap(
+        &snapshot.backup_vaults.vaults,
+        "Data Protection backup vaults",
+    );
 
     let no_vaults = snapshot.recovery_vaults.vaults.items.is_empty()
         && snapshot.backup_vaults.vaults.items.is_empty();
@@ -2131,50 +2141,49 @@ fn backup_vault_immutability_lock(snapshot: &Snapshot, parameters: &Parameters) 
         return eval;
     }
 
-    let check_vault =
-        |eval: &mut Evaluation,
-         vault: &Value,
-         proxies: &super::super::source::Listing,
-         soft_delete_field: &str,
-         expected_soft_delete: &str| {
-            let name = resource_name(vault);
-            let sec = &properties(vault)["securitySettings"];
-            let immut = sec["immutabilitySettings"]["state"].as_str();
-            let soft = sec["softDeleteSettings"][soft_delete_field].as_str();
-            match immut.map(normalize).as_deref() {
-                Some("locked") => {}
-                Some("disabled" | "unlocked") => eval.fail(),
-                _ => eval.undecided(),
+    let check_vault = |eval: &mut Evaluation,
+                       vault: &Value,
+                       proxies: &super::super::source::Listing,
+                       soft_delete_field: &str,
+                       expected_soft_delete: &str| {
+        let name = resource_name(vault);
+        let sec = &properties(vault)["securitySettings"];
+        let immut = sec["immutabilitySettings"]["state"].as_str();
+        let soft = sec["softDeleteSettings"][soft_delete_field].as_str();
+        match immut.map(normalize).as_deref() {
+            Some("locked") => {}
+            Some("disabled" | "unlocked") => eval.fail(),
+            _ => eval.undecided(),
+        }
+        match soft.map(normalize).as_deref() {
+            Some(val) if val.eq_ignore_ascii_case(expected_soft_delete) => {}
+            Some("off" | "on" | "disabled" | "enabled") => eval.fail(),
+            _ => eval.undecided(),
+        }
+        eval.gap(proxies, &format!("Resource Guard proxies of {name}"));
+        let has_proxy = proxies.items.iter().any(|proxy| {
+            properties(proxy)["resourceGuardResourceId"]
+                .as_str()
+                .is_some_and(|id| !id.trim().is_empty())
+        });
+        if parameters.require_backup_mua && !has_proxy {
+            if proxies.gap.is_some() {
+                eval.undecided();
+            } else {
+                eval.fail();
             }
-            match soft.map(normalize).as_deref() {
-                Some(val) if val.eq_ignore_ascii_case(expected_soft_delete) => {}
-                Some("off" | "on" | "disabled" | "enabled") => eval.fail(),
-                _ => eval.undecided(),
-            }
-            eval.gap(proxies, &format!("Resource Guard proxies of {name}"));
-            let has_proxy = proxies.items.iter().any(|proxy| {
-                properties(proxy)["resourceGuardResourceId"]
-                    .as_str()
-                    .is_some_and(|id| !id.trim().is_empty())
-            });
-            if parameters.require_backup_mua && !has_proxy {
-                if proxies.gap.is_some() {
-                    eval.undecided();
-                } else {
-                    eval.fail();
-                }
-            }
-            eval.fact(
-                format!("immutability-{name}"),
-                "Backup vault immutability",
-                format!(
-                    "{name}: immutability {}, soft delete {}, Resource Guard proxy {}.",
-                    immut.unwrap_or("not reported"),
-                    soft.unwrap_or("not reported"),
-                    if has_proxy { "present" } else { "absent" }
-                ),
-            );
-        };
+        }
+        eval.fact(
+            format!("immutability-{name}"),
+            "Backup vault immutability",
+            format!(
+                "{name}: immutability {}, soft delete {}, Resource Guard proxy {}.",
+                immut.unwrap_or("not reported"),
+                soft.unwrap_or("not reported"),
+                if has_proxy { "present" } else { "absent" }
+            ),
+        );
+    };
 
     for (vault, proxies) in snapshot
         .recovery_vaults
@@ -2203,7 +2212,10 @@ fn backup_vault_security_and_resilience(
 ) -> Evaluation {
     let mut eval = Evaluation::new();
     eval.gap(&snapshot.recovery_vaults.vaults, "Recovery Services vaults");
-    eval.gap(&snapshot.backup_vaults.vaults, "Data Protection backup vaults");
+    eval.gap(
+        &snapshot.backup_vaults.vaults,
+        "Data Protection backup vaults",
+    );
 
     let no_vaults = snapshot.recovery_vaults.vaults.items.is_empty()
         && snapshot.backup_vaults.vaults.items.is_empty();
@@ -2330,7 +2342,9 @@ fn backup_vault_security_and_resilience(
             .as_u64()
             .and_then(|d| u32::try_from(d).ok());
         let immut = sec["immutabilitySettings"]["state"].as_str();
-        check_common(&mut eval, &name, redundancy, crr, soft_state, soft_days, immut);
+        check_common(
+            &mut eval, &name, redundancy, crr, soft_state, soft_days, immut,
+        );
     }
 
     for vault in &snapshot.backup_vaults.vaults.items {
@@ -2347,7 +2361,9 @@ fn backup_vault_security_and_resilience(
             .as_u64()
             .and_then(|d| u32::try_from(d).ok());
         let immut = sec["immutabilitySettings"]["state"].as_str();
-        check_common(&mut eval, &name, redundancy, crr, soft_state, soft_days, immut);
+        check_common(
+            &mut eval, &name, redundancy, crr, soft_state, soft_days, immut,
+        );
     }
     eval
 }
@@ -2514,9 +2530,7 @@ fn unsupported_online_service_runtimes(snapshot: &Snapshot, parameters: &Paramet
             eval.fact(
                 format!("aks-{name}"),
                 "Unsupported AKS version",
-                format!(
-                    "{name}: Kubernetes {version} is not in supportedOnlineRuntimes."
-                ),
+                format!("{name}: Kubernetes {version} is not in supportedOnlineRuntimes."),
             );
         }
     }
@@ -2530,7 +2544,9 @@ pub(super) fn evaluate(
     as_of: DateTime<Utc>,
 ) -> Option<Evaluation> {
     match rule.id {
-        id if id == DEFENDER_VULNERABILITY_SLA.id => Some(defender_vulnerability_sla(snapshot, as_of)),
+        id if id == DEFENDER_VULNERABILITY_SLA.id => {
+            Some(defender_vulnerability_sla(snapshot, as_of))
+        }
         id if id == BACKUP_VAULT_RBAC_CONTROLS.id => {
             Some(backup_vault_rbac_controls(snapshot, parameters))
         }
@@ -2547,7 +2563,9 @@ pub(super) fn evaluate(
         id if id == BACKUP_COVERAGE_AND_JOBS.id => {
             Some(backup_coverage_and_jobs(snapshot, parameters, as_of))
         }
-        id if id == BACKUP_RESTORE_JOBS.id => Some(backup_restore_jobs(snapshot, parameters, as_of)),
+        id if id == BACKUP_RESTORE_JOBS.id => {
+            Some(backup_restore_jobs(snapshot, parameters, as_of))
+        }
         id if id == BACKUP_VAULT_IMMUTABILITY_LOCK.id => {
             Some(backup_vault_immutability_lock(snapshot, parameters))
         }

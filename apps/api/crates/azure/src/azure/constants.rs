@@ -45,7 +45,8 @@ pub const FORTNIGHTLY_SCAN_INTERVAL_DAYS: i64 = 14;
 /// Defender for Cloud paid pricing plans that provide vulnerability assessment scanning on Azure
 /// compute, container and cloud-posture workloads (Microsoft Learn Defender for Cloud Pricings
 /// REST API `2024-01-01`; audited IAN-387 `strategies.json`).
-pub const DEFENDER_VULNERABILITY_PLANS: &[&str] = &["VirtualMachines", "Containers", "CloudPosture"];
+pub const DEFENDER_VULNERABILITY_PLANS: &[&str] =
+    &["VirtualMachines", "Containers", "CloudPosture"];
 
 /// Azure built-in RBAC role definition GUIDs that grant backup data access, restore, modify,
 /// delete or role-assignment privileges on Recovery Services and Data Protection backup vaults
