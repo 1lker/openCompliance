@@ -11,8 +11,8 @@ The API enforces the matrix below on every route, and the web app hides the acti
 
 | Capability | Covers |
 | --- | --- |
-| `workspace_administration` | Members, connectors, connector coverage, email domains, notifications, the setup check, workspace activity and handoff signing keys. |
-| `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment and check drafts. Also reading the GitHub schedule and coverage; changing the connection or its schedule stays with `workspace_administration`. |
+| `workspace_administration` | Members, connectors and their setup, connector coverage, email domains, notifications, the setup check, workspace activity and handoff signing keys. |
+| `program_management` | Frameworks, program scope, controls (creating them and mapping them), risks, policies, the statement of applicability, vendors, audit engagements, evidence requests, remediation assignment and check drafts. Also reading the GitHub schedule and coverage, and Connector coverage; changing a connection, its schedule or its setup stays with `workspace_administration`. |
 | `contribution` | Reading and changing controls, adding evidence to them, documents, and the evidence requests and remediation tasks assigned to the member. |
 | `approval` | Publishing a policy revision, recording its review, and approving a vendor. |
 

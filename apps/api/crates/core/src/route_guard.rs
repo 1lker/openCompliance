@@ -178,7 +178,8 @@ pub const OWN_CONTROLS: Admits = Admits::holding(Capability::Contribution, Reach
 /// Contribution to the work assigned to the member.
 pub const ASSIGNED_WORK: Admits = Admits::holding(Capability::Contribution, Reach::AssignedWork);
 /// Reads that workspace administration and program management both need: the GitHub schedule and
-/// coverage, which administration changes and program management follows up.
+/// coverage, and Connector coverage. Administration sets up and changes the connectors; program
+/// management follows up what they test.
 pub const ADMINISTER_OR_MANAGE_PROGRAM: Admits = Admits {
     internal: Internal::HoldingAny(&[
         (Capability::WorkspaceAdministration, Reach::Workspace),
