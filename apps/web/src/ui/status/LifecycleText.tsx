@@ -2,7 +2,7 @@ import type { IconName } from "@astryxdesign/core/Icon";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
 import type { OcIconName } from "../icons";
-import { formOf, StatusMark, UNKNOWN_STATUS, type StatusForm } from "./StatusMark";
+import { formOf, StatusMark, UNKNOWN_STATUS, type StatusForm, type StatusTextSize } from "./StatusMark";
 
 type LifecycleEntry = {
   label: string;
@@ -205,15 +205,16 @@ export function lifecycleEntry<K extends LifecycleKind>(kind: K, state: Lifecycl
  * A record's state as its form and word. `date` belongs to the state (`Retires on 3 Dec 2026`);
  * `detail` is supporting text beside it (`Active · since 3 Dec 2026`).
  */
-export function LifecycleText<K extends LifecycleKind>({ kind, state, date, detail }: {
+export function LifecycleText<K extends LifecycleKind>({ kind, state, date, detail, size }: {
   kind: K;
   state: LifecycleState<K>;
   date?: string;
   detail?: ReactNode;
+  size?: StatusTextSize;
 }) {
   const entry = lifecycleEntry(kind, state);
   const label = date ? <>{entry.label} <DateText value={date} /></> : entry.label;
   return entry.form === "plain"
-    ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} />
-    : <StatusMark form={entry.form} label={label} detail={detail} />;
+    ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} size={size} />
+    : <StatusMark form={entry.form} label={label} detail={detail} size={size} />;
 }
