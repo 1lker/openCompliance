@@ -53,12 +53,13 @@ export function VendorPeek({
   onTask: (task: VendorTask) => void;
 }) {
   const detail = state.data?.vendor.id === route.peekId ? state.data : null;
-  const vendor = detail?.vendor ?? summary;
+  const missing = state.status === "missing";
+  const vendor = missing ? null : (detail?.vendor ?? summary);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Move focus to the peek's heading when opened so screen readers announce it without a focus ring (DESIGN.md 1.5).
   useEffect(() => {
-    if (!vendor?.id) return;
+    if (!route.peekId) return;
     const frame = window.requestAnimationFrame(() => {
       const dialog = bodyRef.current?.closest('dialog, [role="dialog"]');
       const title = dialog?.querySelector<HTMLElement>("h1, h2, h3, [role='heading']");
@@ -67,7 +68,7 @@ export function VendorPeek({
       title.focus();
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [vendor?.id]);
+  }, [route.peekId]);
 
   // J / K move to the next / previous vendor in the list while focus is outside text inputs (DESIGN.md 1.5).
   useEffect(() => {
@@ -88,7 +89,9 @@ export function VendorPeek({
   }, [previousId, nextId, onStep]);
 
   const primary = operator && vendor && detail ? primaryTask(vendor) : null;
-  const subtitle = vendor?.processingRole === "subprocessor" ? "Subprocessor · Vendor" : "Vendor";
+  const subtitle = vendor
+    ? vendor.processingRole === "subprocessor" ? "Subprocessor · Vendor" : "Vendor"
+    : undefined;
 
   const footer = vendor ? (
     <>
@@ -110,7 +113,7 @@ export function VendorPeek({
   return (
     <InfoDrawer title={vendor?.name ?? "Vendor"} subtitle={subtitle} isOpen onClose={onClose} footer={footer}>
       <VStack ref={bodyRef} gap={4}>
-        {state.status === "missing" && !vendor ? (
+        {missing ? (
           <EmptyState
             isCompact
             headingLevel={2}
