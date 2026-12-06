@@ -154,11 +154,11 @@ function createTrustCenterHarness() {
       }
       return route.fulfill({
         status: 200,
+        contentType: doc.contentType,
         headers: {
-          "content-type": doc.contentType,
-          "content-disposition": `attachment; filename="${doc.fileName}"`,
-          "x-content-type-options": "nosniff",
-          "cache-control": "no-store",
+          "Content-Disposition": `attachment; filename="${doc.fileName}"`,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
         },
         body: doc.bytes,
       });
@@ -469,14 +469,15 @@ test("shows an error Banner with Retry on failure and recovers on retry", async 
     const page = await anonymous.newPage();
 
     await page.goto(`/trust/${SLUG}`);
-    const alert = page.getByRole("alert");
+    const main = page.getByRole("main");
+    const alert = main.getByRole("alert");
     await expect(alert).toBeVisible();
-    await expect(alert.getByRole("heading", { name: "Could not load the Trust Center", level: 2 })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Could not load the Trust Center", level: 2 })).toBeVisible();
 
-    await alert.getByRole("button", { name: "Retry", exact: true }).click();
-    await expect(page.getByRole("alert")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Northwind Trust Center", level: 1 })).toBeVisible();
-    await expect(page.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
+    await main.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(main.getByRole("alert")).toHaveCount(0);
+    await expect(main.getByRole("heading", { name: "Northwind Trust Center", level: 1 })).toBeVisible();
+    await expect(main.getByText("SOC 2 Type II Report", { exact: true })).toBeVisible();
   } finally {
     await anonymous.close();
   }
@@ -490,8 +491,9 @@ test("shows a clean not-found state for an unknown Trust Center slug", async ({ 
     const page = await anonymous.newPage();
 
     await page.goto("/trust/does-not-exist");
-    await expect(page.getByRole("heading", { name: "Trust Center not found", level: 2 })).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { name: "Trust Center not found", level: 2 })).toBeVisible();
+    await expect(main.getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toHaveCount(0);
     expect(spy.getSessionCalls()).toBe(0);
   } finally {

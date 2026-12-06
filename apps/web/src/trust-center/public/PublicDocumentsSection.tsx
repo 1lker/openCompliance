@@ -50,7 +50,7 @@ export function PublicDocumentsSection({ documents }: { documents: readonly Publ
                   </VStack>
                 )}
                 action={(
-                  <Link href={doc.downloadPath} download hasUnderline aria-label={`Download ${doc.title}`}>
+                  <Link href={doc.downloadPath} download={doc.fileName} hasUnderline aria-label={`Download ${doc.title}`}>
                     Download
                   </Link>
                 )}
