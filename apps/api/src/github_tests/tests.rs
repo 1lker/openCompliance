@@ -19,7 +19,7 @@ use axum::{
     routing::{get, post},
 };
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, sync::Notify};
 use tower::ServiceExt;
 use url::Url;
 
@@ -499,6 +499,125 @@ fn accounts_without_two_factor_fail_by_name_and_never_pass_on_a_gap_or_an_ignore
     assert_eq!(evaluate::two_factor_accounts(&none).outcome, Passed);
 }
 
+/// The keys of an evaluation's facts that name one account each.
+fn named_accounts(evaluation: &evaluate::Evaluation) -> Vec<&str> {
+    evaluation
+        .facts
+        .iter()
+        .map(|(key, _, _)| key.as_str())
+        .filter(|key| key.contains("-2fa_"))
+        .collect()
+}
+
+#[test]
+fn an_ignored_or_inconsistent_filter_decides_nothing_and_accuses_no_one() {
+    use Outcome::*;
+    // A filter that returned every member: no member is named and nothing is counted as without
+    // two-factor authentication; the result keeps the listing and the filter that was ignored.
+    let everyone = members(Ok(Vec::new()), Ok(Vec::new())).all;
+    for ignored in [
+        members(everyone.clone(), Ok(Vec::new())),
+        members(Ok(Vec::new()), everyone.clone()),
+        members(everyone.clone(), everyone.clone()),
+    ] {
+        let evaluation = evaluate::two_factor_accounts(&ignored);
+        assert_eq!(evaluation.outcome, InsufficientEvidence);
+        assert_eq!(
+            named_accounts(&evaluation),
+            Vec::<&str>::new(),
+            "{evaluation:?}"
+        );
+        let keys: Vec<&str> = evaluation
+            .facts
+            .iter()
+            .map(|(key, _, _)| key.as_str())
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["member-listing", "member-filter-ignored"],
+            "{evaluation:?}"
+        );
+    }
+
+    // A filtered listing names an account the unfiltered one did not, as when someone joins
+    // between the reads: the lists disagree, so nothing is decided and no one is named.
+    let joined = evaluate::two_factor_accounts(&members(
+        Ok(vec![account(2, "tomas-berg"), account(4, "noor-haddad")]),
+        Ok(Vec::new()),
+    ));
+    assert_eq!(joined.outcome, InsufficientEvidence);
+    assert_eq!(named_accounts(&joined), Vec::<&str>::new());
+    let collaborators = evaluate::two_factor_accounts(&TwoFactorAccounts {
+        kind: AccountKind::OutsideCollaborators,
+        all: Ok(Vec::new()),
+        disabled: Ok(vec![account(4, "noor-haddad")]),
+        insecure: Ok(Vec::new()),
+    });
+    assert_eq!(collaborators.outcome, InsufficientEvidence);
+    assert_eq!(named_accounts(&collaborators), Vec::<&str>::new());
+}
+
+#[test]
+fn an_account_listed_twice_is_counted_and_named_once() {
+    // A member moved from one page to the next between page reads, once under a changed login.
+    let mut listed = members(
+        Ok(vec![account(2, "tomas-berg"), account(2, "tomas-b")]),
+        Ok(Vec::new()),
+    );
+    listed.all = Ok(vec![
+        account(1, "priya-shah"),
+        account(2, "tomas-berg"),
+        account(2, "tomas-berg"),
+        account(3, "amara-okafor"),
+    ]);
+    let evaluation = evaluate::two_factor_accounts(&listed);
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert_eq!(named_accounts(&evaluation), vec!["member-2fa_disabled-2"]);
+    let now = chrono::Utc::now();
+    let result = run::result(
+        rules::MEMBERS_TWO_FACTOR,
+        Target {
+            id: "9001".to_owned(),
+            name: "northwind".to_owned(),
+        },
+        evaluation,
+        now,
+        now,
+    );
+    let keys: BTreeSet<&str> = result
+        .observations()
+        .iter()
+        .map(|fact| fact.key.as_str())
+        .collect();
+    assert_eq!(keys.len(), result.observations().len());
+}
+
+#[test]
+fn each_unread_listing_is_named_with_its_own_reason_once() {
+    let mut unread = members(
+        Err(Gap::because(CoverageReason::MissingPermission)),
+        Err(Gap::because(CoverageReason::RateLimit)),
+    );
+    unread.all = Err(Gap::because(CoverageReason::RateLimit));
+    let evaluation = evaluate::two_factor_accounts(&unread);
+    assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        evaluation.gaps,
+        vec![
+            Gap::because(CoverageReason::RateLimit),
+            Gap::because(CoverageReason::MissingPermission),
+        ]
+    );
+    // One fact per listing that was not read, each with its own reason.
+    assert_eq!(evaluation.facts.len(), 3, "{evaluation:?}");
+    let details: BTreeSet<&str> = evaluation
+        .facts
+        .iter()
+        .map(|(_, _, detail)| detail.as_str())
+        .collect();
+    assert_eq!(details.len(), 2, "{evaluation:?}");
+}
+
 #[test]
 fn a_recorded_result_never_passes_with_a_gap_and_names_the_permission_to_accept() {
     let unread = facts(Err(missing_administration()), Ok(Vec::new()));
@@ -619,6 +738,14 @@ struct GitHub {
     outside_collaborators: Vec<(u64, &'static str, &'static str)>,
     /// Whether the listings return every account whatever the filter, as an ignored filter would.
     ignore_filters: bool,
+    /// How many accounts each page of a listing holds.
+    accounts_per_page: usize,
+    /// The permissions of the newest installation token, which the endpoints that need one
+    /// check as GitHub does.
+    granted: Value,
+    /// Held once at the organization read: the first is notified when the read arrives, and the
+    /// read answers only once the second is notified.
+    hold: Option<(Arc<Notify>, Arc<Notify>)>,
 }
 
 #[derive(Clone)]
@@ -661,6 +788,7 @@ impl Synthetic {
                 (11, "lena-fischer", "enabled"),
                 (12, "jonas-weber", "enabled"),
             ],
+            accounts_per_page: 2,
             ..GitHub::default()
         })))
     }
@@ -729,6 +857,7 @@ async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> J
 async fn token(State(source): State<Synthetic>, Json(request): Json<Value>) -> Response {
     let accepted = source.with(|github| {
         github.token_requests.push(request.clone());
+        github.granted = request["permissions"].clone();
         github.accepted.clone()
     });
     // GitHub refuses a token that asks for a permission the installation has not accepted.
@@ -851,6 +980,10 @@ async fn vulnerability_alerts(State(source): State<Synthetic>) -> StatusCode {
 }
 
 async fn organization(State(source): State<Synthetic>, Path(org): Path<String>) -> Response {
+    if let Some((reached, release)) = source.with(|github| github.hold.take()) {
+        reached.notify_one();
+        release.notified().await;
+    }
     if let Some(status) = source.answer(format!("/orgs/{org}")) {
         return status.into_response();
     }
@@ -864,6 +997,10 @@ async fn default_setup(State(source): State<Synthetic>) -> Response {
     if let Some(status) = source.answer(path) {
         return status.into_response();
     }
+    // GitHub reads default setup under Repository "Administration".
+    if let Some(refused) = not_accessible(&source, "administration") {
+        return refused;
+    }
     let state = source.with(|github| github.default_setup);
     Json(json!({"state": state, "languages": ["javascript-typescript"], "query_suite": "default", "schedule": "weekly"}))
         .into_response()
@@ -876,6 +1013,10 @@ async fn code_scanning_analyses(
     let path = "/repos/northwind/payments-api/code-scanning/analyses".to_owned();
     if let Some(status) = source.answer(path) {
         return status.into_response();
+    }
+    // GitHub lists the analyses under Repository "Code scanning alerts".
+    if let Some(refused) = not_accessible(&source, "security_events") {
+        return refused;
     }
     assert_eq!(
         query.get("ref").map(String::as_str),
@@ -894,6 +1035,18 @@ async fn code_scanning_analyses(
         )
         .into_response(),
     }
+}
+
+/// GitHub's answer to a read whose permission the token does not carry.
+fn not_accessible(source: &Synthetic, permission: &str) -> Option<Response> {
+    let granted = source.with(|github| github.granted.get(permission).is_some());
+    (!granted).then(|| {
+        (
+            StatusCode::FORBIDDEN,
+            Json(json!({"message": "Resource not accessible by integration"})),
+        )
+            .into_response()
+    })
 }
 
 /// An organization's members or outside collaborators, filtered by two-factor authentication
@@ -918,13 +1071,13 @@ async fn organization_accounts(
         return status.into_response();
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
-    let (accounts, ignore_filters) = source.with(|github| {
+    let (accounts, ignore_filters, per_page) = source.with(|github| {
         let accounts = match listing.as_str() {
             "members" => github.members.clone(),
             "outside_collaborators" => github.outside_collaborators.clone(),
             _ => Vec::new(),
         };
-        (accounts, github.ignore_filters)
+        (accounts, github.ignore_filters, github.accounts_per_page)
     });
     let listed: Vec<Value> = accounts
         .into_iter()
@@ -939,8 +1092,12 @@ async fn organization_accounts(
         })
         .map(|(id, login, _)| json!({"id": id, "login": login, "type": "User"}))
         .collect();
-    let pages = listed.len().div_ceil(2).max(1);
-    let items: Vec<Value> = listed.into_iter().skip((page - 1) * 2).take(2).collect();
+    let pages = listed.len().div_ceil(per_page).max(1);
+    let items: Vec<Value> = listed
+        .into_iter()
+        .skip((page - 1) * per_page)
+        .take(per_page)
+        .collect();
     let mut response = Json(items).into_response();
     if page < pages {
         let host = headers[header::HOST].to_str().unwrap().to_owned();
@@ -1465,6 +1622,75 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
                 .any(|path| path.contains("code-scanning"))
         );
     });
+}
+
+/// The code scanning evaluation of the synthetic repository as the run reads it.
+async fn code_scanning_of(source: &Synthetic) -> evaluate::Evaluation {
+    let (_, repository, _) = read(source).await;
+    evaluate::code_scanning(&repository.unwrap())
+}
+
+/// GitHub reads code scanning default setup under Repository "Administration" (read) and lists
+/// the analyses under Repository "Code scanning alerts" (read):
+/// https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps
+#[tokio::test]
+#[ignore = "requires openssl"]
+async fn code_scanning_reads_default_setup_with_administration_and_analyses_with_code_scanning_alerts()
+ {
+    use Outcome::*;
+    let requested = |source: &Synthetic, ending: &str| {
+        source.with(|github| github.requests.iter().any(|path| path.ends_with(ending)))
+    };
+    // Code scanning alerts alone: default setup is not requested, and an analysis of the
+    // default branch shows code scanning runs.
+    let source = Synthetic::new(&["metadata", CONTENTS, SECURITY_EVENTS]);
+    source.with(|github| github.default_setup = "not-configured");
+    assert_eq!(code_scanning_of(&source).await.outcome, Passed);
+    assert!(!requested(&source, "/default-setup"));
+    // With no analysis, default setup decides, and it was not read: the gap names Administration.
+    source.with(|github| github.analyses = 0);
+    let evaluation = code_scanning_of(&source).await;
+    assert_eq!(evaluation.outcome, InsufficientEvidence);
+    assert_eq!(evaluation.gaps, vec![Gap::missing(ADMINISTRATION)]);
+
+    // Administration alone: default setup configured passes without listing the analyses.
+    let source = Synthetic::new(&["metadata", ADMINISTRATION, CONTENTS]);
+    assert_eq!(code_scanning_of(&source).await.outcome, Passed);
+    assert!(!requested(&source, "/analyses"));
+    // Default setup off, and the analyses could not be listed: the gap names Code scanning alerts.
+    source.with(|github| github.default_setup = "not-configured");
+    let evaluation = code_scanning_of(&source).await;
+    assert_eq!(evaluation.outcome, InsufficientEvidence);
+    assert_eq!(evaluation.gaps, vec![Gap::missing(SECURITY_EVENTS)]);
+
+    // Neither: nothing is requested and both permissions are named.
+    let source = Synthetic::new(&["metadata", CONTENTS]);
+    let evaluation = code_scanning_of(&source).await;
+    assert_eq!(evaluation.outcome, InsufficientEvidence);
+    assert!(evaluation.gaps.contains(&Gap::missing(ADMINISTRATION)));
+    assert!(evaluation.gaps.contains(&Gap::missing(SECURITY_EVENTS)));
+    assert!(!requested(&source, "/default-setup") && !requested(&source, "/analyses"));
+
+    // Default setup refused on a repository without GitHub Code Security, and advanced setup
+    // uploads analyses: the analyses decide.
+    let source = Synthetic::new(&ALL);
+    source.with(|github| {
+        github.refused.insert(
+            "/repos/northwind/payments-api/code-scanning/default-setup".to_owned(),
+            StatusCode::FORBIDDEN,
+        );
+    });
+    assert_eq!(code_scanning_of(&source).await.outcome, Passed);
+
+    // The rule asks for exactly the permissions GitHub documents for its reads.
+    assert_eq!(
+        rules::CODE_SCANNING.permissions,
+        [
+            "metadata:read",
+            "administration:read",
+            "security_events:read"
+        ]
+    );
 }
 
 #[tokio::test]
@@ -2138,9 +2364,8 @@ fn covered<'a>(view: &'a Value, rule: &str) -> &'a Value {
 async fn an_organization_result_stops_counting_once_the_connection_reads_another_account() {
     let source = Synthetic::new(&ALL);
     let test = harness(&source).await;
-    let organization_rule = rules::ORGANIZATION_TWO_FACTOR.id;
     let repository_rule = rules::BRANCH_PROTECTED.id;
-    // A complete run on the organization's installation: the organization test counts.
+    // A complete run on the organization's installation: every organization test counts.
     let (status, report) = test
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
@@ -2155,7 +2380,9 @@ async fn an_organization_result_stops_counting_once_the_connection_reads_another
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(covered(&view, organization_rule)["covers"], true, "{view}");
+    for rule in rules::ORGANIZATION_RULES {
+        assert_eq!(covered(&view, rule.id)["covers"], true, "{view}");
+    }
 
     // The deployment moves to an installation on a personal account, where the repository is
     // selected too. Nothing has run since: the repository test still counts on its own complete
@@ -2175,15 +2402,21 @@ async fn an_organization_result_stops_counting_once_the_connection_reads_another
     .await;
     assert_eq!(status, StatusCode::OK, "{view}");
     assert_eq!(covered(&view, repository_rule)["covers"], true, "{view}");
-    let organization = covered(&view, organization_rule);
-    assert_eq!(organization["covers"], false, "{organization}");
-    // It has not been read for this account: no complete run and no partial read to name.
-    assert_eq!(
-        organization["lastCompleteRunAt"],
-        Value::Null,
-        "{organization}"
-    );
-    assert_eq!(organization["partialReasons"], json!([]), "{organization}");
+    for rule in rules::ORGANIZATION_RULES {
+        let organization = covered(&view, rule.id);
+        assert_eq!(organization["covers"], false, "{organization}");
+        // It has not been read for this account: no complete run and no partial read to name.
+        assert_eq!(
+            organization["lastCompleteRunAt"],
+            Value::Null,
+            "{organization}"
+        );
+        assert_eq!(organization["partialReasons"], json!([]), "{organization}");
+    }
+    let catalog = test_catalog_of(&moved, &test.operator).await;
+    for rule in rules::ORGANIZATION_RULES {
+        assert_eq!(catalog_scope(&catalog, rule.id, "9001"), None, "{catalog}");
+    }
     let (status, report) = call(
         &moved,
         &test.operator,
@@ -2214,7 +2447,9 @@ async fn an_organization_result_stops_counting_once_the_connection_reads_another
         None,
     )
     .await;
-    assert_eq!(covered(&view, organization_rule)["covers"], false, "{view}");
+    for rule in rules::ORGANIZATION_RULES {
+        assert_eq!(covered(&view, rule.id)["covers"], false, "{view}");
+    }
 
     // The earlier account's result stays recorded, and counts again once the connection is back.
     let (status, view) = call(
@@ -2226,7 +2461,341 @@ async fn an_organization_result_stops_counting_once_the_connection_reads_another
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(covered(&view, organization_rule)["covers"], true, "{view}");
+    for rule in rules::ORGANIZATION_RULES {
+        assert_eq!(covered(&view, rule.id)["covers"], true, "{view}");
+    }
     server.abort();
+    test.server.abort();
+}
+
+/// Another installation of the App on the same organization, as after the App is installed again.
+const REINSTALLED: u64 = 5;
+/// An installation on another organization.
+const OTHER_ORGANIZATION: u64 = 6;
+
+/// The test catalog as the operator reads it through `router`.
+async fn test_catalog_of(router: &Router, cookie: &str) -> Value {
+    let (status, catalog) = call(router, cookie, Method::GET, "/api/test-catalog", None).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    catalog
+}
+
+/// The test catalog's latest result of `rule` on `target`, when it shows one.
+fn catalog_scope<'a>(catalog: &'a Value, rule: &str, target: &str) -> Option<&'a Value> {
+    catalog["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == rule)
+        .and_then(|entry| {
+            entry["scopes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|scope| scope["targetId"] == target)
+        })
+}
+
+/// Coverage, the GitHub connection screen and the test catalog through `router`.
+async fn organization_views(router: &Router, cookie: &str) -> (Value, Value, Value) {
+    let (status, coverage) =
+        call(router, cookie, Method::GET, "/api/connector-coverage", None).await;
+    assert_eq!(status, StatusCode::OK, "{coverage}");
+    let (status, report) = call(
+        router,
+        cookie,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    (coverage, report, test_catalog_of(router, cookie).await)
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn an_organization_result_counts_only_through_the_installation_that_read_it() {
+    use Outcome::*;
+    let source = Synthetic::new(&ALL);
+    let test = harness(&source).await;
+    let run_through = |router: Router| {
+        let cookie = test.operator.clone();
+        let workspace = test.workspace.clone();
+        async move {
+            let (status, report) = call(
+                &router,
+                &cookie,
+                Method::POST,
+                "/api/connectors/github/tests/run",
+                Some(json!({"workspaceId": workspace, "memberId": "operator"})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{report}");
+            report
+        }
+    };
+
+    // A complete result of each organization rule on northwind, recorded before results carried
+    // the installation they were read through.
+    let now = chrono::Utc::now();
+    let complete = evaluate::organization_two_factor(&OrganizationFacts {
+        administration: true,
+        rest: Ok(Some(true)),
+        graphql: None,
+    });
+    assert_eq!(complete.outcome, Passed);
+    let mut tx = test.pool.begin().await.unwrap();
+    for rule in rules::ORGANIZATION_RULES {
+        let target = Target {
+            id: "9001".to_owned(),
+            name: "northwind".to_owned(),
+        };
+        let result = run::result(rule, target, complete.clone(), now, now);
+        crate::connector_contract::store::record(&mut tx, &test.workspace, &result)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    // They count for no installation and are not shown as current anywhere.
+    let (coverage, report, catalog) = organization_views(&test.router, &test.operator).await;
+    assert_eq!(report["organization"], Value::Null, "{report}");
+    for rule in rules::ORGANIZATION_RULES {
+        assert_eq!(covered(&coverage, rule.id)["covers"], false, "{coverage}");
+        assert_eq!(
+            covered(&coverage, rule.id)["lastCompleteRunAt"],
+            Value::Null
+        );
+        assert_eq!(catalog_scope(&catalog, rule.id, "9001"), None, "{catalog}");
+    }
+
+    // The first run through the connection's installation cannot read the organization, because
+    // Organization administration and Members are not accepted: no organization test has read
+    // northwind whole through it, whatever was recorded before.
+    source.with(|github| {
+        github.accepted.remove(ORGANIZATION_ADMINISTRATION);
+        github.accepted.remove(MEMBERS);
+    });
+    let report = run_through(test.router.clone()).await;
+    assert!(
+        outcome_by_rule(&report["organization"])
+            .values()
+            .all(|outcome| outcome == "insufficient_evidence"),
+        "{report}"
+    );
+    let (coverage, _, catalog) = organization_views(&test.router, &test.operator).await;
+    for rule in rules::ORGANIZATION_RULES {
+        let test_coverage = covered(&coverage, rule.id);
+        assert_eq!(test_coverage["covers"], false, "{test_coverage}");
+        assert_eq!(
+            test_coverage["lastCompleteRunAt"],
+            Value::Null,
+            "{test_coverage}"
+        );
+        let scope = catalog_scope(&catalog, rule.id, "9001").unwrap();
+        assert_eq!(scope["result"], "insufficient_evidence", "{scope}");
+        assert_eq!(scope["lastCompleteRunAt"], Value::Null, "{scope}");
+    }
+
+    // The App is installed again on northwind, everything accepted, and a run there reads the
+    // organization whole: it counts while the connection uses that installation.
+    source.with(|github| {
+        for permission in [ORGANIZATION_ADMINISTRATION, MEMBERS] {
+            github
+                .accepted
+                .insert(permission.to_owned(), "read".to_owned());
+        }
+    });
+    select_repository_in(&test.pool, &test.workspace, REINSTALLED).await;
+    let (reinstalled, reinstalled_server) = moved_to(&test, &source, REINSTALLED).await;
+    let report = run_through(reinstalled.clone()).await;
+    assert_eq!(report["organization"]["targetId"], "9001", "{report}");
+    let (coverage, _, _) = organization_views(&reinstalled, &test.operator).await;
+    for rule in rules::ORGANIZATION_RULES {
+        assert_eq!(covered(&coverage, rule.id)["covers"], true, "{coverage}");
+    }
+
+    // Back on the first installation of the same organization, whose own read was incomplete:
+    // the other installation's complete result does not count and is not shown.
+    let (coverage, report, catalog) = organization_views(&test.router, &test.operator).await;
+    for rule in rules::ORGANIZATION_RULES {
+        let test_coverage = covered(&coverage, rule.id);
+        assert_eq!(test_coverage["covers"], false, "{test_coverage}");
+        assert_eq!(
+            test_coverage["lastCompleteRunAt"],
+            Value::Null,
+            "{test_coverage}"
+        );
+        assert_eq!(
+            catalog_scope(&catalog, rule.id, "9001").unwrap()["result"],
+            "insufficient_evidence",
+            "{catalog}"
+        );
+    }
+    assert!(
+        outcome_by_rule(&report["organization"])
+            .values()
+            .all(|outcome| outcome == "insufficient_evidence"),
+        "{report}"
+    );
+
+    // The connection moves to an installation on another organization: nothing of northwind
+    // counts or shows there until the organization tests run on it.
+    source.with(|github| {
+        github.account = json!({"id": 7007, "login": "southwind", "type": "Organization"});
+    });
+    select_repository_in(&test.pool, &test.workspace, OTHER_ORGANIZATION).await;
+    let (other, other_server) = moved_to(&test, &source, OTHER_ORGANIZATION).await;
+    let (coverage, report, catalog) = organization_views(&other, &test.operator).await;
+    assert_eq!(report["organization"], Value::Null, "{report}");
+    for rule in rules::ORGANIZATION_RULES {
+        let test_coverage = covered(&coverage, rule.id);
+        assert_eq!(test_coverage["covers"], false, "{test_coverage}");
+        assert_eq!(
+            test_coverage["lastCompleteRunAt"],
+            Value::Null,
+            "{test_coverage}"
+        );
+        assert_eq!(
+            test_coverage["partialReasons"],
+            json!([]),
+            "{test_coverage}"
+        );
+        assert_eq!(catalog_scope(&catalog, rule.id, "9001"), None, "{catalog}");
+    }
+    let report = run_through(other.clone()).await;
+    assert_eq!(report["organization"]["targetId"], "7007", "{report}");
+    let (coverage, _, catalog) = organization_views(&other, &test.operator).await;
+    for rule in rules::ORGANIZATION_RULES {
+        assert_eq!(covered(&coverage, rule.id)["covers"], true, "{coverage}");
+        assert!(
+            catalog_scope(&catalog, rule.id, "7007").is_some(),
+            "{catalog}"
+        );
+        assert_eq!(catalog_scope(&catalog, rule.id, "9001"), None, "{catalog}");
+    }
+    reinstalled_server.abort();
+    other_server.abort();
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_large_failing_listing_keeps_a_bounded_sample_that_exports_and_replays() {
+    const WITHOUT_TWO_FACTOR: u64 = 400;
+    let source = Synthetic::new(&ALL);
+    source.with(|github| {
+        github.accounts_per_page = 100;
+        github.members.extend((1..=WITHOUT_TWO_FACTOR).map(|n| {
+            let login: &'static str = Box::leak(format!("member-{n}").into_boxed_str());
+            (1000 + n, login, "disabled")
+        }));
+    });
+    let test = harness(&source).await;
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let check = report["organization"]["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|test| test["ruleId"] == rules::MEMBERS_TWO_FACTOR.id)
+        .unwrap();
+    assert_eq!(check["outcome"], "failed", "{check}");
+    let check = check["checkId"].as_str().unwrap().to_owned();
+    let response = send(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        &format!("/api/checks/{check}/connector-record"),
+        Some(json!({"workspaceId": test.workspace})),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let digest = response.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let verified = crate::connector_contract::portable::verify(
+        bytes.as_ref(),
+        &digest,
+        test_catalog::replayable_rules(),
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, Outcome::Failed);
+    // The receipt names as many members as fit and says how many it leaves out.
+    let receipt: Value = serde_json::from_slice(&bytes).unwrap();
+    let observations = receipt["record"]["observations"].as_array().unwrap();
+    let named = observations
+        .iter()
+        .filter(|fact| {
+            fact["key"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("member-2fa_disabled-")
+                .is_some_and(|id| id.parse::<u64>().is_ok())
+        })
+        .count();
+    assert!(named > 0 && named < 400, "{named}");
+    let left_out = (WITHOUT_TWO_FACTOR - u64::try_from(named).unwrap()).to_string();
+    assert!(
+        observations.iter().any(|fact| fact["detail"]
+            .as_str()
+            .unwrap()
+            .split(|c: char| !c.is_ascii_digit())
+            .any(|number| number == left_out)),
+        "{receipt}"
+    );
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_run_disconnected_while_github_was_read_records_nothing() {
+    let source = Synthetic::new(&ALL);
+    let (reached, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    source.with(|github| github.hold = Some((reached.clone(), release.clone())));
+    let test = harness(&source).await;
+    let running = {
+        let (router, cookie, workspace) = (
+            test.router.clone(),
+            test.operator.clone(),
+            test.workspace.clone(),
+        );
+        tokio::spawn(async move {
+            call(
+                &router,
+                &cookie,
+                Method::POST,
+                "/api/connectors/github/tests/run",
+                Some(json!({"workspaceId": workspace, "memberId": "operator"})),
+            )
+            .await
+        })
+    };
+    // An operator disconnects GitHub while the run reads the organization.
+    reached.notified().await;
+    let (status, change) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/inventory/github/disconnect",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{change}");
+    release.notify_one();
+    let (status, body) = running.await.unwrap();
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "connector_disconnected");
+    let recorded: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&test.workspace)
+            .fetch_one(&test.pool)
+            .await
+            .unwrap();
+    assert_eq!(recorded, 0);
     test.server.abort();
 }
