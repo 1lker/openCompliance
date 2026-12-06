@@ -2142,6 +2142,219 @@ async fn a_reviewer_loses_a_vendor_when_the_engagement_that_selected_it_closes_t
     assert_eq!(ids(&page["vendors"]), [vendors[0]["id"].as_str().unwrap()]);
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
+    let fx = fixture(None).await;
+    let _omar = sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,display_name) VALUES ($1,'omar','Omar Haddad')",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let tester = sign_in(&fx.pool, &fx.app, &fx.workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&fx.pool, &fx.app, &fx.workspace, "staff", Role::Participant).await;
+
+    let create_owned = |req: &str, name: &str, owner: &str, data_shared: &str, role: &str| {
+        let mut body = fx.vendor_body(req, name, data_shared, role);
+        body["ownerMemberId"] = json!(owner);
+        body
+    };
+
+    let (status, body) = call(
+        &fx.app,
+        VENDORS,
+        Some(&fx.operator),
+        Some(create_owned(
+            "f-high",
+            "Courier Mail",
+            "priya",
+            "personal",
+            "subprocessor",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let v_high_in_use = fx.tier(&body["vendor"], "no", "no").await;
+    let v_high_in_use = fx.in_use(&v_high_in_use).await;
+
+    let (status, body) = call(
+        &fx.app,
+        VENDORS,
+        Some(&fx.operator),
+        Some(create_owned("f-low", "Docs Vault", "omar", "none", "none")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let v_low_proposed = fx.tier(&body["vendor"], "no", "no").await;
+
+    let (status, body) = call(
+        &fx.app,
+        VENDORS,
+        Some(&fx.operator),
+        Some(create_owned(
+            "f-untiered",
+            "Ledger Payroll",
+            "priya",
+            "none",
+            "processor",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, approved) = fx.approve(&body["vendor"], json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let v_untiered_approved = approved["vendor"].clone();
+
+    let (status, body) = call(
+        &fx.app,
+        VENDORS,
+        Some(&fx.operator),
+        Some(create_owned(
+            "f-ended",
+            "Legacy Fax",
+            "omar",
+            "none",
+            "none",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let v_ended = fx.tier(&body["vendor"], "no", "no").await;
+    let v_ended = fx.in_use(&v_ended).await;
+    let v_ended = fx
+        .changed(
+            &v_ended,
+            "offboarding",
+            "f-end-1",
+            json!({"endedOn": fx.today.to_string(), "dataDisposition": "deleted", "confirmation": "Confirmed"}),
+        )
+        .await;
+
+    let owner_ids = |page: &Value| -> Vec<String> {
+        page["owners"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|owner| owner["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let (status, all) = call(&fx.app, VENDORS, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert_eq!(all["total"], 4);
+    assert_eq!(owner_ids(&all), ["omar", "priya"]);
+
+    let (status, by_status) = call(
+        &fx.app,
+        "/api/vendors?status=proposed,ended",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_status}");
+    assert_eq!(by_status["total"], 2);
+    assert_eq!(
+        ids(&by_status["vendors"]),
+        [
+            v_ended["id"].as_str().unwrap(),
+            v_low_proposed["id"].as_str().unwrap()
+        ]
+    );
+    // Facet options keep every owner in the view even while filtered.
+    assert_eq!(owner_ids(&by_status), ["omar", "priya"]);
+
+    let (status, untiered) =
+        call(&fx.app, "/api/vendors?tier=none", Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{untiered}");
+    assert_eq!(untiered["total"], 1);
+    assert_eq!(
+        ids(&untiered["vendors"]),
+        [v_untiered_approved["id"].as_str().unwrap()]
+    );
+
+    let (status, high_or_none) = call(
+        &fx.app,
+        "/api/vendors?tier=high,none",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{high_or_none}");
+    assert_eq!(high_or_none["total"], 2);
+    assert_eq!(
+        ids(&high_or_none["vendors"]),
+        [
+            v_untiered_approved["id"].as_str().unwrap(),
+            v_high_in_use["id"].as_str().unwrap()
+        ]
+    );
+
+    let (status, combined) = call(
+        &fx.app,
+        "/api/vendors?owner=omar&status=ended&tier=low",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{combined}");
+    assert_eq!(combined["total"], 1);
+    assert_eq!(ids(&combined["vendors"]), [v_ended["id"].as_str().unwrap()]);
+
+    let (status, subs) = call(
+        &fx.app,
+        "/api/vendors?view=subprocessors",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{subs}");
+    assert_eq!(owner_ids(&subs), ["priya"]);
+
+    for bad in [
+        "/api/vendors?status=unknown",
+        "/api/vendors?status=in_use,",
+        "/api/vendors?tier=critical",
+        "/api/vendors?owner=bad%20member!",
+    ] {
+        let (status, body) = call(&fx.app, bad, Some(&fx.operator), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {body}");
+    }
+
+    let (status, created_eng) = fx
+        .engagement(
+            json!({
+                "workspaceId": fx.workspace, "memberId": "priya", "requestId": "eng-filter",
+                "title": "2026 audit", "reviewerMemberId": "auditor",
+                "periodFrom": "2026-01-01", "periodUntil": "2027-01-01",
+                "selections": [], "vendorIds": [v_high_in_use["id"]]
+            }),
+            true,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_eng}");
+
+    let (status, rev_page) = call(&fx.app, VENDORS, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{rev_page}");
+    assert_eq!(owner_ids(&rev_page), ["priya"]);
+    assert!(rev_page["owners"][0].get("active").is_none());
+
+    let (status, rev_other_owner) =
+        call(&fx.app, "/api/vendors?owner=omar", Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{rev_other_owner}");
+    assert_eq!(rev_other_owner["total"], 0);
+    assert_eq!(ids(&rev_other_owner["vendors"]), Vec::<&str>::new());
+
+    for denied in [&tester, &participant] {
+        let (status, body) = call(&fx.app, "/api/vendors?status=in_use", Some(denied), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    }
+}
+
 mod catalog;
+mod offboarding;
 mod questions;
 mod remediation;
