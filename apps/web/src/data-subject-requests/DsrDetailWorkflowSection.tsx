@@ -81,7 +81,9 @@ const WORKFLOW_STEP_DEFS: ReadonlyArray<{
 ];
 
 function scopeKindLabel(kind: string): string {
-  return Object.hasOwn(scopeKinds, kind) ? scopeKinds[kind as keyof typeof scopeKinds] : kind;
+  if (Object.hasOwn(scopeKinds, kind)) return scopeKinds[kind as keyof typeof scopeKinds];
+  const spaced = kind.replaceAll("_", " ").trim();
+  return spaced ? `${spaced[0]!.toUpperCase()}${spaced.slice(1)}` : kind;
 }
 
 type SystemDraft = {

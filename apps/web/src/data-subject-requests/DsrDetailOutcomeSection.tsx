@@ -71,7 +71,7 @@ export function DsrDetailOutcomeSection({
         <VStack gap={4}>
           <MetadataList
             columns="multi"
-            orientation="vertical"
+            orientation={narrow ? "vertical" : "horizontal"}
             label={{ position: "top" }}
           >
             <MetadataListItem label="Outcome">

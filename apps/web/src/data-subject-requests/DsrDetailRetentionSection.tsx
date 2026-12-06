@@ -67,6 +67,7 @@ export type DsrDetailRetentionSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
   settings: DsrSettings;
+  narrow: boolean;
   onAccessChange: (error?: ApiError) => void;
 };
 
@@ -79,6 +80,7 @@ export function DsrDetailRetentionSection({
   access,
   request,
   settings,
+  narrow,
   onAccessChange,
 }: DsrDetailRetentionSectionProps) {
   const closed = isDsrClosed(request);
@@ -127,7 +129,7 @@ export function DsrDetailRetentionSection({
       <VStack gap={4}>
         <MetadataList
           columns="multi"
-          orientation="vertical"
+          orientation={narrow ? "vertical" : "horizontal"}
           label={{ position: "top" }}
         >
           <MetadataListItem label="Retention rule">

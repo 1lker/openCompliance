@@ -129,11 +129,13 @@ function DsrFactsStrip({
   counts,
   filters,
   hasDueSoonWindow,
+  stacked,
   onSelectQueueState,
 }: {
   counts: DsrCounts;
   filters: DsrListFilters;
   hasDueSoonWindow: boolean;
+  stacked: boolean;
   onSelectQueueState: (state: DsrQueueState) => void;
 }) {
   const items: Array<{ state: DsrQueueState; label: string; count: number }> = [
@@ -147,7 +149,7 @@ function DsrFactsStrip({
   return (
     <MetadataList
       columns="multi"
-      orientation="vertical"
+      orientation={stacked ? "vertical" : "horizontal"}
       label={{ position: "top" }}
       aria-label="Request deadline summary"
     >
@@ -349,7 +351,7 @@ export function DataSubjectRequestsPage({
       {
         key: "request",
         header: "Request",
-        width: proportional(1),
+        width: proportional(1, { minWidth: 0 }),
         renderCell: (row) => (
           <VStack gap={1}>
             <Link
@@ -377,7 +379,7 @@ export function DataSubjectRequestsPage({
       {
         key: "request",
         header: "Request",
-        width: proportional(3.2),
+        width: proportional(2.6, { minWidth: 0 }),
         renderCell: (row) => (
           <VStack gap={1}>
             <Link
@@ -406,46 +408,31 @@ export function DataSubjectRequestsPage({
       {
         key: "owner",
         header: "Owner",
-        width: proportional(1.5),
+        width: proportional(1.1, { minWidth: 0 }),
         renderCell: (row) => <Person person={row.owner} />,
       },
       {
         key: "queueState",
         header: "Status",
-        width: proportional(1.25),
+        width: proportional(1.0, { minWidth: 0 }),
         renderCell: (row) => <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />,
       },
       {
         key: "deadline",
         header: "Statutory deadline",
-        width: proportional(1.35),
+        width: proportional(1.1, { minWidth: 0 }),
         renderCell: (row) => <DsrDeadlineText request={row} />,
       },
       ...(wide
         ? [{
           key: "verification",
           header: "Verification",
-          width: proportional(1.2),
+          width: proportional(1.0, { minWidth: 0 }),
           renderCell: (row: DataSubjectRequestSummary) => (
             <DsrVerificationText status={row.identityVerificationStatus} />
           ),
         }]
         : []),
-      {
-        key: "actions",
-        header: "Actions",
-        width: proportional(0.65),
-        renderCell: (row) => (
-          <MoreMenu
-            label={`Actions for ${row.requesterRef}`}
-            alignment="end"
-            items={[
-              { label: "Quick peek", onClick: () => openPeek(row.id) },
-              { label: "Open full record", onClick: () => openDetail(row.id) },
-            ]}
-          />
-        ),
-      },
     ];
 
   return (
@@ -507,6 +494,7 @@ export function DataSubjectRequestsPage({
             counts={page.counts}
             filters={filters}
             hasDueSoonWindow={hasDueSoonWindow}
+            stacked={stacked}
             onSelectQueueState={(state) =>
               updateFilter("queueState", filters.queueState === state ? "" : state)
             }
@@ -578,6 +566,7 @@ export function DataSubjectRequestsPage({
                     dividers="rows"
                     hasHover
                     verticalAlign="middle"
+                    textOverflow="wrap"
                     columns={columns}
                   />
                   {(route.before !== null || nextBefore !== null) && (

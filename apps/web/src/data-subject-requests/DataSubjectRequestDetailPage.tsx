@@ -4,7 +4,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -67,19 +66,12 @@ function canPauseForVerification(request: DataSubjectRequestDetail): boolean {
   );
 }
 
-/** Astryx `detail-page` capped mixed-content frame (960 px column, zero extra inset). */
+/** Astryx `detail-page` capped mixed-content frame (960 px column aligned on the left content edge). */
 function DetailFrame({ children }: { children: ReactNode }) {
   return (
-    <Layout
-      height="auto"
-      contentWidth={960}
-      padding={0}
-      content={(
-        <LayoutContent padding={0} isScrollable={false}>
-          <VStack gap={6}>{children}</VStack>
-        </LayoutContent>
-      )}
-    />
+    <VStack gap={6} maxWidth={960}>
+      {children}
+    </VStack>
   );
 }
 
@@ -282,7 +274,7 @@ export function DataSubjectRequestDetailPage({
 
       <MetadataList
         columns="multi"
-        orientation="vertical"
+        orientation={narrow ? "vertical" : "horizontal"}
         label={{ position: "top" }}
         aria-label="Request summary facts"
       >
@@ -355,6 +347,7 @@ export function DataSubjectRequestDetailPage({
         access={access}
         request={request}
         settings={settings}
+        narrow={narrow}
         onAccessChange={onAccessChange}
       />
 
