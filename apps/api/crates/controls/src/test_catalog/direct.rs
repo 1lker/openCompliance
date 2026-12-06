@@ -588,7 +588,9 @@ mod tests {
         let shipped_ids: BTreeSet<&str> = SHIPPED.iter().map(|rule| rule.rule.id).collect();
 
         // Peer groups included by the rule: managed database public exposure, Lambda public
-        // endpoints, all shipped MFA / 2SV checks, and repository credential-leakage checks.
+        // endpoints, all shipped MFA / 2SV checks, repository credential-leakage checks, and AWS
+        // and Google Cloud backup coverage, restore-testing, access-protection, immutability, and
+        // encryption/resilience checks.
         let required_peers = [
             "aws-rds-not-public",
             "azure-sql-public-network",
@@ -613,6 +615,18 @@ mod tests {
             "okta.admin-mfa",
             "github.secret-scanning-enabled",
             "github.secret-alerts-resolved",
+            "aws-backup-plan-coverage-and-jobs",
+            "aws-backup-restore-testing",
+            "aws-backup-vault-access-controls",
+            "aws-backup-vault-lock-immutability",
+            "aws-backup-vault-security-and-resilience",
+            "aws-s3-object-lock-compliance",
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "google-cloud.backupdr-restore-operations",
+            "google-cloud.backupdr-vault-iam-controls",
+            "google-cloud.backupdr-vault-immutability-lock",
+            "google-cloud.backupdr-vault-security-and-resilience",
+            "google-cloud.storage-bucket-lock-immutability",
         ];
         let mut missing_required = Vec::new();
         for rule in required_peers {
@@ -715,10 +729,30 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 60);
+        assert_eq!(count, 72);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
-        // 32(1)(d), so Security Hub carries uk-gdpr ART-32.
+        // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
+        // backup checks meet the ART-32 backup, protection and recovery rule.
         assert!(direct_codes("aws-securityhub-enabled").contains(&uk_art_32));
+        for backup_rule in [
+            "aws-backup-plan-coverage-and-jobs",
+            "aws-backup-restore-testing",
+            "aws-backup-vault-access-controls",
+            "aws-backup-vault-lock-immutability",
+            "aws-backup-vault-security-and-resilience",
+            "aws-s3-object-lock-compliance",
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "google-cloud.backupdr-restore-operations",
+            "google-cloud.backupdr-vault-iam-controls",
+            "google-cloud.backupdr-vault-immutability-lock",
+            "google-cloud.backupdr-vault-security-and-resilience",
+            "google-cloud.storage-bucket-lock-immutability",
+        ] {
+            assert!(
+                direct_codes(backup_rule).contains(&uk_art_32),
+                "{backup_rule} must carry uk-gdpr ART-32"
+            );
+        }
         for excluded in [
             "aws-ec2-no-admin-ports-open",
             "aws-config-recorder-enabled",
@@ -1075,8 +1109,10 @@ mod tests {
                 rule.rule.id
             );
 
-            // Title III simplified articles mirror their exact Title II standard counterparts
-            // (with RTS-1774-ART-34(e) also covering outdated/unsupported OS and runtime checks).
+            // Title III simplified articles mirror their Title II counterparts: ART-33 mirrors
+            // ART-21; ART-34 mirrors ART-10, ART-12 and ART-23 (plus outdated/unsupported OS and
+            // runtime checks under Article 34(e)); ART-35 mirrors Title II's data, system, key and
+            // network articles (ART-6, ART-7, ART-11, ART-13 and ART-14); ART-38 mirrors ART-17.
             assert_eq!(
                 mapped.contains("RTS-1774-ART-33"),
                 mapped.contains("RTS-1774-ART-21"),
@@ -1095,9 +1131,11 @@ mod tests {
             assert_eq!(
                 mapped.contains("RTS-1774-ART-35"),
                 mapped.contains("RTS-1774-ART-6")
+                    || mapped.contains("RTS-1774-ART-7")
+                    || mapped.contains("RTS-1774-ART-11")
                     || mapped.contains("RTS-1774-ART-13")
                     || mapped.contains("RTS-1774-ART-14"),
-                "{}: RTS-1774-ART-35 must mirror ART-6 | ART-13 | ART-14",
+                "{}: RTS-1774-ART-35 must mirror ART-6 | ART-7 | ART-11 | ART-13 | ART-14",
                 rule.rule.id
             );
             assert_eq!(
@@ -1320,6 +1358,7 @@ mod tests {
                 ("tr-big-rehberi", "3.2.1.7"),
                 ("eu-nis2", "CIR-11.6.2"),
                 ("eu-dora", "RTS-1774-ART-11"),
+                ("eu-dora", "RTS-1774-ART-35"),
                 ("uk-gdpr", "ART-32"),
             ]
             .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
