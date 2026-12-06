@@ -42,7 +42,7 @@ export default function ExceptionDecisionForm({ proposal, notIndependent, busy, 
     if (!decision) { setProblem({ field: "decision", message: "Choose Approve or Reject." }); return; }
     const alone = notIndependent !== undefined && decision === "approved" && singleOperator;
     if (notIndependent && !alone) {
-      setProblem({ field: decision === "approved" ? "approver" : "decision", message: notIndependentText(notIndependent, decision) });
+      setProblem({ field: decision === "approved" ? "approver" : "decision", message: notIndependentText(notIndependent, decision, proposal.compensatingControl) });
       return;
     }
     setProblem(null);

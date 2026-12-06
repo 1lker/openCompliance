@@ -182,7 +182,7 @@ export function useCheckException(
         ? approverRefusals[failure.code] : undefined;
       if (refusal && input.kind === "decision") {
         setRefusedApprover({ exceptionId: input.exceptionId, reason: refusal });
-        setApproverError(notIndependentText(refusal, input.decision));
+        setApproverError(notIndependentText(refusal, input.decision, input.compensatingControl));
         return;
       }
       // A marked approval from a member the server finds independent: the control they owned has moved on.
@@ -242,9 +242,15 @@ const notIndependentReasons: Record<NotIndependent, string> = {
   control_owner: "You own a control this check is evidence for.",
 };
 
-/** Why the member cannot decide the exception alone, and what they can do instead. */
-export function notIndependentText(reason: NotIndependent, decision: "approved" | "rejected") {
+/**
+ * Why the member cannot decide the exception alone, and what they can do instead. A control owner may own the
+ * compensating control the exception relies on, so that control is named.
+ */
+export function notIndependentText(reason: NotIndependent, decision: "approved" | "rejected", compensating?: { controlTitle: string }) {
+  const why = reason === "control_owner" && compensating
+    ? `You own a control this check is evidence for, or the compensating control "${compensating.controlTitle}" this exception relies on.`
+    : notIndependentReasons[reason];
   return decision === "approved"
-    ? `${notIndependentReasons[reason]} Ask another approver to decide it, or confirm an approval without an independent approver.`
-    : `${notIndependentReasons[reason]} Ask another approver to reject it.`;
+    ? `${why} Ask another approver to decide it, or confirm an approval without an independent approver.`
+    : `${why} Ask another approver to reject it.`;
 }

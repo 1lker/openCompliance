@@ -312,6 +312,20 @@ test("an approver the server refuses as a control owner is told why and may then
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("an approver refused as a control owner of an exception with a compensating control is told which control", async ({ page }) => {
+  await mockWorkspace(page, () => approver);
+  const relying = { ...proposal, compensatingControl: { controlId: compensating.id, controlRevision: compensating.revision,
+    controlTitle: compensating.title } };
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, relying) }));
+  await page.route(decisionPath, (request) => request.fulfill({ status: 403, json: { error: "approver_owns_control" } }));
+  await page.goto(route);
+  const form = await enterDecision(page);
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  const alone = form.getByRole("checkbox", { name: /^Approve without an independent approver/ });
+  await expect(alone).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByText(compensating.title, { exact: false })).toBeVisible();
+});
+
 test("an approver the server refused as a control owner decides again once the refusal no longer holds", async ({ page }) => {
   await mockWorkspace(page, () => approver);
   await page.route(readPath, (request) => request.fulfill({ json: envelope(approver, proposal) }));
