@@ -10,6 +10,7 @@ use crate::{
     control_register::tests::{ORIGIN, call, sign_in},
 };
 
+mod own_headings;
 mod readiness;
 
 const PACKS: &str = "/api/framework-packs";
