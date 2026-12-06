@@ -1009,9 +1009,7 @@ mod tests {
         // Public snapshot/AMI sharing checks (data-copy leakage), OS/runtime EOL lifecycle
         // catalog checks, and zero-requirement checks carry no eu-nis2 mapping, and encryption-only
         // recovery-point checks do not carry CIR-4.2.2.
-        assert!(
-            !codes_in("aws-backup-recovery-points-encrypted", "eu-nis2").contains("CIR-4.2.2")
-        );
+        assert!(!codes_in("aws-backup-recovery-points-encrypted", "eu-nis2").contains("CIR-4.2.2"));
         for excluded in [
             "aws-documentdb-manual-snapshot-not-public",
             "aws-ec2-ebs-snapshots-not-public",

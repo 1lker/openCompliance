@@ -427,12 +427,19 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
 
         // Activate every pack freshly so fresh_ws holds the canonical live shipped catalogue rows.
         for pack in PRE_MIGRATION_PACKS {
-            let path = format!("{PACKS}/shipped/{}/{}/activation", pack.framework, pack.edition);
+            let path = format!(
+                "{PACKS}/shipped/{}/{}/activation",
+                pack.framework, pack.edition
+            );
             let (status, body) = call(
                 &app,
                 &path,
                 Some(&fresh_op),
-                Some(activation(&fresh_ws, &format!("fresh-{}", pack.framework), true)),
+                Some(activation(
+                    &fresh_ws,
+                    &format!("fresh-{}", pack.framework),
+                    true,
+                )),
             )
             .await;
             assert_eq!(status, StatusCode::OK, "{}: {body}", pack.framework);
@@ -472,7 +479,11 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                     pack.framework
                 );
                 assert_eq!(
-                    (legacy_src.as_str(), legacy_lic.as_str(), legacy_dig.as_str()),
+                    (
+                        legacy_src.as_str(),
+                        legacy_lic.as_str(),
+                        legacy_dig.as_str()
+                    ),
                     (fresh_src.as_str(), fresh_lic.as_str(), fresh_dig.as_str()),
                     "run {run}: shipped {} pack notes/digest mismatch",
                     pack.framework
@@ -493,15 +504,35 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
                     .iter()
                     .find(|item| item["origin"] == "shipped" && item["framework"] == pack.framework)
                     .unwrap();
-                assert_eq!(listed["sourceNote"], fresh_src, "run {run}: {}", pack.framework);
-                assert_eq!(listed["licenceNote"], fresh_lic, "run {run}: {}", pack.framework);
+                assert_eq!(
+                    listed["sourceNote"], fresh_src,
+                    "run {run}: {}",
+                    pack.framework
+                );
+                assert_eq!(
+                    listed["licenceNote"], fresh_lic,
+                    "run {run}: {}",
+                    pack.framework
+                );
 
-                let reqs_path =
-                    format!("{PACKS}/shipped/{}/{}/requirements", pack.framework, pack.edition);
+                let reqs_path = format!(
+                    "{PACKS}/shipped/{}/{}/requirements",
+                    pack.framework, pack.edition
+                );
                 let (status, fresh_view) = call(&app, &reqs_path, Some(&fresh_op), None).await;
-                assert_eq!(status, StatusCode::OK, "run {run}: fresh {}", pack.framework);
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "run {run}: fresh {}",
+                    pack.framework
+                );
                 let (status, legacy_view) = call(&app, &reqs_path, Some(&legacy_op), None).await;
-                assert_eq!(status, StatusCode::OK, "run {run}: legacy {}", pack.framework);
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "run {run}: legacy {}",
+                    pack.framework
+                );
                 let extract = |view: &serde_json::Value| -> Vec<(String, String)> {
                     view["requirements"]
                         .as_array()
@@ -533,7 +564,11 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
             )
             .await;
             assert_eq!(
-                (custom_src.as_str(), custom_lic.as_str(), custom_dig.as_str()),
+                (
+                    custom_src.as_str(),
+                    custom_lic.as_str(),
+                    custom_dig.as_str()
+                ),
                 (
                     sample.old_source_note,
                     sample.old_licence_note,
