@@ -313,20 +313,20 @@ test("creating a processing activity validates required fields, focuses the firs
   await drawer.getByRole("textbox", { name: /^Categories of personal data/ }).fill("Names\nBilling addresses");
   await drawer.getByRole("textbox", { name: /^Retention period/ }).fill("7 years after contract end");
 
-  const processors = drawer.getByRole("combobox", { name: /^Processors/ });
-  await expect(processors).not.toHaveAttribute("aria-busy", "true");
+  const processors = drawer.getByRole("button", { name: /^Processors/ });
+  await expect(processors).toBeEnabled();
   await processors.click();
   await page.getByRole("option", { name: /Nordic Cloud Mail/ }).click();
   await page.keyboard.press("Escape");
 
-  const controls = drawer.getByRole("combobox", { name: /^Security measures/ });
-  await expect(controls).not.toHaveAttribute("aria-busy", "true");
+  const controls = drawer.getByRole("button", { name: /^Security measures/ });
+  await expect(controls).toBeEnabled();
   await controls.click();
   await page.getByRole("option", { name: /Encryption at rest/ }).click();
   await page.keyboard.press("Escape");
 
-  const systems = drawer.getByRole("combobox", { name: /^Systems/ });
-  await expect(systems).not.toHaveAttribute("aria-busy", "true");
+  const systems = drawer.getByRole("button", { name: /^Systems/ });
+  await expect(systems).toBeEnabled();
   await systems.click();
   await page.getByRole("option", { name: /Billing API/ }).click();
   await page.keyboard.press("Escape");
@@ -454,7 +454,7 @@ test("editing retention period creates revision 2, and a 409 stale-revision conf
   // First attempt hits 409 conflict: drawer stays open, input is preserved, error Banner is shown.
   await drawer.getByRole("button", { name: "Save revision", exact: true }).click();
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /changed/i })).toBeVisible();
   await expect(retention).toHaveValue("7 years");
 
   // Second attempt succeeds and writes revision 2.
@@ -645,8 +645,8 @@ test("recording a full DPIA record links a risk, captures DPO advice, decision, 
   await drawer.getByRole("textbox", { name: /^Description of processing/ }).fill("Template matching at facility entry turnstiles.");
   await drawer.getByRole("textbox", { name: /^Necessity and proportionality/ }).fill("Required for physical security of restricted data halls; keycards offered as alternative.");
 
-  const risks = drawer.getByRole("combobox", { name: /^Linked risks/ });
-  await expect(risks).not.toHaveAttribute("aria-busy", "true");
+  const risks = drawer.getByRole("button", { name: /^Linked risks/ });
+  await expect(risks).toBeEnabled();
   await risks.click();
   await page.getByRole("option", { name: /Unauthorised access to health telemetry/ }).click();
   await page.keyboard.press("Escape");
