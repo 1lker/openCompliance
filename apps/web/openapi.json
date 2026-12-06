@@ -7392,7 +7392,7 @@
             }
           },
           "303": {
-            "description": "Back to the Google Workspace screen when the session ended, the member's role may not connect, or the request did not come from the application's own page. The consentError search parameter names which"
+            "description": "Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which"
           },
           "400": {
             "description": "Expired or invalid consent"
@@ -8182,7 +8182,7 @@
             }
           },
           "422": {
-            "description": "The reference cannot be read or its credential does not reach every selected resource",
+            "description": "The reference cannot be read or its credential could not be verified, against the installation when no repository is selected and otherwise against every selected repository",
             "content": {
               "application/json": {
                 "schema": {
@@ -29980,6 +29980,7 @@
           "provider",
           "collection",
           "health",
+          "healthReason",
           "resources",
           "secretReference",
           "previousSecretReference",
@@ -30023,6 +30024,17 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "healthReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason",
+                "description": "The provider's reason category for a degraded or failing health, as the latest\nvalidation or run recorded it: a permission missing, the source unreachable, a rate\nlimit or an incomplete listing. Null for any other health, and for a credential the\nprovider refused, which records no category."
+              }
+            ]
           },
           "lastAttemptAt": {
             "type": [
@@ -30238,7 +30250,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ConnectorResourceCheck"
-            }
+            },
+            "description": "Each selected resource the dry read reached or not. Empty while none is selected: the\ndry read then reads the installation, and the connector's health says what it found."
           }
         }
       },

@@ -1,15 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
+import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import { DateText } from "../ui/DateText";
-import { PageHeaderDescription } from "../ui/PageHeader";
+import { PageHeaderDescription, PageHeaderMenu } from "../ui/PageHeader";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
@@ -72,18 +73,25 @@ export default function GoogleWorkspaceConnector({
   const connected = status !== null
     && (status.grant !== null || (status.health !== "not_configured" && status.health !== "revoked"));
 
+  const ready = viewState.kind === "ready";
   useEffect(() => {
     onHeaderAction(
-      canStartConsent ? (
-        <Button
-          label="Start collection"
-          variant={connected ? "secondary" : "primary"}
-          isDisabled={blocked || action !== null}
-          onClick={() => setConsenting(true)}
-        />
+      ready ? (
+        <>
+          {canStartConsent && (
+            <Button
+              label="Start collection"
+              variant={connected ? "secondary" : "primary"}
+              isDisabled={blocked || action !== null}
+              onClick={() => setConsenting(true)}
+            />
+          )}
+          <PageHeaderMenu label="More Google Workspace actions"
+            items={[{ label: "Manage connectors", href: views.connectors.href }]} />
+        </>
       ) : null,
     );
-  }, [canStartConsent, connected, blocked, action, onHeaderAction]);
+  }, [ready, canStartConsent, connected, blocked, action, onHeaderAction]);
 
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
@@ -162,15 +170,23 @@ export default function GoogleWorkspaceConnector({
       <PageHeaderDescription>
         Checks that every administrator in the confirmed roster has 2-Step Verification enrolled and enforced.
       </PageHeaderDescription>
-      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 
       {collectionBlock(viewState.connector) !== "disconnected" && (
-        <MetadataList label={{ position: "top" }}>
+        <ConnectionFacts>
           <MetadataListItem label="Connection">
-            <ConnectorHealthText state={viewState.health} />
+            {viewState.connector
+              ? <ConnectionStateText connector={viewState.connector} />
+              : <ConnectorHealthText state={status === null ? "not_configured" : viewState.health} />}
           </MetadataListItem>
-        </MetadataList>
+          {viewState.connector && (
+            <MetadataListItem label="Last complete run">
+              {viewState.connector.lastCompleteRunAt
+                ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
+                : "None yet"}
+            </MetadataListItem>
+          )}
+        </ConnectionFacts>
       )}
 
       {status?.unattended === "not_set_up" && (

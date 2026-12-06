@@ -120,7 +120,8 @@ const operatorViews: ViewCase[] = [
     mock: signedInWithShared,
   },
   {
-    name: "Google Workspace, connected", path: viewPaths["google-workspace"], actions: ["Start collection"], described: true,
+    name: "Google Workspace, connected", path: viewPaths["google-workspace"], actions: ["Start collection", "More Google Workspace actions"],
+    described: true,
     mock: async (page) => {
       await signedInWithShared(page);
       await routeInventory(page, operator, () => [connector("google_workspace")]);
@@ -167,11 +168,11 @@ async function actionsBox(header: Locator) {
   };
 }
 
-/** The labels of the header's visible actions, in order. */
+/** The labels of the header's visible actions, in order; an icon-only one, such as the view's menu, by its accessible name. */
 function actionLabels(header: Locator) {
   return header.locator("button, a[href]").evaluateAll((controls) => controls
     .filter((control) => control.checkVisibility({ visibilityProperty: true }))
-    .map((control) => control.textContent?.trim() ?? ""));
+    .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? "")));
 }
 
 /** The title's left edge and the header's right edge: the page margins the view draws. */

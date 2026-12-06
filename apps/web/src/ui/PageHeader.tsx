@@ -1,5 +1,6 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { createContext, useContext, useMemo, useState, type ReactNode, type Ref } from "react";
@@ -96,4 +97,12 @@ export function PageHeaderDescription({ children }: { children: string }) {
 /** Draws a view's actions in the action area of its page header, wherever the screen renders it. */
 export function PageHeaderActions({ children }: { children: ReactNode }) {
   return <HeaderArea area="actions">{children}</HeaderArea>;
+}
+
+/**
+ * A view's `MoreMenu` among its page header actions (DESIGN.md pattern 18: the links that leave the page). It comes last,
+ * and keeps its own size where the stacked actions fill the row.
+ */
+export function PageHeaderMenu(props: MoreMenuProps) {
+  return <span className="oc-page-header-menu"><MoreMenu size="lg" alignment="end" {...props} /></span>;
 }

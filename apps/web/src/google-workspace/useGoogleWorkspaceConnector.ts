@@ -98,6 +98,10 @@ export function useGoogleWorkspaceConnector(
   const lifetimeRef = useRef<AbortController | null>(null);
   const consentControllerRef = useRef<AbortController | null>(null);
   const exportControllerRef = useRef<AbortController | null>(null);
+  /** The connector the screen shows, which a failed inventory read falls back to. */
+  const shownConnectorRef = useRef<Connector | undefined>(undefined);
+  /** The refresh in flight, which a change ends: what it read may be older than the change. */
+  const refreshControllerRef = useRef<AbortController | null>(null);
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
 
@@ -110,6 +114,11 @@ export function useGoogleWorkspaceConnector(
     actionRef.current = null;
     setAction(null);
   }, []);
+
+  // Another workspace starts with no connector shown; a refresh of this one keeps it.
+  useEffect(() => {
+    shownConnectorRef.current = undefined;
+  }, [access]);
 
   useEffect(() => {
     cancelMutations();
@@ -125,7 +134,6 @@ export function useGoogleWorkspaceConnector(
     const controller = new AbortController();
     lifetimeRef.current = controller;
     let checking = false;
-    let lastConnector: Connector | undefined;
 
     async function revalidate() {
       if (
@@ -138,20 +146,24 @@ export function useGoogleWorkspaceConnector(
         return;
       }
       checking = true;
+      const read = new AbortController();
+      refreshControllerRef.current = read;
       const boundedSignal = AbortSignal.any([
         controller.signal,
+        read.signal,
         AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ]);
+      const superseded = () => controller.signal.aborted || read.signal.aborted;
       try {
         const [oidc, latestResult, connector] = await Promise.all([
           loadAuthentication(boundedSignal),
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
-          loadGoogleConnector(access, boundedSignal, lastConnector),
+          loadGoogleConnector(access, boundedSignal, shownConnectorRef.current),
         ]);
         // Read after the latest run, which refuses anyone who is not an operator here.
         const status = await loadStatus(access, boundedSignal);
-        if (controller.signal.aborted) return;
-        lastConnector = connector;
+        if (superseded()) return;
+        shownConnectorRef.current = connector;
         const loadedAt = new Date().toISOString();
         setViewState({
           kind: "ready",
@@ -171,7 +183,7 @@ export function useGoogleWorkspaceConnector(
           return current;
         });
       } catch (failure) {
-        if (controller.signal.aborted) return;
+        if (superseded()) return;
         if (isAuthError(failure)) {
           controller.abort();
           cancelMutations();
@@ -196,6 +208,7 @@ export function useGoogleWorkspaceConnector(
         );
       } finally {
         checking = false;
+        if (refreshControllerRef.current === read) refreshControllerRef.current = null;
       }
     }
 
@@ -331,7 +344,7 @@ export function useGoogleWorkspaceConnector(
   const change = useCallback(
     async (
       kind: GoogleConnectionAction,
-      request: (signal: AbortSignal) => Promise<GoogleWorkspaceStatus>,
+      request: (signal: AbortSignal, cancelled: AbortSignal) => Promise<GoogleWorkspaceStatus>,
       done: string,
       failed: string,
       inForm: boolean,
@@ -342,17 +355,21 @@ export function useGoogleWorkspaceConnector(
       const controller = new AbortController();
       actionRef.current = controller;
       setAction(kind);
-      const signal = AbortSignal.any([lifetime.signal, controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+      // A refresh already in flight read the server before this change, so it must not write after it.
+      refreshControllerRef.current?.abort();
+      // Leaving the screen or cancelling ends the change; running out of time only ends the request in flight.
+      const cancelled = AbortSignal.any([lifetime.signal, controller.signal]);
+      const signal = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
       try {
-        const status = await request(signal);
-        if (signal.aborted) return failed;
+        const status = await request(signal, cancelled);
+        if (cancelled.aborted) return failed;
         setViewState((current) =>
           current.kind === "ready" ? { ...current, status, health: status.health } : current,
         );
         toast.done(done);
         return null;
       } catch (failure) {
-        if (lifetime.signal.aborted || controller.signal.aborted) return failed;
+        if (cancelled.aborted) return failed;
         if (isAuthError(failure)) {
           lifetime.abort();
           cancelMutations();
@@ -429,10 +446,23 @@ export function useGoogleWorkspaceConnector(
     () =>
       change(
         "disconnect",
-        async (signal) => {
+        async (signal, cancelled) => {
           const result = await disconnectGoogleWorkspace(access, signal);
           if (!result.revokedAtGoogle) {
             toast.failed("Google did not confirm the revocation. Remove Open Compliance from the Google account's third-party access.");
+          }
+          // The server marked the connector disconnected: read it now, so the screen stops offering collection at once.
+          // The read has its own time limit, and one that fails never undoes the disconnect: the screen keeps
+          // what it knew, and its next refresh reads it again.
+          try {
+            const read = AbortSignal.any([cancelled, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+            const connector = (await loadInventory(access, read)).find((item) => item.provider === "google_workspace");
+            if (!cancelled.aborted) {
+              shownConnectorRef.current = connector;
+              setViewState((current) => (current.kind === "ready" ? { ...current, connector } : current));
+            }
+          } catch (failure) {
+            if (isAuthError(failure)) throw failure;
           }
           return result.status;
         },
