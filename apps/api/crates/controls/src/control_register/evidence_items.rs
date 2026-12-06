@@ -219,6 +219,11 @@ pub struct LinkedEvidenceDocument {
     version: i32,
     /// The date the document is evidence for.
     evidence_on: NaiveDate,
+    /// The name of the API token the linked version was uploaded through; absent when a member
+    /// uploaded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    uploaded_through: Option<String>,
 }
 
 /// One item of a control with its state.
@@ -317,11 +322,17 @@ fn item_query(filter: &str) -> String {
              WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
          ) linked
          LEFT JOIN LATERAL (
-             SELECT jsonb_build_object('documentId', p.document_id::text, 'title', d.title,
-                                       'version', p.document_version, 'evidenceOn', p.evidence_on) AS document
+             SELECT jsonb_strip_nulls(jsonb_build_object(
+                        'documentId', p.document_id::text, 'title', d.title,
+                        'version', p.document_version, 'evidenceOn', p.evidence_on,
+                        'uploadedThrough', (SELECT token.name FROM api_tokens token
+                                            WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id))
+                    )) AS document
              FROM control_evidence_item_documents l
              JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
              JOIN evidence_documents d ON (d.workspace_id, d.id) = (p.workspace_id, p.document_id)
+             JOIN evidence_document_versions v
+               ON (v.workspace_id, v.document_id, v.version) = (p.workspace_id, p.document_id, p.document_version)
              WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE

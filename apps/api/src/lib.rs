@@ -421,8 +421,9 @@ use checks::{
 };
 use evidence_store::EvidenceStore;
 use route_guard::{
-    ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
+    ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
+    ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits, ApiRoutes,
+    MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -2519,11 +2520,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/api-tokens/upload-targets/controls",
-            route_guard::get(Members(ADMINISTER), evidence_upload::control_choices),
+            route_guard::get(
+                Members(ADMINISTER_AND_OWN_CONTROLS),
+                evidence_upload::control_choices,
+            ),
         )
         .route(
             "/api-tokens/upload-targets/evidence-requests",
-            route_guard::get(Members(ADMINISTER), evidence_upload::evidence_request_choices),
+            route_guard::get(
+                Members(ADMINISTER_AND_ASSIGNED_WORK),
+                evidence_upload::evidence_request_choices,
+            ),
         )
         .route(
             "/v1/controls/{controlId}/files",

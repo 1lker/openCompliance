@@ -229,6 +229,11 @@ pub(crate) struct FixDocument {
     id: String,
     version: i32,
     title: String,
+    /// The name of the API token the fix document version was uploaded through; absent when a
+    /// member uploaded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    uploaded_through: Option<String>,
 }
 
 /// The result of the check a task names.
@@ -415,9 +420,17 @@ fn task_select() -> String {
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
                 proof.id AS proof_check_id, proof.checked_at AS proof_checked_at,
                 COALESCE((
-                    SELECT jsonb_build_object('id', document.id::text, 'version', task.fix_document_version,
-                                              'title', document.title)
+                    SELECT jsonb_strip_nulls(jsonb_build_object(
+                        'id', document.id::text, 'version', task.fix_document_version,
+                        'title', document.title,
+                        'uploadedThrough', (SELECT token.name FROM api_tokens token
+                                            WHERE (token.workspace_id, token.id)
+                                                = (version.workspace_id, version.api_token_id))
+                    ))
                     FROM evidence_documents document
+                    JOIN evidence_document_versions version
+                      ON (version.workspace_id, version.document_id, version.version)
+                       = (task.workspace_id, task.fix_document_id, task.fix_document_version)
                     WHERE (document.workspace_id, document.id) = (task.workspace_id, task.fix_document_id)
                 ), 'null'::jsonb) AS fix_document,
                 CASE WHEN subject.id IS NOT NULL THEN jsonb_build_object(

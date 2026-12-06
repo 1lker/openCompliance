@@ -28,10 +28,11 @@ use open_compliance_core::api_tokens::{
 
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     api_error,
     control_register::{
-        PAGE_SIZE, document_pins, evidence_requests,
+        PAGE_SIZE, document_pins,
+        evidence_requests::{self, PreparedTokenSubmission},
         revisions::{current_revision, require_control},
         text,
     },
@@ -40,7 +41,7 @@ use crate::{
         self, Classification, NewDocumentFields, OwnerCheck, Staged, TITLE_LIMIT, Upload,
         settings::DocumentLimits,
     },
-    valid_id,
+    route_guard, valid_id,
 };
 
 /// SQL: the title of the control `control` (a `program_controls` row) in its current revision.
@@ -49,6 +50,15 @@ fn current_control_title(control: &str) -> String {
         "COALESCE((SELECT revision.definition->>'title' FROM program_control_revisions revision
                    WHERE (revision.workspace_id, revision.control_id) = ({control}.workspace_id, {control}.id)
                    ORDER BY revision.revision DESC LIMIT 1), {control}.title)"
+    )
+}
+
+/// SQL: the owner of the control `control` (a `program_controls` row) in its current revision.
+fn current_control_owner(control: &str) -> String {
+    format!(
+        "COALESCE((SELECT revision.definition->>'ownerMemberId' FROM program_control_revisions revision
+                   WHERE (revision.workspace_id, revision.control_id) = ({control}.workspace_id, {control}.id)
+                   ORDER BY revision.revision DESC LIMIT 1), {control}.owner_member_id)"
     )
 }
 
@@ -130,18 +140,36 @@ pub async fn control_choices(
 ) -> Result<Json<ControlChoices>, ApiFailure> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
     let after = choice_cursor(query)?;
-    let controls = sqlx::query_as::<_, TokenControl>(&format!(
-        "SELECT control.id::text AS id, {title} AS title FROM program_controls control
-         WHERE control.workspace_id = $1 AND ($2::bigint IS NULL OR control.id > $2)
-         ORDER BY control.id LIMIT $3",
-        title = current_control_title("control"),
-    ))
-    .bind(&actor.workspace_id)
-    .bind(after)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    let controls = if let Some(own) = actor.contribution_scope() {
+        sqlx::query_as::<_, TokenControl>(&format!(
+            "SELECT control.id::text AS id, {title} AS title FROM program_controls control
+             WHERE control.workspace_id = $1 AND ($2::bigint IS NULL OR control.id > $2)
+               AND {owner} = $4
+             ORDER BY control.id LIMIT $3",
+            title = current_control_title("control"),
+            owner = current_control_owner("control"),
+        ))
+        .bind(&actor.workspace_id)
+        .bind(after)
+        .bind((PAGE_SIZE + 1) as i64)
+        .bind(own)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        sqlx::query_as::<_, TokenControl>(&format!(
+            "SELECT control.id::text AS id, {title} AS title FROM program_controls control
+             WHERE control.workspace_id = $1 AND ($2::bigint IS NULL OR control.id > $2)
+             ORDER BY control.id LIMIT $3",
+            title = current_control_title("control"),
+        ))
+        .bind(&actor.workspace_id)
+        .bind(after)
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    };
     tx.commit().await.map_err(access::unavailable)?;
     let (controls, next_after) = page(controls, |control| &control.id);
     Ok(Json(ControlChoices {
@@ -175,6 +203,7 @@ pub async fn evidence_request_choices(
          JOIN program_controls control
            ON (control.workspace_id, control.id) = (request.workspace_id, request.control_id)
          WHERE request.workspace_id = $1 AND ($2::bigint IS NULL OR request.id > $2)
+           AND request.assignee_member_id = $4
            AND {awaiting}
          ORDER BY request.id LIMIT $3",
         title = current_control_title("control"),
@@ -183,6 +212,7 @@ pub async fn evidence_request_choices(
     .bind(&actor.workspace_id)
     .bind(after)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(&actor.member_id)
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -247,17 +277,6 @@ impl UploadedEvidence {
     }
 }
 
-/// The member a token acts as: its creator, who answers for what it does. The document,
-/// pin and submission writes it reuses read only its workspace and member ID.
-fn token_actor(token: &ApiToken) -> Member {
-    Member::new(
-        &token.workspace_id,
-        &token.created_by_member_id,
-        Role::Operator,
-        &[],
-    )
-}
-
 /// The request's one idempotency key.
 fn idempotency_key(headers: &HeaderMap) -> Result<String, ApiFailure> {
     let mut keys = headers.get_all(IDEMPOTENCY_KEY_HEADER).iter();
@@ -271,6 +290,13 @@ fn idempotency_key(headers: &HeaderMap) -> Result<String, ApiFailure> {
 
 fn key_reused() -> ApiFailure {
     api_error(StatusCode::CONFLICT, "idempotency_key_reused")
+}
+
+/// Which upload route was called.
+#[derive(Clone, Copy)]
+enum TargetKind {
+    Control,
+    EvidenceRequest,
 }
 
 /// Where an upload goes: a control, or an evidence request of a control.
@@ -309,18 +335,85 @@ async fn scoped_control(
         .map_err(access::unavailable)
 }
 
-/// The token's transaction and the control its scope names for the target. A target outside the
-/// scope is refused as a scope the token does not hold, and recorded, whether or not it exists.
+/// Whether the token's creator can currently upload evidence to `target` in the browser.
+async fn creator_may_upload_to_target(
+    connection: &mut PgConnection,
+    creator: &Member,
+    target: Target,
+    control_id: i64,
+) -> Result<bool, ApiFailure> {
+    match target {
+        Target::Control(id) => {
+            if !route_guard::OWN_CONTROLS.admits(creator) {
+                return Ok(false);
+            }
+            let Some(own) = creator.contribution_scope() else {
+                return Ok(true);
+            };
+            let owner = sqlx::query_scalar::<_, Option<String>>(&format!(
+                "SELECT {owner} FROM program_controls control
+                 WHERE control.workspace_id = $1 AND control.id = $2",
+                owner = current_control_owner("control"),
+            ))
+            .bind(&creator.workspace_id)
+            .bind(id)
+            .fetch_optional(connection)
+            .await
+            .map_err(access::unavailable)?
+            .flatten();
+            Ok(owner.as_deref() == Some(own))
+        }
+        Target::EvidenceRequest(request_id) => {
+            if !route_guard::ASSIGNED_WORK.admits(creator) {
+                return Ok(false);
+            }
+            let assignee = sqlx::query_scalar::<_, String>(
+                "SELECT assignee_member_id FROM control_evidence_requests
+                 WHERE workspace_id = $1 AND control_id = $2 AND id = $3",
+            )
+            .bind(&creator.workspace_id)
+            .bind(control_id)
+            .bind(request_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(access::unavailable)?;
+            Ok(assignee.as_deref() == Some(creator.member_id.as_str()))
+        }
+    }
+}
+
+/// The token's transaction and the control its scope names for the target. A creator who lost the
+/// right to upload to this target kind or target gets the same refusal as an unknown token, so
+/// nothing leaks. Otherwise, a target outside the scope is refused as a scope the token does not
+/// hold, and recorded, whether or not it exists.
 async fn admitted(
     state: &AppState,
     headers: &HeaderMap,
+    kind: TargetKind,
     target: Option<Target>,
+    lock_control: bool,
 ) -> Result<(Transaction<'static, Postgres>, ApiToken, i64), TokenRefusal> {
     let (mut tx, token) = api_tokens::guard(state, headers).await?;
-    match scoped_control(&mut tx, &token, target).await? {
-        Some(control) => Ok((tx, token, control)),
-        None => Err(api_tokens::refuse_out_of_scope(tx, &token).await),
+    let kind_allowed = match kind {
+        TargetKind::Control => route_guard::OWN_CONTROLS.admits(&token.creator),
+        TargetKind::EvidenceRequest => route_guard::ASSIGNED_WORK.admits(&token.creator),
+    };
+    if !kind_allowed {
+        return Err(TokenRefusal::invalid());
     }
+    let Some(control) = scoped_control(&mut tx, &token, target).await? else {
+        return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
+    };
+    let Some(target) = target else {
+        return Err(TokenRefusal::invalid());
+    };
+    if lock_control {
+        require_control(&mut tx, &token.creator, control, true).await?;
+    }
+    if !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await? {
+        return Err(TokenRefusal::invalid());
+    }
+    Ok((tx, token, control))
 }
 
 fn target_from(
@@ -346,13 +439,11 @@ fn target_from(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and pinned to the control's current revision. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
         (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata or file name, an empty file, or the declared hash does not match the bytes", body = ApiError),
-        (status = 401, description = "Missing, invalid, expired or revoked token", body = ApiError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token's upload scope does not name this control, or it does not exist", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
-        (status = 429, description = "Rate limited", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -368,6 +459,7 @@ pub async fn upload_to_control(
     upload(
         &state,
         limits,
+        TargetKind::Control,
         target_from(path, Target::Control),
         &headers,
         query,
@@ -394,14 +486,12 @@ pub async fn upload_to_control(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and submitted for the request, where it waits for a reviewer. The operator who asked for the evidence owns the document. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
         (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata, period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body = ApiError),
-        (status = 401, description = "Missing, invalid, expired or revoked token", body = ApiError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token's upload scope does not name this evidence request, or it does not exist", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted)", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
         (status = 422, description = "The evidence date or the declared period ends after the upload (evidence_date_after_upload)", body = ApiError),
-        (status = 429, description = "Rate limited", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -417,6 +507,7 @@ pub async fn upload_to_evidence_request(
     upload(
         &state,
         limits,
+        TargetKind::EvidenceRequest,
         target_from(path, Target::EvidenceRequest),
         &headers,
         query,
@@ -466,14 +557,16 @@ impl EvidenceFile {
 async fn upload(
     state: &AppState,
     limits: Option<Extension<DocumentLimits>>,
+    kind: TargetKind,
     target: Option<Target>,
     headers: &HeaderMap,
     query: Result<Query<EvidenceFile>, QueryRejection>,
     body: Body,
 ) -> Result<(StatusCode, Json<UploadedEvidence>), TokenRefusal> {
-    // The body streams with no pooled connection held: the token and its scope are checked before
-    // it is read and again, in the transaction that stores it, after it arrived.
-    let (tx, _, _) = admitted(state, headers, target).await?;
+    // The body streams with no pooled connection held: the token, its scope and its creator's
+    // upload right are checked before it is read and again, in the transaction that stores it,
+    // after it arrived.
+    let (tx, _, _) = admitted(state, headers, kind, target, false).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let Some(target) = target else {
         return Err(access::unavailable(sqlx::Error::RowNotFound).into());
@@ -491,10 +584,10 @@ async fn upload(
         body,
     )
     .await?;
-    let (mut tx, token, control_id) = admitted(state, headers, Some(target)).await?;
-    let actor = token_actor(&token);
-    require_control(&mut tx, &actor, control_id, true).await?;
-    let request_key = format!("api-token-{}-{key}", token.id);
+    let (mut tx, token, control_id) = admitted(state, headers, kind, Some(target), true).await?;
+    let actor = token.creator.clone();
+    // Strictly disjoint from member-supplied valid_id values (which never hold a colon).
+    let request_key = format!("api-token:{}:{key}", token.id);
     let evidence_request = match target {
         Target::Control(_) => None,
         Target::EvidenceRequest(id) => Some(id),
@@ -520,28 +613,74 @@ async fn upload(
             control_id,
             &input.title,
             input.classification,
-            &input.file_name,
+            &received.file_name,
             &received.digest,
             input.evidence_on,
             input.covers,
         ))
         .map_err(|_| access::invalid())?,
     );
+    let fields = NewDocumentFields {
+        title: &input.title,
+        classification: input.classification,
+        owner_member_id: &owner,
+        request_id: &request_key,
+        evidence_request: evidence_request.map(|id| (control_id, id)),
+        api_token_id: Some(token.id),
+    };
+    // Check for an idempotent replay before validating evidence-request submission eligibility
+    // (a replayed submission still answers 200 after the request stopped awaiting).
+    if let Some(existing) =
+        evidence_documents::existing_upload(&mut tx, &actor, &request_key, Some(token.id)).await?
+    {
+        if !evidence_documents::same_document_upload(&existing, &fields, &received)
+            || !same_target_replay(
+                &mut tx,
+                &actor,
+                (control_id, evidence_request),
+                &input,
+                (&request_key, request_digest.as_slice()),
+                token.id,
+            )
+            .await?
+        {
+            return Err(key_reused().into());
+        }
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(UploadedEvidence::new(
+                existing,
+                control_id,
+                evidence_request,
+            )),
+        ));
+    }
+    // Validate evidence-request eligibility, period dates and upload-date rules BEFORE writing
+    // bytes to private storage or staging document rows.
+    let prepared = match evidence_request {
+        Some(request_id) => Some(
+            evidence_requests::prepare_token_upload(
+                &mut tx,
+                &actor,
+                (control_id, request_id),
+                input.evidence_on,
+                input.covers,
+            )
+            .await?,
+        ),
+        None => None,
+    };
     let digest = received.digest.clone();
+    let mut wrote_object = false;
     let staged = evidence_documents::stage_document(
         state,
         &mut tx,
         &actor,
-        NewDocumentFields {
-            title: &input.title,
-            classification: input.classification,
-            owner_member_id: &owner,
-            request_id: &request_key,
-            evidence_request: evidence_request.map(|id| (control_id, id)),
-            api_token_id: Some(token.id),
-        },
+        fields,
         received,
         OwnerCheck::FromRecord,
+        &mut wrote_object,
     )
     .await
     .map_err(|failure| {
@@ -550,26 +689,28 @@ async fn upload(
         } else {
             failure
         }
-    })?;
+    });
+    let staged = match staged {
+        Ok(staged) => staged,
+        Err(failure) => {
+            let _ = tx.rollback().await;
+            if wrote_object {
+                discard(state, &digest).await;
+            }
+            return Err(failure.into());
+        }
+    };
     let (status, upload) = match staged {
         Staged::Replayed(upload) => {
-            let same = match evidence_request {
-                Some(request_id) => evidence_requests::token_submission_by_key(
-                    &mut tx,
-                    &actor,
-                    control_id,
-                    &request_key,
-                )
-                .await?
-                .is_some_and(|(saved, saved_digest)| {
-                    saved == request_id && saved_digest.as_slice() == request_digest.as_slice()
-                }),
-                None => pinned_by_key(&mut tx, &actor, &request_key)
-                    .await?
-                    .is_some_and(|(control, evidence_on)| {
-                        control == control_id && evidence_on == input.evidence_on
-                    }),
-            };
+            let same = same_target_replay(
+                &mut tx,
+                &actor,
+                (control_id, evidence_request),
+                &input,
+                (&request_key, request_digest.as_slice()),
+                token.id,
+            )
+            .await?;
             if !same {
                 return Err(key_reused().into());
             }
@@ -580,6 +721,7 @@ async fn upload(
                 &mut tx,
                 &actor,
                 (control_id, evidence_request),
+                prepared.as_ref(),
                 &upload,
                 &input,
                 (&request_key, request_digest.as_slice()),
@@ -587,15 +729,17 @@ async fn upload(
             )
             .await;
             if let Err(failure) = attached {
-                drop(tx);
-                discard(state, &digest).await;
+                let _ = tx.rollback().await;
+                if wrote_object {
+                    discard(state, &digest).await;
+                }
                 return Err(failure.into());
             }
             (StatusCode::CREATED, upload)
         }
     };
     if let Err(failure) = tx.commit().await.map_err(access::unavailable) {
-        if status == StatusCode::CREATED {
+        if wrote_object {
             discard(state, &digest).await;
         }
         return Err(failure.into());
@@ -606,12 +750,44 @@ async fn upload(
     ))
 }
 
+/// Whether an earlier upload of this token under `request_key` targeted the same control or
+/// evidence request with the same metadata.
+async fn same_target_replay(
+    connection: &mut PgConnection,
+    actor: &Member,
+    (control_id, evidence_request): (i64, Option<i64>),
+    input: &ValidFile,
+    (request_key, request_digest): (&str, &[u8]),
+    token_id: i64,
+) -> Result<bool, ApiFailure> {
+    match evidence_request {
+        Some(request_id) => Ok(evidence_requests::token_submission_by_key(
+            connection,
+            actor,
+            control_id,
+            request_key,
+            token_id,
+        )
+        .await?
+        .is_some_and(|(saved, saved_digest)| {
+            saved == request_id && saved_digest.as_slice() == request_digest
+        })),
+        None => Ok(pinned_by_key(connection, actor, request_key, token_id)
+            .await?
+            .is_some_and(|(control, evidence_on)| {
+                control == control_id && evidence_on == input.evidence_on
+            })),
+    }
+}
+
 /// Pins the stored version to the control, or submits it for the evidence request, naming the
 /// token in Activity.
+#[allow(clippy::too_many_arguments)]
 async fn attach(
     tx: &mut Transaction<'static, Postgres>,
     actor: &Member,
     (control_id, evidence_request): (i64, Option<i64>),
+    prepared: Option<&PreparedTokenSubmission>,
     upload: &Upload,
     input: &ValidFile,
     (request_key, request_digest): (&str, &[u8]),
@@ -638,19 +814,21 @@ async fn attach(
             .await?;
         }
         Some(request_id) => {
+            let prepared =
+                prepared.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
             let content_digest = upload
                 .version
                 .digest
                 .trim_start_matches("sha256:")
                 .to_owned();
-            evidence_requests::submit_token_upload(
+            evidence_requests::record_token_upload(
                 tx,
                 actor,
                 (control_id, request_id),
+                prepared,
                 evidence_requests::TokenSubmission {
                     title: &input.title,
                     evidence_on: input.evidence_on,
-                    covers: input.covers,
                     document: (document, version, &content_digest),
                     request_key,
                     request_digest,
@@ -663,20 +841,26 @@ async fn attach(
     Ok(())
 }
 
-/// The control and evidence date of the pin an earlier upload of the token's creator made under
+/// The control and evidence date of the pin an earlier upload through `token_id` made under
 /// this key.
 async fn pinned_by_key(
     connection: &mut PgConnection,
     actor: &Member,
     request_key: &str,
+    token_id: i64,
 ) -> Result<Option<(i64, NaiveDate)>, ApiFailure> {
     sqlx::query_as(
-        "SELECT control_id, evidence_on FROM control_document_pins
-         WHERE workspace_id = $1 AND pinned_by_member_id = $2 AND request_id = $3",
+        "SELECT p.control_id, p.evidence_on
+         FROM control_document_pins p
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version) = (p.workspace_id, p.document_id, p.document_version)
+         WHERE p.workspace_id = $1 AND p.pinned_by_member_id = $2
+           AND p.request_id = $3 AND v.api_token_id = $4",
     )
     .bind(&actor.workspace_id)
     .bind(&actor.member_id)
     .bind(request_key)
+    .bind(token_id)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)

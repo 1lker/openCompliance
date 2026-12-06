@@ -430,15 +430,36 @@ pub async fn create_document(
     received: Received,
     owner: OwnerCheck,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+    let store = storage(state)?;
     let digest = received.digest.clone();
-    let (status, upload) =
-        match stage_document(state, &mut tx, &member, fields, received, owner).await? {
-            Staged::Replayed(upload) => (StatusCode::OK, upload),
-            Staged::Created(upload) => (StatusCode::CREATED, upload),
-        };
+    let mut wrote_object = false;
+    let staged = stage_document(
+        state,
+        &mut tx,
+        &member,
+        fields,
+        received,
+        owner,
+        &mut wrote_object,
+    )
+    .await;
+    let staged = match staged {
+        Ok(staged) => staged,
+        Err(failure) => {
+            let _ = tx.rollback().await;
+            if wrote_object {
+                discard_unreferenced(&state.pool, store, &digest).await;
+            }
+            return Err(failure);
+        }
+    };
+    let (status, upload) = match staged {
+        Staged::Replayed(upload) => (StatusCode::OK, upload),
+        Staged::Created(upload) => (StatusCode::CREATED, upload),
+    };
     if let Err(failure) = tx.commit().await.map_err(access::unavailable) {
-        if status == StatusCode::CREATED {
-            discard_unreferenced(&state.pool, storage(state)?, &digest).await;
+        if wrote_object {
+            discard_unreferenced(&state.pool, store, &digest).await;
         }
         return Err(failure);
     }
@@ -456,15 +477,26 @@ pub async fn create_document(
 pub enum Staged {
     /// An exact retry: the upload the same request created before.
     Replayed(Upload),
-    /// Stored now; the caller commits. When the caller's later writes fail, it calls
-    /// `discard_unreferenced` for the stored object after the transaction ended.
+    /// Stored now; the caller commits. When the caller's later writes fail, it rolls back `tx`
+    /// and calls `discard_unreferenced` for the stored object.
     Created(Upload),
+}
+
+/// The document and version an earlier upload with this request ID and credential created.
+pub(crate) async fn existing_upload(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+    api_token_id: Option<i64>,
+) -> Result<Option<Upload>, ApiFailure> {
+    upload_by_request(connection, member, request_id, api_token_id).await
 }
 
 /// Stores a new document and its first version for `member` in `tx`, without committing. An
 /// exact retry of the same request finds the original upload; a different one under the same
-/// request ID is refused. When storing fails, the object is removed again unless another record
-/// names it.
+/// request ID is refused. Sets `wrote_object` when bytes were written to private storage; if
+/// this or a later step fails, the caller rolls back `tx` before calling `discard_unreferenced`
+/// so no connection is held open while cleanup acquires one.
 pub async fn stage_document(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
@@ -472,6 +504,7 @@ pub async fn stage_document(
     fields: NewDocumentFields<'_>,
     received: Received,
     owner: OwnerCheck,
+    wrote_object: &mut bool,
 ) -> Result<Staged, ApiFailure> {
     let replayed = |upload: Upload, fields: &NewDocumentFields<'_>, received: &Received| {
         if same_document_upload(&upload, fields, received) {
@@ -480,7 +513,9 @@ pub async fn stage_document(
             Err(api_error(StatusCode::CONFLICT, "request_id_reused"))
         }
     };
-    if let Some(upload) = upload_by_request(tx, member, fields.request_id).await? {
+    if let Some(upload) =
+        upload_by_request(tx, member, fields.request_id, fields.api_token_id).await?
+    {
         return replayed(upload, &fields, &received);
     }
     if let OwnerCheck::ActiveOperator = owner {
@@ -508,7 +543,7 @@ pub async fn stage_document(
     .await
     .map_err(access::unavailable)?;
     let Some(id) = created else {
-        let upload = upload_by_request(tx, member, fields.request_id)
+        let upload = upload_by_request(tx, member, fields.request_id, fields.api_token_id)
             .await?
             .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
         return replayed(upload, &fields, &received);
@@ -528,30 +563,21 @@ pub async fn stage_document(
         .map_err(access::unavailable)?;
     }
     let store = storage(state)?;
-    let digest = received.digest.clone();
-    let stored = async {
-        store_version(
-            tx,
-            store,
-            member,
-            (id, 1),
-            fields.request_id,
-            received,
-            fields.api_token_id,
-        )
-        .await?;
-        upload_by_request(tx, member, fields.request_id)
-            .await?
-            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))
-    }
-    .await;
-    match stored {
-        Ok(upload) => Ok(Staged::Created(upload)),
-        Err(failure) => {
-            discard_unreferenced(&state.pool, store, &digest).await;
-            Err(failure)
-        }
-    }
+    store_version(
+        tx,
+        store,
+        member,
+        (id, 1),
+        fields.request_id,
+        received,
+        fields.api_token_id,
+        wrote_object,
+    )
+    .await?;
+    let upload = upload_by_request(tx, member, fields.request_id, fields.api_token_id)
+        .await?
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    Ok(Staged::Created(upload))
 }
 
 /// The signed-in operator bound to this upload request, and the document title it names.
@@ -623,7 +649,7 @@ pub async fn upload_version(
     .await?;
     let (mut tx, member, id) = new_version_scope(&state, &headers, &id, Some(&input), true).await?;
 
-    if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
+    if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id, None).await? {
         let same = upload.document.id == id.to_string() && received.matches(&upload.version);
         return finish(tx, member, upload, same, StatusCode::OK).await;
     }
@@ -1073,8 +1099,8 @@ pub fn same_document_upload(
         && received.matches(&upload.version)
 }
 
-/// Stores the version and commits. When the request fails after its object was written, the
-/// object is removed again unless a stored version or capture still names it.
+/// Stores the version and commits. When the request fails after its object was written, rolls
+/// back `tx` before removing the object unless a stored version or capture still names it.
 async fn store_and_finish(
     state: &AppState,
     mut tx: Transaction<'static, Postgres>,
@@ -1085,38 +1111,84 @@ async fn store_and_finish(
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
     let store = storage(state)?;
     let digest = received.digest.clone();
-    let outcome = async {
-        store_version(
-            &mut tx,
-            store,
-            &member,
-            (document, version),
-            request_id,
-            received,
-            None,
-        )
-        .await?;
-        let upload = upload_by_request(&mut tx, &member, request_id)
-            .await?
-            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-        finish(tx, member, upload, true, StatusCode::CREATED).await
-    }
+    let mut wrote_object = false;
+    let stored = store_version(
+        &mut tx,
+        store,
+        &member,
+        (document, version),
+        request_id,
+        received,
+        None,
+        &mut wrote_object,
+    )
     .await;
-    if outcome.is_err() {
+    let upload = match stored {
+        Ok(()) => upload_by_request(&mut tx, &member, request_id, None)
+            .await
+            .and_then(|upload| {
+                upload.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))
+            }),
+        Err(failure) => Err(failure),
+    };
+    let upload = match upload {
+        Ok(upload) => upload,
+        Err(failure) => {
+            let _ = tx.rollback().await;
+            if wrote_object {
+                discard_unreferenced(&state.pool, store, &digest).await;
+            }
+            return Err(failure);
+        }
+    };
+    let outcome = finish(tx, member, upload, true, StatusCode::CREATED).await;
+    if outcome.is_err() && wrote_object {
         discard_unreferenced(&state.pool, store, &digest).await;
     }
     outcome
 }
 
-/// Removes an object no version row, report file or capture names. A failed check keeps the object.
+/// Holds a transaction-scoped shared advisory lock on `digest` until the caller's transaction
+/// commits or rolls back, so `discard_unreferenced` cannot remove an object that a concurrent
+/// uncommitted upload has written and is about to commit.
+pub(crate) async fn lock_evidence_object_shared(
+    connection: &mut PgConnection,
+    digest: &str,
+) -> Result<(), ApiFailure> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended('evidence-object:' || $1, 0))")
+        .bind(digest)
+        .execute(connection)
+        .await
+        .map_err(access::unavailable)?;
+    Ok(())
+}
+
+/// Removes an object no version row, report file or capture names. Acquires an exclusive
+/// transaction-scoped advisory lock on `digest` so every in-flight writer holding the shared lock
+/// commits or rolls back before references are checked and no new writer writes `digest` while it
+/// is being removed. The caller must have rolled back or dropped its own transaction first. A
+/// failed check keeps the object.
 pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, digest: &str) {
+    let Ok(mut tx) = pool.begin().await else {
+        tracing::error!("Evidence document object references could not be checked");
+        return;
+    };
+    if sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))")
+        .bind(digest)
+        .execute(&mut *tx)
+        .await
+        .is_err()
+    {
+        tracing::error!("Evidence document object references could not be checked");
+        return;
+    }
     let referenced = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM evidence_document_versions WHERE content_digest = $1)
              OR EXISTS (SELECT 1 FROM external_finding_report_files WHERE content_digest = $1)
              OR EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest = $1)",
     )
     .bind(digest)
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await;
     match referenced {
         Ok(false) => {
@@ -1127,10 +1199,18 @@ pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, d
         Ok(true) => {}
         Err(_) => tracing::error!("Evidence document object references could not be checked"),
     }
+    let _ = tx.commit().await;
+}
+
+/// Test-only entry point for `discard_unreferenced`, used by DB concurrency and pool-deadlock tests.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn discard_unreferenced_for_test(pool: &PgPool, store: &EvidenceStore, digest: &str) {
+    discard_unreferenced(pool, store, digest).await;
 }
 
 /// Writes the bytes and the version, and records the upload in Activity: under the member, and
 /// naming the API token when the member's token uploaded it.
+#[allow(clippy::too_many_arguments)]
 async fn store_version(
     connection: &mut PgConnection,
     store: &EvidenceStore,
@@ -1139,9 +1219,12 @@ async fn store_version(
     request_id: &str,
     received: Received,
     api_token_id: Option<i64>,
+    wrote_object: &mut bool,
 ) -> Result<(), ApiFailure> {
     let size = received.size()?;
+    lock_evidence_object_shared(connection, &received.digest).await?;
     received.write(store).await?;
+    *wrote_object = true;
     sqlx::query(
         "INSERT INTO evidence_document_versions
             (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name,
@@ -1182,19 +1265,22 @@ pub struct Upload {
     pub version: DocumentVersion,
 }
 
-/// The document and version an earlier upload with this request ID created.
+/// The document and version an earlier upload with this request ID and credential created.
 async fn upload_by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
+    api_token_id: Option<i64>,
 ) -> Result<Option<Upload>, ApiFailure> {
     let found = sqlx::query_as::<_, (String, i32)>(
         "SELECT document_id::text, version FROM evidence_document_versions
-         WHERE workspace_id = $1 AND uploaded_by_member_id = $2 AND request_id = $3",
+         WHERE workspace_id = $1 AND uploaded_by_member_id = $2 AND request_id = $3
+           AND api_token_id IS NOT DISTINCT FROM $4",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(api_token_id)
     .fetch_optional(&mut *connection)
     .await
     .map_err(access::unavailable)?;

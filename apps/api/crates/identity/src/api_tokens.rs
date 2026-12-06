@@ -24,7 +24,7 @@ use crate::{
     assignment_members::PAGE_SIZE,
     members::types::{DISPLAY_NAME_MAX_CHARS, bounded_text},
     people::{PersonRef, person_json},
-    valid_id,
+    route_guard, valid_id,
 };
 
 /// Whether a token still works, as the server's clock decides it.
@@ -86,6 +86,15 @@ fn current_control_title(control: &str) -> String {
         "COALESCE((SELECT revision.definition->>'title' FROM program_control_revisions revision
                    WHERE (revision.workspace_id, revision.control_id) = ({control}.workspace_id, {control}.id)
                    ORDER BY revision.revision DESC LIMIT 1), {control}.title)"
+    )
+}
+
+/// SQL: the owner of the control `control` (a `program_controls` row) in its current revision.
+fn current_control_owner(control: &str) -> String {
+    format!(
+        "COALESCE((SELECT revision.definition->>'ownerMemberId' FROM program_control_revisions revision
+                   WHERE (revision.workspace_id, revision.control_id) = ({control}.workspace_id, {control}.id)
+                   ORDER BY revision.revision DESC LIMIT 1), {control}.owner_member_id)"
     )
 }
 
@@ -504,17 +513,52 @@ pub async fn create(
             "unknown_custom_rule",
         ));
     }
-    let (known_controls, known_requests) = sqlx::query_as::<_, (i64, i64)>(
-        "SELECT (SELECT count(*) FROM program_controls WHERE workspace_id = $1 AND id = ANY($2)),
-                (SELECT count(*) FROM control_evidence_requests
-                 WHERE workspace_id = $1 AND id = ANY($3))",
-    )
-    .bind(&actor.workspace_id)
-    .bind(&input.controls)
-    .bind(&input.evidence_requests)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    // A token never carries more than its creator can do in the browser: check upload capability
+    // before reading control/request rows so a member who cannot upload learns nothing about IDs.
+    if !input.controls.is_empty() && !route_guard::OWN_CONTROLS.admits(&actor) {
+        return Err(route_guard::wrong_role());
+    }
+    if !input.evidence_requests.is_empty() && !route_guard::ASSIGNED_WORK.admits(&actor) {
+        return Err(route_guard::wrong_role());
+    }
+    let known_controls = if input.controls.is_empty() {
+        0
+    } else {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM program_controls WHERE workspace_id = $1 AND id = ANY($2)",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.controls)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    };
+    let known_requests = if input.evidence_requests.is_empty() {
+        0
+    } else if actor.is_operator() {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM control_evidence_requests
+             WHERE workspace_id = $1 AND id = ANY($2)",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.evidence_requests)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        // A contributor sees only requests assigned to them; another member's request reads like
+        // a missing one.
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM control_evidence_requests
+             WHERE workspace_id = $1 AND id = ANY($2) AND assignee_member_id = $3",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.evidence_requests)
+        .bind(&actor.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+    };
     if usize::try_from(known_controls).ok() != Some(input.controls.len())
         || usize::try_from(known_requests).ok() != Some(input.evidence_requests.len())
     {
@@ -522,6 +566,39 @@ pub async fn create(
             StatusCode::UNPROCESSABLE_ENTITY,
             "unknown_evidence_target",
         ));
+    }
+    if !input.controls.is_empty()
+        && let Some(own) = actor.contribution_scope()
+    {
+        let owned = sqlx::query_scalar::<_, i64>(&format!(
+            "SELECT count(*) FROM program_controls control
+             WHERE control.workspace_id = $1 AND control.id = ANY($2) AND {owner} = $3",
+            owner = current_control_owner("control"),
+        ))
+        .bind(&actor.workspace_id)
+        .bind(&input.controls)
+        .bind(own)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if usize::try_from(owned).ok() != Some(input.controls.len()) {
+            return Err(route_guard::wrong_role());
+        }
+    }
+    if !input.evidence_requests.is_empty() && actor.is_operator() {
+        let assigned = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM control_evidence_requests
+             WHERE workspace_id = $1 AND id = ANY($2) AND assignee_member_id = $3",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.evidence_requests)
+        .bind(&actor.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if usize::try_from(assigned).ok() != Some(input.evidence_requests.len()) {
+            return Err(route_guard::wrong_role());
+        }
     }
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,

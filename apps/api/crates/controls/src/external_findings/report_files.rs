@@ -106,8 +106,25 @@ pub async fn upload(
     }
 
     let digest = received.digest.clone();
+    if let Err(failure) =
+        evidence_documents::lock_evidence_object_shared(&mut tx, &received.digest).await
+    {
+        let _ = tx.rollback().await;
+        return Err(failure);
+    }
+    if let Err(failure) = received.write(store).await {
+        let _ = tx.rollback().await;
+        return Err(failure);
+    }
+    let size = match received.size() {
+        Ok(size) => size,
+        Err(failure) => {
+            let _ = tx.rollback().await;
+            evidence_documents::discard_unreferenced(&state.pool, store, &digest).await;
+            return Err(failure);
+        }
+    };
     let outcome = async {
-        received.write(store).await?;
         let file = sqlx::query_as::<_, ReportFile>(&format!(
             "WITH f AS (
                  INSERT INTO external_finding_report_files
@@ -122,7 +139,7 @@ pub async fn upload(
         .bind(&member.workspace_id)
         .bind(&id)
         .bind(&received.digest)
-        .bind(received.size()?)
+        .bind(size)
         .bind(&received.content_type)
         .bind(&received.file_name)
         .bind(&member.member_id)

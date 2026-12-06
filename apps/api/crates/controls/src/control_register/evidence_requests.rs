@@ -912,8 +912,6 @@ pub async fn submit(
 pub(crate) struct TokenSubmission<'a> {
     pub(crate) title: &'a str,
     pub(crate) evidence_on: NaiveDate,
-    /// The period the file covers, when the request does not ask for one itself.
-    pub(crate) covers: Option<(NaiveDate, NaiveDate)>,
     /// The stored version: document, version and content digest.
     pub(crate) document: (i64, i32, &'a str),
     /// The upload's idempotency key, within the token.
@@ -923,38 +921,52 @@ pub(crate) struct TokenSubmission<'a> {
     pub(crate) request_digest: &'a [u8],
 }
 
-/// What the request with this key holds from an earlier upload of the token's creator: the
+/// What the request with this key holds from an earlier upload through `api_token_id`: the
 /// request it answered and the digest of what that upload asked for.
 pub(crate) async fn token_submission_by_key(
     connection: &mut PgConnection,
     actor: &Member,
     control_id: i64,
     request_key: &str,
+    api_token_id: i64,
 ) -> Result<Option<(i64, Vec<u8>)>, ApiFailure> {
     sqlx::query_as(
-        "SELECT evidence_request_id,request_digest FROM control_evidence_request_submissions
-         WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4",
+        "SELECT s.evidence_request_id, s.request_digest
+         FROM control_evidence_request_submissions s
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version) = (s.workspace_id, s.document_id, s.document_version)
+         WHERE s.workspace_id=$1 AND s.control_id=$2 AND s.submitted_by_member_id=$3
+           AND s.request_id=$4 AND v.api_token_id=$5",
     )
     .bind(&actor.workspace_id)
     .bind(control_id)
     .bind(&actor.member_id)
     .bind(request_key)
+    .bind(api_token_id)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)
 }
 
-/// Submits a file an API token uploaded for the evidence request (`control_id`, `request_id`)
-/// its scope names, under the token's creator (`actor`), for a reviewer to accept or return like
-/// any submission. The token's scope stands in for the assignee: the rest is the rule `submit`
-/// applies to a stored document. The caller holds the control's row lock.
-pub(crate) async fn submit_token_upload(
+/// Validated submission eligibility and dates for a token upload, checked before writing bytes
+/// to private storage or staging document rows.
+pub(crate) struct PreparedTokenSubmission {
+    control_revision: i32,
+    attempt: i32,
+    dates: EvidenceDates,
+}
+
+/// Validates that the evidence request (`control_id`, `request_id`) waits for a submission and
+/// that the upload's evidence date and declared period meet the request's period and upload-time
+/// rules. Call after checking for an idempotent replay and before writing bytes to private
+/// storage. The caller holds the control's row lock.
+pub(crate) async fn prepare_token_upload(
     connection: &mut PgConnection,
     actor: &Member,
     (control_id, request_id): (i64, i64),
-    upload: TokenSubmission<'_>,
-    api_token_id: i64,
-) -> Result<(), ApiFailure> {
+    evidence_on: NaiveDate,
+    covers: Option<(NaiveDate, NaiveDate)>,
+) -> Result<PreparedTokenSubmission, ApiFailure> {
     let request = by_id(connection, actor, control_id, request_id).await?;
     if !request.awaiting_submission() {
         return Err(api_error(
@@ -966,7 +978,7 @@ pub(crate) async fn submit_token_upload(
         connection, actor, control_id, request_id,
     )
     .await?;
-    let dates = match upload.covers {
+    let dates = match covers {
         None => requested,
         Some((from, to)) if requested == EvidenceDates::default() => EvidenceDates {
             covers_from: Some(from),
@@ -975,18 +987,31 @@ pub(crate) async fn submit_token_upload(
         },
         Some(_) => return Err(invalid()),
     };
-    dates.validate(upload.evidence_on)?;
-    require_dated_by_upload(
-        connection,
-        upload.evidence_on,
-        upload.covers.map(|(_, to)| to),
-    )
-    .await?;
-    let (document_id, version, content_digest) = upload.document;
+    dates.validate(evidence_on)?;
+    require_dated_by_upload(connection, evidence_on, covers.map(|(_, to)| to)).await?;
     let attempt = request
         .submission
         .as_ref()
         .map_or(1, |latest| latest.attempt + 1);
+    Ok(PreparedTokenSubmission {
+        control_revision: request.control_revision,
+        attempt,
+        dates,
+    })
+}
+
+/// Records the validated submission of a file an API token uploaded for the evidence request
+/// (`control_id`, `request_id`) its scope names, under the token's creator (`actor`), for a
+/// reviewer to accept or return like any submission. The caller holds the control's row lock.
+pub(crate) async fn record_token_upload(
+    connection: &mut PgConnection,
+    actor: &Member,
+    (control_id, request_id): (i64, i64),
+    prepared: &PreparedTokenSubmission,
+    upload: TokenSubmission<'_>,
+    api_token_id: i64,
+) -> Result<(), ApiFailure> {
+    let (document_id, version, content_digest) = upload.document;
     sqlx::query(
         "INSERT INTO control_evidence_request_submissions (workspace_id,control_id,evidence_request_id,
               control_revision,submitted_by_member_id,request_id,request_digest,attempt,
@@ -997,11 +1022,11 @@ pub(crate) async fn submit_token_upload(
     .bind(&actor.workspace_id)
     .bind(control_id)
     .bind(request_id)
-    .bind(request.control_revision)
+    .bind(prepared.control_revision)
     .bind(&actor.member_id)
     .bind(upload.request_key)
     .bind(upload.request_digest)
-    .bind(attempt)
+    .bind(prepared.attempt)
     .bind(document_id)
     .bind(version)
     .bind(content_digest)
@@ -1009,16 +1034,16 @@ pub(crate) async fn submit_token_upload(
     .bind(files::document_reference(document_id, version))
     .bind(format!("sha256:{content_digest}"))
     .bind(upload.evidence_on)
-    .bind(dates.covers_from)
-    .bind(dates.covers_to)
-    .bind(dates.valid_until)
+    .bind(prepared.dates.covers_from)
+    .bind(prepared.dates.covers_to)
+    .bind(prepared.dates.valid_until)
     .execute(&mut *connection)
     .await
     .map_err(access::unavailable)?;
     super::record_activity_through(
         connection,
         actor,
-        (control_id, request.control_revision),
+        (control_id, prepared.control_revision),
         ControlActivity::EvidenceSubmitted,
         Some(api_token_id),
     )

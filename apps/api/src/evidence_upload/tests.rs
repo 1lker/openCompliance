@@ -18,7 +18,12 @@ use crate::{
     control_register::tests::{ORIGIN, call, sign_in},
     evidence_documents::settings::DocumentLimits,
     evidence_store::EvidenceStore,
+    handoff_package::{format::HANDOFF_FILE, test_support::files as handoff_files},
 };
+
+mod attribution_and_coverage;
+mod creator_rights;
+mod storage_and_idempotency;
 
 const TOKENS: &str = "/api/api-tokens";
 const CONTROLS: &str = "/api/controls";
@@ -30,6 +35,7 @@ struct Fixture {
     app: Router,
     workspace: String,
     operator: String,
+    store: EvidenceStore,
     _store: tempfile::TempDir,
 }
 
@@ -39,10 +45,10 @@ impl Fixture {
         let root = tempfile::tempdir().unwrap();
         fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
-        let app = crate::app(
+        let app = crate::handoff_package::signed_app(
             AppState {
                 pool: pool.clone(),
-                evidence_store: Some(store),
+                evidence_store: Some(store.clone()),
                 access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
                 oidc: None,
                 github: None,
@@ -66,34 +72,64 @@ impl Fixture {
             app,
             workspace,
             operator,
+            store,
             _store: root,
         }
     }
 
-    async fn control(&self, title: &str) -> String {
+    async fn member_with_presets(&self, member: &str, presets: &[Preset]) -> String {
+        let cookie = sign_in(
+            &self.pool,
+            &self.app,
+            &self.workspace,
+            member,
+            Role::Operator,
+        )
+        .await;
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&self.workspace)
+        .bind(member)
+        .bind(presets)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        cookie
+    }
+
+    async fn control_owned_by(&self, title: &str, owner: &str, request_id: &str) -> String {
         let (status, control) = call(
             &self.app,
             CONTROLS,
             Some(&self.operator),
             Some(json!({"workspaceId":self.workspace,"memberId":"operator",
-                "requestId":format!("control-{}", title.to_lowercase().replace(' ', "-")),
+                "requestId":request_id,
                 "title":title,"objective":"Review who can reach production.","scope":"Production",
-                "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2030-03-01"})),
+                "ownerMemberId":owner,"applicability":"applicable","nextReviewOn":"2030-03-01"})),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "{control}");
         control["control"]["id"].as_str().unwrap().to_owned()
     }
 
-    /// An evidence request on `control` assigned to the operator; its ID.
-    async fn request(&self, control: &str, request_id: &str) -> String {
+    async fn control(&self, title: &str) -> String {
+        self.control_owned_by(
+            title,
+            "operator",
+            &format!("control-{}", title.to_lowercase().replace(' ', "-")),
+        )
+        .await
+    }
+
+    async fn request_for(&self, control: &str, assignee: &str, request_id: &str) -> String {
         let (status, asked) = call(
             &self.app,
             &format!("{CONTROLS}/{control}/evidence-requests"),
             Some(&self.operator),
             Some(
                 json!({"workspaceId":self.workspace,"memberId":"operator","requestId":request_id,
-                "expectedRevision":1,"assigneeMemberId":"operator",
+                "expectedRevision":1,"assigneeMemberId":assignee,
                 "prompt":"Upload the March access review export.","dueOn":"2030-01-02"}),
             ),
         )
@@ -102,15 +138,21 @@ impl Fixture {
         asked["request"]["id"].as_str().unwrap().to_owned()
     }
 
-    async fn create_token(&self, name: &str, body: Value) -> Answer {
+    /// An evidence request on `control` assigned to the operator; its ID.
+    async fn request(&self, control: &str, request_id: &str) -> String {
+        self.request_for(control, "operator", request_id).await
+    }
+
+    async fn create_token_as(&self, cookie: &str, name: &str, body: Value) -> Answer {
         let register = send(
             &self.app,
             Method::GET,
             TOKENS,
-            Credentials::Session(&self.operator),
+            Credentials::Session(cookie),
             None,
         )
         .await;
+        assert_eq!(register.status, StatusCode::OK, "{}", register.text);
         let mut request = json!({
             "requestId": format!("token-{}", name.to_lowercase().replace(' ', "-")),
             "name": name,
@@ -123,10 +165,14 @@ impl Fixture {
             &self.app,
             Method::POST,
             TOKENS,
-            Credentials::Session(&self.operator),
+            Credentials::Session(cookie),
             Some(request),
         )
         .await
+    }
+
+    async fn create_token(&self, name: &str, body: Value) -> Answer {
+        self.create_token_as(&self.operator, name, body).await
     }
 
     /// A token's value, created with `body`'s scopes and targets.
@@ -134,6 +180,34 @@ impl Fixture {
         let answer = self.create_token(name, body).await;
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
         answer.body["value"].as_str().unwrap().to_owned()
+    }
+
+    async fn upload_member_document(&self, request_id: &str, title: &str, bytes: &[u8]) -> Value {
+        let encoded_title = title.replace(' ', "%20");
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post(format!(
+                    "/api/documents?workspaceId={}&memberId=operator&requestId={request_id}&title={encoded_title}\
+                     &classification=internal&ownerMemberId=operator&fileName={request_id}.pdf&sha256={}",
+                    self.workspace,
+                    sha256(bytes)
+                ))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &self.operator)
+                .header(header::CONTENT_TYPE, "application/pdf")
+                .body(Body::from(bytes.to_vec()))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body
     }
 
     async fn get(&self, path: &str) -> Value {
@@ -150,6 +224,14 @@ impl Fixture {
         .fetch_one(&self.pool)
         .await
         .unwrap()
+    }
+
+    fn object_count(&self) -> usize {
+        let objects = self._store.path().join("objects");
+        match fs::read_dir(objects) {
+            Ok(entries) => entries.count(),
+            Err(_) => 0,
+        }
     }
 }
 
@@ -299,8 +381,8 @@ async fn an_upload_token_uploads_only_to_the_controls_and_requests_it_names() {
     assert_eq!(pins[0]["uploadedThrough"], "Evidence script");
 
     // An audit engagement that selects the pinned version names the token to its reviewer, and the
-    // handoff carries the same selection.
-    sign_in(
+    // exported handoff package carries the same provenance.
+    let auditor = sign_in(
         &fixture.pool,
         &fixture.app,
         &fixture.workspace,
@@ -319,14 +401,53 @@ async fn an_upload_token_uploads_only_to_the_controls_and_requests_it_names() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
-    let detail = fixture
-        .get(&format!(
-            "/api/audit-engagements/{}",
-            engagement["id"].as_str().unwrap()
-        ))
-        .await;
+    let engagement_id = engagement["id"].as_str().unwrap();
+    let (status, released) = call(
+        &fixture.app,
+        &format!("/api/audit-engagements/{engagement_id}/release"),
+        Some(&fixture.operator),
+        Some(json!({"workspaceId":fixture.workspace,"memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    let (status, reviewer_detail) = call(
+        &fixture.app,
+        &format!("/api/audit-engagements/{engagement_id}"),
+        Some(&auditor),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reviewer_detail}");
     assert_eq!(
-        detail["documentVersions"][0]["uploadedThrough"],
+        reviewer_detail["documentVersions"][0]["uploadedThrough"],
+        "Evidence script"
+    );
+    let export_response = fixture
+        .app
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/audit-engagements/{engagement_id}/export"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &auditor)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"workspaceId":fixture.workspace,"memberId":"auditor"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(export_response.status(), StatusCode::OK);
+    let archive = to_bytes(export_response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let (_, handoff_bytes) = handoff_files(&archive)
+        .into_iter()
+        .find(|(name, _)| name == HANDOFF_FILE)
+        .expect("handoff.json in archive");
+    let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
+    assert_eq!(
+        handoff["documentVersions"][0]["uploadedThrough"],
         "Evidence script"
     );
 
@@ -349,6 +470,7 @@ async fn an_upload_token_uploads_only_to_the_controls_and_requests_it_names() {
     )
     .await;
     assert_eq!(elsewhere.status, StatusCode::CONFLICT, "{}", elsewhere.text);
+    assert_eq!(elsewhere.error(), "idempotency_key_reused");
     assert_eq!(fixture.count("evidence_documents").await, 1);
     assert_eq!(fixture.count("control_document_pins").await, 1);
 }
