@@ -498,7 +498,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   await peek.getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Annual IAM audit" })).toBeVisible();
 
-  await page.getByRole("tab", { name: /^Findings/ }).click();
+  await page.getByRole("button", { name: /^Findings/ }).click();
   await page.getByRole("button", { name: "Record finding" }).first().click();
   const findingDrawer = page.getByRole("dialog", { name: "Record audit finding" });
   await findingDrawer.getByLabel("Finding title").fill("Missing manager sign-off on two accounts");
