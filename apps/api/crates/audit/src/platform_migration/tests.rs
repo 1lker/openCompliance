@@ -632,3 +632,260 @@ fn migration_upload_config_validates_optional_limits_and_directory() {
             .is_err()
     );
 }
+
+fn compressible_csv_bytes(target_size: usize, label: &str) -> Vec<u8> {
+    let header = b"account,role,reviewed_on,disposition,batch\n";
+    let row = format!("member-001,operator,2026-08-15,approved,{label}\n");
+    assert!(target_size >= header.len());
+    let mut out = Vec::with_capacity(target_size);
+    out.extend_from_slice(header);
+    while out.len() + row.len() <= target_size {
+        out.extend_from_slice(row.as_bytes());
+    }
+    if out.len() < target_size {
+        out.resize(target_size - 1, b'a');
+        out.push(b'\n');
+    }
+    assert_eq!(out.len(), target_size);
+    out
+}
+
+#[test]
+fn staged_parser_accepts_compressible_ciso_and_drata_backups_exceeding_two_x_expansion() {
+    use super::{
+        archive::parse_ciso_backup_file,
+        constants::MAX_ARCHIVE_UPLOAD_BYTES,
+        drata_snapshot::{DRATA_SNAPSHOT_JSON_NAME, parse_drata_snapshot_file},
+        test_support::{build_tar_gz, incompressible_pdf_bytes},
+    };
+
+    // Two 4.5 MiB high-entropy PDFs + four 4 MiB compressible CSVs -> > 8 MiB compressed,
+    // > 25 MiB decompressed (> 2x ratio), every individual file <= 4.5 MiB (< 8 MiB).
+    let pdf1 = incompressible_pdf_bytes(4_718_592, 401);
+    let pdf2 = incompressible_pdf_bytes(4_718_592, 402);
+    let csv1 = compressible_csv_bytes(4 * 1024 * 1024, "q1");
+    let csv2 = compressible_csv_bytes(4 * 1024 * 1024, "q2");
+    let csv3 = compressible_csv_bytes(4 * 1024 * 1024, "q3");
+    let csv4 = compressible_csv_bytes(4 * 1024 * 1024, "q4");
+    let payload_total =
+        pdf1.len() + pdf2.len() + csv1.len() + csv2.len() + csv3.len() + csv4.len();
+
+    let dump = gzip_bytes(
+        &serde_json::to_vec(&json!([
+            {
+                "model": "core.folder",
+                "pk": "aaaaaaaa-0000-4000-8000-000000000301",
+                "fields": { "name": "Compressible Backup Program" }
+            }
+        ]))
+        .unwrap(),
+    );
+    let ciso_archive = build_tar_gz(&[
+        ("backup.json.gz", &dump),
+        ("attachments/evidence-revisions/ev1_v1_part1.pdf", &pdf1),
+        ("attachments/evidence-revisions/ev2_v1_part2.pdf", &pdf2),
+        ("attachments/evidence-revisions/ev3_v1_q1.csv", &csv1),
+        ("attachments/evidence-revisions/ev4_v1_q2.csv", &csv2),
+        ("attachments/evidence-revisions/ev5_v1_q3.csv", &csv3),
+        ("attachments/evidence-revisions/ev6_v1_q4.csv", &csv4),
+    ]);
+    assert!(
+        ciso_archive.len() > MAX_ARCHIVE_UPLOAD_BYTES,
+        "expected compressed archive > 8 MiB, got {} bytes",
+        ciso_archive.len()
+    );
+    assert!(
+        payload_total > ciso_archive.len() * 2,
+        "expected > 2x expansion ratio: decompressed {payload_total} vs compressed {}",
+        ciso_archive.len()
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let ciso_path = dir.path().join("compressible-ciso.tar.gz");
+    std::fs::write(&ciso_path, &ciso_archive).unwrap();
+
+    let parsed_ciso = parse_ciso_backup_file(&ciso_path).unwrap();
+    assert_eq!(
+        parsed_ciso.archive_digest,
+        crate::evidence_store::sha256(&ciso_archive)
+    );
+    assert_eq!(
+        parsed_ciso.source_workspace_name.as_deref(),
+        Some("Compressible Backup Program")
+    );
+    assert_eq!(parsed_ciso.attachments_by_path.len(), 6);
+    for (name, expected_len) in [
+        (
+            "attachments/evidence-revisions/ev1_v1_part1.pdf",
+            pdf1.len(),
+        ),
+        (
+            "attachments/evidence-revisions/ev2_v1_part2.pdf",
+            pdf2.len(),
+        ),
+        ("attachments/evidence-revisions/ev3_v1_q1.csv", csv1.len()),
+        ("attachments/evidence-revisions/ev4_v1_q2.csv", csv2.len()),
+        ("attachments/evidence-revisions/ev5_v1_q3.csv", csv3.len()),
+        ("attachments/evidence-revisions/ev6_v1_q4.csv", csv4.len()),
+    ] {
+        let attachment = parsed_ciso.attachments_by_path.get(name).unwrap();
+        assert!(matches!(
+            &attachment.payload,
+            AttachmentPayload::Bytes(bytes) if bytes.len() == expected_len
+        ));
+    }
+
+    // A <= 8 MiB compressed archive whose decompressed tar exceeds 16 MiB still fails the
+    // single-request parser (`MAX_ARCHIVE_TAR_BYTES`) while succeeding via the staged file parser.
+    let csv5 = compressible_csv_bytes(4 * 1024 * 1024, "q5");
+    let compact_archive = build_tar_gz(&[
+        ("backup.json.gz", &dump),
+        ("attachments/evidence-revisions/ev1_v1_q1.csv", &csv1),
+        ("attachments/evidence-revisions/ev2_v1_q2.csv", &csv2),
+        ("attachments/evidence-revisions/ev3_v1_q3.csv", &csv3),
+        ("attachments/evidence-revisions/ev4_v1_q4.csv", &csv4),
+        ("attachments/evidence-revisions/ev5_v1_q5.csv", &csv5),
+    ]);
+    assert!(compact_archive.len() < MAX_ARCHIVE_UPLOAD_BYTES);
+    assert!(csv1.len() * 5 > MAX_ARCHIVE_TAR_BYTES);
+    assert_eq!(
+        parse_ciso_backup_archive(&compact_archive).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+    let compact_path = dir.path().join("compact-compressible.tar.gz");
+    std::fs::write(&compact_path, &compact_archive).unwrap();
+    let parsed_compact = parse_ciso_backup_file(&compact_path).unwrap();
+    assert_eq!(parsed_compact.attachments_by_path.len(), 5);
+
+    // Same > 8 MiB compressed, > 2x expansion ratio scenario for a staged Drata `.tar.gz` bundle.
+    let drata_json = serde_json::to_vec(&json!({
+        "schemaVersion": 1,
+        "sourcePlatform": "drata",
+        "apiVersion": "v2",
+        "workspace": { "id": 101, "name": "Compressible Drata Org" }
+    }))
+    .unwrap();
+    let drata_archive = build_tar_gz(&[
+        (DRATA_SNAPSHOT_JSON_NAME, &drata_json),
+        ("files/evidence/1/1_v1_part1.pdf", &pdf1),
+        ("files/evidence/2/2_v1_part2.pdf", &pdf2),
+        ("files/evidence/3/3_v1_q1.csv", &csv1),
+        ("files/evidence/4/4_v1_q2.csv", &csv2),
+        ("files/evidence/5/5_v1_q3.csv", &csv3),
+        ("files/evidence/6/6_v1_q4.csv", &csv4),
+    ]);
+    assert!(drata_archive.len() > MAX_ARCHIVE_UPLOAD_BYTES);
+    assert!(payload_total > drata_archive.len() * 2);
+    let drata_path = dir.path().join("compressible-drata.tar.gz");
+    std::fs::write(&drata_path, &drata_archive).unwrap();
+    let parsed_drata = parse_drata_snapshot_file(&drata_path).unwrap();
+    assert_eq!(
+        parsed_drata.archive_digest,
+        crate::evidence_store::sha256(&drata_archive)
+    );
+    assert_eq!(parsed_drata.bundled_files.len(), 6);
+}
+
+#[test]
+fn staged_parser_rejects_gzip_bombs_exceeding_per_entry_bounds() {
+    use super::{
+        archive::parse_ciso_backup_file,
+        constants::{MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES},
+        drata_snapshot::{DRATA_SNAPSHOT_JSON_NAME, parse_drata_snapshot_file},
+        test_support::build_tar_gz,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let valid_dump = gzip_bytes(b"[]");
+
+    // 1. CISO `backup.json.gz` expanding past `MAX_BACKUP_JSON_BYTES`.
+    let mut oversized_backup_json = Vec::with_capacity(MAX_BACKUP_JSON_BYTES + 4096);
+    oversized_backup_json.push(b'[');
+    oversized_backup_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
+    oversized_backup_json.push(b']');
+    let backup_json_gz = gzip_bytes(&oversized_backup_json);
+    let backup_json_bomb = build_tar_gz(&[("backup.json.gz", &backup_json_gz)]);
+    let backup_json_path = dir.path().join("ciso-backup-json-bomb.tar.gz");
+    std::fs::write(&backup_json_path, &backup_json_bomb).unwrap();
+    assert_eq!(
+        parse_ciso_backup_file(&backup_json_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // 2. CISO `backup-manifest.jsonl` exceeding `MAX_MANIFEST_BYTES`.
+    let oversized_manifest = vec![b'\n'; MAX_MANIFEST_BYTES + 4096];
+    let manifest_bomb = build_tar_gz(&[
+        ("backup.json.gz", &valid_dump),
+        ("backup-manifest.jsonl", &oversized_manifest),
+    ]);
+    let manifest_path = dir.path().join("ciso-manifest-bomb.tar.gz");
+    std::fs::write(&manifest_path, &manifest_bomb).unwrap();
+    assert_eq!(
+        parse_ciso_backup_file(&manifest_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // 3. CISO single tar entry gzip bomb expanding past `MAX_ARCHIVE_TAR_BYTES`.
+    let giant_entry = vec![b'A'; MAX_ARCHIVE_TAR_BYTES + 4096];
+    let ciso_entry_bomb = build_tar_gz(&[
+        ("backup.json.gz", &valid_dump),
+        (
+            "attachments/evidence-revisions/ev1_v1_bomb.txt",
+            &giant_entry,
+        ),
+    ]);
+    let ciso_entry_path = dir.path().join("ciso-entry-bomb.tar.gz");
+    std::fs::write(&ciso_entry_path, &ciso_entry_bomb).unwrap();
+    assert_eq!(
+        parse_ciso_backup_file(&ciso_entry_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // 4. CISO raw gzip bomb (zeros exceeding `MAX_ARCHIVE_TAR_BYTES`).
+    let zeros = vec![0_u8; MAX_ARCHIVE_TAR_BYTES + 4096];
+    let raw_bomb = gzip_bytes(&zeros);
+    let raw_bomb_path = dir.path().join("raw-bomb.tar.gz");
+    std::fs::write(&raw_bomb_path, &raw_bomb).unwrap();
+    assert_eq!(
+        parse_ciso_backup_file(&raw_bomb_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // 5. Drata `drata-snapshot.json` exceeding `MAX_BACKUP_JSON_BYTES`.
+    let mut oversized_drata_json = Vec::with_capacity(MAX_BACKUP_JSON_BYTES + 4096);
+    oversized_drata_json.push(b'{');
+    oversized_drata_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
+    oversized_drata_json.push(b'}');
+    let drata_json_bomb = build_tar_gz(&[(DRATA_SNAPSHOT_JSON_NAME, &oversized_drata_json)]);
+    let drata_json_path = dir.path().join("drata-json-bomb.tar.gz");
+    std::fs::write(&drata_json_path, &drata_json_bomb).unwrap();
+    assert_eq!(
+        parse_drata_snapshot_file(&drata_json_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // 6. Drata single tar entry gzip bomb expanding past `MAX_ARCHIVE_TAR_BYTES`.
+    let valid_drata_json = serde_json::to_vec(&json!({
+        "schemaVersion": 1,
+        "sourcePlatform": "drata",
+        "apiVersion": "v2",
+        "workspace": { "id": 101 }
+    }))
+    .unwrap();
+    let drata_entry_bomb = build_tar_gz(&[
+        (DRATA_SNAPSHOT_JSON_NAME, &valid_drata_json),
+        ("files/evidence/1/bomb.pdf", &giant_entry),
+    ]);
+    let drata_entry_path = dir.path().join("drata-entry-bomb.tar.gz");
+    std::fs::write(&drata_entry_path, &drata_entry_bomb).unwrap();
+    assert_eq!(
+        parse_drata_snapshot_file(&drata_entry_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+
+    // 7. Drata raw gzip bomb (zeros exceeding `MAX_ARCHIVE_TAR_BYTES`).
+    assert_eq!(
+        parse_drata_snapshot_file(&raw_bomb_path).unwrap_err(),
+        ArchiveError::TooLarge
+    );
+}

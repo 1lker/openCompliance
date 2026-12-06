@@ -3151,3 +3151,410 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
             > 0
     );
 }
+
+fn compressible_csv_bytes(target_size: usize, label: &str) -> Vec<u8> {
+    let header = b"account,role,reviewed_on,disposition,batch\n";
+    let row = format!("member-001,operator,2026-08-15,approved,{label}\n");
+    assert!(target_size >= header.len());
+    let mut out = Vec::with_capacity(target_size);
+    out.extend_from_slice(header);
+    while out.len() + row.len() <= target_size {
+        out.extend_from_slice(row.as_bytes());
+    }
+    if out.len() < target_size {
+        out.resize(target_size - 1, b'a');
+        out.push(b'\n');
+    }
+    assert_eq!(out.len(), target_size);
+    out
+}
+
+fn build_compressible_ciso_backup_over_8_mib_and_two_x_ratio() -> (Vec<u8>, Vec<(String, usize)>) {
+    use super::test_support::incompressible_pdf_bytes;
+
+    // Two 4.5 MiB high-entropy PDFs + four 4 MiB compressible CSVs -> > 8 MiB compressed,
+    // > 25 MiB decompressed (> 2x ratio), every individual file under 8 MiB (`MAX_OBJECT_BYTES`).
+    let pdf1 = incompressible_pdf_bytes(4_718_592, 501);
+    let pdf2 = incompressible_pdf_bytes(4_718_592, 502);
+    let csv1 = compressible_csv_bytes(4 * 1024 * 1024, "q1");
+    let csv2 = compressible_csv_bytes(4 * 1024 * 1024, "q2");
+    let csv3 = compressible_csv_bytes(4 * 1024 * 1024, "q3");
+    let csv4 = compressible_csv_bytes(4 * 1024 * 1024, "q4");
+
+    let expected_files = vec![
+        (sha256_hex(&pdf1), pdf1.len()),
+        (sha256_hex(&pdf2), pdf2.len()),
+        (sha256_hex(&csv1), csv1.len()),
+        (sha256_hex(&csv2), csv2.len()),
+        (sha256_hex(&csv3), csv3.len()),
+        (sha256_hex(&csv4), csv4.len()),
+    ];
+    let payload_total: usize = expected_files.iter().map(|(_, len)| *len).sum();
+
+    let dump = gzip_bytes(
+        &serde_json::to_vec(&json!([
+            {
+                "model": "core.folder",
+                "pk": "10000000-0000-4000-8000-000000000501",
+                "fields": { "name": "Compressible Backup Org", "content_type": "GL" }
+            },
+            {
+                "model": "core.appliedcontrol",
+                "pk": "40000000-0000-4000-8000-000000000501",
+                "fields": {
+                    "ref_id": "CMP-01",
+                    "name": "Quarterly access and user export archive",
+                    "description": "Control linked to PDF and compressible CSV evidence files.",
+                    "status": "active",
+                    "folder": "10000000-0000-4000-8000-000000000501"
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000501",
+                "fields": {
+                    "name": "Q1 Access Pack",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000502",
+                "fields": {
+                    "name": "Q2 Access Pack",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000503",
+                "fields": {
+                    "name": "Q1 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000504",
+                "fields": {
+                    "name": "Q2 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000505",
+                "fields": {
+                    "name": "Q3 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000506",
+                "fields": {
+                    "name": "Q4 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000501",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000501",
+                    "version": 1,
+                    "attachment": "q1-pack.pdf",
+                    "created_at": "2026-03-15T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000502",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000502",
+                    "version": 1,
+                    "attachment": "q2-pack.pdf",
+                    "created_at": "2026-06-15T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000503",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000503",
+                    "version": 1,
+                    "attachment": "q1-users.csv",
+                    "created_at": "2026-03-20T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000504",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000504",
+                    "version": 1,
+                    "attachment": "q2-users.csv",
+                    "created_at": "2026-06-20T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000505",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000505",
+                    "version": 1,
+                    "attachment": "q3-users.csv",
+                    "created_at": "2026-09-20T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000506",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000506",
+                    "version": 1,
+                    "attachment": "q4-users.csv",
+                    "created_at": "2026-10-20T10:00:00Z"
+                }
+            }
+        ]))
+        .unwrap(),
+    );
+
+    let archive = build_tar_gz(&[
+        ("backup.json.gz", &dump),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000501_v1_q1-pack.pdf",
+            &pdf1,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000502_v1_q2-pack.pdf",
+            &pdf2,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000503_v1_q1-users.csv",
+            &csv1,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000504_v1_q2-users.csv",
+            &csv2,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000505_v1_q3-users.csv",
+            &csv3,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000506_v1_q4-users.csv",
+            &csv4,
+        ),
+    ]);
+    assert!(archive.len() > MAX_OBJECT_BYTES);
+    assert!(payload_total > archive.len() * 2);
+    (archive, expected_files)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn chunked_upload_rehearses_and_imports_compressible_backup_over_two_x_ratio() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let (_upload_dir, upload_config) = temp_upload_config(None);
+    let app =
+        app_with(pool.clone(), Some(store.clone()), false).layer(axum::Extension(upload_config));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let (archive, expected_files) = build_compressible_ciso_backup_over_8_mib_and_two_x_ratio();
+    let expected_archive_digest = sha256_prefixed(&archive);
+
+    let (status, created) = create_upload_session(
+        &app,
+        &operator,
+        "ciso_assistant",
+        Some("compressible-backup.tar.gz"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let upload_id = created["uploadId"].as_str().unwrap().to_owned();
+
+    let mut offset: u64 = 0;
+    for slice in archive.chunks(MAX_OBJECT_BYTES) {
+        let (status, _) =
+            put_upload_chunk(&app, &operator, &upload_id, offset, slice.to_vec()).await;
+        assert_eq!(status, StatusCode::OK);
+        offset += slice.len() as u64;
+    }
+
+    // Dry-run preview must succeed on a compressible > 8 MiB (> 2x ratio) staged upload.
+    let (status, preview_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant&uploadId={upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "compressible > 8 MiB staged preview failed: {}",
+        String::from_utf8_lossy(&preview_bytes)
+    );
+    let preview: Value = serde_json::from_slice(&preview_bytes).unwrap();
+    assert_eq!(preview["archiveDigest"], expected_archive_digest);
+    assert_eq!(preview["counts"]["controlsCreated"], 1);
+    assert_eq!(preview["counts"]["evidenceDocumentsCreated"], 6);
+    assert_eq!(preview["counts"]["evidenceVersionsCreated"], 6);
+    assert_eq!(preview["counts"]["controlDocumentPinsCreated"], 6);
+
+    // Confirmed import reuses the staged upload and persists all six evidence blobs.
+    let (status, run_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=compressible-import-1\
+             &sourcePlatform=ciso_assistant&uploadId={upload_id}\
+             &expectedArchiveDigest={expected_archive_digest}"
+        ),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "compressible > 8 MiB staged import failed: {}",
+        String::from_utf8_lossy(&run_bytes)
+    );
+    let report: Value = serde_json::from_slice(&run_bytes).unwrap();
+    assert_eq!(report["import"]["archiveDigest"], expected_archive_digest);
+    assert_eq!(report["import"]["counts"]["controlsCreated"], 1);
+    assert_eq!(report["import"]["counts"]["evidenceDocumentsCreated"], 6);
+    assert_eq!(report["import"]["counts"]["evidenceVersionsCreated"], 6);
+    assert_eq!(report["import"]["counts"]["controlDocumentPinsCreated"], 6);
+
+    for (digest, expected_len) in &expected_files {
+        let stored = store.read(digest).await.unwrap();
+        assert_eq!(stored.len(), *expected_len);
+    }
+
+    let (del_status, _) = send_raw(
+        &app,
+        Method::DELETE,
+        &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(del_status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn chunked_upload_rejects_per_entry_gzip_bombs_and_single_request_bomb() {
+    use super::{
+        constants::{MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES},
+        drata_snapshot::DRATA_SNAPSHOT_JSON_NAME,
+    };
+
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let (_upload_dir, upload_config) = temp_upload_config(None);
+    let app = app_with(pool.clone(), Some(store), false).layer(axum::Extension(upload_config));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let valid_dump = gzip_bytes(b"[]");
+
+    // 1. Staged CISO backup whose `backup.json.gz` expands past `MAX_BACKUP_JSON_BYTES`.
+    let mut oversized_backup_json = Vec::with_capacity(MAX_BACKUP_JSON_BYTES + 4096);
+    oversized_backup_json.push(b'[');
+    oversized_backup_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
+    oversized_backup_json.push(b']');
+    let backup_json_gz = gzip_bytes(&oversized_backup_json);
+    let backup_json_bomb = build_tar_gz(&[("backup.json.gz", &backup_json_gz)]);
+
+    // 2. Staged CISO backup whose `backup-manifest.jsonl` exceeds `MAX_MANIFEST_BYTES`.
+    let oversized_manifest = vec![b'\n'; MAX_MANIFEST_BYTES + 4096];
+    let manifest_bomb = build_tar_gz(&[
+        ("backup.json.gz", &valid_dump),
+        ("backup-manifest.jsonl", &oversized_manifest),
+    ]);
+
+    // 3. Staged CISO backup whose single evidence entry expands past `MAX_ARCHIVE_TAR_BYTES`.
+    let giant_entry = vec![b'A'; MAX_ARCHIVE_TAR_BYTES + 4096];
+    let ciso_entry_bomb = build_tar_gz(&[
+        ("backup.json.gz", &valid_dump),
+        (
+            "attachments/evidence-revisions/ev1_v1_bomb.txt",
+            &giant_entry,
+        ),
+    ]);
+
+    // 4. Staged Drata bundle whose `drata-snapshot.json` exceeds `MAX_BACKUP_JSON_BYTES`.
+    let mut oversized_drata_json = Vec::with_capacity(MAX_BACKUP_JSON_BYTES + 4096);
+    oversized_drata_json.push(b'{');
+    oversized_drata_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
+    oversized_drata_json.push(b'}');
+    let drata_json_bomb = build_tar_gz(&[(DRATA_SNAPSHOT_JSON_NAME, &oversized_drata_json)]);
+
+    for (platform, name, bomb) in [
+        ("ciso_assistant", "backup-json-bomb.tar.gz", backup_json_bomb),
+        ("ciso_assistant", "manifest-bomb.tar.gz", manifest_bomb),
+        ("ciso_assistant", "entry-bomb.tar.gz", ciso_entry_bomb),
+        ("drata", "drata-json-bomb.tar.gz", drata_json_bomb),
+    ] {
+        let (status, created) = create_upload_session(&app, &operator, platform, Some(name)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let upload_id = created["uploadId"].as_str().unwrap().to_owned();
+        let (put_status, _) = put_upload_chunk(&app, &operator, &upload_id, 0, bomb).await;
+        assert_eq!(put_status, StatusCode::OK);
+
+        let (prev_status, prev_bytes) = send_raw(
+            &app,
+            Method::POST,
+            &format!("{MIGRATIONS_PREVIEW}?sourcePlatform={platform}&uploadId={upload_id}"),
+            Some(&operator),
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(
+            prev_status,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "expected 413 for {name}, got {prev_status}: {}",
+            String::from_utf8_lossy(&prev_bytes)
+        );
+        let err: Value = serde_json::from_slice(&prev_bytes).unwrap();
+        assert_eq!(err["error"], "archive_too_large");
+
+        let (del_status, _) = send_raw(
+            &app,
+            Method::DELETE,
+            &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+            Some(&operator),
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(del_status, StatusCode::NO_CONTENT);
+    }
+
+    // 5. Single-request gzip bomb (> 16 MiB decompressed, < 1 MiB compressed) -> 413 archive_too_large.
+    let zeros = vec![0_u8; MAX_ARCHIVE_TAR_BYTES + 4096];
+    let single_request_bomb = gzip_bytes(&zeros);
+    assert!(single_request_bomb.len() < 1024 * 1024);
+    let (status, err) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        single_request_bomb,
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{err}");
+    assert_eq!(err["error"], "archive_too_large");
+}
