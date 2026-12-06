@@ -2,6 +2,7 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -9,12 +10,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
@@ -26,23 +28,29 @@ import { isFailure, useEmailDomains } from "./useEmailDomains";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
-function DomainResults({ domain, onOpen }: { domain: EmailDomain; onOpen: (result: EmailDomainResult) => void }) {
+function DomainResults({ domain, narrow, onOpen }: { domain: EmailDomain; narrow: boolean; onOpen: (result: EmailDomainResult) => void }) {
   if (domain.results.length === 0) {
-    return <Panel><Text color="secondary">Not checked yet. Run now reads this domain.</Text></Panel>;
+    return (
+      <EmptyState isCompact headingLevel={3} title="Not checked yet" description="Run now reads this domain." />
+    );
   }
   return (
     <Panel as="ul" layout="rows" aria-label={`Results for ${domain.name}`}>
       {domain.results.map((result) => {
         const record = result.observations[0];
+        const badge = <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />;
         return (
           <li key={result.ruleId}>
             <VStack gap={1}>
               <HStack gap={2} vAlign="center" justify="between" wrap="wrap">
                 <Button label={result.title} variant="ghost" onClick={() => onOpen(result)} />
-                <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
+                {!narrow && badge}
               </HStack>
-              <Text type="supporting" color="secondary">{result.description}</Text>
-              {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
+              <VStack gap={1} paddingInlineStart={3} hAlign="start">
+                {narrow && badge}
+                <Text type="supporting" color="secondary">{result.description}</Text>
+                {record && <Text type="supporting">{record.label}: {record.detail}</Text>}
+              </VStack>
             </VStack>
           </li>
         );
@@ -51,14 +59,21 @@ function DomainResults({ domain, onOpen }: { domain: EmailDomain; onOpen: (resul
   );
 }
 
-function DomainMeta({ domain }: { domain: EmailDomain }) {
-  const parts: ReactNode[] = [domain.sendsMail ? "Sends mail" : "Parked, never sends mail"];
-  if (domain.sendsMail) {
-    parts.push(domain.selectors.length > 0 ? `DKIM selectors: ${domain.selectors.join(", ")}` : "No DKIM selector set");
-  }
-  if (domain.dnssec) parts.push(dnssecText(domain.dnssec));
-  if (domain.lastCheckedAt) parts.push(<>Checked <DateText value={domain.lastCheckedAt} withTime /></>);
-  return <>{parts.map((part, index) => <span key={index}>{index > 0 && " · "}{part}</span>)}</>;
+function DomainFacts({ domain }: { domain: EmailDomain }) {
+  return (
+    <ConnectionFacts>
+      <MetadataListItem label="Mail">{domain.sendsMail ? "Sends mail" : "Parked, never sends mail"}</MetadataListItem>
+      {domain.sendsMail && (
+        <MetadataListItem label="DKIM selectors">
+          {domain.selectors.length > 0 ? domain.selectors.join(", ") : "None set"}
+        </MetadataListItem>
+      )}
+      {domain.dnssec && <MetadataListItem label="DNSSEC">{dnssecText(domain.dnssec)}</MetadataListItem>}
+      {domain.lastCheckedAt && (
+        <MetadataListItem label="Checked"><DateText value={domain.lastCheckedAt} withTime /></MetadataListItem>
+      )}
+    </ConnectionFacts>
+  );
 }
 
 /** The schedule's three facts (DESIGN.md pattern 18): its interval, the latest run and the next. */
@@ -83,6 +98,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   onHeaderAction: (action: ReactNode) => void;
 }) {
   const vm = useEmailDomains(access, onAccessChange);
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const [drawer, setDrawer] = useState<"add" | "schedule">();
   const [drawerError, setDrawerError] = useState("");
@@ -171,7 +187,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   }
   if (!state && vm.status === "loading") return <WorkspacePending view="email-domains" />;
   if (!state) {
-    return <Banner status="error" role="alert" title="Email domains could not be loaded."
+    return <Banner status="error" role="alert" title={<Heading level={2}>Email domains could not be loaded.</Heading>}
       endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />;
   }
 
@@ -201,7 +217,7 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
   return (
     <VStack gap={5}>
       {vm.status === "error" && (
-        <Banner status="error" role="alert" title="The latest results could not be loaded."
+        <Banner status="error" role="alert" title={<Heading level={2}>The latest results could not be loaded.</Heading>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void vm.reload()} />} />
       )}
       {error && <Banner status="error" role="alert" title={error} />}
@@ -222,11 +238,16 @@ export default function EmailDomains({ access, onAccessChange, onHeaderAction }:
         <Panel><ScheduleFacts state={state} /></Panel>
       </ActionRegion>
       {state.domains.map((domain) => (
-        <Region key={domain.name} title={domain.name} meta={<DomainMeta domain={domain} />}
-          actions={<MoreMenu label={`Actions for ${domain.name}`} alignment="end"
-            items={[{ label: "Remove domain", variant: "destructive" as const, onClick: () => setRemoving({ name: domain.name, error: "" }) }]} />}>
-          <DomainResults domain={domain} onOpen={(result) => setOpened({ domain: domain.name, result })} />
-        </Region>
+        <ActionRegion key={domain.name} title={domain.name}
+          menu={(
+            <MoreMenu label={`Actions for ${domain.name}`} alignment="end"
+              items={[{ label: "Remove domain", variant: "destructive" as const, onClick: () => setRemoving({ name: domain.name, error: "" }) }]} />
+          )}>
+          <VStack gap={3}>
+            <DomainFacts domain={domain} />
+            <DomainResults domain={domain} narrow={narrow} onOpen={(result) => setOpened({ domain: domain.name, result })} />
+          </VStack>
+        </ActionRegion>
       ))}
       {drawers}
       <ResultDrawer domain={opened?.domain} result={opened?.result} onClose={() => setOpened(undefined)} />
