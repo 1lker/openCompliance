@@ -801,6 +801,7 @@ enum Pinned {
 
 const DUE_DATES: &str = "/api/remediations/due-dates?sourceKind=external_finding&sourceId=absent";
 const TEST_CATALOG: &str = "/api/test-catalog";
+const TEST_RULE: &str = "/api/test-catalog/google-workspace.super-admin-count";
 const GITHUB_SCHEDULE: &str = "/api/connectors/github/schedule";
 const GITHUB_COVERAGE: &str = "/api/connectors/github/coverage";
 const ENTRA: &str = "/api/connectors/entra";
@@ -811,11 +812,15 @@ const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICY_TEMPLATES: &str = "/api/program/policies/templates";
 const VENDOR_QUESTIONS: &str = "/api/vendors/1/review-questions";
 const VENDOR_CATALOG: &str = "/api/vendors/catalog";
+const CUSTOM_RULE_CATALOG: &str = "/api/test-catalog/custom-rules";
+const CUSTOM_RULE: &str = "/api/custom-rules/backups.restore-tested";
+const TEST_SETTING: &str =
+    "/api/test-catalog/google-workspace.super-admin-count/settings/super_admin_range";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 43] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 53] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -825,10 +830,28 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 43] = [
     ),
     (Preset::ControlOwner, "GET", DUE_DATES, Pinned::Refused),
     (Preset::Contributor, "GET", DUE_DATES, Pinned::Refused),
-    // Control owners read the test catalogue that names the tests of their controls.
-    (Preset::Administrator, "GET", TEST_CATALOG, Pinned::Refused),
+    // Control owners read the test catalogue that names the tests of their controls, and the
+    // administrator, who changes a test's settings, opens the catalogue and each test's page.
+    (Preset::Administrator, "GET", TEST_CATALOG, Pinned::Admitted),
     (Preset::ControlOwner, "GET", TEST_CATALOG, Pinned::Admitted),
     (Preset::Contributor, "GET", TEST_CATALOG, Pinned::Refused),
+    (Preset::Administrator, "GET", TEST_RULE, Pinned::Admitted),
+    (Preset::Contributor, "GET", TEST_RULE, Pinned::Refused),
+    // Custom rules read like the test catalog: whoever opens Tests reads them too.
+    (
+        Preset::Administrator,
+        "GET",
+        CUSTOM_RULE_CATALOG,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::Contributor,
+        "GET",
+        CUSTOM_RULE_CATALOG,
+        Pinned::Refused,
+    ),
+    (Preset::Administrator, "GET", CUSTOM_RULE, Pinned::Admitted),
+    (Preset::Contributor, "GET", CUSTOM_RULE, Pinned::Refused),
     // Program management reads the GitHub schedule and coverage it follows up; changing the
     // schedule stays with workspace administration.
     (
@@ -982,6 +1005,18 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 43] = [
     ),
     (Preset::ControlOwner, "GET", VENDOR_CATALOG, Pinned::Refused),
     (Preset::Contributor, "GET", VENDOR_CATALOG, Pinned::Refused),
+    // The values every test judges with are set by the administrator and the compliance manager
+    // only: a control owner reads them on the test's page, and a contributor, who does not open
+    // the test catalogue, does not.
+    (Preset::Administrator, "PUT", TEST_SETTING, Pinned::Admitted),
+    (
+        Preset::ComplianceManager,
+        "PUT",
+        TEST_SETTING,
+        Pinned::Admitted,
+    ),
+    (Preset::ControlOwner, "PUT", TEST_SETTING, Pinned::Refused),
+    (Preset::Contributor, "PUT", TEST_SETTING, Pinned::Refused),
 ];
 
 #[tokio::test]

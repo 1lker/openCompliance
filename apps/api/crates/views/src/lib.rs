@@ -12,12 +12,13 @@ pub mod needs_attention;
 pub mod notifications;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;
+pub mod test_settings_routes;
 pub mod workspace_activity;
 
 use open_compliance_audit::{audit_engagement, vendors};
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;
-use open_compliance_connectors::{checks, connector_contract, connector_inventory};
+use open_compliance_connectors::{checks, connector_contract, connector_inventory, test_settings};
 use open_compliance_controls::{check_review, control_register, framework_packs, test_catalog};
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, api_tokens, capabilities, config,

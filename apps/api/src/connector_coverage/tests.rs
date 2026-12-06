@@ -2416,9 +2416,11 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     assert_eq!(view["access"]["workspaceId"], workspace.as_str());
     assert_eq!(view["tests"], json!([]));
 
-    // The vulnerability management starter control maps to CC7.1 and names three tests. Two of
-    // them map to CC7.1 directly and count there; the code scanning test does not, so it is the
-    // one listed, with the control it checks.
+    // The vulnerability management starter control maps to CC7.1 and names the Defender plans,
+    // Dependabot, code scanning and secret alert tests. The Defender plans, Dependabot and code
+    // scanning remediation time tests map to CC7.1 directly and count there; the code scanning
+    // test and the secret alerts test do not, so they are the ones listed, with the control each
+    // checks.
     let library = library::require_valid().unwrap();
     let (status, body) = post(
         &app,
@@ -2435,7 +2437,13 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let (status, view) = get(&app, &control_tests_path(SOC2, "CC7.1"), &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(listed_rules(&view), ["github.code-scanning-enabled"]);
+    assert_eq!(
+        listed_rules(&view),
+        [
+            "github.code-scanning-enabled",
+            "github.secret-alerts-resolved"
+        ]
+    );
     let entry = library.entry("vulnerability-management").unwrap();
     assert_eq!(view["tests"][0]["provider"], "github");
     assert_eq!(
@@ -2446,10 +2454,19 @@ async fn a_requirement_lists_the_tests_of_its_mapped_controls_that_do_not_count_
     for rule in [
         "azure-defender-plans-enabled",
         "github.dependabot-alerts-enabled",
+        "github.dependabot-critical-within-sla",
+        "github.dependabot-high-within-sla",
+        "github.dependabot-medium-low-within-sla",
+        "github.code-scanning-critical-high-within-sla",
     ] {
         assert!(direct.supports(rule, SOC2.0, SOC2.1, "CC7.1"), "{rule}");
     }
-    assert!(!direct.supports("github.code-scanning-enabled", SOC2.0, SOC2.1, "CC7.1"));
+    for rule in [
+        "github.code-scanning-enabled",
+        "github.secret-alerts-resolved",
+    ] {
+        assert!(!direct.supports(rule, SOC2.0, SOC2.1, "CC7.1"), "{rule}");
+    }
 
     // The test does not count for CC7.1: Connector coverage does not list CC7.1 under it.
     let (_, coverage) = get(&app, ENDPOINT, &operator).await;
