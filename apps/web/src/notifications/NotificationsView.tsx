@@ -8,7 +8,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
@@ -82,12 +82,14 @@ function deliveryState(delivery: Delivery): LifecycleState<"delivery"> {
 function DeliveryStatusText({ delivery }: { delivery: Delivery }) {
   const failure = delivery.failure ? failureLabels[delivery.failure as DeliveryFailure] : null;
   return (
-    <VStack gap={0.5}>
+    <VStack gap={0.5} className="notifications-detail">
       <LifecycleText kind="delivery" state={deliveryState(delivery)} />
       {failure && (
-        <Text type="supporting" color="secondary">
-          {[failure, delivery.attempts > 0 ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}` : null]
-            .filter(Boolean).join(" · ")}
+        <Text type="supporting" color="secondary" className="oc-facts-line">
+          <Fact>{failure}</Fact>
+          {delivery.attempts > 0 && (
+            <Fact>{delivery.attempts} {delivery.attempts === 1 ? "attempt" : "attempts"}</Fact>
+          )}
         </Text>
       )}
       {delivery.nextAttemptAt && delivery.attempts > 0 && (
@@ -98,7 +100,7 @@ function DeliveryStatusText({ delivery }: { delivery: Delivery }) {
 }
 
 function Recipient({ delivery }: { delivery: Delivery }) {
-  if (!delivery.recipientMemberId) return <Text type="body">Webhook endpoint</Text>;
+  if (!delivery.recipientMemberId) return <Text>Webhook endpoint</Text>;
   return (
     <Person
       person={{ id: delivery.recipientMemberId, displayName: delivery.recipientName ?? "", active: true }}
@@ -136,11 +138,16 @@ function ChannelRow({ channel, channels, settings }: {
       description={(
         <VStack gap={0.5} className="notifications-detail">
           <ConnectorHealthText state={health} />
-          <Text type="supporting" color="secondary">
-            {!state?.lastAttemptAt ? "No messages yet."
-              : state.lastStatus === "sent" ? <>Last message sent <DateText value={state.lastAttemptAt} withTime /></>
-                : <>Last attempt not delivered: {failure ?? "no answer"} · <DateText value={state.lastAttemptAt} withTime /></>}
-          </Text>
+          {!state?.lastAttemptAt ? (
+            <Text type="supporting" color="secondary">No messages yet.</Text>
+          ) : state.lastStatus === "sent" ? (
+            <Text type="supporting" color="secondary">Last message sent <DateText value={state.lastAttemptAt} withTime /></Text>
+          ) : (
+            <Text type="supporting" color="secondary" className="oc-facts-line">
+              <Fact>Last attempt not delivered: {failure ?? "no answer"}</Fact>
+              <Fact><DateText value={state.lastAttemptAt} withTime /></Fact>
+            </Text>
+          )}
         </VStack>
       )}
     />
@@ -204,7 +211,6 @@ function DeliveryLog({
   const message: TableColumn<Delivery> = {
     key: "message",
     header: "Message",
-    width: proportional(2),
     renderCell: (delivery) => (
       <VStack gap={isNarrow ? 1 : 0.5}>
         <Text weight="semibold">{eventLabels[delivery.event as DeliveryEvent]}</Text>
@@ -223,10 +229,10 @@ function DeliveryLog({
   };
   const columns: TableColumn<Delivery>[] = isNarrow ? [message] : [
     message,
-    { key: "recipient", header: "Recipient", width: proportional(2), renderCell: (delivery) => <Recipient delivery={delivery} /> },
-    { key: "channel", header: "Channel", width: proportional(1), renderCell: (delivery) => <Text>{channelLabels[delivery.channel as DeliveryChannel]}</Text> },
-    { key: "status", header: "Status", width: proportional(2), renderCell: (delivery) => <DeliveryStatusText delivery={delivery} /> },
-    { key: "created", header: "Created", width: proportional(2), renderCell: (delivery) => <DateText value={delivery.createdAt} withTime /> },
+    { key: "recipient", header: "Recipient", renderCell: (delivery) => <Recipient delivery={delivery} /> },
+    { key: "channel", header: "Channel", renderCell: (delivery) => <Text>{channelLabels[delivery.channel as DeliveryChannel]}</Text> },
+    { key: "status", header: "Status", renderCell: (delivery) => <DeliveryStatusText delivery={delivery} /> },
+    { key: "created", header: "Created", renderCell: (delivery) => <DateText value={delivery.createdAt} withTime /> },
   ];
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);
