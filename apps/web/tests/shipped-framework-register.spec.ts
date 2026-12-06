@@ -55,7 +55,9 @@ test("every shipped framework is listed with its own text tile before its name a
     const name = nameOf(page, pack);
     await expect(name).toHaveCount(1);
     await expectMarked(name, "monogram");
-    await expect(name.locator("xpath=ancestor::*[@data-mark][1]").locator(".oc-mark-tile")).toHaveText(frameworkMarks[pack.framework].text);
+    const mark = frameworkMarks[pack.framework];
+    expect(mark, `${pack.framework} has a mark decision`).toBeDefined();
+    await expect(name.locator("xpath=ancestor::*[@data-mark][1]").locator(".oc-mark-tile")).toHaveText(mark!.text);
     await expectContained(name);
   }
   const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
