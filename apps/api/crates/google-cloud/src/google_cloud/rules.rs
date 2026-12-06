@@ -5,9 +5,25 @@
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+pub use super::essential_eight::{
+    BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
+    BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+    CATALOG_BACKUPDR_PLAN_COVERAGE_AND_JOBS, CATALOG_BACKUPDR_RESTORE_OPERATIONS,
+    CATALOG_BACKUPDR_VAULT_IAM_CONTROLS, CATALOG_BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+    CATALOG_BACKUPDR_VAULT_SECURITY_AND_RESILIENCE, CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS,
+    CATALOG_OSCONFIG_APP_CONTROL_POLICIES, CATALOG_OSCONFIG_WINDOWS_INVENTORY,
+    CATALOG_SCC_VULNERABILITY_SLA, CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, CATALOG_VM_OS_VERSION_AND_EOL,
+    CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA, CATALOG_VULNERABILITY_SCANNING_CADENCE,
+    CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG, OSCONFIG_APP_CONTROL_POLICIES,
+    OSCONFIG_WINDOWS_INVENTORY, SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VM_OS_VERSION_AND_EOL,
+    VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
+};
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
     collect::{InheritedPolicy, Snapshot},
+    essential_eight,
     source::{Listing, SourceError},
 };
 use crate::connector_contract::{
@@ -17,7 +33,7 @@ use crate::connector_contract::{
 
 pub(crate) const COLLECTOR_VERSION: &str = "google-cloud-collector@1";
 
-const fn rule(
+pub(crate) const fn rule(
     id: &'static str,
     version: &'static str,
     permissions: &'static [&'static str],
@@ -41,6 +57,11 @@ const fn rule(
 pub const FOLDER_POLICY_PERMISSION: &str = "resourcemanager.folders.getIamPolicy";
 /// Read on the organization above a project: only an organization run reads its policy.
 pub const ORGANIZATION_POLICY_PERMISSION: &str = "resourcemanager.organizations.getIamPolicy";
+/// Opt-in Cloud Logging entry read permission: probed only when
+/// `OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS` is configured, and missing it makes
+/// only `google-cloud.cloud-logging-app-control-events` insufficient evidence without
+/// degrading connector health.
+pub const LOG_ENTRIES_PERMISSION: &str = "logging.logEntries.list";
 
 pub const BASIC_ROLES: RuleIdentity = rule(
     "google-cloud.iam-basic-roles-not-used",
@@ -130,6 +151,20 @@ pub const RULES: &[RuleIdentity] = &[
     NO_PUBLIC_RDP,
     SQL_NOT_OPEN,
     SQL_SSL_ENFORCED,
+    BACKUPDR_VAULT_IAM_CONTROLS,
+    VM_OS_VULNERABILITY_REMEDIATION_SLA,
+    VULNERABILITY_SCANNING_CADENCE,
+    SCC_VULNERABILITY_SLA,
+    OSCONFIG_APP_CONTROL_POLICIES,
+    OSCONFIG_WINDOWS_INVENTORY,
+    VM_OS_VERSION_AND_EOL,
+    BACKUPDR_PLAN_COVERAGE_AND_JOBS,
+    BACKUPDR_RESTORE_OPERATIONS,
+    BACKUPDR_VAULT_IMMUTABILITY_LOCK,
+    BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
+    CLOUD_LOGGING_APP_CONTROL_EVENTS,
+    STORAGE_BUCKET_LOCK_IMMUTABILITY,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
 ];
 
 /// Whether a permission is checked on a folder or the organization above a project rather
@@ -138,16 +173,38 @@ pub fn is_inherited(permission: &str) -> bool {
     permission == FOLDER_POLICY_PERMISSION || permission == ORGANIZATION_POLICY_PERMISSION
 }
 
-/// Every permission the shipped rules read with in this scope, for Verify connection. A list
-/// of projects never reads the folders or the organization above them.
+/// Whether a permission is opt-in (excluded from default Verify checks and never degrades
+/// connector health when missing).
+pub fn is_opt_in(permission: &str) -> bool {
+    permission == LOG_ENTRIES_PERMISSION
+}
+
+/// Every required permission the shipped rules read with in this scope, for default Verify
+/// connection (opt-in log-content permissions excluded). A list of projects never reads the
+/// folders or the organization above them.
 pub fn permissions(scope: &Scope) -> Vec<&'static str> {
     let mut all: Vec<&str> = RULES
         .iter()
         .flat_map(|rule| rule.permissions.iter().copied())
-        .filter(|permission| matches!(scope, Scope::Organization(_)) || !is_inherited(permission))
+        .filter(|permission| {
+            !is_opt_in(permission)
+                && (matches!(scope, Scope::Organization(_)) || !is_inherited(permission))
+        })
         .collect();
     all.sort_unstable();
     all.dedup();
+    all
+}
+
+/// Every permission Verify probes for `scope` and `parameters`. Opt-in
+/// `logging.logEntries.list` is probed only when `app_control_log_window_hours` is set.
+pub fn permissions_for(scope: &Scope, parameters: &Parameters) -> Vec<&'static str> {
+    let mut all = permissions(scope);
+    if parameters.app_control_log_window_hours.is_some() {
+        all.push(LOG_ENTRIES_PERMISSION);
+        all.sort_unstable();
+        all.dedup();
+    }
     all
 }
 
@@ -157,26 +214,26 @@ const OPEN_SQL_NETWORKS: &[&str] = &["0.0.0.0/0", "::/0"];
 const ENCRYPTED_SSL_MODES: &[&str] = &["ENCRYPTED_ONLY", "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"];
 const UNSPECIFIED_SSL_MODE: &str = "SSL_MODE_UNSPECIFIED";
 
-struct Fact {
-    key: String,
-    label: &'static str,
-    detail: String,
-    source: &'static str,
+pub(crate) struct Fact {
+    pub(crate) key: String,
+    pub(crate) label: &'static str,
+    pub(crate) detail: String,
+    pub(crate) source: &'static str,
 }
 
-struct Evaluation {
-    outcome: Outcome,
-    coverage: Coverage,
-    facts: Vec<Fact>,
+pub(crate) struct Evaluation {
+    pub(crate) outcome: Outcome,
+    pub(crate) coverage: Coverage,
+    pub(crate) facts: Vec<Fact>,
 }
 
-fn coverage(observed_any: bool, gaps: &[SourceError]) -> Coverage {
+pub(crate) fn coverage(observed_any: bool, gaps: &[SourceError]) -> Coverage {
     gaps.iter().fold(Coverage::complete(), |coverage, gap| {
         coverage.and(observed_any, gap.reason())
     })
 }
 
-fn gap_facts(source: &'static str, gaps: &[SourceError]) -> Vec<Fact> {
+pub(crate) fn gap_facts(source: &'static str, gaps: &[SourceError]) -> Vec<Fact> {
     gaps.iter()
         .enumerate()
         .map(|(index, gap)| Fact {
@@ -196,7 +253,7 @@ fn verdict(failed: bool) -> Outcome {
     }
 }
 
-fn listed(listing: &Listing) -> impl Iterator<Item = &Value> {
+pub(crate) fn listed(listing: &Listing) -> impl Iterator<Item = &Value> {
     listing.items.iter()
 }
 
@@ -669,7 +726,7 @@ fn evaluate(
         id if id == NO_PUBLIC_RDP.id => open_firewall(snapshot, parameters, RDP_PROTOCOL_PORTS),
         id if id == SQL_NOT_OPEN.id => sql_not_open(snapshot),
         id if id == SQL_SSL_ENFORCED.id => sql_ssl_enforced(snapshot),
-        _ => return None,
+        _ => return essential_eight::evaluate(rule, snapshot, parameters, now),
     })
 }
 
@@ -683,7 +740,15 @@ pub fn results(
     RULES
         .iter()
         .filter_map(|rule| {
-            let evaluation = evaluate(rule, snapshot, parameters, finished_at)?;
+            // Application control log collection queries a fixed window anchored at `started_at`;
+            // evaluate its entries against that same reference time while point-in-time rules use
+            // `finished_at` so resources updated during collection are not treated as future.
+            let now = if rule.id == CLOUD_LOGGING_APP_CONTROL_EVENTS.id {
+                started_at
+            } else {
+                finished_at
+            };
+            let evaluation = evaluate(rule, snapshot, parameters, now)?;
             Some(check(rule, snapshot, evaluation, started_at, finished_at))
         })
         .collect()
@@ -709,6 +774,26 @@ pub fn unread(
         networks: Listing::failed(error),
         firewalls: Listing::failed(error),
         sql_instances: Listing::failed(error),
+        backup_vaults: Listing::failed(error),
+        backup_plans: Listing::failed(error),
+        backup_plan_associations: Listing::failed(error),
+        backup_locations: Listing::failed(error),
+        backup_operations: Listing::failed(error),
+        compute_instances: Listing::failed(error),
+        osconfig_vuln_reports: Listing::failed(error),
+        osconfig_inventories: Listing::failed(error),
+        osconfig_policy_assignments: Listing::failed(error),
+        osconfig_policy_reports: Listing::failed(error),
+        enabled_services: Listing::failed(error),
+        web_scanner_configs: Listing::failed(error),
+        web_scanner_runs: Vec::new(),
+        scc_findings: Listing::failed(error),
+        logging_sinks: Listing::failed(error),
+        logging_app_control_entries: Listing::failed(error),
+        cloud_functions: Listing::failed(error),
+        app_engine_services: Listing::failed(error),
+        app_engine_versions: Listing::failed(error),
+        gke_clusters: Listing::failed(error),
     };
     results(
         &snapshot,

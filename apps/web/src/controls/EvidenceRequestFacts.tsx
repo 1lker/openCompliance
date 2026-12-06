@@ -10,6 +10,7 @@ import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import { MemberPerson } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -22,7 +23,7 @@ function RecordedBy({ label, person, member, timestamp }: {
   label: string; person: PersonRecord | undefined; member: string; timestamp: string;
 }) {
   if (!person) return <ScopeRecordTime label={`${label} by`} member={member} timestamp={timestamp} />;
-  return <Person person={person} secondary={`${label} ${formatDateTime(timestamp)}`} />;
+  return <Person person={person} secondary={`${label} ${formatDateTime(timestamp)}`} inline />;
 }
 
 type Submission = NonNullable<EvidenceRequest["submission"]>;
@@ -30,6 +31,20 @@ type Review = RequestAttempt["review"];
 
 export function SubmittedBy({ submission }: { submission: Submission }) {
   return <RecordedBy label="Submitted" person={submission.submittedBy} member={submission.submittedByMemberId} timestamp={submission.submittedAt} />;
+}
+
+/** The request's due or submitted state, plus any returned or inactive-assignee notice. */
+export function EvidenceRequestStatus({ request }: { request: EvidenceRequest }) {
+  const waiting = request.status === "open" || request.status === "returned";
+  return (
+    <HStack gap={2} vAlign="center" wrap="wrap">
+      {request.status === "submitted"
+        ? <LifecycleText kind="evidence_request" state="submitted" detail={<>due <DateText value={request.dueOn} /></>} />
+        : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
+      {request.status === "returned" && <LifecycleText kind="evidence_request" state="returned" />}
+      {waiting && !request.assigneeActive && <LifecycleText kind="evidence_request" state="assignee_inactive" />}
+    </HStack>
+  );
 }
 
 /** A review decision in the status kit: an acceptance or follow-up is a disposition; a return or rejection ends that submission. */
@@ -40,15 +55,15 @@ function ReviewDecision({ review }: { review: Review }) {
   return <DispositionText disposition={review.decision} reviewer={reviewer} />;
 }
 
-function ReviewFacts({ review }: { review: Review }) {
+export function ReviewFacts({ review }: { review: Review }) {
   return (
     <VStack gap={1}>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <ReviewDecision review={review} />
         {review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
       </HStack>
-      <WrittenText as="p" type="supporting">{review.reason}</WrittenText>
       <RecordedBy label="Reviewed" person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />
+      <WrittenText as="p">{review.reason}</WrittenText>
     </VStack>
   );
 }
@@ -68,47 +83,59 @@ function changesOf(request: EvidenceRequest): Change[] {
 }
 
 /** Earlier submissions that came back, each with who reviewed it, when and why, and every reassignment and due date change with its reason. */
-export function RequestHistory({ request, canDownload }: { request: EvidenceRequest; canDownload: boolean }) {
-  const level = useControlSubsectionLevel();
+export function RequestHistory({ request, canDownload, level }: {
+  request: EvidenceRequest;
+  canDownload: boolean;
+  /** Shared section heading level (2 on a record page, 3 inside a section or drawer); omits to follow the control outline. */
+  level?: 2 | 3;
+}) {
+  const subsectionLevel = useControlSubsectionLevel();
   const headingId = useId();
   const history = request.history ?? [];
   const changes = changesOf(request);
   if (!history.length && !changes.length) return null;
+  const list = (
+    <List hasDividers edge="flush" density="compact" aria-label="Request history">
+      {history.map(({ submission, review }) => (
+        <ListItem key={`attempt-${submission.attempt}`}
+          label={submission.evidence.title}
+          description={(
+            <VStack gap={1}>
+              <SubmittedBy submission={submission} />
+              <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} />
+              <ReviewFacts review={review} />
+            </VStack>
+          )} />
+      ))}
+      {changes.map((entry, index) => entry.kind === "reassigned" ? (
+        <ListItem key={`reassigned-${index}`}
+          label={`Reassigned from ${entry.change.from.displayName} to ${entry.change.to.displayName}`}
+          description={(
+            <VStack gap={1}>
+              <Person person={entry.change.reassignedBy} secondary={`Reassigned ${formatDateTime(entry.change.reassignedAt)}`} inline />
+              <WrittenText as="p">{entry.change.reason}</WrittenText>
+            </VStack>
+          )} />
+      ) : (
+        <ListItem key={`due-${index}`}
+          label={<>Due date changed from <DateText value={entry.change.fromDueOn} /> to <DateText value={entry.change.toDueOn} /></>}
+          description={(
+            <VStack gap={1}>
+              <Person person={entry.change.changedBy} secondary={`Changed ${formatDateTime(entry.change.changedAt)}`} inline />
+              <WrittenText as="p">{entry.change.reason}</WrittenText>
+            </VStack>
+          )} />
+      ))}
+    </List>
+  );
+  const effectiveLevel = level ?? subsectionLevel;
+  if (effectiveLevel === 2 || effectiveLevel === 3) {
+    return <Region title="History" level={effectiveLevel}>{list}</Region>;
+  }
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={level} id={headingId}>History</Heading>
-      <List hasDividers density="compact" aria-label="Request history">
-        {history.map(({ submission, review }) => (
-          <ListItem key={`attempt-${submission.attempt}`}
-            label={submission.evidence.title}
-            description={(
-              <VStack gap={1}>
-                <SubmittedBy submission={submission} />
-                <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} />
-                <ReviewFacts review={review} />
-              </VStack>
-            )} />
-        ))}
-        {changes.map((entry, index) => entry.kind === "reassigned" ? (
-          <ListItem key={`reassigned-${index}`}
-            label={`Reassigned from ${entry.change.from.displayName} to ${entry.change.to.displayName}`}
-            description={(
-              <VStack gap={1}>
-                <Person person={entry.change.reassignedBy} secondary={`Reassigned ${formatDateTime(entry.change.reassignedAt)}`} inline />
-                <WrittenText as="p">{entry.change.reason}</WrittenText>
-              </VStack>
-            )} />
-        ) : (
-          <ListItem key={`due-${index}`}
-            label={<>Due date changed from <DateText value={entry.change.fromDueOn} /> to <DateText value={entry.change.toDueOn} /></>}
-            description={(
-              <VStack gap={1}>
-                <Person person={entry.change.changedBy} secondary={`Changed ${formatDateTime(entry.change.changedAt)}`} inline />
-                <WrittenText as="p">{entry.change.reason}</WrittenText>
-              </VStack>
-            )} />
-        ))}
-      </List>
+      <Heading level={3} accessibilityLevel={4} id={headingId}>History</Heading>
+      {list}
     </VStack>
   );
 }
@@ -119,24 +146,17 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
 }) {
   const level = useControlSubsectionLevel();
   const headingId = useId();
-  const waiting = request.status === "open" || request.status === "returned";
   return (
-    <VStack gap={2} hAlign="start">
+    <VStack gap={2}>
       <Text type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        {request.status === "submitted"
-          ? <LifecycleText kind="evidence_request" state="submitted" detail={<>due <DateText value={request.dueOn} /></>} />
-          : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
-        {request.status === "returned" && <LifecycleText kind="evidence_request" state="returned" />}
-        {waiting && !request.assigneeActive && <LifecycleText kind="evidence_request" state="assignee_inactive" />}
-      </HStack>
+      <EvidenceRequestStatus request={request} />
       {request.period && (
         <Text type="supporting">
           Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
           {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
         </Text>
       )}
-      <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} />
+      <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
       <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />
       {request.submission && !hideSubmission && (
         <VStack gap={1}>
@@ -147,10 +167,16 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
         </VStack>
       )}
       {request.review && (
-        <VStack as="section" aria-labelledby={headingId} gap={1}>
-          <Heading level={level} id={headingId}>Internal review</Heading>
-          <ReviewFacts review={request.review} />
-        </VStack>
+        level === 3 ? (
+          <Region title="Internal review" level={3}>
+            <ReviewFacts review={request.review} />
+          </Region>
+        ) : (
+          <VStack as="section" aria-labelledby={headingId} gap={1}>
+            <Heading level={3} accessibilityLevel={4} id={headingId}>Internal review</Heading>
+            <ReviewFacts review={request.review} />
+          </VStack>
+        )
       )}
       {!hideSubmission && <RequestHistory request={request} canDownload={canDownload} />}
     </VStack>

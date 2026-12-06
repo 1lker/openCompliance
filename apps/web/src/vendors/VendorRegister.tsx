@@ -258,9 +258,10 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
     review.findings.some((finding) => finding.remediation?.id === route.item));
   useEffect(() => { if (vendorId && !itemShown) heading.current?.focus(); }, [vendorId, itemShown]);
+  const backHref = hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null }));
   const crumbs = (
     <Breadcrumbs label="Vendor navigation">
-      <BreadcrumbItem href={hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null }))}
+      <BreadcrumbItem href={backHref}
         onClick={(event) => { event.preventDefault(); onBack(); }}>Vendors</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{detail?.vendor.name ?? "Vendor"}</BreadcrumbItem>
     </Breadcrumbs>
@@ -271,7 +272,7 @@ function VendorRecord({ route, state, access, onTask, onRetry, onSaved, onBack, 
         {crumbs}
         <EmptyState headingLevel={1} title="Vendor not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Button label="Back to vendors" variant="secondary" onClick={onBack} />} />
+          actions={<Link href={backHref} hasUnderline>Back to vendors</Link>} />
       </VStack>
     );
   }
