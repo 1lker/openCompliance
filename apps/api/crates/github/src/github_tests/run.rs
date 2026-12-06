@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{Connection as _, PgConnection};
 
 use super::{
+    alerts::{self, AlertSettings},
     collect,
     evaluate::{self, AccountKind, Evaluation, Gap},
     rules::{
@@ -121,10 +122,12 @@ pub fn result(
     keeping(fitting)
 }
 
-/// Every result of one run, ready to record.
+/// Every result of one run, ready to record. The alert rules judge with `settings`, which the run
+/// read before it started and each of their results records.
 pub async fn collect(
     connection: &Connection,
     repositories: &[SelectedRepository],
+    settings: &AlertSettings,
 ) -> Vec<CheckResult> {
     let started_at = Utc::now();
     let transport = connection.transport();
@@ -168,6 +171,14 @@ pub async fn collect(
                 finished_at,
             ));
         }
+        results.extend(alerts::results(
+            workspace,
+            &target,
+            facts.as_ref().map_err(|gap| *gap),
+            settings,
+            started_at,
+            finished_at,
+        ));
     }
     if let Ok((credentials, installation)) = &described
         && installation.organization

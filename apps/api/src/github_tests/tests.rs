@@ -108,6 +108,11 @@ fn facts(
             default_setup: Ok(true),
             analyses: None,
         },
+        alerts: crate::github_tests::alerts::OpenAlerts {
+            dependabot: Some(Ok(Vec::new())),
+            code_scanning: Some(Ok(Vec::new())),
+            secret_scanning: Some(Ok(Vec::new())),
+        },
     }
 }
 
@@ -788,6 +793,12 @@ struct GitHub {
     /// The endpoints that are never answered (`members`, `outside_collaborators` and
     /// `access_tokens`), so a read of one runs into its time limit.
     stalled: BTreeSet<&'static str>,
+    /// The open alerts each listing returns; Dependabot's two to a page, by cursor.
+    dependabot_open: Vec<Value>,
+    code_scanning_open: Vec<Value>,
+    secret_open: Vec<Value>,
+    /// Whether the Dependabot listing's next link names a page number instead of a cursor.
+    broken_cursor: bool,
 }
 
 #[derive(Clone)]
@@ -868,6 +879,18 @@ impl Synthetic {
             .route(
                 "/repos/{owner}/{name}/code-scanning/analyses",
                 get(code_scanning_analyses),
+            )
+            .route(
+                "/repos/{owner}/{name}/dependabot/alerts",
+                get(dependabot_alerts),
+            )
+            .route(
+                "/repos/{owner}/{name}/code-scanning/alerts",
+                get(code_scanning_alerts),
+            )
+            .route(
+                "/repos/{owner}/{name}/secret-scanning/alerts",
+                get(secret_scanning_alerts),
             )
             .route("/orgs/{org}", get(organization))
             .route("/orgs/{org}/{listing}", get(organization_accounts))
@@ -1085,6 +1108,80 @@ async fn code_scanning_analyses(
         )
         .into_response(),
     }
+}
+
+/// The repository's open Dependabot alerts, two to a page, paged by the `after` cursor.
+async fn dependabot_alerts(
+    State(source): State<Synthetic>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let state = query.get("state").cloned().unwrap_or_default();
+    let after = query.get("after").cloned().unwrap_or_default();
+    let path =
+        format!("/repos/northwind/payments-api/dependabot/alerts?state={state}&after={after}");
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
+        return refused;
+    }
+    let (alerts, broken) =
+        source.with(|github| (github.dependabot_open.clone(), github.broken_cursor));
+    let start: usize = after
+        .strip_prefix('c')
+        .and_then(|start| start.parse().ok())
+        .unwrap_or(0);
+    let items: Vec<Value> = alerts.iter().skip(start).take(2).cloned().collect();
+    let mut response = Json(items).into_response();
+    if start + 2 < alerts.len() {
+        let host = headers[header::HOST].to_str().unwrap().to_owned();
+        let next = if broken {
+            format!("page={}", start / 2 + 2)
+        } else {
+            format!("after=c{}", start + 2)
+        };
+        let link = format!(
+            "<http://{host}/repositories/{REPOSITORY}/dependabot/alerts?per_page=100&{next}>; rel=\"next\""
+        );
+        response
+            .headers_mut()
+            .insert(header::LINK, link.parse().unwrap());
+    }
+    response
+}
+
+async fn code_scanning_alerts(
+    State(source): State<Synthetic>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    let state = query.get("state").cloned().unwrap_or_default();
+    let path = format!("/repos/northwind/payments-api/code-scanning/alerts?state={state}");
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    if let Some(refused) = not_accessible(&source, "security_events") {
+        return refused;
+    }
+    Json(source.with(|github| github.code_scanning_open.clone())).into_response()
+}
+
+async fn secret_scanning_alerts(
+    State(source): State<Synthetic>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    let state = query.get("state").cloned().unwrap_or_default();
+    let hidden = query.get("hide_secret").cloned().unwrap_or_default();
+    let path = format!(
+        "/repos/northwind/payments-api/secret-scanning/alerts?state={state}&hide_secret={hidden}"
+    );
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    if let Some(refused) = not_accessible(&source, "secret_scanning_alerts") {
+        return refused;
+    }
+    Json(source.with(|github| github.secret_open.clone())).into_response()
 }
 
 /// GitHub's answer to a read whose permission the token does not carry.
@@ -2101,7 +2198,10 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     let repository = &report["repositories"][0];
     assert_eq!(repository["targetId"], REPOSITORY.to_string());
     let outcomes = outcome_by_rule(repository);
-    assert_eq!(outcomes.len(), REPOSITORY_RULES.len());
+    assert_eq!(
+        outcomes.len(),
+        REPOSITORY_RULES.len() + rules::ALERT_RULES.len()
+    );
     assert_eq!(outcomes["github.production-branch-protected"], "passed");
     assert_eq!(
         outcomes["github.dependabot-alerts-enabled"],
@@ -2124,7 +2224,10 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     .unwrap();
     assert_eq!(
         checks,
-        i64::try_from(REPOSITORY_RULES.len() + rules::ORGANIZATION_RULES.len()).unwrap()
+        i64::try_from(
+            REPOSITORY_RULES.len() + rules::ALERT_RULES.len() + rules::ORGANIZATION_RULES.len()
+        )
+        .unwrap()
     );
 
     // Once the owner accepts the permission, the next run reads the settings.
@@ -2256,7 +2359,7 @@ async fn a_scheduled_job_runs_the_settings_tests_for_each_selected_repository() 
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(
         outcome_by_rule(&report["repositories"][0]).len(),
-        REPOSITORY_RULES.len(),
+        REPOSITORY_RULES.len() + rules::ALERT_RULES.len(),
         "{report}"
     );
     assert_eq!(
@@ -2445,8 +2548,16 @@ async fn selected_repository_targets_use_the_immutable_id() {
     let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
     let connection =
         Connection::fixture_without_bootstrap_key("northwind".to_owned(), transport, None);
-    let results = run::collect(&connection, &[selected]).await;
-    assert_eq!(results.len(), REPOSITORY_RULES.len());
+    let results = run::collect(
+        &connection,
+        &[selected],
+        &crate::github_tests::alerts::AlertSettings::defaults(),
+    )
+    .await;
+    assert_eq!(
+        results.len(),
+        REPOSITORY_RULES.len() + rules::ALERT_RULES.len()
+    );
     for result in &results {
         assert_eq!(result.collection().target.id, REPOSITORY.to_string());
         assert_eq!(result.collection().target.name, "northwind/payments-api");
@@ -2959,3 +3070,5 @@ async fn a_run_disconnected_while_github_was_read_records_nothing() {
     assert_eq!(recorded, 0);
     test.server.abort();
 }
+
+mod alerts;

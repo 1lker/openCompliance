@@ -287,6 +287,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
+    .chain(github_tests::rules::ALERT_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
 }
 

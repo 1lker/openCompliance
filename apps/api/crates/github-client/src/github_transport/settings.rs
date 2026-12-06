@@ -4,14 +4,19 @@
 //! (404 for an unprotected branch, 204 or 404 for Dependabot alerts), so the tests decide
 //! what an answer means and an unreadable source is never taken as "not set".
 
-use std::{collections::BTreeMap, num::NonZeroU64};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+};
 
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use url::Url;
 
 use super::{
-    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, SourceError, decode,
+    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, PAGE_SIZE, SourceError,
+    decode,
 };
 
 /// The installation as GitHub describes it: the account it is installed on and the
@@ -170,6 +175,55 @@ impl GitHubTransport {
         (collected.records, failure)
     }
 
+    /// Every page of a listing GitHub pages by cursor, such as a repository's Dependabot alerts,
+    /// narrowed by `query`. Each next page is the original endpoint with the `after` cursor that
+    /// the `rel="next"` link names; a next link this cannot follow, or one that names a cursor
+    /// already read, ends the read as incomplete.
+    /// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
+    pub async fn read_setting_cursor_pages(
+        &self,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> (Vec<Value>, Option<SourceError>) {
+        let endpoint = self.url(segments);
+        let mut records = Vec::new();
+        let mut after: Option<String> = None;
+        let mut read = BTreeSet::new();
+        let failure = loop {
+            let mut request = self
+                .client
+                .get(endpoint.clone())
+                .bearer_auth(token)
+                .query(query)
+                .query(&[("per_page", PAGE_SIZE)]);
+            if let Some(cursor) = &after {
+                request = request.query(&[("after", cursor.as_str())]);
+            }
+            let response = match self.send(request, true).await {
+                Ok(response) => response,
+                Err(error) => break error,
+            };
+            let next = next_cursor(response.headers(), &endpoint);
+            let batch: Vec<Value> = match decode(response).await {
+                Ok(batch) => batch,
+                Err(error) => break error,
+            };
+            let oversized_page = batch.len() > PAGE_SIZE;
+            records.extend(batch);
+            match next {
+                _ if oversized_page => break SourceError::InvalidResponse,
+                Err(error) => break error,
+                Ok(None) => return (records, None),
+                Ok(Some(cursor)) if !read.insert(cursor.clone()) => {
+                    break SourceError::InvalidResponse;
+                }
+                Ok(Some(cursor)) => after = Some(cursor),
+            }
+        };
+        (records, Some(failure))
+    }
+
     /// Whether the organization requires two-factor authentication, as GraphQL reports it.
     /// https://docs.github.com/en/graphql/reference/objects#organization
     pub async fn organization_requires_two_factor(
@@ -188,6 +242,44 @@ impl GitHubTransport {
             .pointer("/data/organization/requiresTwoFactorAuthentication")
             .and_then(Value::as_bool))
     }
+}
+
+/// The `after` cursor of the `rel="next"` link, or `None` when GitHub names no next page. The
+/// link must stay on the API's origin and carry exactly one non-empty cursor.
+fn next_cursor(headers: &header::HeaderMap, endpoint: &Url) -> Result<Option<String>, SourceError> {
+    let invalid = SourceError::InvalidResponse;
+    let mut next = None;
+    for value in headers.get_all(header::LINK) {
+        for link in value.to_str().map_err(|_| invalid)?.split(',') {
+            let (target, relation) = link.trim().split_once('>').ok_or(invalid)?;
+            let target = target.strip_prefix('<').ok_or(invalid)?;
+            let relation = relation.trim().strip_prefix(';').ok_or(invalid)?.trim();
+            match relation {
+                "rel=\"prev\"" | "rel=\"first\"" | "rel=\"last\"" => continue,
+                "rel=\"next\"" if next.is_none() => {}
+                _ => return Err(invalid),
+            }
+            let target = Url::parse(target).map_err(|_| invalid)?;
+            if target.origin() != endpoint.origin()
+                || !target.username().is_empty()
+                || target.password().is_some()
+                || target.fragment().is_some()
+            {
+                return Err(invalid);
+            }
+            let mut cursors = target.query_pairs().filter(|(key, _)| key == "after");
+            let cursor = cursors
+                .next()
+                .map(|(_, cursor)| cursor.into_owned())
+                .filter(|cursor| !cursor.is_empty())
+                .ok_or(invalid)?;
+            if cursors.next().is_some() {
+                return Err(invalid);
+            }
+            next = Some(cursor);
+        }
+    }
+    Ok(next)
 }
 
 /// What GitHub returns once for an App created from a manifest. The private key is shown to

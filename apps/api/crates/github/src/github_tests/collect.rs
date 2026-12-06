@@ -7,13 +7,14 @@ use std::{num::NonZeroU64, time::Duration};
 use serde_json::Value;
 
 use super::{
+    alerts::{self, Alert, Family, OpenAlerts},
     evaluate::{
         Account, AccountKind, CodeScanning, EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR,
         OrganizationFacts, RepositoryFacts, Source, TwoFactorAccounts, WITHOUT_TWO_FACTOR,
     },
     rules::{
         ADMINISTRATION, CONTENTS, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
-        REPOSITORY_PERMISSIONS, SECURITY_EVENTS,
+        REPOSITORY_PERMISSIONS, SECRET_SCANNING_ALERTS, SECURITY_EVENTS, VULNERABILITY_ALERTS,
     },
 };
 use crate::{
@@ -216,7 +217,7 @@ pub async fn repository(
 
     let code_scanning = code_scanning(transport, &token, installation, &base, &branch).await;
 
-    Ok(RepositoryFacts {
+    let mut facts = RepositoryFacts {
         default_branch: branch,
         protection,
         rules,
@@ -224,6 +225,116 @@ pub async fn repository(
         dependabot_alerts,
         secret_scanning,
         code_scanning,
+        alerts: OpenAlerts {
+            dependabot: None,
+            code_scanning: None,
+            secret_scanning: None,
+        },
+    };
+    facts.alerts = open_alerts(transport, &token, installation, &base, &facts).await;
+    Ok(facts)
+}
+
+/// How one kind of alert is listed: the permission, the path below the repository, the query and
+/// whether GitHub pages it by cursor.
+struct Listing {
+    family: Family,
+    permission: &'static str,
+    path: [&'static str; 2],
+    query: &'static [(&'static str, &'static str)],
+    cursor: bool,
+    alert: fn(&Value) -> Option<Alert>,
+}
+
+/// The open alerts of each kind, each listed through every page, unless GitHub shows the feature
+/// off. The Dependabot listing pages by cursor; the others by page number. Secret scanning alerts
+/// are listed with the secrets hidden, and no part of a secret is kept.
+/// https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository
+/// https://docs.github.com/en/rest/code-scanning/code-scanning#list-code-scanning-alerts-for-a-repository
+/// https://docs.github.com/en/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository
+async fn open_alerts(
+    transport: &GitHubTransport,
+    token: &str,
+    installation: &Installation,
+    base: &[&str],
+    facts: &RepositoryFacts,
+) -> OpenAlerts {
+    let listings = [
+        Listing {
+            family: Family::Dependabot,
+            permission: VULNERABILITY_ALERTS,
+            path: ["dependabot", "alerts"],
+            query: &[("state", "open")],
+            cursor: true,
+            alert: alerts::dependabot_alert,
+        },
+        Listing {
+            family: Family::CodeScanning,
+            permission: SECURITY_EVENTS,
+            path: ["code-scanning", "alerts"],
+            query: &[("state", "open")],
+            cursor: false,
+            alert: alerts::code_scanning_alert,
+        },
+        Listing {
+            family: Family::SecretScanning,
+            permission: SECRET_SCANNING_ALERTS,
+            path: ["secret-scanning", "alerts"],
+            query: &[("state", "open"), ("hide_secret", "true")],
+            cursor: false,
+            alert: alerts::secret_scanning_alert,
+        },
+    ];
+    let [dependabot, code_scanning, secret_scanning] = listings;
+    OpenAlerts {
+        dependabot: open_alerts_of(transport, token, installation, base, facts, &dependabot).await,
+        code_scanning: open_alerts_of(transport, token, installation, base, facts, &code_scanning)
+            .await,
+        secret_scanning: open_alerts_of(
+            transport,
+            token,
+            installation,
+            base,
+            facts,
+            &secret_scanning,
+        )
+        .await,
+    }
+}
+
+async fn open_alerts_of(
+    transport: &GitHubTransport,
+    token: &str,
+    installation: &Installation,
+    base: &[&str],
+    facts: &RepositoryFacts,
+    listing: &Listing,
+) -> Option<Source<Vec<Alert>>> {
+    if listing.family.on(facts) == Ok(false) {
+        return None;
+    }
+    if let Err(gap) = require(installation, listing.permission) {
+        return Some(Err(gap));
+    }
+    let path = [base, &listing.path[..]].concat();
+    let (records, failure) = if listing.cursor {
+        transport
+            .read_setting_cursor_pages(token, &path, listing.query)
+            .await
+    } else {
+        transport
+            .read_setting_pages_where(token, &path, listing.query)
+            .await
+    };
+    Some(match failure {
+        Some(error) => Err(gap(error)),
+        None => records
+            .iter()
+            .map(|record| {
+                (listing.alert)(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            .collect(),
     })
 }
 
