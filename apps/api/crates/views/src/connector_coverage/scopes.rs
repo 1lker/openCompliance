@@ -188,30 +188,35 @@ async fn repositories(
     Ok(ids.into_iter().collect())
 }
 
-/// The account of the installation's organization: the target of the newest result of an
-/// organization rule, as GitHub's own settings tests read it, because no other record holds the
-/// account ID. None before an organization rule ran, or without a connection that serves the
-/// workspace.
+/// The account of the organization the installation of the deployment's GitHub connection is on:
+/// the target of the newest result of an organization rule read through that installation. None
+/// before an organization rule ran through it (a personal account never runs one), or without a
+/// connection that serves the workspace, so a result read through an earlier installation never
+/// counts.
 async fn organization(
     connection: &mut PgConnection,
     workspace: &str,
     installation: Option<NonZeroU64>,
 ) -> Result<BTreeSet<String>, sqlx::Error> {
-    if installation.is_none() {
+    let Some(installation) = installation else {
         return Ok(BTreeSet::new());
-    }
+    };
     let rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
     let account: Option<String> = sqlx::query_scalar(
         "SELECT record.target_id
          FROM connector_check_records record
+         JOIN github_organization_reads link
+           ON (link.workspace_id, link.check_id) = (record.workspace_id, record.check_id)
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.provider = $2 AND record.rule_id = ANY($3)
+           AND link.installation_id = $4::text::numeric
          ORDER BY checks.checked_at DESC, record.check_id DESC
          LIMIT 1",
     )
     .bind(workspace)
     .bind(Provider::Github.as_str())
     .bind(&rules)
+    .bind(installation.to_string())
     .fetch_optional(connection)
     .await?;
     Ok(account.into_iter().collect())
