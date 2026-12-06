@@ -27,9 +27,8 @@ export type TaskHistoryEntry = {
 };
 
 /**
- * A remediation task decoded from `/api/remediations` or `/api/remediations/{id}`: its source,
- * assignment, due date, recorded fix, verification, optional check details, and full history
- * including returned fixes and send-back reasons.
+ * A remediation task with its source, assignment, due date, recorded fix, verification, optional
+ * check details, and full history including returned fixes and send-back reasons.
  */
 export type RemediationTaskRecord = {
   id: string;
