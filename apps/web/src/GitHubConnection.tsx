@@ -1,15 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
+import { ConnectionFacts } from "./connectors/ConnectionFacts";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { loadInventory, type Connector } from "./connectors/transport";
 import { ControlApiError } from "./controls/transport";
@@ -30,6 +31,7 @@ import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { NotSetUp } from "./ui/NotSetUp";
+import { PageHeaderActions } from "./ui/PageHeader";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { views } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
@@ -86,7 +88,7 @@ async function loadConnection(signal: AbortSignal): Promise<Connection> {
 function sameConnector(previous: Connector | undefined, next: Connector | undefined) {
   const facts = (connector: Connector | undefined) =>
     JSON.stringify([
-      connector?.collection, connector?.disconnected, connector?.collectedResource,
+      connector?.collection, connector?.disconnected, connector?.collectedResource, connector?.secretProblem,
       connector?.health, connector?.healthReason, connector?.lastRunCoverage, connector?.lastCompleteRunAt,
     ]);
   return facts(previous) === facts(next);
@@ -200,11 +202,15 @@ function ConfiguredView({
   const blocked = collectionBlock(connector) !== undefined;
   return (
     <VStack gap={6} style={{ overflowWrap: "anywhere" }}>
+      <PageHeaderActions>
+        <MoreMenu label="More GitHub connection actions" size="lg" alignment="end"
+          items={[{ label: "Manage connectors", href: views.connectors.href }]} />
+      </PageHeaderActions>
       {connector && collectionBlock(connector) && (
         <VStack maxWidth="26rem"><CollectionNotice connector={connector} /></VStack>
       )}
       {((connector && connector.collection !== "disconnected") || (connection.repository && bootstrapRead)) && (
-        <MetadataList orientation="horizontal">
+        <ConnectionFacts>
           {connector && connector.collection !== "disconnected" && (
             <>
               <MetadataListItem label="Connection">
@@ -220,9 +226,8 @@ function ConfiguredView({
               <Code>{connection.repository}</Code>
             </MetadataListItem>
           )}
-        </MetadataList>
+        </ConnectionFacts>
       )}
-      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       <GitHubRepositories scope={connection} repositories={repositories} onAccessFailure={onAccessFailure} />
       <SettingsTests tests={settingsTests} />
       <VStack gap={6} maxWidth="26rem">

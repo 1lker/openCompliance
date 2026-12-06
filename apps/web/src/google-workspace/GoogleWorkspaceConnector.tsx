@@ -1,13 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import { DateText } from "../ui/DateText";
 import { PageHeaderDescription } from "../ui/PageHeader";
@@ -73,18 +74,25 @@ export default function GoogleWorkspaceConnector({
   const connected = status !== null
     && (status.grant !== null || (status.health !== "not_configured" && status.health !== "revoked"));
 
+  const ready = viewState.kind === "ready";
   useEffect(() => {
     onHeaderAction(
-      canStartConsent ? (
-        <Button
-          label="Start collection"
-          variant={connected ? "secondary" : "primary"}
-          isDisabled={blocked || action !== null}
-          onClick={() => setConsenting(true)}
-        />
+      ready ? (
+        <>
+          {canStartConsent && (
+            <Button
+              label="Start collection"
+              variant={connected ? "secondary" : "primary"}
+              isDisabled={blocked || action !== null}
+              onClick={() => setConsenting(true)}
+            />
+          )}
+          <MoreMenu label="More Google Workspace actions" size="lg" alignment="end"
+            items={[{ label: "Manage connectors", href: views.connectors.href }]} />
+        </>
       ) : null,
     );
-  }, [canStartConsent, connected, blocked, action, onHeaderAction]);
+  }, [ready, canStartConsent, connected, blocked, action, onHeaderAction]);
 
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
@@ -166,11 +174,11 @@ export default function GoogleWorkspaceConnector({
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 
       {collectionBlock(viewState.connector) !== "disconnected" && (
-        <MetadataList orientation="horizontal">
+        <ConnectionFacts>
           <MetadataListItem label="Connection">
             {viewState.connector
               ? <ConnectionStateText connector={viewState.connector} />
-              : <ConnectorHealthText state={viewState.health} />}
+              : <ConnectorHealthText state={status === null ? "not_configured" : viewState.health} />}
           </MetadataListItem>
           {viewState.connector && (
             <MetadataListItem label="Last complete run">
@@ -179,9 +187,8 @@ export default function GoogleWorkspaceConnector({
                 : "None yet"}
             </MetadataListItem>
           )}
-        </MetadataList>
+        </ConnectionFacts>
       )}
-      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
 
       {status?.unattended === "not_set_up" && (
         <Banner

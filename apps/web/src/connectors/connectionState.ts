@@ -19,7 +19,7 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
 };
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
-export const secretProblemTexts: Record<SecretProblem, string> = {
+const secretProblemTexts: Record<SecretProblem, string> = {
   unreadable: "The secret file cannot be read.",
   refused: "The secret reference is not a regular file inside the secret directory.",
   invalid_key: "The secret file holds no valid private key.",

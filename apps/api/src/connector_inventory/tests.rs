@@ -554,36 +554,39 @@ async fn a_connection_that_recovers_drops_the_reason_of_its_earlier_failure() {
             .1,
         )
     };
-    let runs: [(&[(bool, Option<&str>)], &str, Value); 3] = [
+    // Each run's reason, then what the inventory reads after it; a run with no reason completed.
+    let runs = [
         (
-            &[(false, Some("source_scope_unavailable"))],
+            Some("source_scope_unavailable"),
             "failing",
             json!("missing_permission"),
         ),
-        (
-            &[(false, Some("source_rate_limited"))],
-            "degraded",
-            json!("rate_limit"),
-        ),
-        (&[(true, Some("no_changes"))], "healthy", Value::Null),
+        (Some("source_rate_limited"), "degraded", json!("rate_limit")),
+        (None, "healthy", Value::Null),
     ];
-    for (id, (jobs, health, reason)) in (1..).zip(runs) {
+    for (id, (reason, health, health_reason)) in (1..).zip(runs) {
+        let complete = reason.is_none();
         seed_run(
             &test.pool,
             &test.workspace,
             id,
             &format!("2026-11-0{id}T00:00:00Z"),
-            jobs[0].0,
+            complete,
         )
         .await;
         let mut tx = test.pool.begin().await.unwrap();
-        github::finish_job(&mut tx, &test.workspace, jobs, None)
-            .await
-            .unwrap();
+        github::finish_job(
+            &mut tx,
+            &test.workspace,
+            &[(complete, reason.or(Some("no_changes")))],
+            None,
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         let connector = inventory().await;
         assert_eq!(connector["health"], health);
-        assert_eq!(connector["healthReason"], reason);
+        assert_eq!(connector["healthReason"], health_reason);
     }
 }
 

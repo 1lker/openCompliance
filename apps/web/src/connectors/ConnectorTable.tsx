@@ -110,7 +110,8 @@ function StatusMark({ row, reason }: { row: ConnectorRow; reason?: string }) {
 
 /**
  * The one supporting line under a status: the most pressing thing the inventory knows about it, or why it is not enabled.
- * A stacked row leaves out `Verified`: its line under the status is then the last complete run, which says so with its time.
+ * A stacked row leaves out `Verified` once a run completed: its line under the status is then the last complete run, which
+ * says so with its time. A connection verified before any run completed keeps the word.
  */
 function statusDetail(row: ConnectorRow, stacked = false): ReactNode {
   if (row.kind === "not_enabled") return NOT_ENABLED;
@@ -123,7 +124,8 @@ function statusDetail(row: ConnectorRow, stacked = false): ReactNode {
   }
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
-  return stacked && state === "verified" && connector.lastRunCoverage !== "incomplete" ? undefined : detail;
+  const timed = state === "verified" && connector.lastRunCoverage !== "incomplete" && connector.lastCompleteRunAt !== null;
+  return stacked && timed ? undefined : detail;
 }
 
 function StateCell({ row }: { row: ConnectorRow }) {

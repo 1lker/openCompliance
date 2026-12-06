@@ -434,6 +434,16 @@ export function useGoogleWorkspaceConnector(
           if (!result.revokedAtGoogle) {
             toast.failed("Google did not confirm the revocation. Remove Open Compliance from the Google account's third-party access.");
           }
+          // The server marked the connector disconnected: read it now, so the screen stops offering collection at once.
+          // When the read fails the screen keeps what it knew, and its next refresh reads it again.
+          try {
+            const connector = (await loadInventory(access, signal)).find((item) => item.provider === "google_workspace");
+            if (!signal.aborted) {
+              setViewState((current) => (current.kind === "ready" ? { ...current, connector } : current));
+            }
+          } catch (failure) {
+            if (isAuthError(failure)) throw failure;
+          }
           return result.status;
         },
         "Google Workspace disconnected.",

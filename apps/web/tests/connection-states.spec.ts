@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { connector, routeInventory, type Connector } from "./support/connectorInventory";
+import { connector, disconnected, routeInventory, type Connector } from "./support/connectorInventory";
 import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
 import { googleLatestReply, googleStatusReply } from "./support/google-contract";
 import { expectNotSetUp } from "./support/notSetUp";
@@ -63,15 +63,24 @@ async function openGitHub(page: Page, item: () => Connector) {
 }
 
 /** Opens the Google Workspace page with its settings present and the inventory serving `item()`. */
-async function openGoogle(page: Page, item: () => Connector) {
+async function openGoogle(page: Page, item: () => Connector, status: () => object = () => googleStatusReply()) {
   await page.route("**/api/session", (route) => route.fulfill({ json: googleAccess }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await page.route("**/api/connectors/google-workspace/latest", (route) =>
     route.fulfill({ json: googleLatestReply(null, "configured") }));
-  await page.route("**/api/connectors/google-workspace/status", (route) =>
-    route.fulfill({ json: googleStatusReply() }));
-  await routeInventory(page, googleAccess, () => [item()]);
+  await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: status() }));
+  const reads = await routeInventory(page, googleAccess, () => [item()]);
   await page.goto("/google-workspace");
+  return reads;
+}
+
+/** Signs in as the GitHub operator and serves the inventory on Connectors. */
+async function openConnectors(page: Page, item: () => Connector) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: githubAccess }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await routeInventory(page, githubAccess, () => [item()]);
+  await page.goto("/connectors");
+  return page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" });
 }
 
 test("GitHub shows each connection state distinctly, with its mark and the reason category of a refused one", async ({ page }) => {
@@ -138,4 +147,97 @@ test("the GitHub page moves to needs attention on the next read after access is 
   await expect.poll(reads).toBeGreaterThan(before);
   await expect(connection.locator('[data-status-form="failure"]')).toHaveCount(1);
   expect(await words(page, "Last complete run")).toBe(lastRun);
+});
+
+test("a connection verified before any run completed reads verified on its Connectors row at every width", { tag: "@matrix" }, async ({ page }) => {
+  const verified = connector("github", { health: "healthy", lastAttemptAt: null, lastCompleteRunAt: null, lastRunCoverage: null });
+  await openGitHub(page, () => verified);
+  const onGitHub = await words(page, "Connection");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const row = await openConnectors(page, () => verified);
+  for (const part of onGitHub.split("·").map((text) => text.trim())) await expect(row).toContainText(part);
+});
+
+test("the GitHub page reads a new secret problem, and its end, on the next refresh", async ({ page }) => {
+  const failing = { health: "failing", healthReason: null, lastRunCoverage: "incomplete" } as const;
+  let item = connector("github", { ...failing, secretProblem: "unreadable" });
+  const reads = await openGitHub(page, () => item);
+  const connection = fact(page, "Connection");
+  await expect(connection.locator('[data-status-form="failure"]')).toHaveCount(1);
+  const shown = [await words(page, "Connection")];
+  // The health and its reason stay the same while the secret file changes.
+  for (const secretProblem of ["invalid_key", null] as const) {
+    item = connector("github", { ...failing, secretProblem });
+    const before = reads();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(reads).toBeGreaterThan(before);
+    await expect.poll(() => words(page, "Connection")).not.toBe(shown.at(-1));
+    shown.push(await words(page, "Connection"));
+  }
+  expect(new Set(shown).size).toBe(3);
+});
+
+test("disconnecting Google Workspace stops collection on the screen at once, before its next refresh", async ({ page }) => {
+  let item = connector("google_workspace");
+  const grant = {
+    consentedAt: "2026-12-03T09:00:00Z",
+    consentedBy: { id: "priya-shah", displayName: "Priya Shah" },
+    grantedScopes: googleStatusReply().requestedScopes,
+  };
+  let status = googleStatusReply({ grant });
+  await page.route("**/api/connectors/google-workspace/disconnect", (route) => {
+    item = disconnected("google_workspace");
+    status = googleStatusReply({ grant: null });
+    return route.fulfill({ json: { revokedAtGoogle: true, status } });
+  });
+  const reads = await openGoogle(page, () => item, () => status);
+  const start = page.getByRole("button", { name: "Start collection", exact: true });
+  await expect(start).toBeEnabled();
+  await expect(fact(page, "Connection")).toHaveCount(1);
+  const before = reads();
+  // A refresh reads the latest run first; none may run before the screen has changed.
+  let refreshes = 0;
+  await page.route("**/api/connectors/google-workspace/latest", (route) => {
+    refreshes += 1;
+    return route.fulfill({ json: googleLatestReply(null, "configured") });
+  });
+
+  await page.getByRole("region", { name: "Google access", exact: true })
+    .getByRole("button", { name: "Disconnect", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })
+    .getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(start).toBeDisabled();
+  await expect(fact(page, "Connection")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
+  expect(refreshes).toBe(0);
+  expect(reads()).toBe(before + 1);
+});
+
+test("Google Workspace that the server has no settings for reads as not connected, whatever it recorded before", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: googleAccess }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route("**/api/connectors/google-workspace/latest", (route) =>
+    route.fulfill({ json: googleLatestReply(null, "verified") }));
+  await page.route("**/api/connectors/google-workspace/status", (route) =>
+    route.fulfill({ status: 404, json: { error: "google_workspace_not_configured" } }));
+  await routeInventory(page, googleAccess, () => []);
+  await page.goto("/google-workspace");
+  await expect(fact(page, "Connection").locator('[data-status-form="plain"]')).toHaveCount(1);
+  await expect(fact(page, "Connection").locator('[data-status-form="on"]')).toHaveCount(0);
+});
+
+test("each connection page leaves for Connectors from its page menu", async ({ page }) => {
+  const opened: string[] = [];
+  for (const open of [
+    () => openGitHub(page, () => connector("github")),
+    () => openGoogle(page, () => connector("google_workspace")),
+  ]) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await open();
+    await page.getByRole("button", { name: /^More .* actions$/ }).click();
+    await page.getByRole("menuitem", { name: "Manage connectors" }).click();
+    await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
+    opened.push(new URL(page.url()).pathname);
+  }
+  expect(opened).toEqual(["/connectors", "/connectors"]);
 });
