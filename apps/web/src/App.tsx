@@ -18,11 +18,10 @@ import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryCl
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import { isEvidenceDocumentsRoute } from "./evidence-documents/route";
 import { isEvidenceRequestsRoute, REQUESTS_DESCRIPTION } from "./evidence-register/route";
-import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
+import { EvidenceExportAction } from "./EvidenceAccess";
 import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
-import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
@@ -59,12 +58,8 @@ function headerDescription(view: View, search: string): string | undefined {
 
 function WorkspaceApp({
   appearanceMenu,
-  railAppearanceMenu,
-  collapsedAppearanceMenu,
 }: {
   appearanceMenu: ReactNode;
-  railAppearanceMenu: ReactNode;
-  collapsedAppearanceMenu: ReactNode;
 }) {
   const session = useWorkspaceRoute();
   const {
@@ -109,7 +104,6 @@ function WorkspaceApp({
     if (view !== "engagements") setEngagementCreateRequested(false);
   }, [view]);
   const [starterRequest, setStarterRequest] = useState(0);
-  const roleSwitch = (layout: "rail" | "collapsed") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
   const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
   const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
@@ -218,17 +212,8 @@ function WorkspaceApp({
       <WorkspaceShell
         view={shellView}
         access={access}
-        appearanceMenu={appearanceMenu}
-        railAppearanceMenu={railAppearanceMenu}
-        collapsedAppearanceMenu={collapsedAppearanceMenu}
-        signOutControl={access && (
-          <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />
-        )}
-        collapsedSignOutControl={access && (
-          <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
-        )}
-        roleSwitchMenu={roleSwitch("rail")}
-        collapsedRoleSwitchMenu={roleSwitch("collapsed")}
+        onSignOut={() => void signOutState.signOut()}
+        signOutBusy={signOutState.busy}
         onNavigate={navigate}
         description={roleRestricted ? undefined : headerDescription(view, search)}
         hasOwnHeader={screenHeader}
@@ -309,26 +294,6 @@ function WorkspaceRoot() {
         <WorkspaceSessionProvider>
           <WorkspaceApp
             appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-            railAppearanceMenu={
-              <AppearanceMenu
-                appearance={appearance}
-                onChange={setAppearance}
-                alignment="start"
-                placement="above"
-                showIcon
-                className="workspace-rail-utility-button"
-              />
-            }
-            collapsedAppearanceMenu={
-              <AppearanceMenu
-                appearance={appearance}
-                onChange={setAppearance}
-                alignment="start"
-                placement="end"
-                className="workspace-rail-icon-button"
-                isIconOnly
-              />
-            }
           />
         </WorkspaceSessionProvider>
       </LayerProvider>
