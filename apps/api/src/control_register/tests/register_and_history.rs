@@ -674,7 +674,13 @@ async fn control_revision_history_lists_changed_fields_with_people_and_paging() 
     );
     assert_eq!(page1["nextBefore"], "5");
 
-    let (status, page2) = call(&app, &format!("{revisions_path}?before=5"), Some(&bob), None).await;
+    let (status, page2) = call(
+        &app,
+        &format!("{revisions_path}?before=5"),
+        Some(&bob),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{page2}");
     let items2 = page2["revisions"].as_array().unwrap();
     assert_eq!(items2.len(), 4);
