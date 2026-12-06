@@ -3,18 +3,23 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { expectChangedAsksFirst } from "./support/discard";
 import { expectOneToastOnly } from "./support/toast";
 
 type Catalog = components["schemas"]["TestCatalog"];
 type Entry = components["schemas"]["CustomCatalogEntry"];
 type Definition = components["schemas"]["CustomRuleDefinition"];
 type Detail = components["schemas"]["CustomRuleDetail"];
+type Result = components["schemas"]["CustomRuleResult"];
 type Create = components["schemas"]["CreateCustomRule"];
 type TokenRow = components["schemas"]["ApiTokenRow"];
 type CreateToken = components["schemas"]["CreateApiToken"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
+const controlOwner = {
+  ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+} satisfies WorkspaceAccess;
 const priya = { id: "priya-shah", displayName: "Priya Shah", active: true };
 const requestId = expect.stringMatching(/^[a-z0-9_-]{1,64}$/);
 
@@ -27,37 +32,61 @@ const restore: Definition = {
 const rotation: Definition = {
   ...restore, id: "keys.rotation", title: "Signing key rotated", cadenceHours: 720,
 };
+const firewall: Definition = {
+  ...restore, id: "network.firewall-reviewed", title: "Firewall rules reviewed", cadenceHours: 168,
+};
 
+const restoreResults: Result[] = [
+  { subject: "orders-db", result: "passed", reportedOutcome: "passed", coverage: "complete", coverageReason: null, checkedAt: "2026-12-06T04:00:00Z", checkId: "custom-1", tokenName: "Backup script" },
+  { subject: "billing-db", result: "insufficient_evidence", reportedOutcome: "passed", coverage: "incomplete", coverageReason: "Two tables were skipped", checkedAt: "2026-12-06T03:00:00Z", checkId: "custom-2", tokenName: "Backup script" },
+];
+const noResults = { subjects: 0, passed: 0, failed: 0, insufficientEvidence: 0, notApplicable: 0 };
 const reported: Entry = {
   rule: restore, state: "reported", latestReportedAt: "2026-12-06T04:00:00Z",
-  subjects: [
-    { subject: "orders-db", result: "passed", coverage: "complete", coverageReason: null, checkedAt: "2026-12-06T04:00:00Z", checkId: "custom-1", tokenName: "Backup script" },
-    { subject: "billing-db", result: "insufficient_evidence", coverage: "incomplete", coverageReason: "Two tables were skipped", checkedAt: "2026-12-06T03:00:00Z", checkId: "custom-2", tokenName: "Backup script" },
-  ],
+  results: { subjects: 2, passed: 1, failed: 0, insufficientEvidence: 1, notApplicable: 0 },
 };
-const stale: Entry = { rule: rotation, state: "not_reported", latestReportedAt: null, subjects: [] };
+const stale: Entry = { rule: rotation, state: "not_reported", latestReportedAt: null, results: noResults };
+const reviewed: Entry = { rule: firewall, state: "not_reported", latestReportedAt: null, results: noResults };
 
-function catalog(access: WorkspaceAccess, custom: Entry[]): Catalog {
-  return { access, entries: [], unknown: [], custom };
+function catalog(access: WorkspaceAccess): Catalog {
+  return { access, entries: [], unknown: [] };
 }
 
-function detail(access: WorkspaceAccess, entry: Entry): Detail {
-  return {
-    access, entry, nextAfter: null,
-    results: entry.subjects.map((subject) => ({ ...subject, reportedOutcome: subject.coverage === "complete" ? subject.result : "passed" })),
-    controls: access.role === "operator" ? [{ controlId: "14", title: "Backups are restorable", controlRevision: 2, checkId: "custom-1" }] : [],
-  };
-}
+type Answer = { status: number; json: unknown };
 
-async function signIn(page: Page, access: WorkspaceAccess) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-}
-
-async function mockCatalog(page: Page, access: WorkspaceAccess, custom: Entry[]) {
+/**
+ * The catalog's custom rules (`pageSize` a page, by identifier, filtered by `search`), the definitions the token
+ * form reads, defining a rule, and each rule's record (`resultPageSize` results a page, newest first).
+ * `define` answers a definition first, when it returns an answer; `record` answers a record read first.
+ */
+async function mockCatalog(page: Page, access: WorkspaceAccess, custom: Entry[], options: {
+  pageSize?: number;
+  results?: Result[];
+  resultPageSize?: number;
+  define?: (body: Create) => Answer | undefined;
+  record?: () => Answer | undefined;
+} = {}) {
   let entries = [...custom];
   const writes: Create[] = [];
-  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access, entries) }));
+  const catalogReads: URLSearchParams[] = [];
+  const recordReads: URLSearchParams[] = [];
+  const pageSize = options.pageSize ?? 30;
+  const resultPageSize = options.resultPageSize ?? 30;
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access) }));
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    catalogReads.push(params);
+    const search = (params.get("search") ?? "").toLowerCase();
+    const after = params.get("after");
+    const matching = entries
+      .filter((entry) => `${entry.rule.title} ${entry.rule.id}`.toLowerCase().includes(search))
+      .sort((left, right) => (left.rule.id < right.rule.id ? -1 : 1));
+    const rest = matching.filter((entry) => after === null || entry.rule.id > after);
+    const rules = rest.slice(0, pageSize);
+    return route.fulfill({ json: {
+      access, rules, nextAfter: rest.length > pageSize ? rules.at(-1)!.rule.id : null, total: matching.length,
+    } });
+  });
   await page.route(/\/api\/custom-rules(?:\?|$)/, (route) => {
     if (route.request().method() !== "POST") {
       // One rule a page, by identifier: the drawer reads the next page on demand.
@@ -68,27 +97,62 @@ async function mockCatalog(page: Page, access: WorkspaceAccess, custom: Entry[])
     }
     const body: Create = route.request().postDataJSON();
     writes.push(body);
-    if (body.id === restore.id) return route.fulfill({ status: 409, json: { error: "rule_id_taken" } });
+    const answer = options.define?.(body);
+    if (answer) return route.fulfill(answer);
+    if (entries.some((entry) => entry.rule.id === body.id)) return route.fulfill({ status: 409, json: { error: "rule_id_taken" } });
     const rule: Definition = {
       id: body.id, title: body.title, description: body.description, passesWhen: body.passesWhen,
       failsWhen: body.failsWhen, cadenceHours: body.cadenceHours, createdBy: priya, createdAt: "2026-12-06T10:00:00Z",
     };
-    entries = [...entries, { rule, state: "not_reported", latestReportedAt: null, subjects: [] }];
+    entries = [...entries, { rule, state: "not_reported", latestReportedAt: null, results: noResults }];
     return route.fulfill({ json: { access, rule } });
   });
   await page.route(/\/api\/custom-rules\/[^/?]+(?:\?|$)/, (route) => {
-    const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1)!);
+    const url = new URL(route.request().url());
+    recordReads.push(url.searchParams);
+    const answer = options.record?.();
+    if (answer) return route.fulfill(answer);
+    const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
     const entry = entries.find((candidate) => candidate.rule.id === id);
-    return entry
-      ? route.fulfill({ json: detail(access, entry) })
-      : route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (!entry) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    const all = entry.rule.id === restore.id ? options.results ?? restoreResults : [];
+    const after = url.searchParams.get("after");
+    const rest = after ? all.slice(all.findIndex((result) => result.checkId === after) + 1) : all;
+    const results = rest.slice(0, resultPageSize);
+    const detail: Detail = {
+      access, entry, results, nextAfter: rest.length > resultPageSize ? results.at(-1)!.checkId : null,
+      controls: access.role === "operator" ? [{ controlId: "14", title: "Backups are restorable", controlRevision: 2, checkId: "custom-1" }] : [],
+    };
+    return route.fulfill({ json: detail });
   });
-  return writes;
+  return { writes, catalogReads, recordReads };
+}
+
+async function signIn(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+/** Fills every field of the define form, with `id` as the identifier. */
+async function fillDefinition(page: Page, id: string) {
+  const drawer = page.getByRole("dialog", { name: "Define custom rule" });
+  await drawer.getByRole("textbox", { name: /Identifier/ }).fill(id);
+  await drawer.getByRole("textbox", { name: /Title/ }).fill("Firewall rules reviewed");
+  await drawer.getByRole("textbox", { name: /What it checks/ }).fill("Every firewall rule has an owner and a reason.");
+  await drawer.getByRole("textbox", { name: /Passes when/ }).fill("Every rule has both.");
+  await drawer.getByRole("textbox", { name: /Fails when/ }).fill("A rule lacks either.");
+  await drawer.getByRole("spinbutton", { name: /Expected every/ }).fill("168");
+  return drawer;
+}
+
+async function openDefine(page: Page) {
+  await page.getByRole("region", { name: "Custom rules" }).getByRole("button", { name: "Define custom rule" }).click();
+  return page.getByRole("dialog", { name: "Define custom rule" });
 }
 
 test("an operator defines a custom rule, which is not reported until a result arrives", { tag: "@matrix" }, async ({ page }) => {
   await signIn(page, operator);
-  const writes = await mockCatalog(page, operator, [reported]);
+  const { writes, catalogReads } = await mockCatalog(page, operator, [reported]);
   await page.goto("/?view=tests");
   const region = page.getByRole("region", { name: "Custom rules" });
   await expect(region.getByRole("link", { name: restore.title })).toBeVisible();
@@ -96,30 +160,32 @@ test("an operator defines a custom rule, which is not reported until a result ar
     axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
   expect(scan.violations).toEqual([]);
 
-  const open = region.getByRole("button", { name: "Define custom rule" });
-  await open.click();
-  const drawer = page.getByRole("dialog", { name: "Define custom rule" });
-  await expect(drawer.getByRole("textbox", { name: /Identifier/ })).toBeFocused();
+  const drawer = await openDefine(page);
+  const identifier = drawer.getByRole("textbox", { name: /Identifier/ });
+  await expect(identifier).toBeFocused();
   await drawer.getByRole("button", { name: "Define rule" }).click();
-  await expect(drawer.getByRole("textbox", { name: /Identifier/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(identifier).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+
+  // A field that holds input is checked when it loses focus.
+  await identifier.fill("Not An Identifier");
+  await expect(identifier).not.toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Tab");
+  await expect(identifier).toHaveAttribute("aria-invalid", "true");
   expect(writes).toHaveLength(0);
 
   // An identifier a rule already has is refused under the field and keeps the input.
-  await drawer.getByRole("textbox", { name: /Identifier/ }).fill(restore.id);
-  await drawer.getByRole("textbox", { name: /Title/ }).fill("Firewall rules reviewed");
-  await drawer.getByRole("textbox", { name: /What it checks/ }).fill("Every firewall rule has an owner and a reason.");
-  await drawer.getByRole("textbox", { name: /Passes when/ }).fill("Every rule has both.");
-  await drawer.getByRole("textbox", { name: /Fails when/ }).fill("A rule lacks either.");
-  await drawer.getByRole("spinbutton", { name: /Expected every/ }).fill("168");
+  await fillDefinition(page, restore.id);
   await drawer.getByRole("button", { name: "Define rule" }).click();
-  await expect(drawer.getByRole("textbox", { name: /Identifier/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(identifier).toHaveAttribute("aria-invalid", "true");
   await expect(drawer.getByRole("textbox", { name: /Title/ })).toHaveValue("Firewall rules reviewed");
 
-  await drawer.getByRole("textbox", { name: /Identifier/ }).fill("network.firewall-reviewed");
+  const reads = catalogReads.length;
+  await identifier.fill(firewall.id);
   await drawer.getByRole("button", { name: "Define rule" }).click();
   await expect(drawer).toBeHidden();
   expect(writes.at(-1)).toEqual({
-    id: "network.firewall-reviewed", title: "Firewall rules reviewed",
+    id: firewall.id, title: "Firewall rules reviewed",
     description: "Every firewall rule has an owner and a reason.", passesWhen: "Every rule has both.",
     failsWhen: "A rule lacks either.", cadenceHours: 168, requestId,
   });
@@ -127,6 +193,7 @@ test("an operator defines a custom rule, which is not reported until a result ar
   const row = region.getByRole("row").filter({ has: page.getByRole("link", { name: "Firewall rules reviewed" }) });
   await expect(row.getByText("Not reported", { exact: true })).toBeVisible();
   await expect(row.getByText("Passed", { exact: true })).toHaveCount(0);
+  expect(catalogReads.length).toBeGreaterThan(reads);
 });
 
 test("a rule's record shows each result self-reported, and an incomplete one never as passed", { tag: "@matrix" }, async ({ page }) => {
@@ -138,7 +205,10 @@ test("a rule's record shows each result self-reported, and an incomplete one nev
   await expect(staleRow.getByText("Not reported", { exact: true })).toBeVisible();
   const reportedRow = region.getByRole("row").filter({ has: page.getByRole("link", { name: restore.title }) });
   await expect(reportedRow.getByText("Reported", { exact: true })).toBeVisible();
-  await expect(reportedRow.getByText(/Self-reported/).first()).toBeVisible();
+  // The worst of the subjects' latest results, and how many subjects have it.
+  await expect(reportedRow.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(reportedRow.getByText(/\b1 of 2\b/)).toBeVisible();
+  await expect(reportedRow.getByText("Passed", { exact: true })).toHaveCount(0);
 
   await reportedRow.getByRole("link", { name: restore.title }).click();
   await expect(page).toHaveURL(/[?&]custom=backups\.restore-tested\b/);
@@ -163,17 +233,31 @@ test("a rule's record shows each result self-reported, and an incomplete one nev
   expect(scan.violations).toEqual([]);
 });
 
-test("a reviewer reads the custom rules behind their selections and defines none", async ({ page }) => {
+test("a reviewer reads the custom rules behind their selections, defines none and is not sent to Evidence", async ({ page }) => {
   await signIn(page, reviewer);
-  const writes = await mockCatalog(page, reviewer, [reported]);
+  const { writes } = await mockCatalog(page, reviewer, [reported]);
   await page.goto("/?view=tests");
   const region = page.getByRole("region", { name: "Custom rules" });
   await expect(region.getByRole("link", { name: restore.title })).toBeVisible();
+  // Only custom rules are selected for this reviewer: the catalog is not empty.
+  await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
   await region.getByRole("link", { name: restore.title }).click();
   await expect(page.getByRole("heading", { name: restore.title, level: 2 })).toBeVisible();
+  const results = page.getByRole("region", { name: "Results" });
+  await expect(results.getByRole("row").filter({ hasText: "orders-db" })).toBeVisible();
+  await expect(results.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Pinned to controls" })).toHaveCount(0);
   expect(writes).toHaveLength(0);
+});
+
+test("a reviewer with nothing selected sees that no tests are shown", async ({ page }) => {
+  await signIn(page, reviewer);
+  const { catalogReads } = await mockCatalog(page, reviewer, []);
+  await page.goto("/?view=tests");
+  await expect(page.getByRole("heading", { name: "No tests to show" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
+  expect(catalogReads).toHaveLength(1);
 });
 
 test("a rule the workspace does not have, or the reviewer may not read, opens as unavailable", async ({ page }) => {
@@ -182,6 +266,173 @@ test("a rule the workspace does not have, or the reviewer may not read, opens as
   await page.goto("/?view=tests&custom=keys.rotation");
   await expect(page.getByRole("heading", { name: "Custom rule unavailable" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
+});
+
+test("the catalog reads custom rules a page at a time, and the search reads them from the first page", async ({ page }) => {
+  await signIn(page, operator);
+  const { catalogReads } = await mockCatalog(page, operator, [reported, stale, reviewed], { pageSize: 2 });
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  const titles = region.getByRole("row").getByRole("link");
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+  expect(catalogReads.map((params) => params.toString())).toEqual([""]);
+  // With no shipped test, the search still shows for the custom rules.
+  await expect(page.getByRole("textbox", { name: "Search tests" })).toBeVisible();
+
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(titles).toHaveText([firewall.title]);
+  expect(catalogReads.at(-1)!.get("after")).toBe(rotation.id);
+  await expect(region.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(titles).toHaveText([restore.title, rotation.title]);
+
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(titles).toHaveText([firewall.title]);
+  await page.getByRole("textbox", { name: "Search tests" }).fill("KEY");
+  await expect(titles).toHaveText([rotation.title]);
+  const searched = catalogReads.at(-1)!;
+  expect(searched.get("search")).toBe("KEY");
+  expect(searched.get("after")).toBeNull();
+  await expect(region.getByRole("navigation")).toHaveCount(0);
+
+  await page.getByRole("textbox", { name: "Search tests" }).fill("nothing like it");
+  await expect(region.getByRole("heading", { name: "No custom rules match" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Search tests" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No tests to show" })).toHaveCount(0);
+});
+
+test("a custom rule with a coverage this release does not know shows an error, and Retry reads it again", async ({ page }) => {
+  await signIn(page, operator);
+  let malformed = true;
+  const { recordReads } = await mockCatalog(page, operator, [reported], {
+    record: () => malformed ? {
+      status: 200,
+      json: {
+        access: operator, entry: reported, nextAfter: null, controls: [],
+        results: [{ ...restoreResults[1]!, coverage: "partial" }],
+      },
+    } : undefined,
+  });
+  await page.goto(`/?view=tests&custom=${restore.id}`);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  malformed = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("heading", { name: restore.title, level: 2 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Results" }).getByRole("row").filter({ hasText: "billing-db" })).toBeVisible();
+  expect(recordReads).toHaveLength(2);
+});
+
+test("a rule's record pages its results and a failed read recovers with Retry", async ({ page }) => {
+  await signIn(page, operator);
+  const results: Result[] = ["alpha", "beta", "gamma"].map((subject, index) => ({
+    ...restoreResults[0]!, subject: `${subject}-db`, checkId: `custom-${index + 1}`,
+  }));
+  let failNext = true;
+  const { recordReads } = await mockCatalog(page, operator, [reported], {
+    results, resultPageSize: 2,
+    record: () => {
+      if (!failNext) return undefined;
+      failNext = false;
+      return { status: 500, json: { error: "access_unavailable" } };
+    },
+  });
+  await page.goto(`/?view=tests&custom=${restore.id}`);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+
+  const region = page.getByRole("region", { name: "Results" });
+  const rows = region.getByRole("row").filter({ hasText: /-db/ });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("alpha-db");
+  await region.getByRole("button", { name: "Go to next page" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("gamma-db");
+  expect(recordReads.at(-1)!.get("after")).toBe("custom-2");
+  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("alpha-db");
+});
+
+for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/], [404, /^Custom rule unavailable$/]] as const) {
+  test(`a rule's record that answers ${status} shows no results`, async ({ page }) => {
+    await signIn(page, operator);
+    await mockCatalog(page, operator, [reported], {
+      record: () => ({ status, json: { error: status === 404 ? "not_found" : "role_not_allowed" } }),
+    });
+    await page.goto(`/?view=tests&custom=${restore.id}`);
+    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Results" })).toHaveCount(0);
+  });
+}
+
+test("closing a define form with input asks first", async ({ page }) => {
+  await signIn(page, operator);
+  const { writes } = await mockCatalog(page, operator, [reported]);
+  await page.goto("/?view=tests");
+  await expectChangedAsksFirst(page, () => openDefine(page),
+    (drawer) => drawer.getByRole("textbox", { name: /Title/ }).fill("Firewall rules reviewed"),
+    (drawer) => expect(drawer.getByRole("textbox", { name: /Title/ })).toHaveValue("Firewall rules reviewed"));
+  expect(writes).toHaveLength(0);
+});
+
+test("a define refused twice for a taken identifier says so both times", async ({ page }) => {
+  await signIn(page, operator);
+  const { writes } = await mockCatalog(page, operator, [reported, stale]);
+  await page.goto("/?view=tests");
+  const drawer = await openDefine(page);
+  const identifier = drawer.getByRole("textbox", { name: /Identifier/ });
+  await fillDefinition(page, restore.id);
+  await drawer.getByRole("button", { name: "Define rule" }).click();
+  await expect(identifier).toHaveAttribute("aria-invalid", "true");
+  await expect(identifier).toBeFocused();
+
+  await identifier.fill(rotation.id);
+  await expect(identifier).not.toHaveAttribute("aria-invalid", "true");
+  await drawer.getByRole("button", { name: "Define rule" }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(identifier).toHaveAttribute("aria-invalid", "true");
+  await expect(identifier).toBeFocused();
+  await expect(drawer).toBeVisible();
+});
+
+test("a define the server fails keeps the input and says so", async ({ page }) => {
+  await signIn(page, operator);
+  const { writes } = await mockCatalog(page, operator, [reported], {
+    define: () => ({ status: 500, json: { error: "access_unavailable" } }),
+  });
+  await page.goto("/?view=tests");
+  const drawer = await openDefine(page);
+  await fillDefinition(page, firewall.id);
+  await drawer.getByRole("button", { name: "Define rule" }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /Identifier/ })).toHaveValue(firewall.id);
+  await expect(drawer.getByRole("textbox", { name: /Title/ })).toHaveValue("Firewall rules reviewed");
+  expect(writes).toHaveLength(1);
+});
+
+for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/]] as const) {
+  test(`a define the server answers ${status} goes through the session's path`, async ({ page }) => {
+    await signIn(page, operator);
+    const { writes } = await mockCatalog(page, operator, [reported], {
+      define: () => ({ status, json: { error: status === 401 ? "session_required" : "role_not_allowed" } }),
+    });
+    await page.goto("/?view=tests");
+    const drawer = await openDefine(page);
+    await fillDefinition(page, firewall.id);
+    await drawer.getByRole("button", { name: "Define rule" }).click();
+    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Define custom rule" })).toHaveCount(0);
+    expect(writes).toHaveLength(1);
+  });
+}
+
+test("an operator who does not manage the program reads custom rules but defines none", async ({ page }) => {
+  await signIn(page, controlOwner);
+  await mockCatalog(page, controlOwner, [reported]);
+  await page.goto("/?view=tests");
+  const region = page.getByRole("region", { name: "Custom rules" });
+  await expect(region.getByRole("link", { name: restore.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Define custom rule" })).toHaveCount(0);
 });
 
 test("an administrator creates a push token for the custom rules it reports", async ({ page }) => {
@@ -248,7 +499,11 @@ test("a self-reported check names its token and coverage instead of a connector"
   await expect(details.getByText(/Self-reported/).first()).toBeVisible();
   await expect(details.getByText("Backup script").first()).toBeVisible();
   await expect(details.getByText("Passed", { exact: true })).toHaveCount(0);
-  await expect(details.locator("code", { hasText: check.repository })).toHaveCount(0);
+  const fact = (label: string) => details.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
+  await expect(fact("Subject")).toContainText(check.repository);
+  await expect(fact("Source")).toContainText("Backup script");
+  await expect(fact("Coverage")).toContainText("Two tables were skipped");
+  await expect(details.getByRole("term").filter({ hasText: /^Repository$/ })).toHaveCount(0);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
   expect(scan.violations).toEqual([]);
 });

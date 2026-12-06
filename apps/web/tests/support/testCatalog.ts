@@ -79,7 +79,6 @@ function catalog(access: WorkspaceAccess, entries: Entry[], unknownRuleId: strin
         lastCompleteRunAt: null,
       }],
     }] : [],
-    custom: [],
   };
 }
 
@@ -126,6 +125,8 @@ function detail(access: WorkspaceAccess, entry: Entry): Detail {
 export async function mockTestCatalog(page: Page, unknownRuleId = "github.retired-branch-protection", titles: { github?: string; google?: string } = {}) {
   const entries = [{ ...github, title: titles.github ?? github.title }, { ...google, title: titles.google ?? google.title }];
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(operator, entries, unknownRuleId) }));
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
   for (const entry of entries) {
     await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) => route.fulfill({ json: detail(operator, entry) }));
   }
