@@ -345,6 +345,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-sns"
+version = "1.125.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59d53a048d0fa528e04631dd463425802a70b5e91d4601db1565248061c40dd8"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-query",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-smithy-xml",
+ "aws-types",
+ "fastrand",
+ "http",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-sqs"
 version = "1.123.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2663,6 +2689,7 @@ dependencies = [
  "aws-sdk-iam",
  "aws-sdk-s3control",
  "aws-sdk-securityhub",
+ "aws-sdk-sns",
  "aws-sdk-sqs",
  "aws-sdk-sts",
  "aws-smithy-http-client",

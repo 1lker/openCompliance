@@ -274,6 +274,7 @@ pub(crate) enum StandardStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum PolicyResource {
     Queue,
+    Topic,
 }
 
 impl PolicyResource {
@@ -281,6 +282,7 @@ impl PolicyResource {
     pub(crate) fn list_call(self) -> &'static str {
         match self {
             Self::Queue => "SQS ListQueues",
+            Self::Topic => "SNS ListTopics",
         }
     }
 
@@ -288,6 +290,7 @@ impl PolicyResource {
     pub(crate) fn policy_call(self) -> &'static str {
         match self {
             Self::Queue => "SQS GetQueueAttributes",
+            Self::Topic => "SNS GetTopicAttributes",
         }
     }
 }

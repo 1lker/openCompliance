@@ -5,8 +5,22 @@ use super::{
     PolicyResource, US, evaluated, healthy, outcome, page, region_fact, rules, settled,
 };
 
+/// Every kind of resource whose policy a test reads.
+const KINDS: [PolicyResource; 2] = [PolicyResource::Queue, PolicyResource::Topic];
+
 fn queue(region: &str, name: &str) -> String {
     format!("https://sqs.{region}.amazonaws.com/{ACCOUNT}/{name}")
+}
+
+fn topic(region: &str, name: &str) -> String {
+    format!("arn:aws:sns:{region}:{ACCOUNT}:{name}")
+}
+
+/// The policy SNS gives a new topic: everyone, limited to the owner's account.
+fn default_topic_policy(region: &str, name: &str) -> String {
+    format!(
+        r#"{{"Version":"2008-10-17","Id":"__default_policy_ID","Statement":[{{"Sid":"__default_statement_ID","Effect":"Allow","Principal":{{"AWS":"*"}},"Action":["SNS:GetTopicAttributes","SNS:Publish","SNS:Subscribe"],"Resource":"arn:aws:sns:{region}:{ACCOUNT}:{name}","Condition":{{"StringEquals":{{"AWS:SourceOwner":"{ACCOUNT}"}}}}}}]}}"#
+    )
 }
 
 /// A policy with one statement that allows everyone every action, followed by `condition`.
@@ -26,8 +40,8 @@ fn read(fake: &mut Fake, kind: PolicyResource, region: &str, resource: &str, rea
         .insert((kind, region.to_owned(), resource.to_owned()), read);
 }
 
-/// Each Region of the healthy account: a queue without a policy, and one that only an SNS
-/// topic of the account may send to.
+/// Each Region of the healthy account: a queue without a policy, one that only an SNS topic
+/// of the account may send to, and a topic with the default policy.
 pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     let orders = queue(region, "orders");
     let events = queue(region, "events");
@@ -56,9 +70,23 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             ),
         )),
     );
+    listed(
+        fake,
+        PolicyResource::Topic,
+        region,
+        &[topic(region, "alerts")],
+    );
+    read(
+        fake,
+        PolicyResource::Topic,
+        region,
+        &topic(region, "alerts"),
+        PolicyRead::Policy(default_topic_policy(region, "alerts")),
+    );
 }
 
-/// The healthy account, with a queue in us-east-1 that everyone may use.
+/// The healthy account, with a queue in us-east-1 and a topic in eu-west-1 that everyone may
+/// use.
 pub(super) fn failing_account(fake: &mut Fake) {
     let intake = queue(US, "public-intake");
     listed(
@@ -74,14 +102,30 @@ pub(super) fn failing_account(fake: &mut Fake) {
         &intake,
         PolicyRead::Policy(open_to_everyone("PublicSend", "")),
     );
+    let feed = topic(EU, "public-feed");
+    listed(
+        fake,
+        PolicyResource::Topic,
+        EU,
+        &[topic(EU, "alerts"), feed.clone()],
+    );
+    read(
+        fake,
+        PolicyResource::Topic,
+        EU,
+        &feed,
+        PolicyRead::Policy(
+            r#"{"Statement":[{"Sid":"AnyoneSubscribes","Effect":"Allow","Principal":{"AWS":"*"},"Action":"SNS:Subscribe"}]}"#.to_owned(),
+        ),
+    );
 }
 
 /// The healthy account, with every resource listing of the Region denied.
 pub(super) fn denied_region(fake: &mut Fake, region: &str) {
-    fake.resources.insert(
-        (PolicyResource::Queue, region.to_owned(), None),
-        Err(CallError::Denied),
-    );
+    for kind in KINDS {
+        fake.resources
+            .insert((kind, region.to_owned(), None), Err(CallError::Denied));
+    }
 }
 
 /// A queue policy that allows everyone fails and names the queue and the statement, read from
@@ -221,4 +265,26 @@ async fn a_denied_queue_listing_names_the_call_and_the_region() {
         outcome(&healthy(), rules::QUEUE_POLICY).await,
         Outcome::Passed
     );
+}
+
+/// A topic policy that allows everyone fails and names the topic by its name; the default
+/// topic policy, limited to the owner's account, passes.
+#[tokio::test]
+async fn a_topic_policy_open_to_everyone_fails_and_the_default_policy_passes() {
+    assert_eq!(
+        outcome(&healthy(), rules::TOPIC_POLICY).await,
+        Outcome::Passed
+    );
+    let fake = super::failing();
+    assert_eq!(
+        settled(&fake, rules::TOPIC_POLICY).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::TOPIC_POLICY).await;
+    let eu = region_fact(&evaluation, EU);
+    assert!(eu.contains("topic public-feed"), "{eu}");
+    assert!(eu.contains("statement 1 (AnyoneSubscribes)"), "{eu}");
+    assert!(!eu.contains("topic alerts"), "{eu}");
+    assert!(!eu.contains("arn:"), "{eu}");
+    assert!(region_fact(&evaluation, US).contains("Read 1 topic;"));
 }

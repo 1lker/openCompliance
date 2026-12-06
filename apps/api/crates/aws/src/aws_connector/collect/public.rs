@@ -25,3 +25,22 @@ const QUEUES: PolicyTest = PolicyTest {
 pub(crate) async fn queues<S: Source>(source: &S, regions: &[String]) -> Evaluation {
     resource_policies(source, &QUEUES, regions).await
 }
+
+/// ListTopics lists topic ARNs, which hold the account ID; evidence names the topic by its
+/// name, the last part of the ARN.
+fn topic_name(arn: &str) -> String {
+    last_part(arn, ':')
+}
+
+const TOPICS: PolicyTest = PolicyTest {
+    kind: PolicyResource::Topic,
+    label: "SNS topic policies",
+    source: "Amazon SNS ListTopics and GetTopicAttributes",
+    noun: ("topic", "topics"),
+    name: topic_name,
+    judge: global_exposure,
+};
+
+pub(crate) async fn topics<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    resource_policies(source, &TOPICS, regions).await
+}

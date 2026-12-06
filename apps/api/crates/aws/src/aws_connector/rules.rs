@@ -247,8 +247,21 @@ pub(crate) const QUEUE_POLICY: RuleIdentity = identity(
     "No SQS queue policy in any selected Region allows everyone without a condition that limits access to named callers.",
 );
 
+pub(crate) const TOPIC_POLICY: RuleIdentity = identity(
+    "aws-sns-topic-policy-not-public",
+    "aws-sns-topic-policy-not-public@1",
+    "aws-sns-topic-policy-not-public",
+    &[
+        "ec2:DescribeRegions",
+        "sns:ListTopics",
+        "sns:GetTopicAttributes",
+    ],
+    "No public SNS topic policies",
+    "No SNS topic policy in any selected Region allows everyone without a condition that limits access to named callers.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 19] = [
+pub const ALL: [RuleIdentity; 20] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -268,6 +281,7 @@ pub const ALL: [RuleIdentity; 19] = [
     PUBLIC_SNAPSHOTS,
     PUBLIC_IMAGES,
     QUEUE_POLICY,
+    TOPIC_POLICY,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -553,6 +567,21 @@ pub const CATALOG_QUEUE_POLICY: CatalogRule = catalog(
         ),
         passes_when: "No queue policy has such a statement, or a queue has no policy.",
         fails_when: "A queue policy allows everyone without such a condition; the result names the queue and the statement.",
+        insufficient_when: POLICY_INSUFFICIENT,
+    }],
+);
+
+pub const CATALOG_TOPIC_POLICY: CatalogRule = catalog(
+    TOPIC_POLICY,
+    REGION_SCOPE,
+    "Remove the statement that allows everyone from the topic's access policy, or limit it with a condition such as aws:SourceOwner, aws:SourceAccount or aws:PrincipalOrgID.",
+    &[RuleVersion {
+        version: "aws-sns-topic-policy-not-public@1",
+        checks: policy_checks!(
+            "The access policy of every SNS topic in each selected Region (Security Hub CSPM SNS.4)."
+        ),
+        passes_when: "No topic policy has such a statement. The default topic policy, which limits everyone to the topic owner's account with aws:SourceOwner, passes.",
+        fails_when: "A topic policy allows everyone without such a condition; the result names the topic and the statement.",
         insufficient_when: POLICY_INSUFFICIENT,
     }],
 );

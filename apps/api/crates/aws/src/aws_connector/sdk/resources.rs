@@ -17,12 +17,17 @@ use crate::aws_connector::source::{CallError, Page, PolicyRead, PolicyResource};
 const QUEUES_PAGE: i32 = 1000;
 /// The smallest page a listing probe asks for, inside every documented range it uses.
 const PROBE_PAGE: i32 = 1;
+/// The topic attribute that holds its access policy.
+/// https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
+const TOPIC_POLICY: &str = "Policy";
 
 /// The harmless read that probes one action of the resource policy tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ResourceProbe {
     Queues,
     QueueAttributes,
+    Topics,
+    TopicAttributes,
 }
 
 impl ResourceProbe {
@@ -30,6 +35,8 @@ impl ResourceProbe {
         Some(match action {
             "sqs:ListQueues" => Self::Queues,
             "sqs:GetQueueAttributes" => Self::QueueAttributes,
+            "sns:ListTopics" => Self::Topics,
+            "sns:GetTopicAttributes" => Self::TopicAttributes,
             _ => return None,
         })
     }
@@ -50,6 +57,23 @@ fn queues_probe(client: &aws_sdk_sqs::Client) -> ListQueuesFluentBuilder {
         .list_queues()
         .queue_name_prefix(PROBE_NAME)
         .max_results(PROBE_PAGE)
+}
+
+/// The partition of the ARNs in a Region: `aws`, `aws-cn` or `aws-us-gov`.
+/// https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html
+fn partition(region: &str) -> &'static str {
+    if region.starts_with("cn-") {
+        "aws-cn"
+    } else if region.starts_with("us-gov-") {
+        "aws-us-gov"
+    } else {
+        "aws"
+    }
+}
+
+/// An identifier a listing must give for every item; an item without it is unreadable.
+fn identifier(value: Option<&str>) -> Result<String, CallError> {
+    value.map(str::to_owned).ok_or(CallError::Unavailable)
 }
 
 /// A policy read that returned an error: a refusal, a limit or no answer is a failed call; any
@@ -88,6 +112,24 @@ pub(super) async fn listed(
                 next: next_page(output.next_token()),
             })
         }
+        // ListTopics returns up to 100 topics per call and takes no page size.
+        // https://docs.aws.amazon.com/sns/latest/api/API_ListTopics.html
+        PolicyResource::Topic => {
+            let output = aws_sdk_sns::Client::new(config)
+                .list_topics()
+                .set_next_token(token)
+                .send()
+                .await
+                .map_err(|error| classify(&error))?;
+            Ok(Page {
+                items: output
+                    .topics()
+                    .iter()
+                    .map(|topic| identifier(topic.topic_arn()))
+                    .collect::<Result<_, _>>()?,
+                next: next_page(output.next_token()),
+            })
+        }
     }
 }
 
@@ -108,6 +150,22 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
                     output
                         .attributes()
                         .and_then(|attributes| attributes.get(&QueueAttributeName::Policy))
+                        .map(String::as_str),
+                ),
+            }
+        }
+        PolicyResource::Topic => {
+            match aws_sdk_sns::Client::new(config)
+                .get_topic_attributes()
+                .topic_arn(resource)
+                .send()
+                .await
+            {
+                Err(error) => policy_error(call, &error),
+                Ok(output) => policy_text(
+                    output
+                        .attributes()
+                        .and_then(|attributes| attributes.get(TOPIC_POLICY))
                         .map(String::as_str),
                 ),
             }
@@ -141,14 +199,32 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .or_else(|error| allowed_unless_denied(&error)),
+        // ListTopics takes no filter and no page size: the probe reads its first page.
+        ResourceProbe::Topics => aws_sdk_sns::Client::new(&config)
+            .list_topics()
+            .send()
+            .await
+            .map(drop)
+            .map_err(|error| classify(&error)),
+        ResourceProbe::TopicAttributes => aws_sdk_sns::Client::new(&config)
+            .get_topic_attributes()
+            .topic_arn(format!(
+                "arn:{}:sns:{region}:{}:{PROBE_NAME}",
+                partition(region),
+                session.account
+            ))
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| allowed_unless_denied(&error)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CallError, PROBE_NAME, PROBE_PAGE, PolicyRead, QUEUES_PAGE, policy_error, policy_text,
-        queues_page, queues_probe,
+        CallError, PROBE_NAME, PROBE_PAGE, PolicyRead, QUEUES_PAGE, identifier, partition,
+        policy_error, policy_text, queues_page, queues_probe,
     };
 
     fn sqs_client() -> aws_sdk_sqs::Client {
@@ -224,5 +300,20 @@ mod tests {
         assert_eq!(policy_text(None), PolicyRead::NoPolicy);
         assert_eq!(policy_text(Some("")), PolicyRead::NoPolicy);
         assert_eq!(policy_text(Some("{}")), PolicyRead::Policy("{}".to_owned()));
+    }
+
+    /// A probe ARN names the partition of its Region, so it reaches the permission check.
+    #[test]
+    fn a_probe_arn_names_the_partition_of_its_region() {
+        assert_eq!(partition("eu-west-1"), "aws");
+        assert_eq!(partition("cn-north-1"), "aws-cn");
+        assert_eq!(partition("us-gov-west-1"), "aws-us-gov");
+    }
+
+    /// A listed item without its identifier is unreadable, never left out of the listing.
+    #[test]
+    fn a_listed_item_without_its_identifier_is_unreadable() {
+        assert_eq!(identifier(None), Err(CallError::Unavailable));
+        assert_eq!(identifier(Some("alerts")), Ok("alerts".to_owned()));
     }
 }
