@@ -70,8 +70,7 @@ async function mockControl(page: Page, reviews: () => ControlReviewPage, shown: 
 }
 
 async function openControl(page: Page) {
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title }).first().click();
+  await page.goto("/controls/12?tab=details");
   await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
 }
 
@@ -265,7 +264,7 @@ test("a changed review saves the edited control through the control form", async
     return route.fulfill({ status: 201, json: { access: operator, review, schedule } });
   });
 
-  await page.goto("/controls?control=12&revision=2");
+  await page.goto("/controls?control=12&revision=2&tab=details");
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
@@ -301,7 +300,7 @@ test("a changed review recovers from a newer revision and refuses an unchanged d
     return route.fulfill({ status: 409, json: { error: "control_unchanged" } });
   });
 
-  await page.goto("/controls?control=12&revision=2");
+  await page.goto("/controls?control=12&revision=2&tab=details");
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
@@ -395,7 +394,7 @@ test("a malformed review is refused at the transport, not rendered", async ({ pa
   const malformed = { ...earlier, reviewedBy: {}, outcome: "skipped" } as unknown as ControlReview;
   await mockControl(page, () => reviewsPage([malformed]));
 
-  await page.goto("/controls?control=12&revision=2");
+  await page.goto("/controls?control=12&revision=2&tab=details");
   await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -451,7 +450,7 @@ test("not applicable any more excludes the control with the note as its reason, 
     return route.fulfill({ json: { access: operator, schedule } });
   });
 
-  await page.goto("/controls?control=12&revision=2");
+  await page.goto("/controls?control=12&revision=2&tab=details");
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
@@ -726,7 +725,7 @@ for (const { name, reply, ends } of unloadable) {
       return route.fulfill({ status: 409, json: { error: "revision_changed" } });
     });
 
-    await page.goto("/controls?control=12&revision=2");
+    await page.goto("/controls?control=12&revision=2&tab=details");
     const reviews = page.getByRole("region", { name: "Reviews", exact: true });
     await reviews.getByRole("button", { name: "Record review" }).click();
     const drawer = page.getByRole("dialog", { name: "Record review" });
@@ -806,7 +805,7 @@ test("a control with no reviews recorded shows a compact empty state under the R
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
   // One level below the region's own heading (DESIGN.md 4.2), and the next step is the sentence under it.
-  const empty = reviews.getByRole("heading", { name: "No reviews recorded yet", level: 4 });
+  const empty = reviews.getByRole("heading", { name: "No reviews recorded yet", level: 3 });
   await expect(empty).toBeVisible();
   await expect(reviews.getByRole("list", { name: "Recorded reviews" })).toHaveCount(0);
   await expect(reviews.getByText("Record one when the owner has checked the control.")).toBeVisible();

@@ -108,7 +108,16 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
-    validateSearch: searchParams("control", "request", "revision", "evidence", "starter", "owner", "review"),
+    validateSearch: searchParams(
+      "control", "request", "revision", "evidence", "starter", "owner", "review",
+      "q", "applicability", "sort", "page", "peek", "tab", "from",
+    ),
+    ...screenOptions("controls", () => import("./screens/ControlsScreen")),
+  });
+  const controlRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.controls}/$controlId`,
+    validateSearch: searchParams("tab", "revision", "from"),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
   const programScopeRoute = createRoute({
@@ -289,6 +298,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       engagementsRoute,
       findingsRoute,
       controlsRoute,
+      controlRecordRoute,
       programScopeRoute,
       riskRegisterRoute,
       applicabilityRoute,

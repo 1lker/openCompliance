@@ -9426,10 +9426,32 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the control title, objective or scope contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicability",
+            "in": "query",
+            "description": "Only controls whose current definition has this applicability",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "applicable",
+                "excluded"
+              ]
             }
           },
           {
@@ -9467,18 +9489,44 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "The time state of a control's next review, as the controls register filters it.",
+              "description": "The time state of a control's next review, as the controls register filters and reports it.",
               "enum": [
                 "overdue",
                 "due_soon",
                 "upcoming"
               ]
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Order of the controls register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Current definitions for up to 30 controls in the active operator workspace, newest first",
+            "description": "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9488,7 +9536,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, evidence type, owner or review state",
+            "description": "Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -12914,7 +12962,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 immutable control revisions, newest first",
+            "description": "Up to 30 immutable control revisions, newest first, each with its changed fields from the preceding revision",
             "content": {
               "application/json": {
                 "schema": {
@@ -33958,6 +34006,17 @@
                 ],
                 "description": "Optional external control code preserved from a platform migration."
               },
+              "freshness": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Freshness",
+                    "description": "How recent the evidence on the current revision is under the control's schedule; null on an\nolder revision."
+                  }
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -33984,6 +34043,17 @@
                 ],
                 "format": "int32",
                 "description": "Months between reviews; null when the control has none, and on an older revision."
+              },
+              "reviewState": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReviewState",
+                    "description": "Server-computed time state of the next review on the current revision, by the rule My work\nuses; null when the control has no next review or on an older revision."
+                  }
+                ]
               },
               "revisedAt": {
                 "type": "string",
@@ -34110,6 +34180,339 @@
           }
         }
       },
+      "ControlFieldChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "title"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "objective"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string"
+              },
+              "before": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "scope"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "before": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "owner"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "before": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "applicability"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "applicability_rationale"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": "string",
+                "format": "date"
+              },
+              "before": {
+                "type": "string",
+                "format": "date"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "next_review_on"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceCadence"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceCadence"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_cadence"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "automated_rule"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceInterval"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EvidenceInterval"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_interval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "before": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_grace_days"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "before",
+              "after",
+              "field"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PersonRef"
+                  }
+                ]
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "evidence_assignee"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One field that changed between the preceding revision and this revision, with both values."
+      },
       "ControlGap": {
         "type": "object",
         "description": "An applicable control without current evidence.",
@@ -34218,7 +34621,9 @@
         "required": [
           "access",
           "controls",
-          "nextBefore"
+          "nextBefore",
+          "hasMore",
+          "owners"
         ],
         "properties": {
           "access": {
@@ -34230,11 +34635,22 @@
               "$ref": "#/components/schemas/Control"
             }
           },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active filters and sort."
+          },
           "nextBefore": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Distinct owners of controls in this workspace, sorted by display name then ID, for the\nowner filter."
           }
         }
       },
@@ -34644,6 +35060,28 @@
           "due_soon",
           "due",
           "overdue"
+        ]
+      },
+      "ControlRevision": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Control"
+          },
+          {
+            "type": "object",
+            "required": [
+              "changes"
+            ],
+            "properties": {
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ControlFieldChange"
+                },
+                "description": "Fields that changed from the preceding revision, in display order; empty on revision 1."
+              }
+            }
+          }
         ]
       },
       "ConvertGitHubAppManifestRequest": {
@@ -51544,7 +51982,7 @@
           "revisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Control"
+              "$ref": "#/components/schemas/ControlRevision"
             }
           }
         }

@@ -5827,6 +5827,7 @@ export interface components {
             evidenceAssignee?: null | components["schemas"]["PersonRef"];
             /** @description Optional external control code preserved from a platform migration. */
             externalCode?: string | null;
+            freshness?: null | components["schemas"]["Freshness"];
             id: string;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
@@ -5845,6 +5846,7 @@ export interface components {
              * @description Months between reviews; null when the control has none, and on an older revision.
              */
             reviewIntervalMonths?: number | null;
+            reviewState?: null | components["schemas"]["ReviewState"];
             /** Format: date-time */
             revisedAt: string;
             /** @description The member who recorded this revision. */
@@ -5886,6 +5888,72 @@ export interface components {
             nextBefore: string | null;
             scopeEntry: components["schemas"]["ReadinessScopeEntry"];
         };
+        /** @description One field that changed between the preceding revision and this revision, with both values. */
+        ControlFieldChange: {
+            after: string;
+            before: string;
+            /** @enum {string} */
+            field: "title";
+        } | {
+            after: string;
+            before: string;
+            /** @enum {string} */
+            field: "objective";
+        } | {
+            after: string;
+            before: string;
+            /** @enum {string} */
+            field: "scope";
+        } | {
+            after: components["schemas"]["PersonRef"];
+            before: components["schemas"]["PersonRef"];
+            /** @enum {string} */
+            field: "owner";
+        } | {
+            after: components["schemas"]["Applicability"];
+            before: components["schemas"]["Applicability"];
+            /** @enum {string} */
+            field: "applicability";
+        } | {
+            after: string | null;
+            before: string | null;
+            /** @enum {string} */
+            field: "applicability_rationale";
+        } | {
+            /** Format: date */
+            after: string;
+            /** Format: date */
+            before: string;
+            /** @enum {string} */
+            field: "next_review_on";
+        } | {
+            after: null | components["schemas"]["EvidenceCadence"];
+            before: null | components["schemas"]["EvidenceCadence"];
+            /** @enum {string} */
+            field: "evidence_cadence";
+        } | {
+            after: string | null;
+            before: string | null;
+            /** @enum {string} */
+            field: "automated_rule";
+        } | {
+            after: null | components["schemas"]["EvidenceInterval"];
+            before: null | components["schemas"]["EvidenceInterval"];
+            /** @enum {string} */
+            field: "evidence_interval";
+        } | {
+            /** Format: int32 */
+            after: number | null;
+            /** Format: int32 */
+            before: number | null;
+            /** @enum {string} */
+            field: "evidence_grace_days";
+        } | {
+            after: null | components["schemas"]["PersonRef"];
+            before: null | components["schemas"]["PersonRef"];
+            /** @enum {string} */
+            field: "evidence_assignee";
+        };
         /** @description An applicable control without current evidence. */
         ControlGap: {
             controlId: string;
@@ -5917,7 +5985,14 @@ export interface components {
         ControlPage: {
             access: components["schemas"]["Member"];
             controls: components["schemas"]["Control"][];
+            /** @description Whether another page follows under the active filters and sort. */
+            hasMore: boolean;
             nextBefore: string | null;
+            /**
+             * @description Distinct owners of controls in this workspace, sorted by display name then ID, for the
+             *     owner filter.
+             */
+            owners: components["schemas"]["PersonRef"][];
         };
         ControlPart: {
             /**
@@ -6068,6 +6143,10 @@ export interface components {
          * @enum {string}
          */
         ControlReviewState: "due_soon" | "due" | "overdue";
+        ControlRevision: components["schemas"]["Control"] & {
+            /** @description Fields that changed from the preceding revision, in display order; empty on revision 1. */
+            changes: components["schemas"]["ControlFieldChange"][];
+        };
         ConvertGitHubAppManifestRequest: {
             /** @description The `code` GitHub returned to the manifest's redirect URL. */
             code: string;
@@ -11109,7 +11188,7 @@ export interface components {
         RevisionPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
-            revisions: components["schemas"]["Control"][];
+            revisions: components["schemas"]["ControlRevision"][];
         };
         RevokedApiToken: {
             access: components["schemas"]["Member"];
@@ -20852,14 +20931,22 @@ export interface operations {
     listControls: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page (default newest order only; cannot be combined with page) */
                 before?: string;
+                /** @description Text the control title, objective or scope contains, ignoring case; at most 160 characters */
+                q?: string;
+                /** @description Only controls whose current definition has this applicability */
+                applicability?: "applicable" | "excluded";
                 /** @description Only controls whose current definition has this evidence type; not_set for controls without one */
                 evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
                 /** @description Only controls whose next review is in this time state, by the rule My work uses */
                 review?: "overdue" | "due_soon" | "upcoming";
+                /** @description Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc */
+                sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -20867,7 +20954,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current definitions for up to 30 controls in the active operator workspace, newest first */
+            /** @description Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -20876,7 +20963,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor, evidence type, owner or review state */
+            /** @description Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23544,7 +23631,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 immutable control revisions, newest first */
+            /** @description Up to 30 immutable control revisions, newest first, each with its changed fields from the preceding revision */
             200: {
                 headers: {
                     [name: string]: unknown;

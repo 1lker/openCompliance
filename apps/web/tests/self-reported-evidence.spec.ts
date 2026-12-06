@@ -87,14 +87,36 @@ async function signIn(page: Page, access: WorkspaceAccess) {
 
 async function routeControls(page: Page) {
   await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, controls: [control], nextBefore: null },
+    json: { access: operator, controls: [control], nextBefore: null, hasMore: false, owners: [] },
+  }));
+  await page.route(/\/api\/controls\/12\/revisions(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, revisions: [control], nextBefore: null },
+  }));
+  await page.route("**/api/controls/*/evidence-items*", (route) => route.fulfill({
+    json: { access: operator, items: [], nextAfter: null },
+  }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) => route.fulfill({
+    json: { access: operator, version: 1, changes: [] },
+  }));
+  await page.route("**/api/controls/*/evidence-requests*", (route) => route.fulfill({
+    json: { access: operator, requests: [], nextBefore: null },
+  }));
+  await page.route("**/api/controls/*/manual-evidence*", (route) => route.fulfill({
+    json: { access: operator, evidence: [], nextBefore: null },
+  }));
+  await page.route("**/api/controls/*/document-pins*", (route) => route.fulfill({
+    json: { access: operator, pins: [], nextBefore: null },
+  }));
+  await page.route("**/api/controls/*/prowler-evidence*", (route) => route.fulfill({
+    json: { access: operator, configuredAccountId: null, evidence: [], nextBefore: null },
   }));
 }
 
 async function showLinks(page: Page) {
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View linked evidence" }).click();
-  return page.getByRole("region", { name: "Linked evidence" });
+  await page.goto(`/controls/${control.id}`);
+  const region = page.getByRole("region", { name: "Linked evidence" });
+  await expect(region).toBeVisible();
+  return region;
 }
 
 // A check a script reported, not applicable among the choices of Link evidence, is offered and confirmed by subject and token.
@@ -109,22 +131,22 @@ test("Link evidence offers a self-reported check that was not applicable and con
     json: { access: operator, links: [], nextBefore: null },
   }));
 
-  await page.goto("/?view=controls");
   const links = await showLinks(page);
   await links.getByRole("button", { name: "Link evidence", exact: true }).click();
-  const choice = links.getByRole("button", { name: new RegExp(scripted.title) });
+  const drawer = page.getByRole("dialog", { name: "Link evidence", exact: true });
+  const choice = drawer.getByRole("button", { name: new RegExp(scripted.title) });
   await expect(choice).toBeVisible();
   await expect(choice).toContainText("billing-db");
   await expect(choice).toContainText("Self-reported");
-  await expect(links.getByRole("button", { name: new RegExp(connector.title) })).not.toContainText("Self-reported");
+  await expect(drawer.getByRole("button", { name: new RegExp(connector.title) })).not.toContainText("Self-reported");
 
   await choice.click();
-  const confirmation = links.getByRole("region", { name: "Confirm linked evidence" });
-  await expect(confirmation.getByText("Not applicable", { exact: true })).toBeVisible();
-  await expect(confirmation.getByText("Subject", { exact: true })).toBeVisible();
-  await expect(confirmation.getByText("billing-db")).toBeVisible();
-  await expect(confirmation.getByText("Backup script", { exact: true })).toBeVisible();
-  await expect(confirmation.getByText("Repository", { exact: true })).toHaveCount(0);
+  await expect(drawer.getByText("Confirm linked evidence")).toBeVisible();
+  await expect(drawer.getByText("Not applicable", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Subject", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("billing-db")).toBeVisible();
+  await expect(drawer.getByText("Backup script", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("Repository", { exact: true })).toHaveCount(0);
 });
 
 test("a pinned self-reported check is listed as self-reported and its receipt names the subject and token", async ({ page }) => {
@@ -148,15 +170,14 @@ test("a pinned self-reported check is listed as self-reported and its receipt na
     json: { evidenceRevisionDigest: digest, evidence: scripted, captureDigest: null },
   }));
 
-  await page.goto("/?view=controls");
   const links = await showLinks(page);
   const row = links.getByRole("listitem").filter({ hasText: scripted.title });
   await expect(row).toContainText("Self-reported");
   await expect(links.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");
 
   await row.getByRole("button", { name: "Inspect receipt" }).click();
-  const receipt = links.getByRole("region", { name: "Pinned evidence receipt" });
-  await expect(receipt.getByText(scripted.title, { exact: true })).toBeVisible();
+  const receipt = page.getByRole("dialog", { name: "Pinned evidence receipt", exact: true });
+  await expect(receipt.getByText(scripted.title, { exact: true }).first()).toBeVisible();
   await expect(receipt.getByText("Subject", { exact: true })).toBeVisible();
   await expect(receipt.getByText("billing-db")).toBeVisible();
   await expect(receipt.getByText("Backup script", { exact: true })).toBeVisible();
