@@ -15,6 +15,7 @@ use crate::{
     api_tokens::tests::{Answer, Credentials, app, database, revoke, secret, send, state, stored},
     capabilities::Preset,
     control_register::PAGE_SIZE,
+    github_routes::tests::harness::{backend, waiting_for},
     github_store,
     github_transport::{Capture, Repository},
     test_catalog::tests::{pin_to_control, select_for_reviewer, sign_in},
@@ -47,21 +48,28 @@ async fn operator(pool: &PgPool, app: &Router, workspace: &str) -> String {
     cookie
 }
 
+/// A definition of rule `id`, its request ID derived from the identifier.
+fn definition_body(id: &str) -> Value {
+    json!({
+        "requestId": format!("define-{}", id.replace('.', "-")),
+        "id": id,
+        "title": format!("Rule {id}"),
+        "description": "Restores the latest backup into a scratch environment.",
+        "passesWhen": "The restore finished and the restored data matched.",
+        "failsWhen": "The restore failed or the data did not match.",
+        "cadenceHours": 24,
+    })
+}
+
 async fn define(app: &Router, cookie: &str, id: &str, cadence_hours: i32) -> Answer {
+    let mut body = definition_body(id);
+    body["cadenceHours"] = json!(cadence_hours);
     send(
         app,
         Method::POST,
         RULES,
         Credentials::Session(cookie),
-        Some(json!({
-            "requestId": format!("define-{}", id.replace('.', "-")),
-            "id": id,
-            "title": format!("Rule {id}"),
-            "description": "Restores the latest backup into a scratch environment.",
-            "passesWhen": "The restore finished and the restored data matched.",
-            "failsWhen": "The restore failed or the data did not match.",
-            "cadenceHours": cadence_hours,
-        })),
+        Some(body),
     )
     .await
 }
@@ -1309,4 +1317,91 @@ async fn a_push_with_more_than_one_idempotency_key_is_refused() {
             .await
             .unwrap();
     assert_eq!(stored, 0);
+}
+
+/// A definition the operator's concurrent request stored and has not committed yet: rule `id`
+/// with `define`'s text under `request_id`. The transaction and its backend.
+async fn uncommitted_definition(
+    pool: &PgPool,
+    workspace: &str,
+    request_id: &str,
+    id: &str,
+) -> (sqlx::Transaction<'static, sqlx::Postgres>, i32) {
+    let mut concurrent = pool.begin().await.unwrap();
+    let pid = backend(&mut concurrent).await;
+    sqlx::query(
+        "INSERT INTO custom_rules (workspace_id, id, title, description, passes_when, fails_when,
+                                   cadence_hours, created_by_member_id, request_id)
+         VALUES ($1, $2, 'Rule ' || $2, 'Restores the latest backup into a scratch environment.',
+                 'The restore finished and the restored data matched.',
+                 'The restore failed or the data did not match.', 24, 'operator', $3)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(request_id)
+    .execute(&mut *concurrent)
+    .await
+    .unwrap();
+    (concurrent, pid)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_definition_that_waits_for_a_concurrent_one_replays_it_or_names_the_conflict() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    // The same request sent twice at once; then the same request ID for another identifier.
+    for (stored, requested, expected) in [
+        (RULE_A, RULE_A, None),
+        (RULE_B, "endpoints.other-rule", Some("request_id_reused")),
+    ] {
+        let request_id = format!("define-{}", stored.replace('.', "-"));
+        let (concurrent, pid) =
+            uncommitted_definition(&pool, &workspace, &request_id, stored).await;
+        let request = tokio::spawn({
+            let (app, cookie, requested) = (app.clone(), cookie.clone(), requested.to_owned());
+            async move {
+                let mut body = definition_body(&requested);
+                body["requestId"] = json!(request_id);
+                send(
+                    &app,
+                    Method::POST,
+                    RULES,
+                    Credentials::Session(&cookie),
+                    Some(body),
+                )
+                .await
+            }
+        });
+        assert!(
+            waiting_for(&pool, pid, &request).await.is_some(),
+            "{requested}: the request did not wait for the concurrent definition"
+        );
+        concurrent.commit().await.unwrap();
+        let answer = request.await.unwrap();
+        match expected {
+            None => {
+                assert_eq!(
+                    answer.status,
+                    StatusCode::OK,
+                    "{requested}: {}",
+                    answer.text
+                );
+                assert_eq!(answer.body["rule"]["id"], stored);
+            }
+            Some(error) => {
+                assert_eq!(
+                    answer.status,
+                    StatusCode::CONFLICT,
+                    "{requested}: {}",
+                    answer.text
+                );
+                assert_eq!(answer.error(), error, "{requested}");
+            }
+        }
+    }
+    let list = get(&app, &cookie, RULES).await;
+    assert_eq!(list.body["rules"].as_array().unwrap().len(), 2);
 }

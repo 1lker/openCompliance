@@ -215,6 +215,38 @@ async fn definition(
     .await
 }
 
+/// The rule the member's earlier request with this request ID defined, when it asked for exactly
+/// this rule; `request_id_reused` when it asked for another.
+async fn earlier_request(
+    connection: &mut PgConnection,
+    actor: &Member,
+    input: &ValidRule,
+) -> Result<Option<String>, ApiFailure> {
+    let earlier = sqlx::query_as::<_, (String, bool)>(
+        "SELECT id, id = $4 AND title = $5 AND description = $6 AND passes_when = $7
+                    AND fails_when = $8 AND cadence_hours = $9
+         FROM custom_rules
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&actor.workspace_id)
+    .bind(&actor.member_id)
+    .bind(&input.request_id)
+    .bind(&input.id)
+    .bind(&input.title)
+    .bind(&input.description)
+    .bind(&input.passes_when)
+    .bind(&input.fails_when)
+    .bind(input.cadence_hours)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?;
+    match earlier {
+        Some((id, true)) => Ok(Some(id)),
+        Some((_, false)) => Err(api_error(StatusCode::CONFLICT, "request_id_reused")),
+        None => Ok(None),
+    }
+}
+
 #[utoipa::path(
     post, path = "/api/custom-rules", operation_id = "createCustomRule",
     request_body = CreateCustomRule,
@@ -237,37 +269,21 @@ pub async fn create(
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_custom_rule"))?;
     let input = input.validate()?;
     let taken = || api_error(StatusCode::CONFLICT, "rule_id_taken");
-    let earlier = sqlx::query_as::<_, (String, bool)>(
-        "SELECT id, id = $4 AND title = $5 AND description = $6 AND passes_when = $7
-                    AND fails_when = $8 AND cadence_hours = $9
-         FROM custom_rules
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
-    )
-    .bind(&actor.workspace_id)
-    .bind(&actor.member_id)
-    .bind(&input.request_id)
-    .bind(&input.id)
-    .bind(&input.title)
-    .bind(&input.description)
-    .bind(&input.passes_when)
-    .bind(&input.fails_when)
-    .bind(input.cadence_hours)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
-    let id = match earlier {
-        Some((id, true)) => id,
-        Some((_, false)) => return Err(api_error(StatusCode::CONFLICT, "request_id_reused")),
+    let id = match earlier_request(&mut tx, &actor, &input).await? {
+        Some(id) => id,
         None => {
             if find(SHIPPED, &input.id).is_some() {
                 return Err(taken());
             }
+            // Either key may be taken by a request that committed meanwhile: the insert then
+            // waits for it, stores nothing, and the request is read again to tell a retry of the
+            // same request from a reused request ID or a taken identifier.
             let created = sqlx::query_scalar::<_, String>(
                 "INSERT INTO custom_rules (workspace_id, id, title, description, passes_when,
                                            fails_when, cadence_hours, created_by_member_id,
                                            request_id)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-                 ON CONFLICT (workspace_id, id) DO NOTHING
+                 ON CONFLICT DO NOTHING
                  RETURNING id",
             )
             .bind(&actor.workspace_id)
@@ -281,19 +297,25 @@ pub async fn create(
             .bind(&input.request_id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(taken)?;
-            sqlx::query(
-                "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id)
-                 VALUES ($1, $2, 'custom_rule_created', $3)",
-            )
-            .bind(&actor.workspace_id)
-            .bind(&actor.member_id)
-            .bind(&created)
-            .execute(&mut *tx)
-            .await
             .map_err(access::unavailable)?;
-            created
+            match created {
+                Some(created) => {
+                    sqlx::query(
+                        "INSERT INTO access_events (workspace_id, member_id, kind, custom_rule_id)
+                         VALUES ($1, $2, 'custom_rule_created', $3)",
+                    )
+                    .bind(&actor.workspace_id)
+                    .bind(&actor.member_id)
+                    .bind(&created)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(access::unavailable)?;
+                    created
+                }
+                None => earlier_request(&mut tx, &actor, &input)
+                    .await?
+                    .ok_or_else(taken)?,
+            }
         }
     };
     let rule = definition(&mut tx, &actor.workspace_id, &id)
