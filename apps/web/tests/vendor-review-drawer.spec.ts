@@ -1,0 +1,356 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { discardDialog } from "./support/discard";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
+
+type Vendor = components["schemas"]["Vendor"];
+type VendorDetail = components["schemas"]["VendorDetail"];
+type VendorPage = components["schemas"]["VendorPage"];
+type Tiering = components["schemas"]["Tiering"];
+
+const operator = { workspaceId: "vendor-fixture", memberId: "priya", role: "operator" } satisfies WorkspaceAccess;
+const listPath = /\/api\/vendors(?:\?|$)/;
+const documentLimits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
+
+const tiering: Tiering = {
+  formatVersion: 1,
+  note: "Proposed defaults awaiting product owner approval.",
+  dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+  questions: [{
+    id: "system_access",
+    text: "Does the vendor get access to your systems or networks?",
+    source: "ISO/IEC 27001:2022 A.5.19 and A.5.20; SOC 2 CC9.2",
+    options: [{ id: "no", label: "No", tier: "low" }, { id: "yes", label: "Yes", tier: "medium" }],
+  }],
+  tiers: [{ id: "high", reviewInterval: "yearly", reviewMustExamineOneOf: ["report", "certificate"], source: "GDPR Art. 28(3)(h)" }],
+};
+
+const payroll: Vendor = {
+  id: "9",
+  name: "Ledger Payroll",
+  service: "Payroll processing",
+  ownerMemberId: "priya",
+  owner: person("priya", "Priya Shah"),
+  status: "in_use",
+  dataShared: "personal",
+  processingRole: "processor",
+  country: "Ireland",
+  contractReference: null,
+  contractSignedOn: null,
+  dpaReference: "DPA-2026-04",
+  dpaSignedOn: "2026-04-01",
+  dpaExemptionReason: null,
+  tier: "high",
+  tierAnswers: { system_access: "no" },
+  tierAssessedOn: "2026-11-02",
+  lastReviewedOn: "2025-11-01",
+  nextReviewOn: "2026-11-01",
+  reviewState: "overdue",
+  certificateState: "expiring",
+  certificateName: "ISO/IEC 27001",
+  certificateExpiresOn: "2026-12-20",
+  approvedOn: "2026-04-02",
+  approvedByMemberId: "priya",
+  approvedBy: person("priya", "Priya Shah"),
+  approvalConditions: null,
+  endedOn: null,
+  dataDisposition: null,
+  dispositionConfirmation: null,
+  change: "reviewed",
+  revision: 5,
+  legalEntity: null,
+  website: null,
+  trustPageUrl: null,
+  securityPageUrl: null,
+  dpaUrl: null,
+  subprocessorsUrl: null,
+  catalogVendorId: null,
+  createdAt: "2026-11-02T09:00:00Z",
+  createdByMemberId: "priya",
+  revisedAt: "2026-11-02T09:05:00Z",
+  revisedByMemberId: "priya",
+  revisedBy: person("priya", "Priya Shah"),
+};
+
+const reportDocument = {
+  id: "4",
+  title: "Ledger SOC 2 Type II report",
+  ownerMemberId: "priya",
+  createdByMemberId: "priya",
+  classification: "internal",
+  owner: person("priya", "Priya Shah"),
+  createdBy: person("priya", "Priya Shah"),
+  createdAt: "2026-01-10T09:00:00Z",
+  versionCount: 2,
+  currentVersion: {
+    version: 2,
+    digest: `sha256:${"a7".repeat(32)}`,
+    sizeBytes: 50211,
+    contentType: "application/pdf",
+    fileName: "soc2-2026.pdf",
+    uploadedByMemberId: "priya",
+    uploadedBy: person("priya", "Priya Shah"),
+    uploadedAt: "2026-10-02T08:00:00Z",
+  },
+} satisfies components["schemas"]["Document"];
+
+const reportVersions = [
+  reportDocument.currentVersion,
+  {
+    ...reportDocument.currentVersion,
+    version: 1,
+    digest: `sha256:${"4e".repeat(32)}`,
+    fileName: "soc2-2025.pdf",
+    uploadedAt: "2025-10-04T08:00:00Z",
+  },
+] satisfies components["schemas"]["DocumentVersion"][];
+
+const certificateDocument = {
+  ...reportDocument,
+  id: "5",
+  title: "Ledger ISO 27001 certificate",
+  versionCount: 1,
+  currentVersion: {
+    ...reportDocument.currentVersion,
+    version: 1,
+    digest: `sha256:${"9b".repeat(32)}`,
+    fileName: "iso-27001.pdf",
+    uploadedAt: "2026-09-15T08:00:00Z",
+  },
+} satisfies components["schemas"]["Document"];
+
+async function openVendorRecord(page: Page) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
+  await page.route(listPath, (route) =>
+    route.fulfill({ json: { access: operator, tiering, vendors: [payroll], total: 1, nextBefore: null } satisfies VendorPage }));
+  await page.route("**/api/vendors/9", (route) =>
+    route.fulfill({ json: { access: operator, tiering, vendor: payroll, reviews: [], revisions: [payroll], revisionsNextBefore: null } satisfies VendorDetail }));
+  await page.goto("/vendors?vendor=9");
+  await expect(page.getByRole("heading", { name: payroll.name, level: 1 })).toBeVisible();
+}
+
+async function routeStandardDocuments(page: Page) {
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, documents: [reportDocument, certificateDocument], total: 2, nextBefore: null, limits: documentLimits },
+  }));
+  await page.route(/\/api\/documents\/4(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, document: reportDocument, versions: reportVersions, nextBefore: null, limits: documentLimits },
+  }));
+  await page.route(/\/api\/documents\/5(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, document: certificateDocument, versions: [certificateDocument.currentVersion], nextBefore: null, limits: documentLimits },
+  }));
+}
+
+test("picking review documents keeps one drawer open, disables Use this version with a reason until chosen, and preserves review fields", async ({ page }) => {
+  const writes: Array<Record<string, unknown>> = [];
+  let releaseVersions = () => {};
+  const holdVersions = new Promise<void>((resolve) => { releaseVersions = resolve; });
+
+  await openVendorRecord(page);
+  await routeStandardDocuments(page);
+  await page.route(/\/api\/documents\/4(?:\?|$)/, async (route) => {
+    await holdVersions;
+    await route.fulfill({
+      json: { access: operator, document: reportDocument, versions: reportVersions, nextBefore: null, limits: documentLimits },
+    });
+  });
+  await page.route("**/api/vendors/9/reviews", (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...payroll, revision: 6, change: "reviewed" } } });
+  });
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  await expect(reviewDrawer).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+
+  // Fill review fields before opening any document picker.
+  await reviewDrawer.getByLabel("Reviewed on").fill("2026-11-20");
+  await reviewDrawer.getByRole("textbox", { name: /^Certificate(?! expires)/ }).fill("ISO/IEC 27001");
+  await reviewDrawer.getByLabel("Certificate expires").fill("2027-12-31");
+  await reviewDrawer.getByRole("radio", { name: "Continue with conditions", exact: true }).check();
+  await reviewDrawer.getByRole("textbox", { name: /^Notes/ }).fill("Reviewed annual assurance report.");
+  await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Missing subprocessor notice");
+
+  // Report picker replaces the open drawer view instead of stacking a second dialog.
+  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(reviewDrawer).toHaveCount(0);
+  const reportPicker = page.getByRole("dialog", { name: "Choose report", exact: true });
+  await expect(reportPicker).toBeVisible();
+
+  const confirmReport = reportPicker.getByRole("button", { name: "Use this version", exact: true });
+  await expect(confirmReport).toBeDisabled();
+  await expect(reportPicker.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
+  await expect(reportPicker.getByRole("combobox", { name: "Document" })).not.toHaveAttribute("aria-invalid", "true");
+  await expect(reportPicker.getByRole("combobox", { name: "Version" })).not.toHaveAttribute("aria-invalid", "true");
+
+  // Selecting a document keeps Use this version disabled while versions are still loading.
+  await reportPicker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
+  await expect(confirmReport).toBeDisabled();
+  await expect(reportPicker.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
+
+  // Once versions load, Use this version becomes enabled and returns the chosen version to the review form.
+  releaseVersions();
+  await expect(confirmReport).toBeEnabled();
+  await reportPicker.getByRole("combobox", { name: "Version" }).click();
+  await page.getByRole("option", { name: /^Version 1/ }).click();
+  await confirmReport.click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(reportPicker).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(reviewDrawer.getByRole("group", { name: "Report received" })).toContainText(`${reportDocument.title}, version 1`);
+
+  // Every previously entered review field stays intact.
+  await expect(reviewDrawer.getByRole("textbox", { name: /^Certificate(?! expires)/ })).toHaveValue("ISO/IEC 27001");
+  await expect(reviewDrawer.getByRole("radio", { name: "Continue with conditions", exact: true })).toBeChecked();
+  await expect(reviewDrawer.getByRole("textbox", { name: /^Notes/ })).toHaveValue("Reviewed annual assurance report.");
+  await expect(reviewDrawer.getByRole("textbox", { name: /^Finding/ })).toHaveValue("Missing subprocessor notice");
+
+  // Questionnaire picker also keeps one dialog open and disables Use this version until chosen.
+  await reviewDrawer.getByRole("button", { name: "Choose questionnaire" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  const questionnairePicker = page.getByRole("dialog", { name: "Choose questionnaire", exact: true });
+  await expect(questionnairePicker).toBeVisible();
+  await expect(questionnairePicker.getByRole("button", { name: "Use this version", exact: true })).toBeDisabled();
+  await expect(questionnairePicker.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
+  await questionnairePicker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(reviewDrawer).toBeVisible();
+
+  // Certificate document picker keeps one dialog open, requires a chosen version, and fills the field.
+  await reviewDrawer.getByRole("button", { name: "Choose certificate document" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  const certPicker = page.getByRole("dialog", { name: "Choose certificate document", exact: true });
+  await expect(certPicker).toBeVisible();
+  const confirmCert = certPicker.getByRole("button", { name: "Use this version", exact: true });
+  await expect(confirmCert).toBeDisabled();
+  await expect(certPicker.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
+  await certPicker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: certificateDocument.title, exact: true }).click();
+  await expect(confirmCert).toBeEnabled();
+  await confirmCert.click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(reviewDrawer.getByRole("group", { name: "Certificate document" })).toContainText(`${certificateDocument.title}, version 1`);
+
+  // Submitting sends both chosen document versions and all preserved review fields.
+  await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    reviewedOn: "2026-11-20",
+    report: { documentId: "4", version: 1 },
+    questionnaire: null,
+    certificate: {
+      name: "ISO/IEC 27001",
+      expiresOn: "2027-12-31",
+      document: { documentId: "5", version: 1 },
+    },
+    decision: "continue_with_conditions",
+    notes: "Reviewed annual assurance report.",
+    findings: [{ title: "Missing subprocessor notice", riskId: null }],
+  });
+});
+
+test("cancelling the document picker preserves review form state and keeps discard prompts working in both views", async ({ page }) => {
+  await openVendorRecord(page);
+  await routeStandardDocuments(page);
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  const notes = reviewDrawer.getByRole("textbox", { name: /^Notes/ });
+  await notes.fill("Draft notes before picking");
+
+  // Leaving an untouched picker returns immediately to Record review without a discard prompt.
+  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discardDialog(page)).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(notes).toHaveValue("Draft notes before picking");
+
+  // Leaving a picker with a chosen document asks before discarding only the picker selection.
+  await reviewDrawer.getByRole("button", { name: "Choose report received" }).click();
+  await picker.getByRole("combobox", { name: "Document" }).click();
+  await page.getByRole("option", { name: reportDocument.title, exact: true }).click();
+  await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  const discard = discardDialog(page);
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(discard).toBeHidden();
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeEnabled();
+
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(discard).toBeHidden();
+  await expect(picker).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(reviewDrawer.getByRole("group", { name: "Report received" })).not.toContainText(reportDocument.title);
+  await expect(notes).toHaveValue("Draft notes before picking");
+
+  // Closing the dirty Record review drawer still prompts before discarding the review.
+  await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(reviewDrawer).toBeVisible();
+  await expect(notes).toHaveValue("Draft notes before picking");
+
+  await reviewDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(reviewDrawer).toHaveCount(0);
+});
+
+test("the in-drawer document picker retries a failed document load, restores focus on Escape, and has no accessibility violations", { tag: "@matrix" }, async ({ page }) => {
+  await openVendorRecord(page);
+  let failDocuments = true;
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => {
+    if (failDocuments) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({
+      json: { access: operator, documents: [reportDocument], total: 1, nextBefore: null, limits: documentLimits },
+    });
+  });
+  await page.route(/\/api\/documents\/4(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, document: reportDocument, versions: reportVersions, nextBefore: null, limits: documentLimits },
+  }));
+
+  await page.getByRole("button", { name: "Record review", exact: true }).first().click();
+  const reviewDrawer = page.getByRole("dialog", { name: "Record review", exact: true });
+  const chooseReport = reviewDrawer.getByRole("button", { name: "Choose report received" });
+  await chooseReport.focus();
+  await page.keyboard.press("Enter");
+
+  const picker = page.getByRole("dialog", { name: "Choose report", exact: true });
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("alert")).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Use this version", exact: true })).toBeDisabled();
+
+  failDocuments = false;
+  await picker.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(picker.getByRole("alert")).toHaveCount(0);
+
+  const scan = await scanAccessibility(page, (axe) => axe.include("dialog").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(reviewDrawer).toBeVisible();
+  await expect(chooseReport).toBeFocused();
+});
