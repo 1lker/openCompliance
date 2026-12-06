@@ -377,10 +377,11 @@ test(
 
     await page.goto("/data-subject-requests?request=201");
     await expect(page.getByRole("heading", { level: 1, name: /DSR-2026-001/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Data subject requests", exact: true })).toHaveAttribute(
-      "href",
-      /\/data-subject-requests/,
-    );
+    await expect(
+      page
+        .getByRole("navigation", { name: "Data subject request navigation" })
+        .getByRole("link", { name: "Data subject requests", exact: true }),
+    ).toHaveAttribute("href", /\/data-subject-requests/);
     await expect(page.getByText("Nadia Kowalski")).toBeVisible();
     await expect(page.getByText("nadia.kowalski@example.test")).toBeVisible();
     expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
@@ -487,15 +488,15 @@ test(
     // Refused when both notification date and reason are blank
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
     expect(extensionBodies).toHaveLength(0);
-    await expect(dialog.getByText(/date the requester was notified/i)).toBeVisible();
-    await expect(dialog.getByText(/reason for extending/i)).toBeVisible();
+    await expect(dialog.locator("form").getByText(/date the requester was notified/i)).toBeVisible();
+    await expect(dialog.locator("form").getByText(/reason for extending/i)).toBeVisible();
 
     // Refused when notification date is after the initial one-month due date
     await dialog.getByLabel(/^Requester notified on/).fill("2026-03-05");
     await dialog.getByRole("textbox", { name: /^Extension reason/ }).fill("Multiple archived stores require manual review.");
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
     expect(extensionBodies).toHaveLength(0);
-    await expect(dialog.getByText(/initial one-month deadline/i)).toBeVisible();
+    await expect(dialog.locator("form").getByText(/Notify the requester on or before/i)).toBeVisible();
 
     // Valid notification date on or before initial due date succeeds
     await dialog.getByLabel(/^Requester notified on/).fill("2026-02-20");
@@ -676,7 +677,7 @@ test(
     await dialog.getByLabel(/^Response date/).fill("2026-02-15");
     await dialog.getByRole("button", { name: "Record response", exact: true }).click();
     expect(responsePosts).toHaveLength(0);
-    await expect(dialog.getByText(/reason for refusing/i)).toBeVisible();
+    await expect(dialog.locator("form").getByText(/reason for refusing/i)).toBeVisible();
 
     await dialog.getByRole("textbox", { name: /^Refusal reason/ }).fill("Statutory payroll retention obligation applies.");
     await dialog.getByRole("textbox", { name: /^Refusal legal basis/ }).fill("GDPR Art. 17(3)(b)");
