@@ -271,8 +271,8 @@ pub(crate) struct RecoveryPoint {
     pub(crate) id: String,
     /// `ResourceType`, such as EBS or RDS; None when Backup did not say.
     pub(crate) resource_type: Option<String>,
-    /// `IsEncrypted`. The Backup model gives the field a default of false, so the SDK reads
-    /// a missing value as false.
+    /// `IsEncrypted`. The field is a plain boolean in the SDK, which reads a missing value as
+    /// false.
     pub(crate) encrypted: bool,
 }
 
