@@ -1412,7 +1412,7 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
 }
 
 /// A passing result of the organization rule `rule` on northwind at `at`, with the installation
-/// that read it when it has one, as results recorded before migration 0110 have none.
+/// that read it when it has one, as results recorded before migration 0114 have none.
 async fn record_organization(
     pool: &PgPool,
     workspace: &str,
