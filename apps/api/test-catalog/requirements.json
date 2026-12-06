@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: their codes were read from each requirement's own text by the same rule, and KVKK MADDE-12-1, the duty to secure personal data, is listed where the research names its GDPR counterpart ART-32, except for aws-securityhub-enabled: Security Hub evidences the regular testing of measures, which only ART-32 asks for.",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3).",
   "rules": [
     {
       "rule": "aws-access-analyzer-enabled",
@@ -872,7 +872,7 @@
         "file": "tests-aws.json",
         "test": "aws-lambda-function-url-auth"
       },
-      "review": "Evidences that every Lambda function URL, an endpoint reachable from the internet, admits only callers who authenticate with IAM.",
+      "review": "Evidences that every Lambda function URL, an endpoint reachable from the internet, admits only callers who authenticate with IAM, blocking unauthenticated public access to processing endpoints.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -888,6 +888,20 @@
           "requirements": [
             "A.8.3"
           ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
         }
       ]
     },
@@ -897,7 +911,7 @@
         "file": "tests-aws.json",
         "test": "aws-lambda-not-public"
       },
-      "review": "Evidences that no Lambda function's resource-based policy lets everyone, or Amazon S3 acting for any account, invoke the function.",
+      "review": "Evidences that no Lambda function's resource-based policy lets everyone, or Amazon S3 acting for any account, invoke the function, blocking unauthorised public access to processing endpoints.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -911,6 +925,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
@@ -1900,7 +1928,7 @@
         "file": "tests-azure.json",
         "test": "azure-sql-public-network"
       },
-      "review": "Evidences that no Azure SQL server accepts connections from the whole internet.",
+      "review": "Evidences that no Azure SQL server accepts connections from the whole internet, blocking unauthorised public access to database endpoints.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1914,6 +1942,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         },
         {
@@ -2600,7 +2642,7 @@
         "file": "tests-github.json",
         "test": "github-members-without-2fa"
       },
-      "review": "Evidences that no organisation member signs in without a second factor or with only an insecure one.",
+      "review": "Evidences that no organisation member signs in without a second factor or with only an insecure one, protecting repository accounts against unauthorised access with multi-factor authentication.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2614,6 +2656,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         },
         {
@@ -2631,7 +2687,7 @@
         "file": "tests-github.json",
         "test": "github-org-2fa-required"
       },
-      "review": "Evidences that the organisation requires a second factor from everyone with access.",
+      "review": "Evidences that the organisation requires a second factor from everyone with access, protecting repository accounts against unauthorised access with multi-factor authentication.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2645,6 +2701,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         },
         {
@@ -2662,7 +2732,7 @@
         "file": "tests-github.json",
         "test": "github-outside-collaborators-without-2fa"
       },
-      "review": "Evidences that no outside collaborator signs in without a second factor or with only an insecure one.",
+      "review": "Evidences that no outside collaborator signs in without a second factor or with only an insecure one, protecting repository accounts against unauthorised access with multi-factor authentication.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2676,6 +2746,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         },
         {
@@ -2805,7 +2889,7 @@
         "file": "tests-github.json",
         "test": "github-secret-alerts-resolved"
       },
-      "review": "Evidences that every credential secret scanning finds committed to a repository has its alert closed within the days the operator set.",
+      "review": "Evidences that secret scanning is on and every credential it finds committed to a repository has its alert closed within the days the operator set, remediating credential leakage that could permit unauthorised access.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -2819,6 +2903,20 @@
           "edition": "2022",
           "requirements": [
             "A.5.17"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         },
         {
@@ -3096,7 +3194,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-sql-not-open-to-internet"
       },
-      "review": "Evidences that no Cloud SQL instance accepts connections from any address.",
+      "review": "Evidences that no Cloud SQL instance accepts connections from any address, blocking unauthorised public access to database endpoints.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3110,6 +3208,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         },
         {
@@ -3220,7 +3332,7 @@
         "file": "tests-google-workspace.json",
         "test": "google-workspace-all-users-2sv"
       },
-      "review": "Evidences that every active user is enrolled in 2-Step Verification.",
+      "review": "Evidences that every active user is enrolled in 2-Step Verification, protecting workspace accounts against unauthorised access with multi-factor authentication.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3234,6 +3346,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         },
         {
@@ -3564,7 +3690,7 @@
         "file": "tests-slack.json",
         "test": "slack-all-users-2fa-or-sso"
       },
-      "review": "Evidences that every active Slack member signs in with two-factor authentication or through SSO.",
+      "review": "Evidences that every active Slack member signs in with two-factor authentication or through SSO with operator-confirmed identity-provider MFA, protecting workspace accounts against unauthorised access with multi-factor authentication.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -3578,6 +3704,20 @@
           "edition": "2022",
           "requirements": [
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
           ]
         }
       ]
