@@ -239,24 +239,22 @@ test("required policies list each policy control with its requirements, status a
   const table = requiredTable(page);
   await expect(page.getByRole("heading", { name: "Required policies", exact: true })).toBeVisible();
   await expect(page.getByText("5 listed · 4 missing", { exact: true })).toBeVisible();
-  const missing = table.getByRole("row").filter({ hasText: "Access control rules" });
-  await expect(missing).toContainText("Access control policy");
-  await expect(missing).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required when the control is applicable");
+  const missing = table.getByRole("row").filter({ hasText: "Access control policy" });
+  await expect(missing).toContainText("SOC 2 · Expected by auditors · CC6.1");
+  await expect(missing).toContainText("ISO/IEC 27001 · Required when the control is applicable · A.5.15, A.8.3");
   await expect(missing).toContainText("Missing");
-  await expect(missing).toContainText("CC6.1");
-  await expect(missing).toContainText("A.5.15, A.8.3");
   await expect(missing).toContainText("No policy linked");
-  const draft = table.getByRole("row").filter({ hasText: "Incident response plan" });
+  const draft = table.getByRole("row").filter({ hasText: "Incident response policy" });
   await expect(draft).toContainText("Missing");
   await expect(draft).toContainText("Draft");
   await expect(draft).not.toContainText("In force");
   await expect(draft.getByRole("button", { name: "Link policy" })).toHaveCount(1);
   const inForce = table.getByRole("row").filter({ hasText: "Information security policy" });
   await expect(inForce.getByText("In force")).toHaveCount(1);
-  await expect(inForce).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required");
+  await expect(inForce).toContainText("SOC 2 · Expected by auditors · CC2.2");
+  await expect(inForce).toContainText("ISO/IEC 27001 · Required · A.5.1");
   const dataProtectionRow = table.getByRole("row").filter({ hasText: "Data protection policy" });
-  await expect(dataProtectionRow).toContainText("GDPR: Required when proportionate");
-  await expect(dataProtectionRow).toContainText("ART-24");
+  await expect(dataProtectionRow).toContainText("GDPR · Required when proportionate · ART-24");
   await expect(inForce).toContainText("Revision 1");
   await expect(inForce).toContainText("4 of 6");
   await expect(inForce.getByRole("button", { name: "Link policy" })).toHaveCount(0);
@@ -306,9 +304,8 @@ test("a listed policy whose starter control is not adopted is missing and adds t
   await fixture(page);
   const row = riskRow(page);
   await expect(row).toContainText("Missing");
-  await expect(row).toContainText("SOC 2: Expected by auditors · ISO/IEC 27001: Required");
-  await expect(row).toContainText("CC3.2");
-  await expect(row).toContainText("6.1.2");
+  await expect(row).toContainText("SOC 2 · Expected by auditors · CC3.2");
+  await expect(row).toContainText("ISO/IEC 27001 · Required · 6.1.2");
   await expect(row.getByRole("button", { name: "Link policy" })).toHaveCount(0);
   const add = row.getByRole("button", { name: "Add control", exact: true });
   await add.click();
@@ -402,7 +399,7 @@ test("the required table needs no sideways scroll and keeps every action in view
 
 test("linking a policy from a missing row records the link and the row reads in force", async ({ page }) => {
   const { links } = await fixture(page);
-  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control rules" });
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await row.getByRole("button", { name: "Link policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy" });
   await expect(drawer).toBeVisible();
@@ -421,7 +418,7 @@ test("linking a policy from a missing row records the link and the row reads in 
 
 test("the drawer opened from a row names its control before that control's page is loaded", async ({ page }) => {
   const { links } = await fixture(page, { pagedControls: true });
-  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control rules" });
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await row.getByRole("button", { name: "Link policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy" });
   await expect(drawer.getByRole("button", { name: "Load more controls" })).toBeVisible();
@@ -436,7 +433,7 @@ test("the drawer opened from a row names its control before that control's page 
 test("the policy picker offers every policy, not only the ones the register has loaded", async ({ page }) => {
   await fixture(page, { pagedPolicies: true });
   await expect(page.getByRole("table", { name: "Policies", exact: true })).not.toContainText(changePolicy.title);
-  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control rules" });
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
   await row.getByRole("button", { name: "Link policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link policy" });
   await drawer.getByRole("button", { name: /^Policy/ }).click();
