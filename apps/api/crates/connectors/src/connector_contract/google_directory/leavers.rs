@@ -5,8 +5,8 @@
 //!
 //! A person is matched to an account by work email, the one field both hold: the person's work
 //! email against the account's primary email and its aliases, without regard to case. An account
-//! can only count against one person, so an email that more than one person or account holds
-//! decides nothing.
+//! can only count against one person, so an account that more than one person of the roster
+//! reaches, or an email that more than one account holds, decides nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,7 +46,7 @@ pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
         checks: "Reads every user of the tenant and the latest people roster an HR connector read, and matches each person the roster records as having left to the account whose primary email or one of whose aliases is their work email, without regard to case. An account that can still sign in counts against the person once their end date plus the operator's grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
         passes_when: "The user list and the roster were read in full, and every person who left has no account or a suspended or archived one, or is not due yet, with at least one person judged.",
         fails_when: "A person who left still has an account that can sign in after their end date plus the grace days.",
-        insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an account that can still sign in while the grace days are not set, their end date is not recorded, or their work email belongs to more than one person or account.",
+        insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a roster, or the latest roster was not read in full. Also when a person who left has no work email recorded, or has an account that can still sign in while the grace days are not set, their end date is not recorded, or their account is reached by more than one person on the roster, or their work email by more than one account.",
     }],
 };
 
@@ -71,7 +71,8 @@ pub enum Standing {
     NoEndDate,
     /// The roster records no work email, so no account can be matched to the person.
     NoWorkEmail,
-    /// More than one person on the roster, or more than one account, holds the work email.
+    /// More than one account holds the work email, or more than one person on the roster reaches
+    /// the account, through its primary email or an alias.
     Ambiguous,
 }
 
@@ -159,10 +160,13 @@ pub fn evaluate<'a>(
             accounts.entry(address).or_default().push(user);
         }
     }
-    let mut holders: BTreeMap<String, usize> = BTreeMap::new();
+    // How many people of the roster reach each account, through any of its addresses.
+    let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
     for person in people {
-        if let Some(key) = person.key(MatchKey::WorkEmail) {
-            *holders.entry(key).or_default() += 1;
+        if let Some(key) = person.key(MatchKey::WorkEmail)
+            && let Some([account]) = accounts.get(&key).map(Vec::as_slice)
+        {
+            *holders.entry(account.user_id.as_str()).or_default() += 1;
         }
     }
     let mut leavers: Vec<Leaver<'a>> = people
@@ -191,7 +195,13 @@ pub fn evaluate<'a>(
                 None => Standing::NoAccount,
                 Some(account) if account.suspended => Standing::Suspended,
                 Some(account) if account.archived => Standing::Archived,
-                Some(_) if holders.get(&key).copied().unwrap_or_default() > 1 => {
+                Some(account)
+                    if holders
+                        .get(account.user_id.as_str())
+                        .copied()
+                        .unwrap_or_default()
+                        > 1 =>
+                {
                     Standing::Ambiguous
                 }
                 Some(_) => match (person.end_date, grace) {
@@ -320,7 +330,7 @@ fn leaver_fact(
         Standing::Ambiguous => (
             "Undecided",
             format!(
-                "{name} left {left}. More than one person on the roster or more than one account has this email, so no account can be matched to them alone."
+                "{name} left {left}. More than one account has this email, or more than one person on the roster reaches the account, so no account can be matched to them alone."
             ),
         ),
     };

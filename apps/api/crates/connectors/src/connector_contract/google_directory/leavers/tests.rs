@@ -301,6 +301,21 @@ fn a_work_email_that_is_an_alias_of_an_account_is_matched_to_that_account() {
     }
 }
 
+/// Dana left and was hired again under a new email, and her old email stayed on her new account
+/// as an alias: the account is not the leaver's alone, so it decides nothing for her.
+#[test]
+fn an_account_another_person_on_the_roster_reaches_is_not_the_leavers_alone() {
+    let mut rehired = account("7", "dana.ross@northwind.example", false, false);
+    rehired.aliases = vec!["dana@northwind.example".to_owned()];
+    let people = vec![
+        leaver("w-dana-old", Some("dana@northwind.example"), Some(ago(400))),
+        employee("w-dana", "dana.ross@northwind.example"),
+    ];
+    let result = check(vec![rehired], people, Some(14));
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(fact(&result, "leaver-w-dana-old").unwrap().0, "Undecided");
+}
+
 #[test]
 fn a_person_who_cannot_be_matched_to_one_account_is_undecided_and_a_failure_still_stands() {
     let users = vec![
