@@ -164,13 +164,14 @@ impl RunSettings {
     }
 }
 
-/// Every result of one run, ready to record. The rules that judge with the operator's settings
-/// use `settings`, which the run read before it started and each of their results records.
-pub async fn collect(
+/// Every result of one run, ready to record, along with any installation-level failure before any
+/// repository or organization was read (so connection health keeps `Authentication` separate from
+/// missing permissions).
+pub(crate) async fn collect_with_status(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
-) -> Vec<CheckResult> {
+) -> (Option<SourceError>, Vec<CheckResult>) {
     let started_at = Utc::now();
     let transport = connection.transport();
     let described = match connection.credentials() {
@@ -182,6 +183,7 @@ pub async fn collect(
         }
         Err(error) => Err(error),
     };
+    let installation_error = described.as_ref().err().copied();
     let workspace = connection.workspace();
     let mut results = Vec::new();
     for repository in repositories {
@@ -255,7 +257,17 @@ pub async fn collect(
             .await,
         );
     }
-    results
+    (installation_error, results)
+}
+
+/// Every result of one run, ready to record. The rules that judge with the operator's settings
+/// use `settings`, which the run read before it started and each of their results records.
+pub async fn collect(
+    connection: &Connection,
+    repositories: &[SelectedRepository],
+    settings: &RunSettings,
+) -> Vec<CheckResult> {
+    collect_with_status(connection, repositories, settings).await.1
 }
 
 /// Every organization rule's result on the installation's organization, in

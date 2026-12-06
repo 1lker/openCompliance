@@ -930,7 +930,10 @@ impl Synthetic {
     }
 }
 
-async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> Json<Value> {
+async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> Response {
+    if let Some(status) = source.answer(format!("/app/installations/{id}")) {
+        return status.into_response();
+    }
     let (account, accepted) =
         source.with(|github| (github.account.clone(), github.accepted.clone()));
     Json(json!({
@@ -938,6 +941,7 @@ async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> J
         "account": account,
         "permissions": accepted,
     }))
+    .into_response()
 }
 
 async fn token(State(source): State<Synthetic>, Json(request): Json<Value>) -> Response {
@@ -3409,6 +3413,122 @@ async fn a_run_disconnected_while_github_was_read_records_nothing() {
             .await
             .unwrap();
     assert_eq!(recorded, 0);
+    test.server.abort();
+}
+
+async fn github_inventory_health(router: &Router, cookie: &str) -> (String, Value) {
+    let (status, inventory) =
+        call(router, cookie, Method::GET, "/api/connectors/inventory", None).await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    let github = inventory["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "github")
+        .unwrap_or_else(|| panic!("github missing from inventory: {inventory}"));
+    (
+        github["health"].as_str().unwrap().to_owned(),
+        github["healthReason"].clone(),
+    )
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn run_now_records_connection_health_on_success_failure_and_recovery() {
+    let source = Synthetic::new(&EVERY);
+    let test = harness(&source).await;
+
+    // Before any action runs, the connection is unchecked.
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("unchecked".to_owned(), Value::Null)
+    );
+
+    // Full success records healthy with no failure reason.
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    // Partial missing permission records degraded with missing_permission.
+    source.with(|github| {
+        github.accepted.remove(rules::VULNERABILITY_ALERTS);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("degraded".to_owned(), json!("missing_permission"))
+    );
+
+    // Removed installation (404) records failing with missing_permission.
+    let installation_path = format!("/app/installations/{INSTALLATION_ID}");
+    source.with(|github| {
+        github
+            .refused
+            .insert(installation_path.clone(), StatusCode::NOT_FOUND);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("failing".to_owned(), json!("missing_permission"))
+    );
+
+    // Refused credentials (401) records failing with null reason (distinct from missing_permission).
+    source.with(|github| {
+        github
+            .refused
+            .insert(installation_path.clone(), StatusCode::UNAUTHORIZED);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("failing".to_owned(), Value::Null)
+    );
+
+    // Rate limited (429) records degraded with rate_limit.
+    source.with(|github| {
+        github
+            .refused
+            .insert(installation_path.clone(), StatusCode::TOO_MANY_REQUESTS);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("degraded".to_owned(), json!("rate_limit"))
+    );
+
+    // Restoring access and running tests again recovers health to healthy.
+    source.with(|github| {
+        github.refused.remove(&installation_path);
+        github
+            .accepted
+            .insert(rules::VULNERABILITY_ALERTS.to_owned(), "read".to_owned());
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
     test.server.abort();
 }
 
