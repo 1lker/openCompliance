@@ -751,6 +751,21 @@ test("each mapped control names its owner or says it has none, in three layers o
   }
 });
 
+test("a mapped control whose owner left the workspace says so, on a narrow row as on a wide one", { tag: "@matrix" }, async ({ page }) => {
+  const view = judgedGaps();
+  for (const item of view.requirements) {
+    if (item.identifier !== "A.5.15") continue;
+    item.controls = item.controls.map((mapped) => ({ ...mapped, owner: { ...owner, active: false } }));
+  }
+  await openJudgedIso(page);
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: view }));
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const detail = page.getByRole("region", { name: /A\.5\.15 Access control/ });
+  const row = detail.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) });
+  await expect(row).toContainText("Priya Shah");
+  await expect(row).toContainText("Left the workspace");
+});
+
 test("the frameworks list keeps every heading, action and readiness figure whole, in three layers when narrow", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   const figure = { ...isoReadiness().figure, met: 0, applicable: 33, percent: 0, notMet: 33 };

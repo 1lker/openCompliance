@@ -29,7 +29,7 @@ import { FreshnessText } from "../ui/status/FreshnessText";
 import { PinnedChecksText } from "../ui/status/PinnedChecksText";
 import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
-import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
+import { NO_OWNER_LABEL, Person, personName, personStatus } from "../ui/Person";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import "./framework-packs.css";
@@ -144,6 +144,7 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
                   <Fact>{applicability(control.applicability)}</Fact>
                   <Fact>mapped <CheckTimestamp value={control.mappedAt} /></Fact>
                   <Fact>{control.owner ? `Owned by ${personName(control.owner)}` : NO_OWNER_LABEL}</Fact>
+                  {personStatus(control.owner) && <Fact>{personStatus(control.owner)}</Fact>}
                 </Text>
                 <ControlEvidenceText control={control} inline />
               </VStack>
