@@ -197,3 +197,30 @@ test("changing only the scope to push results asks before the form is closed", a
   await expect(drawer).toBeHidden();
   await expect(discard).toHaveCount(0);
 });
+
+test("the custom rules a new token reports for are named in the register, then and after a reload", async ({ page }) => {
+  await signIn(page);
+  const writes = await mockTokens(page, [backups, rotation]);
+  await mockRules(page, () => ({ rules: [backups, rotation], nextAfter: null }));
+  const drawer = await openPushForm(page, "Backup script");
+  await ruleBox(drawer, backups).check();
+  await ruleBox(drawer, rotation).check();
+  await drawer.getByRole("button", { name: "Create API token" }).click();
+  const valueDialog = page.getByRole("alertdialog", { name: "New API token" });
+  await valueDialog.getByRole("checkbox", { name: "I stored this API token" }).check();
+  await valueDialog.getByRole("button", { name: "Done" }).click();
+  await expect(valueDialog).toBeHidden();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ scopes: ["push_results"], customRules: [backups.id, rotation.id] });
+
+  const row = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Backup script" });
+  await expect(row).toContainText(backups.title);
+  await expect(row).toContainText(rotation.title);
+
+  // The register the server answers next carries the same rules.
+  await page.reload();
+  const reloaded = page.getByRole("table", { name: "API tokens" }).getByRole("row").filter({ hasText: "Backup script" });
+  await expect(reloaded).toContainText(backups.title);
+  await expect(reloaded).toContainText(rotation.title);
+  expect(writes).toHaveLength(1);
+});
