@@ -684,14 +684,18 @@ fn try_match_auth_scheme(input: &str, start: usize) -> Option<(usize, String)> {
 }
 
 fn try_match_cookie_kv(input: &str, start: usize) -> Option<(usize, String)> {
+    const COOKIE_PREFIXES: [&str; 5] = [
+        "__host-oc_session=",
+        "oc_loopback_session=",
+        "__host-oc_oidc_flow=",
+        "oc_loopback_oidc_flow=",
+        "oc_session=",
+    ];
     let rest = &input[start..];
-    let name_len = if starts_with_ignore_ascii_case(rest, "__host-oc_session=") {
-        "__host-oc_session=".len()
-    } else if starts_with_ignore_ascii_case(rest, "oc_session=") {
-        "oc_session=".len()
-    } else {
-        return None;
-    };
+    let name_len = COOKIE_PREFIXES
+        .iter()
+        .find(|prefix| starts_with_ignore_ascii_case(rest, prefix))?
+        .len();
     if rest[name_len..].starts_with("[REDACTED") {
         return None;
     }

@@ -252,7 +252,7 @@ fn json_and_text_logs_emit_structured_fields_and_span_request_id() {
         span.in_scope(|| {
             tracing::warn!(
                 status = 503u16,
-                detail = "line one\n\"quoted\" İlker",
+                detail = "line one\n\"quoted\" café",
                 "Readiness degraded"
             );
         });
@@ -277,7 +277,7 @@ fn json_and_text_logs_emit_structured_fields_and_span_request_id() {
     assert_eq!(json_lines[1]["message"], "Readiness degraded");
     assert_eq!(json_lines[1]["request_id"], request_id);
     assert_eq!(json_lines[1]["status"], 503);
-    assert_eq!(json_lines[1]["detail"], "line one\n\"quoted\" İlker");
+    assert_eq!(json_lines[1]["detail"], "line one\n\"quoted\" café");
 
     let text_lines: Vec<&str> = text_sink.text().lines().collect();
     assert_eq!(text_lines.len(), 2);
@@ -420,6 +420,9 @@ fn redacting_logger_scrubs_provider_secrets_codes_tokens_and_evidence_bodies() {
             fixtures.session_token
         );
         tracing::warn!(
+            "App cookies oc_loopback_session=shortLoopbackSessionVal86 __Host-oc_oidc_flow=shortOidcFlowVal86 oc_loopback_oidc_flow=shortLoopbackOidcVal86"
+        );
+        tracing::warn!(
             api_token = %fixtures.api_token,
             "Token rejected: {} secret={}",
             fixtures.api_token,
@@ -445,6 +448,16 @@ fn redacting_logger_scrubs_provider_secrets_codes_tokens_and_evidence_bodies() {
 
     assert_no_secrets_leaked("json logs", &json_text, &secrets);
     assert_no_secrets_leaked("text logs", &text_output, &secrets);
+    for short_cookie in [
+        "shortLoopbackSessionVal86",
+        "shortOidcFlowVal86",
+        "shortLoopbackOidcVal86",
+    ] {
+        assert!(
+            !json_text.contains(short_cookie) && !text_output.contains(short_cookie),
+            "short app cookie value leaked: {short_cookie}"
+        );
+    }
 
     let parsed: Vec<Value> = json_text
         .lines()
@@ -833,6 +846,16 @@ async fn end_to_end_flows_never_emit_provider_secrets_codes_tokens_or_evidence_b
 
     assert_no_secrets_leaked("json logs", &json_text, &secrets);
     assert_no_secrets_leaked("text logs", &text_output, &secrets);
+    for short_cookie in [
+        "shortLoopbackSessionVal86",
+        "shortOidcFlowVal86",
+        "shortLoopbackOidcVal86",
+    ] {
+        assert!(
+            !json_text.contains(short_cookie) && !text_output.contains(short_cookie),
+            "short app cookie value leaked: {short_cookie}"
+        );
+    }
     assert_no_secrets_leaked("raw tracing events", &raw_output, &secrets);
     assert_no_secrets_leaked("prometheus metrics", &metrics_text, &secrets);
     assert!(
