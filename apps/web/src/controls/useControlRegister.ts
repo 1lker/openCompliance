@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { matchesEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import type { ReviewFilter } from "./reviewFilter";
+import { confirmWriteScope, readAfterReplay } from "./revisionWrites";
 import {
   CONTROL_REQUEST_TIMEOUT_MS,
   ControlScopeError,
@@ -245,19 +246,11 @@ export function useControlRegister(
     return latest;
   }
 
-  async function confirmWriteScope(controlId: string | undefined, signal: AbortSignal) {
-    try {
-      if (controlId) {
-        const current = await readLatest(controlId, signal);
-        if (!signal.aborted) rememberControl(current);
-      } else {
-        await listControls(access, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
-      }
-      return !signal.aborted;
-    } catch (failure) {
-      if (!signal.aborted && !handleHistoryError(failure)) recheckScope();
-      return false;
-    }
+  function confirmScope(controlId: string | undefined, signal: AbortSignal) {
+    const onLost = (failure: unknown) => { if (!handleHistoryError(failure)) recheckScope(); };
+    return controlId
+      ? confirmWriteScope((readSignal) => readLatest(controlId, readSignal), signal, { onRead: rememberControl, onLost })
+      : confirmWriteScope((readSignal) => listControls(access, null, AbortSignal.any([readSignal, AbortSignal.timeout(10_000)])), signal, { onLost });
   }
 
   async function persist(
@@ -274,7 +267,7 @@ export function useControlRegister(
       return result;
     } catch (failure) {
       if (signal.aborted || handleAccessError(failure)) return;
-      if (failure instanceof ApiError && failure.status === 404 && !(await confirmWriteScope(controlId, signal))) return;
+      if (failure instanceof ApiError && failure.status === 404 && !(await confirmScope(controlId, signal))) return;
       throw failure;
     }
   }
@@ -285,9 +278,8 @@ export function useControlRegister(
     pendingReceipt.current = true;
     setReceiptRefresh({ kind: "loading", receipt });
     try {
-      const latest = await readLatest(receipt.id, signal);
+      const latest = await readAfterReplay((readSignal) => readLatest(receipt.id, readSignal), receipt, signal);
       if (signal.aborted) return;
-      if (latest.revision < receipt.revision) throw new Error("Latest revision is older than the saved receipt");
       rememberControl(latest);
       onCurrent(latest);
       setReceiptRefresh(undefined);

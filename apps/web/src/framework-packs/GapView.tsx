@@ -36,6 +36,7 @@ import { useActionToast } from "../ui/feedback";
 import { Mark } from "../ui/marks/Mark";
 import { workspaceHref } from "../routes/paths";
 import { useRecordTitle } from "../ui/documentTitle";
+import { controlHref } from "../controls/links";
 
 type Filter = "all" | "no_control" | "mapped";
 
@@ -130,7 +131,7 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             key: "title", header: "Control",
             renderCell: (control) => (
               <VStack gap={1}>
-                <Text type="body"><Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link></Text>
+                <Text type="body"><Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link></Text>
                 <Text type="supporting">
                   {applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} />
                   {" · "}{control.owner ? `Owned by ${personName(control.owner)}` : NO_OWNER_LABEL}
@@ -144,7 +145,7 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
             key: "title", header: "Control",
             renderCell: (control) => (
               <VStack gap={1}>
-                <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
+                <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
                 <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} /></Text>
               </VStack>
             ),

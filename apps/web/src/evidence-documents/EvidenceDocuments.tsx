@@ -243,6 +243,17 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
   const stale = (list.kind === "ready" && list.stale) || (vm.detail.kind === "ready" && vm.detail.stale);
 
+  const detailPanel = (
+    <DocumentDetailPanel
+      detail={vm.detail}
+      isStorageSetUp={storageSetUp !== false}
+      isLoadingMoreVersions={vm.loadingMoreVersions}
+      onBack={() => vm.select(null)}
+      onRetry={vm.reloadDetail}
+      onLoadMoreVersions={() => void vm.loadMoreVersions()}
+      onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}
+    />
+  );
   let body;
   if (list.kind === "loading") {
     body = <DocumentsSkeleton />;
@@ -257,7 +268,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       />
     );
   } else if (list.value.total === 0 && !filtered) {
-    body = storageSetUp === false ? null : (
+    // A document link says what became of the document it names, even when the workspace has none.
+    body = vm.selectedId !== null ? detailPanel : storageSetUp === false ? null : (
       <EmptyState
         title="No documents yet"
         description="Upload a policy, report or other evidence file. It is stored privately with its SHA-256 hash and every later version."
@@ -267,7 +279,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   } else {
     const { value } = list;
     body = (
-      <div className={`documents-layout${vm.selectedId ? " has-selection" : ""}`}>
+      <div className={`documents-layout${vm.selectedId !== null ? " has-selection" : ""}`}>
         <VStack gap={3} className="documents-list">
           <HStack gap={3} wrap="wrap" vAlign="end" className="documents-filters">
             <TextInput
@@ -305,15 +317,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             <Button label="Load more" variant="secondary" isLoading={vm.loadingMore} onClick={() => void vm.loadMore()} />
           )}
         </VStack>
-        <DocumentDetailPanel
-          detail={vm.detail}
-          isStorageSetUp={storageSetUp !== false}
-          isLoadingMoreVersions={vm.loadingMoreVersions}
-          onBack={() => vm.select(null)}
-          onRetry={vm.reloadDetail}
-          onLoadMoreVersions={() => void vm.loadMoreVersions()}
-          onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}
-        />
+        {detailPanel}
       </div>
     );
   }

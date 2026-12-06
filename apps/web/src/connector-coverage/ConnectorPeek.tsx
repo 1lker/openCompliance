@@ -12,6 +12,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Region } from "../ui/Region";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
+import { controlHref } from "../controls/links";
 import { COUNTED_TEST } from "./counting";
 import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
@@ -22,7 +23,7 @@ function Controls({ test }: { test: CoverageTest }) {
       <VStack gap={1} as="ul">
         {test.intendedControls.map((control) => (
           <li key={control.controlId}>
-            <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
+            <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
           </li>
         ))}
       </VStack>
