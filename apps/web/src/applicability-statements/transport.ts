@@ -162,13 +162,26 @@ export function listStatements(access: WorkspaceAccess, before: string | null, s
   return listProgramRecords(statementsPath, "statements", decodeStatement, access, before, signal);
 }
 
-export async function listStatementControls(
-  access: WorkspaceAccess, selected: Statement, before: string | null, acceptedBefore: number, signal: AbortSignal,
-) {
+export type StatementDetailPage = {
+  statement: Statement;
+  items: Array<StatementEntry & { id: string }>;
+  nextBefore: string | null;
+};
+
+/** Reads one statement's header and a page of its pinned controls directly by statement ID. */
+export async function readStatementDetailPage(
+  access: WorkspaceAccess, statementId: string, before: string | null, acceptedBefore: number, signal: AbortSignal,
+  expected?: Statement,
+): Promise<StatementDetailPage> {
+  if (!isProgramRecordId(statementId)) throw new ControlScopeError();
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
-  const { payload, status } = await requestControlResponse(`${statementsPath}/${encodeURIComponent(selected.id)}${query}`, access, { signal });
+  const { payload, status } = await requestControlResponse(`${statementsPath}/${encodeURIComponent(statementId)}${query}`, access, { signal });
   if (status !== 200) throw new ControlScopeError();
-  return decodeStatementControlPage(payload, selected, before, acceptedBefore);
+  const statement = decodeStatement(record(payload).statement);
+  if (statement.id !== statementId) throw new ControlScopeError();
+  const reference = expected ?? statement;
+  const page = decodeStatementControlPage(payload, reference, before, acceptedBefore);
+  return { statement, ...page };
 }
 
 export function decodeStatementControlPage(payload: unknown, selected: Statement, before: string | null, acceptedBefore: number) {

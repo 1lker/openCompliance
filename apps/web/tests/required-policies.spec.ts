@@ -146,6 +146,8 @@ type Options = {
   retired?: boolean;
   /** The required policies answer once this settles. */
   requiredHeld?: Promise<void>;
+  /** The first required-policies read fails so the error banner and Retry path can be tested. */
+  requiredFailsOnce?: boolean;
   /** Mocks the starter template catalog so missing and unadopted rows offer `Use template`. */
   templates?: boolean;
 };
@@ -178,8 +180,13 @@ async function fixture(page: Page, options: Options = {}) {
       ? { access: actor, policies: [change], nextBefore: null }
       : { access: actor, policies: [developmentPolicy], nextBefore: developmentPolicy.id } });
   });
+  let requiredFailures = options.requiredFailsOnce ? 1 : 0;
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, async (route) => {
     await options.requiredHeld;
+    if (requiredFailures > 0) {
+      requiredFailures -= 1;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
     return route.fulfill({ json: { access: actor, required, notAdopted, nextAfter: null } });
   });
   if (options.templates) {
@@ -504,4 +511,13 @@ test("a policy shows the controls it supports with their requirements and keeps 
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("a failed required-policies load shows a titled error banner and Retry loads the table", async ({ page }) => {
+  await fixture(page, { requiredFailsOnce: true });
+  const region = page.getByRole("region", { name: "Required policies", exact: true });
+  await expect(region.getByRole("alert").getByRole("heading", { level: 3 })).toBeVisible();
+  await region.getByRole("button", { name: "Retry", exact: true }).click();
+  const row = requiredTable(page).getByRole("row").filter({ hasText: "Access control policy" });
+  await expect(row.getByRole("button", { name: "Link policy", exact: true })).toBeVisible();
 });

@@ -2,28 +2,35 @@
 //! insufficient evidence for every test, plus paging and permission-denied cases.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use chrono::Utc;
+use chrono::{DateTime, TimeZone, Utc};
 use tokio::time::Instant;
 
 use super::{
     PasswordStandard, collect,
+    essential_eight_constants::EssentialEightParameters,
     rules::{self},
     source::{
-        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
-        BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
-        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
-        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
-        RecorderLastStatus, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule,
-        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
+        AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
+        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        DbInstance, DbResource, Domain, Ec2Instance, FileSystem, FunctionUrl, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        LogEventsPage, LogGroup, ManagedInstance, ManagedPolicy, ManagementEvents,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        ReplicationGroup, RestoreJob, S3Bucket, S3ObjectLockRead, SecurityGroupRule,
+        SecurityHubControlStatus, SecurityHubRuntimeFinding, Snapshots, Source, SsmAssociation,
+        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Workgroup,
     },
 };
 
+mod essential_eight;
+mod essential_eight_backup_r2;
 mod resources;
 mod storage;
 use crate::connector_contract::{
@@ -38,6 +45,9 @@ const REGIONAL: &str = "arn:aws:cloudtrail:eu-west-1:111122223333:trail/eu-only"
 
 type Answer<T> = Result<T, CallError>;
 type DbPage = Answer<Page<DbResource>>;
+type InventoryEntry = BTreeMap<String, String>;
+type InventoryKey = (String, String, String, Option<String>);
+type InventoryAnswers = HashMap<InventoryKey, Answer<Page<InventoryEntry>>>;
 
 #[derive(Clone)]
 struct Fake {
@@ -116,6 +126,35 @@ struct Fake {
     recovery_points: HashMap<(String, String, Option<String>), Answer<Page<RecoveryPoint>>>,
     /// Redshift Serverless workgroups by Region and page token.
     workgroups: HashMap<(String, Option<String>), Answer<Page<Workgroup>>>,
+    /// Fixed UTC wall clock for deterministic Essential Eight SLA and lock-date assertions.
+    now_utc: DateTime<Utc>,
+    ec2_instances: HashMap<(String, Option<String>), Answer<Page<Ec2Instance>>>,
+    inspector_account_status: HashMap<String, Answer<InspectorAccountStatus>>,
+    inspector_findings: HashMap<(String, Option<String>), Answer<Page<InspectorFinding>>>,
+    inspector_coverage: HashMap<(String, Option<String>), Answer<Page<InspectorCoveredResource>>>,
+    inspector_configuration: HashMap<String, Answer<InspectorConfiguration>>,
+    backup_vault_details: HashMap<(String, String), Answer<BackupVaultDetails>>,
+    backup_vault_access_policy: HashMap<(String, String), Answer<Option<String>>>,
+    backup_plan_ids: HashMap<(String, Option<String>), Answer<Page<String>>>,
+    backup_plans: HashMap<(String, String), Answer<BackupPlan>>,
+    backup_selection_ids: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    backup_selections: HashMap<(String, String, String), Answer<BackupSelection>>,
+    protected_resources: HashMap<(String, Option<String>), Answer<Page<ProtectedResource>>>,
+    backup_jobs: HashMap<(String, Option<String>), Answer<Page<BackupJob>>>,
+    restore_jobs: HashMap<(String, Option<String>), Answer<Page<RestoreJob>>>,
+    managed_instances: HashMap<(String, Option<String>), Answer<Page<ManagedInstance>>>,
+    inventory_entries: InventoryAnswers,
+    compliance_items: HashMap<(String, String, Option<String>), Answer<Page<SsmComplianceItem>>>,
+    ssm_associations: HashMap<(String, Option<String>), Answer<Page<SsmAssociation>>>,
+    describe_ssm_association: HashMap<(String, String), Answer<SsmAssociation>>,
+    ssm_parameters: HashMap<(String, String), Answer<Option<String>>>,
+    log_groups: HashMap<(String, Option<String>), Answer<Page<LogGroup>>>,
+    has_log_events: HashMap<(String, String, Option<String>), Answer<LogEventsPage>>,
+    s3_buckets: HashMap<Option<String>, Answer<Page<S3Bucket>>>,
+    s3_object_lock: HashMap<String, Answer<S3ObjectLockRead>>,
+    security_hub_runtime_controls: HashMap<String, Answer<Vec<SecurityHubControlStatus>>>,
+    security_hub_runtime_findings:
+        HashMap<(String, Option<String>), Answer<Page<SecurityHubRuntimeFinding>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -447,7 +486,35 @@ fn healthy() -> Fake {
         backup_vaults: HashMap::new(),
         recovery_points: HashMap::new(),
         workgroups: HashMap::new(),
+        now_utc: Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap(),
+        ec2_instances: HashMap::new(),
+        inspector_account_status: HashMap::new(),
+        inspector_findings: HashMap::new(),
+        inspector_coverage: HashMap::new(),
+        inspector_configuration: HashMap::new(),
+        backup_vault_details: HashMap::new(),
+        backup_vault_access_policy: HashMap::new(),
+        backup_plan_ids: HashMap::new(),
+        backup_plans: HashMap::new(),
+        backup_selection_ids: HashMap::new(),
+        backup_selections: HashMap::new(),
+        protected_resources: HashMap::new(),
+        backup_jobs: HashMap::new(),
+        restore_jobs: HashMap::new(),
+        managed_instances: HashMap::new(),
+        inventory_entries: HashMap::new(),
+        compliance_items: HashMap::new(),
+        ssm_associations: HashMap::new(),
+        describe_ssm_association: HashMap::new(),
+        ssm_parameters: HashMap::new(),
+        log_groups: HashMap::new(),
+        has_log_events: HashMap::new(),
+        s3_buckets: HashMap::new(),
+        s3_object_lock: HashMap::new(),
+        security_hub_runtime_controls: HashMap::new(),
+        security_hub_runtime_findings: HashMap::new(),
     };
+    essential_eight::healthy_account(&mut fake);
     for region in regions() {
         healthy_rds(&mut fake, &region);
         fake.trails
@@ -494,6 +561,7 @@ fn healthy() -> Fake {
             .insert(region.clone(), Ok(BlockPublicAccess::BlockNewSharing));
         resources::healthy_region(&mut fake, &region);
         storage::healthy_region(&mut fake, &region);
+        essential_eight::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -766,6 +834,197 @@ impl Source for Fake {
             &(region.to_owned(), domain.to_owned()),
         )
     }
+    async fn ec2_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<Ec2Instance>> {
+        get(&self.ec2_instances, &(region.to_owned(), token))
+    }
+    async fn inspector_account_status(&self, region: &str) -> Answer<InspectorAccountStatus> {
+        get(&self.inspector_account_status, &region.to_owned())
+    }
+    async fn inspector_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorFinding>> {
+        get(&self.inspector_findings, &(region.to_owned(), token))
+    }
+    async fn inspector_coverage(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorCoveredResource>> {
+        get(&self.inspector_coverage, &(region.to_owned(), token))
+    }
+    async fn inspector_configuration(&self, region: &str) -> Answer<InspectorConfiguration> {
+        get(&self.inspector_configuration, &region.to_owned())
+    }
+    async fn backup_vault_details(&self, region: &str, vault: &str) -> Answer<BackupVaultDetails> {
+        get(
+            &self.backup_vault_details,
+            &(region.to_owned(), vault.to_owned()),
+        )
+    }
+    async fn backup_vault_access_policy(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Answer<Option<String>> {
+        get(
+            &self.backup_vault_access_policy,
+            &(region.to_owned(), vault.to_owned()),
+        )
+    }
+    async fn backup_plan_ids(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        get(&self.backup_plan_ids, &(region.to_owned(), token))
+    }
+    async fn backup_plan(&self, region: &str, plan_id: &str) -> Answer<BackupPlan> {
+        get(&self.backup_plans, &(region.to_owned(), plan_id.to_owned()))
+    }
+    async fn backup_selection_ids(
+        &self,
+        region: &str,
+        plan_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.backup_selection_ids,
+            &(region.to_owned(), plan_id.to_owned(), token),
+        )
+    }
+    async fn backup_selection(
+        &self,
+        region: &str,
+        plan_id: &str,
+        selection_id: &str,
+    ) -> Answer<BackupSelection> {
+        get(
+            &self.backup_selections,
+            &(
+                region.to_owned(),
+                plan_id.to_owned(),
+                selection_id.to_owned(),
+            ),
+        )
+    }
+    async fn protected_resources(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ProtectedResource>> {
+        get(&self.protected_resources, &(region.to_owned(), token))
+    }
+    async fn backup_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<BackupJob>> {
+        get(&self.backup_jobs, &(region.to_owned(), token))
+    }
+    async fn restore_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<RestoreJob>> {
+        get(&self.restore_jobs, &(region.to_owned(), token))
+    }
+    async fn managed_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ManagedInstance>> {
+        get(&self.managed_instances, &(region.to_owned(), token))
+    }
+    async fn inventory_entries(
+        &self,
+        region: &str,
+        instance_id: &str,
+        type_name: &str,
+        token: Option<String>,
+    ) -> Answer<Page<BTreeMap<String, String>>> {
+        get(
+            &self.inventory_entries,
+            &(
+                region.to_owned(),
+                instance_id.to_owned(),
+                type_name.to_owned(),
+                token,
+            ),
+        )
+    }
+    async fn compliance_items(
+        &self,
+        region: &str,
+        compliance_type: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmComplianceItem>> {
+        get(
+            &self.compliance_items,
+            &(region.to_owned(), compliance_type.to_owned(), token),
+        )
+    }
+    async fn ssm_associations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmAssociation>> {
+        get(&self.ssm_associations, &(region.to_owned(), token))
+    }
+    async fn describe_ssm_association(
+        &self,
+        region: &str,
+        association_id: &str,
+    ) -> Answer<SsmAssociation> {
+        get(
+            &self.describe_ssm_association,
+            &(region.to_owned(), association_id.to_owned()),
+        )
+    }
+    async fn ssm_parameter(&self, region: &str, name: &str) -> Answer<Option<String>> {
+        get(&self.ssm_parameters, &(region.to_owned(), name.to_owned()))
+    }
+    async fn log_groups(&self, region: &str, token: Option<String>) -> Answer<Page<LogGroup>> {
+        get(&self.log_groups, &(region.to_owned(), token))
+    }
+    async fn has_log_events(
+        &self,
+        region: &str,
+        log_group: &str,
+        _start_ms: i64,
+        _end_ms: i64,
+        token: Option<String>,
+    ) -> Answer<LogEventsPage> {
+        get(
+            &self.has_log_events,
+            &(region.to_owned(), log_group.to_owned(), token),
+        )
+    }
+    async fn s3_buckets(&self, token: Option<String>) -> Answer<Page<S3Bucket>> {
+        get(&self.s3_buckets, &token)
+    }
+    async fn s3_object_lock(
+        &self,
+        bucket: &str,
+        _bucket_region: Option<&str>,
+    ) -> Answer<S3ObjectLockRead> {
+        get(&self.s3_object_lock, &bucket.to_owned())
+    }
+    async fn security_hub_runtime_controls(
+        &self,
+        region: &str,
+    ) -> Answer<Vec<SecurityHubControlStatus>> {
+        get(&self.security_hub_runtime_controls, &region.to_owned())
+    }
+    async fn security_hub_runtime_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubRuntimeFinding>> {
+        get(
+            &self.security_hub_runtime_findings,
+            &(region.to_owned(), token),
+        )
+    }
+    fn account_id(&self) -> &str {
+        ACCOUNT
+    }
+    fn utc_now(&self) -> DateTime<Utc> {
+        self.now_utc
+    }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
     }
@@ -800,8 +1059,23 @@ fn settle(
 
 /// Runs every test and returns the settled outcome and coverage of one rule.
 async fn settled(fake: &Fake, rule: RuleIdentity) -> (Outcome, CoverageState, Vec<CoverageReason>) {
-    let evaluations =
-        collect::run_all(fake, &regions(), &PasswordStandard::default(), lease()).await;
+    settled_with(fake, rule, &essential_eight::healthy_params()).await
+}
+
+/// Runs every test with explicit Essential Eight operator parameters.
+async fn settled_with(
+    fake: &Fake,
+    rule: RuleIdentity,
+    params: &EssentialEightParameters,
+) -> (Outcome, CoverageState, Vec<CoverageReason>) {
+    let evaluations = collect::run_all(
+        fake,
+        &regions(),
+        &PasswordStandard::default(),
+        params,
+        lease(),
+    )
+    .await;
     settle(evaluations, rule)
 }
 
@@ -1274,8 +1548,14 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
     fake.requested = Ok(false);
     fake.report_ready_after = usize::MAX;
     let regions = regions();
-    let evaluations =
-        collect::run_all(&fake, &regions, &PasswordStandard::default(), lease()).await;
+    let evaluations = collect::run_all(
+        &fake,
+        &regions,
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     assert_eq!(evaluations.len(), rules::ALL.len());
     let now = Utc::now();
     for (rule, evaluation) in evaluations {
@@ -1327,12 +1607,18 @@ async fn evaluated(fake: &Fake, rule: RuleIdentity) -> collect::Evaluation {
 
 /// The evaluation of one rule in `regions` before the coverage rule settles it, with its facts.
 async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> collect::Evaluation {
-    collect::run_all(fake, regions, &PasswordStandard::default(), lease())
-        .await
-        .into_iter()
-        .find(|(identity, _)| identity.id == rule.id)
-        .unwrap()
-        .1
+    collect::run_all(
+        fake,
+        regions,
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await
+    .into_iter()
+    .find(|(identity, _)| identity.id == rule.id)
+    .unwrap()
+    .1
 }
 
 fn details(evaluation: &collect::Evaluation) -> String {
@@ -3423,7 +3709,14 @@ async fn rds_snapshot_encryption_judges_db_cluster_snapshots() {
 #[tokio::test]
 async fn a_run_reads_each_rds_listing_of_a_region_once() {
     let fake = healthy();
-    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     let mut read = fake.rds_reads.lock().unwrap().clone();
     read.sort();
     let mut expected = Vec::new();
@@ -3455,7 +3748,14 @@ async fn a_run_reads_each_rds_listing_of_a_region_once() {
 #[tokio::test]
 async fn a_run_reads_every_regions_rds_listings_before_any_restore_attribute() {
     let fake = healthy();
-    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     let reads = fake.rds_reads.lock().unwrap().clone();
     let attribute = |call: &String| call.contains("Attributes");
     let first_attribute = reads
@@ -3493,7 +3793,14 @@ async fn a_snapshot_a_listing_repeats_has_its_restore_attribute_read_once() {
         (EU.to_owned(), Snapshots::Manual, second()),
         page(vec![cluster]),
     );
-    collect::run_all(&fake, &regions(), &PasswordStandard::default(), lease()).await;
+    collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     let reads = fake.rds_reads.lock().unwrap().clone();
     for call in [
         format!("DescribeDBSnapshotAttributes {EU} {MANUAL_SNAPSHOT}"),
@@ -3530,6 +3837,7 @@ async fn a_run_past_its_deadline_starts_no_rds_read() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
         Instant::now(),
     )
     .await;
@@ -3558,7 +3866,13 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
     let deadline = Instant::now() + Duration::from_millis(300);
     let evaluations = tokio::time::timeout(
         Duration::from_secs(3),
-        collect::run_all(&fake, &regions(), &PasswordStandard::default(), deadline),
+        collect::run_all(
+            &fake,
+            &regions(),
+            &PasswordStandard::default(),
+            &essential_eight::healthy_params(),
+            deadline,
+        ),
     )
     .await
     .expect("the run ends by its deadline");
@@ -3608,8 +3922,14 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
 #[tokio::test]
 async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
     let regions = regions();
-    let evaluations =
-        collect::run_all(&healthy(), &regions, &PasswordStandard::default(), lease()).await;
+    let evaluations = collect::run_all(
+        &healthy(),
+        &regions,
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
     for (rule, evaluation) in evaluations {
         if rule.id != rules::CLOUDTRAIL.id && rule.id != rules::GUARDDUTY.id {
             continue;
@@ -3744,6 +4064,7 @@ fn failing() -> Fake {
     );
     resources::failing_account(&mut fake);
     storage::failing_account(&mut fake);
+    essential_eight::failing_account(&mut fake);
     fake
 }
 
@@ -3752,6 +4073,7 @@ fn denied() -> Fake {
     let mut fake = healthy();
     fake.report = Err(CallError::Denied);
     fake.authorization = HashMap::from([(None, Err(CallError::Denied))]);
+    essential_eight::denied_account(&mut fake);
     for region in regions() {
         fake.group_rules
             .insert((region.clone(), None), Err(CallError::Denied));
@@ -3779,6 +4101,7 @@ fn denied() -> Fake {
         }
         resources::denied_region(&mut fake, &region);
         storage::denied_region(&mut fake, &region);
+        essential_eight::denied_region(&mut fake, &region);
     }
     fake
 }
@@ -3797,8 +4120,14 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         ("failing", failing()),
         ("denied", denied()),
     ] {
-        let evaluations =
-            collect::run_all(&fake, &regions, &PasswordStandard::default(), lease()).await;
+        let evaluations = collect::run_all(
+            &fake,
+            &regions,
+            &PasswordStandard::default(),
+            &essential_eight::healthy_params(),
+            lease(),
+        )
+        .await;
         for (rule, evaluation) in evaluations {
             let check = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
             let record = serde_json::to_value(&check).unwrap();
@@ -3843,6 +4172,19 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::REDSHIFT_NOT_PUBLIC,
         rules::REDSHIFT_PORT_NOT_OPEN,
         rules::REDSHIFT_SERVERLESS_NOT_PUBLIC,
+        rules::INSPECTOR_VULNERABILITY_SLA,
+        rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        rules::INSPECTOR_SCANNING_COVERAGE,
+        rules::SSM_WINDOWS_FEATURE_INVENTORY,
+        rules::SSM_APP_CONTROL_COMPLIANCE,
+        rules::SSM_OS_VERSION_AND_EOL,
+        rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
+        rules::BACKUP_RESTORE_TESTING,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+        rules::S3_OBJECT_LOCK_COMPLIANCE,
+        rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -4085,6 +4427,169 @@ impl Source for Hanging {
     async fn workgroups(&self, region: &str, token: Option<String>) -> Answer<Page<Workgroup>> {
         self.0.workgroups(region, token).await
     }
+    async fn ec2_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<Ec2Instance>> {
+        self.0.ec2_instances(region, token).await
+    }
+    async fn inspector_account_status(&self, region: &str) -> Answer<InspectorAccountStatus> {
+        self.0.inspector_account_status(region).await
+    }
+    async fn inspector_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorFinding>> {
+        self.0.inspector_findings(region, token).await
+    }
+    async fn inspector_coverage(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<InspectorCoveredResource>> {
+        self.0.inspector_coverage(region, token).await
+    }
+    async fn inspector_configuration(&self, region: &str) -> Answer<InspectorConfiguration> {
+        self.0.inspector_configuration(region).await
+    }
+    async fn backup_vault_details(&self, region: &str, vault: &str) -> Answer<BackupVaultDetails> {
+        self.0.backup_vault_details(region, vault).await
+    }
+    async fn backup_vault_access_policy(
+        &self,
+        region: &str,
+        vault: &str,
+    ) -> Answer<Option<String>> {
+        self.0.backup_vault_access_policy(region, vault).await
+    }
+    async fn backup_plan_ids(&self, region: &str, token: Option<String>) -> Answer<Page<String>> {
+        self.0.backup_plan_ids(region, token).await
+    }
+    async fn backup_plan(&self, region: &str, plan_id: &str) -> Answer<BackupPlan> {
+        self.0.backup_plan(region, plan_id).await
+    }
+    async fn backup_selection_ids(
+        &self,
+        region: &str,
+        plan_id: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.backup_selection_ids(region, plan_id, token).await
+    }
+    async fn backup_selection(
+        &self,
+        region: &str,
+        plan_id: &str,
+        selection_id: &str,
+    ) -> Answer<BackupSelection> {
+        self.0.backup_selection(region, plan_id, selection_id).await
+    }
+    async fn protected_resources(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ProtectedResource>> {
+        self.0.protected_resources(region, token).await
+    }
+    async fn backup_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<BackupJob>> {
+        self.0.backup_jobs(region, token).await
+    }
+    async fn restore_jobs(&self, region: &str, token: Option<String>) -> Answer<Page<RestoreJob>> {
+        self.0.restore_jobs(region, token).await
+    }
+    async fn managed_instances(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ManagedInstance>> {
+        self.0.managed_instances(region, token).await
+    }
+    async fn inventory_entries(
+        &self,
+        region: &str,
+        instance_id: &str,
+        type_name: &str,
+        token: Option<String>,
+    ) -> Answer<Page<BTreeMap<String, String>>> {
+        self.0
+            .inventory_entries(region, instance_id, type_name, token)
+            .await
+    }
+    async fn compliance_items(
+        &self,
+        region: &str,
+        compliance_type: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmComplianceItem>> {
+        self.0
+            .compliance_items(region, compliance_type, token)
+            .await
+    }
+    async fn ssm_associations(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SsmAssociation>> {
+        self.0.ssm_associations(region, token).await
+    }
+    async fn describe_ssm_association(
+        &self,
+        region: &str,
+        association_id: &str,
+    ) -> Answer<SsmAssociation> {
+        self.0
+            .describe_ssm_association(region, association_id)
+            .await
+    }
+    async fn ssm_parameter(&self, region: &str, name: &str) -> Answer<Option<String>> {
+        self.0.ssm_parameter(region, name).await
+    }
+    async fn log_groups(&self, region: &str, token: Option<String>) -> Answer<Page<LogGroup>> {
+        self.0.log_groups(region, token).await
+    }
+    async fn has_log_events(
+        &self,
+        region: &str,
+        log_group: &str,
+        start_ms: i64,
+        end_ms: i64,
+        token: Option<String>,
+    ) -> Answer<LogEventsPage> {
+        self.0
+            .has_log_events(region, log_group, start_ms, end_ms, token)
+            .await
+    }
+    async fn s3_buckets(&self, token: Option<String>) -> Answer<Page<S3Bucket>> {
+        self.0.s3_buckets(token).await
+    }
+    async fn s3_object_lock(
+        &self,
+        bucket: &str,
+        bucket_region: Option<&str>,
+    ) -> Answer<S3ObjectLockRead> {
+        self.0.s3_object_lock(bucket, bucket_region).await
+    }
+    async fn security_hub_runtime_controls(
+        &self,
+        region: &str,
+    ) -> Answer<Vec<SecurityHubControlStatus>> {
+        self.0.security_hub_runtime_controls(region).await
+    }
+    async fn security_hub_runtime_findings(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<SecurityHubRuntimeFinding>> {
+        self.0.security_hub_runtime_findings(region, token).await
+    }
+    fn account_id(&self) -> &str {
+        self.0.account_id()
+    }
+    fn utc_now(&self) -> DateTime<Utc> {
+        self.0.utc_now()
+    }
 }
 
 /// A credential report that never answers ends with the run's budget: its five tests are
@@ -4099,6 +4604,7 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
             &Hanging(healthy()),
             &regions,
             &PasswordStandard::default(),
+            &essential_eight::healthy_params(),
             deadline,
         ),
     )
@@ -4130,6 +4636,322 @@ fn a_run_that_could_not_open_a_session_records_every_test_as_insufficient() {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
     }
+}
+
+#[tokio::test]
+async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_health() {
+    use crate::connector_contract::health::HealthState;
+
+    let mut fake = healthy();
+    assert!(!fake.ssm_parameters.is_empty());
+    assert!(!fake.has_log_events.is_empty());
+    for value in fake.ssm_parameters.values_mut() {
+        *value = Err(CallError::Denied);
+    }
+    for value in fake.has_log_events.values_mut() {
+        *value = Err(CallError::Denied);
+    }
+    let evaluations = collect::run_all(
+        &fake,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
+    let (cw_rule, cw_eval) = evaluations
+        .iter()
+        .find(|(rule, _)| rule.id == rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id)
+        .expect("cloudwatch app-control evaluation present");
+    let settled_cw = collect::result(
+        ACCOUNT,
+        &regions(),
+        *cw_rule,
+        cw_eval.clone(),
+        fake.now_utc,
+        fake.now_utc,
+    );
+    assert_eq!(settled_cw.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        cw_eval
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+    let health = super::run_health(None, &evaluations);
+    assert_eq!(
+        health.state,
+        HealthState::Verified,
+        "missing opt-in ssm:GetParameter / logs:FilterLogEvents must never degrade AWS connector health: {health:?}"
+    );
+    assert_eq!(health.reason, None);
+
+    // Denying a required permission (logs:DescribeLogGroups) must still degrade connector health.
+    let mut required_denied = healthy();
+    required_denied
+        .log_groups
+        .insert((US.to_owned(), None), Err(CallError::Denied));
+    let degraded_evals = collect::run_all(
+        &required_denied,
+        &regions(),
+        &PasswordStandard::default(),
+        &essential_eight::healthy_params(),
+        lease(),
+    )
+    .await;
+    let degraded = super::run_health(None, &degraded_evals);
+    assert_eq!(degraded.state, HealthState::Degraded);
+    assert_eq!(degraded.reason, Some(CoverageReason::MissingPermission));
+}
+
+#[tokio::test]
+async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions() {
+    use std::{collections::BTreeSet, path::PathBuf};
+
+    use super::routes::{PermissionProbe, verify_with};
+    use crate::connector_contract::health::{HealthChange, HealthState};
+
+    /// Actions from AWS managed `SecurityAudit` policy used by the shipped AWS rules
+    /// (excluding opt-in `logs:FilterLogEvents` and `ssm:GetParameter`, and excluding
+    /// `backup:ListRestoreJobs`, which comes from the narrow inline policy).
+    const SECURITY_AUDIT_ACTIONS: &[&str] = &[
+        "access-analyzer:ListAnalyzers",
+        "backup:DescribeBackupVault",
+        "backup:GetBackupPlan",
+        "backup:GetBackupSelection",
+        "backup:GetBackupVaultAccessPolicy",
+        "backup:ListBackupJobs",
+        "backup:ListBackupPlans",
+        "backup:ListBackupSelections",
+        "backup:ListBackupVaults",
+        "backup:ListProtectedResources",
+        "backup:ListRecoveryPointsByBackupVault",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetEventSelectors",
+        "cloudtrail:GetTrailStatus",
+        "config:DescribeConfigurationRecorderStatus",
+        "config:DescribeConfigurationRecorders",
+        "config:DescribeDeliveryChannels",
+        "dax:DescribeClusters",
+        "ec2:DescribeImages",
+        "ec2:DescribeInstances",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeSnapshots",
+        "ec2:DescribeVolumes",
+        "ec2:GetEbsEncryptionByDefault",
+        "ec2:GetImageBlockPublicAccessState",
+        "ec2:GetSnapshotBlockPublicAccessState",
+        "ecr:DescribeRepositories",
+        "ecr:GetRepositoryPolicy",
+        "elasticache:DescribeReplicationGroups",
+        "elasticfilesystem:DescribeFileSystems",
+        "es:DescribeDomain",
+        "es:ListDomainNames",
+        "guardduty:GetDetector",
+        "guardduty:ListDetectors",
+        "iam:GenerateCredentialReport",
+        "iam:GetAccountAuthorizationDetails",
+        "iam:GetAccountPasswordPolicy",
+        "iam:GetAccountSummary",
+        "iam:GetCredentialReport",
+        "inspector2:BatchGetAccountStatus",
+        "inspector2:GetConfiguration",
+        "inspector2:ListCoverage",
+        "inspector2:ListFindings",
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy",
+        "kms:ListKeys",
+        "lambda:GetPolicy",
+        "lambda:ListFunctionUrlConfigs",
+        "lambda:ListFunctions",
+        "logs:DescribeLogGroups",
+        "rds:DescribeDBClusterSnapshotAttributes",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusters",
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBSnapshotAttributes",
+        "rds:DescribeDBSnapshots",
+        "redshift-serverless:ListWorkgroups",
+        "redshift:DescribeClusters",
+        "s3:GetAccountPublicAccessBlock",
+        "s3:GetBucketObjectLockConfiguration",
+        "s3:ListAllMyBuckets",
+        "securityhub:BatchGetSecurityControls",
+        "securityhub:DescribeHub",
+        "securityhub:GetEnabledStandards",
+        "securityhub:GetFindings",
+        "sns:GetTopicAttributes",
+        "sns:ListTopics",
+        "sqs:GetQueueAttributes",
+        "sqs:ListQueues",
+        "ssm:DescribeAssociation",
+        "ssm:DescribeDocumentPermission",
+        "ssm:DescribeInstanceInformation",
+        "ssm:GetServiceSetting",
+        "ssm:ListAssociations",
+        "ssm:ListComplianceItems",
+        "ssm:ListDocuments",
+        "ssm:ListInventoryEntries",
+    ];
+
+    struct DefaultRoleProbe {
+        granted: BTreeSet<String>,
+        probed: Mutex<Vec<String>>,
+    }
+
+    impl PermissionProbe for DefaultRoleProbe {
+        async fn probe(&self, action: &str) -> Option<CallError> {
+            self.probed.lock().unwrap().push(action.to_owned());
+            if self.granted.contains(action) {
+                None
+            } else {
+                Some(CallError::Denied)
+            }
+        }
+    }
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../..")
+        .canonicalize()
+        .expect("workspace root");
+    let yaml =
+        std::fs::read_to_string(repo_root.join("deploy/aws/open-compliance-read-only-role.yaml"))
+            .expect("read deploy/aws/open-compliance-read-only-role.yaml");
+    let script = std::fs::read_to_string(repo_root.join("deploy/aws/create-read-only-role.sh"))
+        .expect("read deploy/aws/create-read-only-role.sh");
+    assert!(yaml.contains("arn:${AWS::Partition}:iam::aws:policy/SecurityAudit"));
+    assert!(script.contains("arn:aws:iam::aws:policy/SecurityAudit"));
+
+    // Extract inline policy actions from CloudFormation template.
+    let policies_block = yaml
+        .split_once("Policies:")
+        .expect("Policies block")
+        .1
+        .split_once("Outputs:")
+        .expect("Outputs block")
+        .0;
+    let yaml_inline: BTreeSet<String> = policies_block
+        .lines()
+        .filter_map(|line| {
+            let item = line.trim().strip_prefix("- ")?.trim();
+            let (service, action) = item.split_once(':')?;
+            (!service.is_empty()
+                && !action.is_empty()
+                && service
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && action.bytes().all(|b| b.is_ascii_alphanumeric()))
+            .then(|| item.to_owned())
+        })
+        .collect();
+
+    // Extract inline policy actions from AWS CLI script JSON.
+    let policy_json = script
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("backup_restore_policy='")?
+                .strip_suffix('\'')
+        })
+        .expect("backup_restore_policy JSON in create-read-only-role.sh");
+    let parsed: serde_json::Value =
+        serde_json::from_str(policy_json).expect("valid inline policy JSON");
+    let script_inline: BTreeSet<String> = parsed["Statement"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|stmt| stmt["Action"].as_array().into_iter().flatten())
+        .filter_map(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .collect();
+
+    assert_eq!(
+        yaml_inline, script_inline,
+        "CloudFormation template and CLI script must grant identical inline actions"
+    );
+    assert_eq!(
+        yaml_inline,
+        BTreeSet::from(["backup:ListRestoreJobs".to_owned()]),
+        "inline policy must contain only backup:ListRestoreJobs (no restore-testing plans/selections or opt-in actions)"
+    );
+
+    let mut granted: BTreeSet<String> = SECURITY_AUDIT_ACTIONS
+        .iter()
+        .map(|action| (*action).to_owned())
+        .collect();
+    granted.extend(yaml_inline);
+
+    // Default unset settings: opt-in actions are not probed and default role verifies healthy.
+    let default_probe = DefaultRoleProbe {
+        granted: granted.clone(),
+        probed: Mutex::new(Vec::new()),
+    };
+    let (_perms, missing, change) =
+        verify_with(&default_probe, &EssentialEightParameters::default()).await;
+    assert!(
+        missing.is_empty(),
+        "default AWS role must have zero missing actions on Verify: {missing:?}"
+    );
+    assert_eq!(
+        change,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+    let probed = default_probe.probed.lock().unwrap().clone();
+    assert!(!probed.iter().any(|action| action == "logs:FilterLogEvents"));
+    assert!(!probed.iter().any(|action| action == "ssm:GetParameter"));
+    assert!(
+        probed
+            .iter()
+            .any(|action| action == "backup:ListRestoreJobs")
+    );
+    assert!(
+        probed
+            .iter()
+            .any(|action| action == "securityhub:BatchGetSecurityControls")
+    );
+
+    // Opt-in settings configured without granting opt-in permissions: probed and listed in
+    // `missing`, but connector health remains Verified (never Degraded).
+    let opt_in_probe = DefaultRoleProbe {
+        granted: granted.clone(),
+        probed: Mutex::new(Vec::new()),
+    };
+    let (_perms, opt_in_missing, opt_in_change) =
+        verify_with(&opt_in_probe, &essential_eight::healthy_params()).await;
+    assert_eq!(
+        opt_in_missing,
+        vec!["logs:FilterLogEvents", "ssm:GetParameter"]
+    );
+    assert_eq!(
+        opt_in_change,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    );
+
+    // Missing a required permission (e.g. backup:ListRestoreJobs) degrades connector health.
+    let mut missing_required_set = granted;
+    missing_required_set.remove("backup:ListRestoreJobs");
+    let required_probe = DefaultRoleProbe {
+        granted: missing_required_set,
+        probed: Mutex::new(Vec::new()),
+    };
+    let (_perms, req_missing, req_change) =
+        verify_with(&required_probe, &EssentialEightParameters::default()).await;
+    assert_eq!(req_missing, vec!["backup:ListRestoreJobs"]);
+    assert_eq!(
+        req_change,
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    );
 }
 
 mod settings {
@@ -4383,8 +5205,14 @@ mod lease {
     /// What a run read on the healthy account, ready to store.
     async fn collected() -> Collected {
         let regions = regions();
-        let evaluations =
-            collect::run_all(&healthy(), &regions, &PasswordStandard::default(), lease()).await;
+        let evaluations = collect::run_all(
+            &healthy(),
+            &regions,
+            &PasswordStandard::default(),
+            &super::essential_eight::healthy_params(),
+            lease(),
+        )
+        .await;
         let now = Utc::now();
         Collected {
             started_at: now,
