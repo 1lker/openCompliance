@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -17,6 +16,7 @@ import { PolicyDate } from "./dates";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyComparison from "./PolicyComparison";
 import PolicyControls from "./PolicyControls";
+import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyHistory from "./PolicyHistory";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -51,7 +51,8 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
   const prior = useRef<PolicyAction | undefined>(undefined);
   useLayoutEffect(() => { heading.current?.focus(); }, [detail]);
   useLayoutEffect(() => {
-    if (!action && prior.current) (opener.current ?? heading.current)?.focus();
+    // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
+    if (!action && prior.current) (opener.current?.isConnected ? opener.current : heading.current)?.focus();
     prior.current = action;
   }, [action]);
 
@@ -109,16 +110,8 @@ export default function PolicyRecord({ access, detail, vm, onAccessChange, notic
       {error && !action && <Banner status="error" role="alert" title={error} />}
       {notice && !error && !vm.refusal && !action && notice}
       {vm.refusal && !action && (
-        <Banner status="error" role="alert" collapsible={false}
-          title={vm.refusal.length === 1 ? "A placeholder is still in this draft." : `${vm.refusal.length} placeholders are still in this draft.`}
-          description={(
-            <VStack gap={2}>
-              <Text as="p">It cannot be submitted for review until each one is replaced. Replace them in a new draft revision, then submit again.</Text>
-              <List aria-label="Placeholders still in the draft" density="compact">
-                {vm.refusal.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
-              </List>
-            </VStack>
-          )}
+        <PlaceholderRefusal placeholders={vm.refusal} subject="draft"
+          description="It cannot be submitted for review until each one is replaced in a new draft revision."
           endContent={<Button label="New draft revision" variant="secondary" isDisabled={disabled || retired} onClick={(event) => run("revise", event)} />} />
       )}
       <PolicyFormDrawers access={access} detail={detail} vm={vm} />
@@ -167,7 +160,7 @@ function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; de
       onSave={(draft, change) => change && vm.submit({ kind: "revise", base: currentRevision, draft, change })} />;
   }
   if (action === "review") {
-    return <PolicyReviewForm revision={currentRevision} busy={writing} error={error} onCancel={vm.cancel} memberId={access.memberId}
+    return <PolicyReviewForm revision={currentRevision} busy={writing} error={error} refusal={vm.refusal} onCancel={vm.cancel} memberId={access.memberId}
       onSave={(review) => vm.submit({ kind: "review", base: currentRevision, review })} />;
   }
   if (action === "publish") {

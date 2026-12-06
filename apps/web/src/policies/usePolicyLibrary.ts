@@ -121,8 +121,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       const placeholders = refusedPlaceholders(failure);
       if (placeholders) {
-        if (write.kind === "submit") setRefusal(placeholders);
-        else setError(`Replace these placeholders before approving: ${placeholders.join(", ")}.`);
+        setRefusal(placeholders);
       } else if (code === "request_id_reused") {
         pendingRequest.current = undefined;
         setError("This request conflicts with a saved operation. Review the details before retrying.");
@@ -180,6 +179,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     cancel: () => {
       if (writePending.current) return;
       setError("");
+      setRefusal(undefined);
       setAction(undefined);
       if (panel.kind === "new") setPanel({ kind: "closed" });
     },
