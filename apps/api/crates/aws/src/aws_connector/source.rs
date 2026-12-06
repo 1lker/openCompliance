@@ -229,6 +229,19 @@ pub(crate) struct FileSystem {
     pub(crate) encrypted: Option<bool>,
 }
 
+/// An ElastiCache replication group as DescribeReplicationGroups lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReplicationGroup {
+    pub(crate) id: String,
+    /// `Engine`, valkey or redis; none when ElastiCache did not say.
+    pub(crate) engine: Option<String>,
+    /// `StorageEncryptionType`: `none`, `sse-elasticache`, `sse-kms`, or a value ElastiCache adds
+    /// later; none when it did not say.
+    pub(crate) encryption_type: Option<String>,
+    /// `AtRestEncryptionEnabled`; none when ElastiCache did not say.
+    pub(crate) at_rest_enabled: Option<bool>,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -574,6 +587,13 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<FileSystem>, CallError>> + Send;
+    /// One page of the account's ElastiCache replication groups (ElastiCache
+    /// DescribeReplicationGroups).
+    fn replication_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<ReplicationGroup>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)

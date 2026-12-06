@@ -285,6 +285,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     aws::CATALOG_REPOSITORY_POLICY,
     aws::CATALOG_PUBLIC_DOCUMENTS,
     aws::CATALOG_EFS_ENCRYPTED,
+    aws::CATALOG_ELASTICACHE_ENCRYPTED,
     entra::CATALOG,
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,

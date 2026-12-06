@@ -4,20 +4,38 @@ use aws_config::SdkConfig;
 use aws_sdk_efs::operation::describe_file_systems::{
     DescribeFileSystemsOutput, builders::DescribeFileSystemsFluentBuilder,
 };
+use aws_sdk_elasticache::operation::describe_replication_groups::{
+    DescribeReplicationGroupsOutput, builders::DescribeReplicationGroupsFluentBuilder,
+};
 
-use super::{PROBE_NAME, Session, classify, named, next_page};
-use crate::aws_connector::source::{CallError, FileSystem, Page};
+use super::{PROBE_NAME, Session, classify, named, next_page, resources::granted_or_not_found};
+use crate::aws_connector::source::{CallError, FileSystem, Page, ReplicationGroup};
+
+/// The largest page DescribeReplicationGroups documents for MaxRecords ("minimum 20; maximum
+/// 100").
+/// https://docs.aws.amazon.com/AmazonElastiCache/latest/APIReference/API_DescribeReplicationGroups.html
+const REPLICATION_GROUPS_PAGE: i32 = 100;
+
+/// The answers that tell a probe of a named resource the read is allowed and the resource does
+/// not exist.
+mod missing {
+    /// DescribeReplicationGroups: ReplicationGroupNotFoundFault.
+    /// https://docs.aws.amazon.com/AmazonElastiCache/latest/APIReference/API_DescribeReplicationGroups.html
+    pub(super) const REPLICATION_GROUP: &[&str] = &["ReplicationGroupNotFoundFault"];
+}
 
 /// The harmless read that probes one action of the data at rest tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StorageProbe {
     FileSystems,
+    ReplicationGroups,
 }
 
 impl StorageProbe {
     pub(super) fn of(action: &str) -> Option<Self> {
         Some(match action {
             "elasticfilesystem:DescribeFileSystems" => Self::FileSystems,
+            "elasticache:DescribeReplicationGroups" => Self::ReplicationGroups,
             _ => return None,
         })
     }
@@ -78,9 +96,73 @@ pub(super) async fn file_systems(
     file_systems_listing(&output)
 }
 
+/// One page of DescribeReplicationGroups.
+fn replication_groups_page(
+    client: &aws_sdk_elasticache::Client,
+    token: Option<String>,
+) -> DescribeReplicationGroupsFluentBuilder {
+    client
+        .describe_replication_groups()
+        .max_records(REPLICATION_GROUPS_PAGE)
+        .set_marker(token)
+}
+
+/// The DescribeReplicationGroups probe names one replication group by [`PROBE_NAME`], so a
+/// probe that is allowed reads nothing: ElastiCache answers that no such group exists.
+fn replication_groups_probe(
+    client: &aws_sdk_elasticache::Client,
+) -> DescribeReplicationGroupsFluentBuilder {
+    client
+        .describe_replication_groups()
+        .replication_group_id(PROBE_NAME)
+}
+
+/// A replication group as the listing gives it; one without its ID is unreadable.
+fn listed_replication_group(
+    group: &aws_sdk_elasticache::types::ReplicationGroup,
+) -> Result<ReplicationGroup, CallError> {
+    Ok(ReplicationGroup {
+        id: named(group.replication_group_id())?,
+        engine: group
+            .engine()
+            .filter(|engine| !engine.is_empty())
+            .map(str::to_owned),
+        encryption_type: group
+            .storage_encryption_type()
+            .map(|kind| kind.as_str().to_owned()),
+        at_rest_enabled: group.at_rest_encryption_enabled(),
+    })
+}
+
+/// The replication groups of one page of DescribeReplicationGroups.
+fn replication_groups_listing(
+    output: &DescribeReplicationGroupsOutput,
+) -> Result<Page<ReplicationGroup>, CallError> {
+    Ok(Page {
+        items: output
+            .replication_groups()
+            .iter()
+            .map(listed_replication_group)
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.marker()),
+    })
+}
+
+/// One page of the replication groups in the Region of `config`.
+pub(super) async fn replication_groups(
+    config: &SdkConfig,
+    token: Option<String>,
+) -> Result<Page<ReplicationGroup>, CallError> {
+    let output = replication_groups_page(&aws_sdk_elasticache::Client::new(config), token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    replication_groups_listing(&output)
+}
+
 /// Probes one action. A listing reads only the probe name where the API takes one, and is
-/// granted only by a success; a refusal means the permission is missing, and any other answer
-/// proves nothing.
+/// granted only by a success or by the documented answer that the named resource does not
+/// exist; a refusal means the permission is missing, and any other answer proves nothing.
 pub(super) async fn probe(
     session: &Session,
     probe: StorageProbe,
@@ -93,6 +175,13 @@ pub(super) async fn probe(
             .await
             .map(drop)
             .map_err(|error| classify(&error)),
+        StorageProbe::ReplicationGroups => {
+            replication_groups_probe(&aws_sdk_elasticache::Client::new(&config))
+                .send()
+                .await
+                .map(drop)
+                .or_else(|error| granted_or_not_found(&error, missing::REPLICATION_GROUP))
+        }
     }
 }
 
@@ -102,10 +191,23 @@ mod tests {
         FileSystemDescription, FileSystemSize, LifeCycleState, PerformanceMode,
     };
 
+    use aws_sdk_elasticache::types::StorageEncryptionType;
+
     use super::{
-        CallError, DescribeFileSystemsOutput, FileSystem, PROBE_NAME, StorageProbe,
-        file_systems_listing, file_systems_page, file_systems_probe,
+        CallError, DescribeFileSystemsOutput, DescribeReplicationGroupsOutput, FileSystem,
+        PROBE_NAME, REPLICATION_GROUPS_PAGE, ReplicationGroup, StorageProbe, file_systems_listing,
+        file_systems_page, file_systems_probe, replication_groups_listing, replication_groups_page,
+        replication_groups_probe,
     };
+
+    fn elasticache_client() -> aws_sdk_elasticache::Client {
+        aws_sdk_elasticache::Client::from_conf(
+            aws_sdk_elasticache::Config::builder()
+                .behavior_version(aws_sdk_elasticache::config::BehaviorVersion::latest())
+                .region(aws_sdk_elasticache::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
 
     fn efs_client() -> aws_sdk_efs::Client {
         aws_sdk_efs::Client::from_conf(
@@ -197,5 +299,90 @@ mod tests {
             .file_systems(file_system("", None, Some(true)))
             .build();
         assert_eq!(file_systems_listing(&unnamed), Err(CallError::Unavailable));
+    }
+
+    /// The replication group listing asks for the largest documented page and passes the
+    /// marker on; the probe names one group by the probe name.
+    #[test]
+    fn the_replication_group_listing_pages_by_marker_and_the_probe_names_one_group() {
+        let client = elasticache_client();
+        let next = replication_groups_page(&client, Some("marker-2".to_owned()));
+        assert_eq!(
+            *next.as_input().get_max_records(),
+            Some(REPLICATION_GROUPS_PAGE)
+        );
+        assert_eq!(next.as_input().get_marker().as_deref(), Some("marker-2"));
+        assert!(next.as_input().get_replication_group_id().is_none());
+        let probe = replication_groups_probe(&client);
+        assert_eq!(
+            probe.as_input().get_replication_group_id().as_deref(),
+            Some(PROBE_NAME)
+        );
+        assert_eq!(
+            StorageProbe::of("elasticache:DescribeReplicationGroups"),
+            Some(StorageProbe::ReplicationGroups)
+        );
+    }
+
+    /// A replication group carries its encryption type, as ElastiCache spelled it, and its
+    /// flag into the listing; a missing field stays unknown, and a group without its ID leaves
+    /// the page unreadable.
+    #[test]
+    fn a_replication_group_keeps_what_elasticache_said_about_encryption() {
+        let output = DescribeReplicationGroupsOutput::builder()
+            .replication_groups(
+                aws_sdk_elasticache::types::ReplicationGroup::builder()
+                    .replication_group_id("sessions")
+                    .engine("valkey")
+                    .storage_encryption_type(StorageEncryptionType::SseKms)
+                    .at_rest_encryption_enabled(false)
+                    .build(),
+            )
+            .replication_groups(
+                aws_sdk_elasticache::types::ReplicationGroup::builder()
+                    .replication_group_id("legacy-cache")
+                    .engine("")
+                    .storage_encryption_type(StorageEncryptionType::from("sse-other"))
+                    .build(),
+            )
+            .replication_groups(
+                aws_sdk_elasticache::types::ReplicationGroup::builder()
+                    .replication_group_id("plain")
+                    .build(),
+            )
+            .marker("marker-2")
+            .build();
+        let page = replication_groups_listing(&output).unwrap();
+        assert_eq!(
+            page.items,
+            vec![
+                ReplicationGroup {
+                    id: "sessions".to_owned(),
+                    engine: Some("valkey".to_owned()),
+                    encryption_type: Some("sse-kms".to_owned()),
+                    at_rest_enabled: Some(false),
+                },
+                ReplicationGroup {
+                    id: "legacy-cache".to_owned(),
+                    engine: None,
+                    encryption_type: Some("sse-other".to_owned()),
+                    at_rest_enabled: None,
+                },
+                ReplicationGroup {
+                    id: "plain".to_owned(),
+                    engine: None,
+                    encryption_type: None,
+                    at_rest_enabled: None,
+                },
+            ]
+        );
+        assert_eq!(page.next.as_deref(), Some("marker-2"));
+        let unnamed = DescribeReplicationGroupsOutput::builder()
+            .replication_groups(aws_sdk_elasticache::types::ReplicationGroup::builder().build())
+            .build();
+        assert_eq!(
+            replication_groups_listing(&unnamed),
+            Err(CallError::Unavailable)
+        );
     }
 }

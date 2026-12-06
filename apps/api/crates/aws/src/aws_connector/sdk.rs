@@ -36,8 +36,8 @@ use super::{
         CredentialReport, CredentialRow, DbInstance, DbResource, FileSystem, FunctionUrl,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
         PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials,
-        Volume,
+        ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus,
+        UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -1778,6 +1778,14 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<FileSystem>, CallError> {
         storage::file_systems(&self.regional(region), token).await
+    }
+
+    async fn replication_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<ReplicationGroup>, CallError> {
+        storage::replication_groups(&self.regional(region), token).await
     }
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {

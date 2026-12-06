@@ -1,18 +1,33 @@
 //! The data at rest tests on hand-written provider responses.
 
 use super::{
-    CallError, CoverageReason, CoverageState, EU, Fake, FileSystem, Outcome, Page, US, evaluated,
-    healthy, page, region_fact, rules, settled,
+    CallError, CoverageReason, CoverageState, EU, Fake, FileSystem, Outcome, Page,
+    ReplicationGroup, US, evaluated, healthy, page, region_fact, rules, settled,
 };
 
 const UPLOADS: &str = "fs-0123456789abcdef0";
 const PLAIN_FILE_SYSTEM: &str = "fs-0fedcba9876543210";
+const SESSIONS: &str = "sessions";
+const PLAIN_CACHE: &str = "legacy-cache";
 
 fn file_system(id: &str, name: Option<&str>, encrypted: Option<bool>) -> FileSystem {
     FileSystem {
         id: id.to_owned(),
         name: name.map(str::to_owned),
         encrypted,
+    }
+}
+
+fn replication_group(
+    id: &str,
+    encryption_type: Option<&str>,
+    at_rest_enabled: Option<bool>,
+) -> ReplicationGroup {
+    ReplicationGroup {
+        id: id.to_owned(),
+        engine: Some("valkey".to_owned()),
+        encryption_type: encryption_type.map(str::to_owned),
+        at_rest_enabled,
     }
 }
 
@@ -26,6 +41,14 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             Some(true),
         )]),
     );
+    fake.replication_groups.insert(
+        (region.to_owned(), None),
+        page(vec![replication_group(
+            SESSIONS,
+            Some("sse-elasticache"),
+            Some(true),
+        )]),
+    );
 }
 
 /// The healthy account, except that each data at rest test finds one resource that fails.
@@ -34,11 +57,21 @@ pub(super) fn failing_account(fake: &mut Fake) {
         (US.to_owned(), None),
         page(vec![file_system(PLAIN_FILE_SYSTEM, None, Some(false))]),
     );
+    fake.replication_groups.insert(
+        (US.to_owned(), None),
+        page(vec![replication_group(
+            PLAIN_CACHE,
+            Some("none"),
+            Some(false),
+        )]),
+    );
 }
 
 /// Every read of the data at rest tests in `region` is denied.
 pub(super) fn denied_region(fake: &mut Fake, region: &str) {
     fake.file_systems
+        .insert((region.to_owned(), None), Err(CallError::Denied));
+    fake.replication_groups
         .insert((region.to_owned(), None), Err(CallError::Denied));
 }
 
@@ -137,4 +170,111 @@ async fn a_region_without_file_systems_passes() {
     );
     let evaluation = evaluated(&fake, rules::EFS_ENCRYPTED).await;
     assert_eq!(region_fact(&evaluation, EU), "No file system.");
+}
+
+/// ElastiCache's storage encryption type settles a replication group before the older flag:
+/// `none` fails on any page, and an encryption type passes even next to a flag that reads
+/// false.
+#[tokio::test]
+async fn a_replication_group_is_judged_by_its_storage_encryption_type_first() {
+    let mut fake = healthy();
+    fake.replication_groups.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![replication_group(SESSIONS, Some("sse-kms"), Some(false))],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.replication_groups.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        page(vec![replication_group(
+            PLAIN_CACHE,
+            Some("none"),
+            Some(true),
+        )]),
+    );
+    assert_eq!(
+        settled(&fake, rules::ELASTICACHE_ENCRYPTED).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::ELASTICACHE_ENCRYPTED).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("replication group legacy-cache (valkey) is not encrypted at rest"),
+        "{us}"
+    );
+    assert!(!us.contains(SESSIONS), "{us}");
+    assert_eq!(
+        region_fact(&evaluation, EU),
+        "1 replication group read; each is encrypted at rest."
+    );
+
+    fake.replication_groups.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        page(vec![replication_group(PLAIN_CACHE, None, Some(true))]),
+    );
+    assert_eq!(
+        settled(&fake, rules::ELASTICACHE_ENCRYPTED).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+}
+
+/// A replication group ElastiCache gave no encryption type for, and whose flag reads false or
+/// is missing, or one with a type ElastiCache does not document, is a gap that names the call
+/// and the group: it leaves the test unproven, never passed, and a failure next to it stands.
+#[tokio::test]
+async fn a_replication_group_without_a_settled_encryption_state_is_a_gap_never_a_pass() {
+    let mut fake = healthy();
+    for (group, why) in [
+        (
+            replication_group(SESSIONS, None, Some(false)),
+            "AtRestEncryptionEnabled false and no StorageEncryptionType",
+        ),
+        (
+            replication_group(SESSIONS, None, None),
+            "no encryption state",
+        ),
+        (
+            replication_group(SESSIONS, Some("sse-other"), Some(true)),
+            "does not document: sse-other",
+        ),
+    ] {
+        fake.replication_groups
+            .insert((US.to_owned(), None), page(vec![group]));
+        assert_eq!(
+            settled(&fake, rules::ELASTICACHE_ENCRYPTED).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{why}"
+        );
+        let evaluation = evaluated(&fake, rules::ELASTICACHE_ENCRYPTED).await;
+        let us = region_fact(&evaluation, US);
+        assert!(
+            us.contains(
+                "ElastiCache DescribeReplicationGroups did not say whether the replication group sessions (valkey) is encrypted at rest"
+            ),
+            "{us}"
+        );
+        assert!(us.contains(why), "{us}");
+        assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    }
+
+    fake.replication_groups.insert(
+        (US.to_owned(), None),
+        page(vec![
+            replication_group(SESSIONS, None, None),
+            replication_group(PLAIN_CACHE, Some("none"), None),
+        ]),
+    );
+    assert_eq!(
+        settled(&fake, rules::ELASTICACHE_ENCRYPTED).await,
+        (
+            Outcome::Failed,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
 }

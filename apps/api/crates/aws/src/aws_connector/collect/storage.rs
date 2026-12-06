@@ -7,9 +7,10 @@
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, regional};
-use crate::aws_connector::source::{CallError, FileSystem, Source};
+use crate::aws_connector::source::{CallError, FileSystem, ReplicationGroup, Source};
 
 const FILE_SYSTEMS_CALL: &str = "EFS DescribeFileSystems";
+const REPLICATION_GROUPS_CALL: &str = "ElastiCache DescribeReplicationGroups";
 
 /// What one Region's reads found for one test: one sentence for each resource that fails, the
 /// reads that left a gap, and whether any read answered.
@@ -111,6 +112,84 @@ pub(crate) async fn file_systems_encrypted<S: Source>(
     regional(
         "EFS file systems",
         "Amazon EFS DescribeFileSystems",
+        verdicts,
+    )
+}
+
+/// A resource in evidence text with its engine, when the service named one.
+fn with_engine(name: String, engine: Option<&str>) -> String {
+    match engine.filter(|engine| !engine.is_empty()) {
+        Some(engine) => format!("{name} ({engine})"),
+        None => name,
+    }
+}
+
+/// Whether ElastiCache says a replication group is encrypted at rest. `StorageEncryptionType`
+/// is read first: the ReplicationGroup reference names it the effective encryption state and
+/// says encryption at rest may be on while `AtRestEncryptionEnabled` is false. Without the type,
+/// only `AtRestEncryptionEnabled` true settles it; false, or neither field, is unknown, and the
+/// error says why.
+/// https://docs.aws.amazon.com/AmazonElastiCache/latest/APIReference/API_ReplicationGroup.html
+fn group_encrypted(group: &ReplicationGroup) -> Result<bool, String> {
+    match group.encryption_type.as_deref() {
+        Some("sse-elasticache" | "sse-kms") => Ok(true),
+        Some("none") => Ok(false),
+        Some(other) => Err(format!(
+            "it reports an encryption type ElastiCache does not document: {other}"
+        )),
+        None => match group.at_rest_enabled {
+            Some(true) => Ok(true),
+            Some(false) => Err(
+                "it reports AtRestEncryptionEnabled false and no StorageEncryptionType, which alone does not rule encryption at rest out"
+                    .to_owned(),
+            ),
+            None => Err("it reports no encryption state".to_owned()),
+        },
+    }
+}
+
+/// `aws-elasticache-replication-group-encrypted-at-rest`: every Valkey and Redis OSS
+/// replication group of the account, in every selected Region (Security Hub CSPM
+/// ElastiCache.4).
+/// https://docs.aws.amazon.com/AmazonElastiCache/latest/APIReference/API_DescribeReplicationGroups.html
+pub(crate) async fn replication_groups_encrypted<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let mut found = Found::default();
+        let listing = by(
+            deadline,
+            all_pages(|token| source.replication_groups(region, token)),
+        )
+        .await;
+        let groups = found.listed(REPLICATION_GROUPS_CALL, listing);
+        for group in &groups {
+            let name = with_engine(
+                format!("replication group {}", group.id),
+                group.engine.as_deref(),
+            );
+            match group_encrypted(group) {
+                Ok(true) => {}
+                Ok(false) => found
+                    .failures
+                    .push(format!("The {name} is not encrypted at rest.")),
+                Err(why) => found.unread(
+                    REPLICATION_GROUPS_CALL,
+                    format!(
+                        "{REPLICATION_GROUPS_CALL} did not say whether the {name} is encrypted at rest: {why}."
+                    ),
+                ),
+            }
+        }
+        let passes = all_encrypted(groups.len(), "replication group");
+        verdicts.push((region.clone(), found.verdict(passes)));
+    }
+    regional(
+        "ElastiCache replication groups",
+        "Amazon ElastiCache DescribeReplicationGroups",
         verdicts,
     )
 }

@@ -511,7 +511,7 @@ fn next_keys(truncated: bool, marker: Option<&str>) -> Result<Option<String>, Ca
 /// read of a resource that is not there once the caller may read it. A refusal is a missing
 /// permission and a limit is a rate limit; any other answer, an error with a code or without
 /// one, a 5xx or a validation error included, proves nothing about the permission.
-fn granted_or_not_found(
+pub(super) fn granted_or_not_found(
     error: &impl ProvideErrorMetadata,
     not_found: &[&str],
 ) -> Result<(), CallError> {

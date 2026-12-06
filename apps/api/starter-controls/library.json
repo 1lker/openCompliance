@@ -1047,6 +1047,7 @@
         "aws-neptune-encrypted-at-rest@1",
         "aws-kms-keys-not-public@1",
         "aws-efs-encrypted@1",
+        "aws-elasticache-replication-group-encrypted-at-rest@1",
         "rippling.device-disk-encryption@1"
       ],
       "mappings": [

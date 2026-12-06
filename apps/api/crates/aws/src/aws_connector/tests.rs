@@ -19,8 +19,8 @@ use super::{
         CredentialReport, CredentialRow, DbInstance, DbResource, FileSystem, FunctionUrl,
         InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
         PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials,
-        Volume,
+        ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail, TrailStatus,
+        UserCredentials, Volume,
     },
 };
 
@@ -100,6 +100,8 @@ struct Fake {
     document_sharing: HashMap<String, Answer<Option<String>>>,
     /// EFS file systems by Region and page token.
     file_systems: HashMap<(String, Option<String>), Answer<Page<FileSystem>>>,
+    /// ElastiCache replication groups by Region and page token.
+    replication_groups: HashMap<(String, Option<String>), Answer<Page<ReplicationGroup>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -423,6 +425,7 @@ fn healthy() -> Fake {
         document_shares: HashMap::new(),
         document_sharing: HashMap::new(),
         file_systems: HashMap::new(),
+        replication_groups: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -698,6 +701,13 @@ impl Source for Fake {
     }
     async fn file_systems(&self, region: &str, token: Option<String>) -> Answer<Page<FileSystem>> {
         get(&self.file_systems, &(region.to_owned(), token))
+    }
+    async fn replication_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ReplicationGroup>> {
+        get(&self.replication_groups, &(region.to_owned(), token))
     }
     async fn pause(&self, delay: Duration) {
         *self.waited.lock().unwrap() += delay;
@@ -3768,6 +3778,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::REPOSITORY_POLICY,
         rules::PUBLIC_DOCUMENTS,
         rules::EFS_ENCRYPTED,
+        rules::ELASTICACHE_ENCRYPTED,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -3972,6 +3983,13 @@ impl Source for Hanging {
     }
     async fn file_systems(&self, region: &str, token: Option<String>) -> Answer<Page<FileSystem>> {
         self.0.file_systems(region, token).await
+    }
+    async fn replication_groups(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Answer<Page<ReplicationGroup>> {
+        self.0.replication_groups(region, token).await
     }
 }
 
