@@ -489,8 +489,30 @@ pub(crate) const RECOVERY_POINTS_ENCRYPTED: RuleIdentity = identity(
     "Every recovery point in every backup vault of the account is encrypted in every selected Region.",
 );
 
+pub(crate) const REDSHIFT_NOT_PUBLIC: RuleIdentity = identity(
+    "aws-redshift-not-public",
+    "aws-redshift-not-public@1",
+    "aws-redshift-not-public",
+    &["ec2:DescribeRegions", "redshift:DescribeClusters"],
+    "No publicly accessible Redshift cluster",
+    "No provisioned Redshift cluster of the account is publicly accessible in any selected Region.",
+);
+
+pub(crate) const REDSHIFT_PORT_NOT_OPEN: RuleIdentity = identity(
+    "aws-redshift-port-not-open-to-internet",
+    "aws-redshift-port-not-open-to-internet@1",
+    "aws-redshift-port-not-open-to-internet",
+    &[
+        "ec2:DescribeRegions",
+        "redshift:DescribeClusters",
+        "ec2:DescribeSecurityGroupRules",
+    ],
+    "No Redshift cluster port open to the internet",
+    "No security group of a provisioned Redshift cluster allows the cluster's port from the whole internet in any selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 39] = [
+pub const ALL: [RuleIdentity; 41] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -530,6 +552,8 @@ pub const ALL: [RuleIdentity; 39] = [
     REDSHIFT_ENCRYPTED,
     DAX_ENCRYPTED,
     RECOVERY_POINTS_ENCRYPTED,
+    REDSHIFT_NOT_PUBLIC,
+    REDSHIFT_PORT_NOT_OPEN,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -1124,5 +1148,33 @@ pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
         passes_when: "Every recovery point is encrypted, or there is none, in every selected Region.",
         fails_when: "A recovery point is not encrypted; the result names it, its resource type and its vault.",
         insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+const REDSHIFT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift did not report a cluster's setting. The result names the call, the cluster and every Region that could not be read.";
+
+pub const CATALOG_REDSHIFT_NOT_PUBLIC: CatalogRule = catalog(
+    REDSHIFT_NOT_PUBLIC,
+    REGION_SCOPE,
+    "Modify each listed cluster so it is not publicly accessible, and keep its security groups closed to the internet.",
+    &[RuleVersion {
+        version: "aws-redshift-not-public@1",
+        checks: "The PubliclyAccessible setting of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.1).",
+        passes_when: "No cluster is publicly accessible, or there is none, in every selected Region.",
+        fails_when: "A cluster is publicly accessible; the result names it.",
+        insufficient_when: REDSHIFT_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
+    REDSHIFT_PORT_NOT_OPEN,
+    REGION_SCOPE,
+    "Remove or narrow each listed inbound rule so the cluster port is open only to the networks that need it.",
+    &[RuleVersion {
+        version: "aws-redshift-port-not-open-to-internet@1",
+        checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). A rule for every protocol, or without a port range, covers the port.",
+        passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, or there is no cluster, in every selected Region.",
+        fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
+        insufficient_when: REDSHIFT_READ_FAILURE,
     }],
 );

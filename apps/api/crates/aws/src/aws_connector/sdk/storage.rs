@@ -301,8 +301,8 @@ fn redshift_clusters_probe(client: &aws_sdk_redshift::Client) -> DescribeCluster
     client.describe_clusters().cluster_identifier(PROBE_NAME)
 }
 
-/// The clusters of one page of DescribeClusters; one without its identifier leaves the page
-/// unreadable.
+/// The clusters of one page of DescribeClusters, with the settings the Redshift tests judge;
+/// one without its identifier leaves the page unreadable.
 fn redshift_clusters_listing(
     output: &DescribeClustersOutput,
 ) -> Result<Page<RedshiftCluster>, CallError> {
@@ -314,6 +314,15 @@ fn redshift_clusters_listing(
                 Ok(RedshiftCluster {
                     id: named(cluster.cluster_identifier())?,
                     encrypted: cluster.encrypted(),
+                    public: cluster.publicly_accessible(),
+                    port: cluster.endpoint().and_then(|endpoint| endpoint.port()),
+                    security_groups: cluster
+                        .vpc_security_groups()
+                        .iter()
+                        .filter_map(|group| group.vpc_security_group_id())
+                        .filter(|group| !group.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
                 })
             })
             .collect::<Result<_, _>>()?,
@@ -892,21 +901,40 @@ mod tests {
         );
     }
 
-    /// A cluster carries its identifier and flag into the listing; a missing flag stays
-    /// unknown, and a cluster without its identifier leaves the page unreadable.
+    /// A cluster carries its identifier, encryption, public access, port and security groups
+    /// into the listing; a missing setting stays unknown, and a cluster without its identifier
+    /// leaves the page unreadable.
     #[test]
-    fn a_redshift_cluster_keeps_its_encryption_unknown_when_redshift_did_not_say() {
+    fn a_redshift_cluster_keeps_its_settings_unknown_when_redshift_did_not_say() {
         let output = DescribeClustersOutput::builder()
             .clusters(
                 aws_sdk_redshift::types::Cluster::builder()
                     .cluster_identifier("warehouse")
                     .encrypted(true)
+                    .publicly_accessible(false)
+                    .endpoint(
+                        aws_sdk_redshift::types::Endpoint::builder()
+                            .port(5439)
+                            .build(),
+                    )
+                    .vpc_security_groups(
+                        aws_sdk_redshift::types::VpcSecurityGroupMembership::builder()
+                            .vpc_security_group_id("sg-0123456789abcdef0")
+                            .status("active")
+                            .build(),
+                    )
+                    .vpc_security_groups(
+                        aws_sdk_redshift::types::VpcSecurityGroupMembership::builder()
+                            .status("adding")
+                            .build(),
+                    )
                     .build(),
             )
             .clusters(
                 aws_sdk_redshift::types::Cluster::builder()
                     .cluster_identifier("staging")
                     .encrypted(false)
+                    .publicly_accessible(true)
                     .build(),
             )
             .clusters(
@@ -923,14 +951,23 @@ mod tests {
                 RedshiftCluster {
                     id: "warehouse".to_owned(),
                     encrypted: Some(true),
+                    public: Some(false),
+                    port: Some(5439),
+                    security_groups: vec!["sg-0123456789abcdef0".to_owned()],
                 },
                 RedshiftCluster {
                     id: "staging".to_owned(),
                     encrypted: Some(false),
+                    public: Some(true),
+                    port: None,
+                    security_groups: Vec::new(),
                 },
                 RedshiftCluster {
                     id: "reports".to_owned(),
                     encrypted: None,
+                    public: None,
+                    port: None,
+                    security_groups: Vec::new(),
                 },
             ]
         );

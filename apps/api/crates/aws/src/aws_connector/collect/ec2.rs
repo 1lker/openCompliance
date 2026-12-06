@@ -29,7 +29,7 @@ const EVERY_PROTOCOL: &str = "-1";
 /// TCP and UDP, by name and by protocol number.
 const PORT_PROTOCOLS: &[&str] = &["tcp", "udp", "6", "17"];
 
-const RULES_CALL: &str = "EC2 DescribeSecurityGroupRules";
+pub(super) const RULES_CALL: &str = "EC2 DescribeSecurityGroupRules";
 const INTERFACES_CALL: &str = "EC2 DescribeNetworkInterfaces";
 const VOLUMES_CALL: &str = "EC2 DescribeVolumes";
 
@@ -87,7 +87,10 @@ fn ports_text(ports: &[i32]) -> String {
 }
 
 /// The open rules of one Region, by security group: each rule with the ports it opens.
-fn open_rules(rules: &[SecurityGroupRule], watched: &[i32]) -> BTreeMap<String, Vec<String>> {
+pub(super) fn open_rules(
+    rules: &[SecurityGroupRule],
+    watched: &[i32],
+) -> BTreeMap<String, Vec<String>> {
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for rule in rules {
         let ports = open_ports(rule, watched);

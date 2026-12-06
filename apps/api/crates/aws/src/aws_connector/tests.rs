@@ -3834,6 +3834,8 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::REDSHIFT_ENCRYPTED,
         rules::DAX_ENCRYPTED,
         rules::RECOVERY_POINTS_ENCRYPTED,
+        rules::REDSHIFT_NOT_PUBLIC,
+        rules::REDSHIFT_PORT_NOT_OPEN,
     ] {
         assert_eq!(
             recorded[rule.id],

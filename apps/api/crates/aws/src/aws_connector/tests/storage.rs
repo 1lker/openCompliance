@@ -2,8 +2,8 @@
 
 use super::{
     CallError, CoverageReason, CoverageState, DaxCluster, Domain, EU, Fake, FileSystem, Outcome,
-    Page, RecoveryPoint, RedshiftCluster, ReplicationGroup, US, evaluated, healthy, page,
-    region_fact, rules, settled,
+    Page, RecoveryPoint, RedshiftCluster, ReplicationGroup, SecurityGroupRule, US, evaluated,
+    healthy, page, region_fact, rules, settled,
 };
 
 const UPLOADS: &str = "fs-0123456789abcdef0";
@@ -14,6 +14,8 @@ const SEARCH: &str = "search";
 const PLAIN_DOMAIN: &str = "legacy-logs";
 const WAREHOUSE: &str = "warehouse";
 const PLAIN_WAREHOUSE: &str = "staging-warehouse";
+pub(super) const REDSHIFT_PORT: i32 = 5439;
+pub(super) const WAREHOUSE_GROUP: &str = "sg-0aaaaaaaaaaaaaaa1";
 const ACCELERATOR: &str = "orders-cache";
 const VAULT: &str = "Default";
 const SECOND_VAULT: &str = "compliance-vault";
@@ -46,10 +48,34 @@ fn domain(name: &str, engine: &str) -> Domain {
     }
 }
 
-fn redshift_cluster(id: &str, encrypted: Option<bool>) -> RedshiftCluster {
+/// An inbound rule of the Redshift clusters' security group from `source`.
+fn warehouse_rule(protocol: &str, ports: Option<(i32, i32)>, source: &str) -> SecurityGroupRule {
+    SecurityGroupRule {
+        group_id: WAREHOUSE_GROUP.to_owned(),
+        rule_id: "sgr-0warehouse00000001".to_owned(),
+        egress: false,
+        protocol: protocol.to_owned(),
+        from_port: ports.map(|(from, _)| from),
+        to_port: ports.map(|(_, to)| to),
+        cidr_ipv4: Some(source.to_owned()),
+        cidr_ipv6: None,
+    }
+}
+
+/// Adds `rule` to the security group rules Fake answers for `region`.
+fn add_rule(fake: &mut Fake, region: &str, rule: SecurityGroupRule) {
+    if let Some(Ok(page)) = fake.group_rules.get_mut(&(region.to_owned(), None)) {
+        page.items.push(rule);
+    }
+}
+
+pub(super) fn redshift_cluster(id: &str, encrypted: Option<bool>) -> RedshiftCluster {
     RedshiftCluster {
         id: id.to_owned(),
         encrypted,
+        public: Some(false),
+        port: Some(REDSHIFT_PORT),
+        security_groups: vec![WAREHOUSE_GROUP.to_owned()],
     }
 }
 
@@ -129,7 +155,15 @@ pub(super) fn failing_account(fake: &mut Fake) {
         .insert((US.to_owned(), PLAIN_DOMAIN.to_owned()), Ok(Some(false)));
     fake.redshift_clusters.insert(
         (US.to_owned(), None),
-        page(vec![redshift_cluster(PLAIN_WAREHOUSE, Some(false))]),
+        page(vec![RedshiftCluster {
+            public: Some(true),
+            ..redshift_cluster(PLAIN_WAREHOUSE, Some(false))
+        }]),
+    );
+    add_rule(
+        fake,
+        US,
+        warehouse_rule("tcp", Some((REDSHIFT_PORT, REDSHIFT_PORT)), "0.0.0.0/0"),
     );
     fake.dax_clusters.insert(
         (US.to_owned(), None),
@@ -702,4 +736,167 @@ async fn a_vault_whose_recovery_points_were_not_read_is_a_gap_never_a_pass() {
         settled(&fake, rules::RECOVERY_POINTS_ENCRYPTED).await.0,
         Outcome::Failed
     );
+}
+
+/// A publicly accessible cluster fails and is named; one Redshift did not say about is a gap,
+/// never a pass; a Region whose clusters are all private says how many it read.
+#[tokio::test]
+async fn a_publicly_accessible_redshift_cluster_fails_and_an_unreported_one_is_a_gap() {
+    let mut fake = healthy();
+    fake.redshift_clusters.insert(
+        (US.to_owned(), None),
+        page(vec![
+            redshift_cluster(WAREHOUSE, Some(true)),
+            RedshiftCluster {
+                public: Some(true),
+                ..redshift_cluster(PLAIN_WAREHOUSE, Some(true))
+            },
+        ]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_NOT_PUBLIC).await,
+        (Outcome::Failed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_NOT_PUBLIC).await;
+    let us = region_fact(&evaluation, US);
+    assert!(
+        us.contains("The cluster staging-warehouse is publicly accessible."),
+        "{us}"
+    );
+    assert!(!us.contains("cluster warehouse "), "{us}");
+    assert_eq!(
+        region_fact(&evaluation, EU),
+        "1 cluster read; none is publicly accessible."
+    );
+
+    fake.redshift_clusters.insert(
+        (US.to_owned(), None),
+        page(vec![RedshiftCluster {
+            public: None,
+            ..redshift_cluster(WAREHOUSE, Some(true))
+        }]),
+    );
+    assert_eq!(
+        settled(&fake, rules::REDSHIFT_NOT_PUBLIC).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+    let evaluation = evaluated(&fake, rules::REDSHIFT_NOT_PUBLIC).await;
+    assert!(
+        region_fact(&evaluation, US).contains(
+            "Redshift DescribeClusters did not say whether the cluster warehouse is publicly accessible."
+        )
+    );
+}
+
+/// An inbound rule from the whole internet on a cluster's security group fails when it covers
+/// the cluster port, by its own range, by having none, or by allowing every protocol; a rule
+/// that opens another port, or only a private range, does not.
+#[tokio::test]
+async fn a_rule_that_opens_the_cluster_port_to_the_internet_fails_and_names_the_group() {
+    for (rule, fails) in [
+        (warehouse_rule("tcp", Some((5000, 6000)), "0.0.0.0/0"), true),
+        (warehouse_rule("tcp", None, "0.0.0.0/0"), true),
+        (warehouse_rule("-1", Some((-1, -1)), "0.0.0.0/0"), true),
+        (
+            SecurityGroupRule {
+                cidr_ipv4: None,
+                cidr_ipv6: Some("::/0".to_owned()),
+                ..warehouse_rule("6", Some((REDSHIFT_PORT, REDSHIFT_PORT)), "")
+            },
+            true,
+        ),
+        (
+            warehouse_rule("tcp", Some((5432, 5432)), "0.0.0.0/0"),
+            false,
+        ),
+        (
+            warehouse_rule("tcp", Some((REDSHIFT_PORT, REDSHIFT_PORT)), "10.0.0.0/8"),
+            false,
+        ),
+        (
+            SecurityGroupRule {
+                group_id: "sg-0bbbbbbbbbbbbbbb2".to_owned(),
+                ..warehouse_rule("tcp", Some((REDSHIFT_PORT, REDSHIFT_PORT)), "0.0.0.0/0")
+            },
+            false,
+        ),
+    ] {
+        let mut fake = healthy();
+        add_rule(&mut fake, US, rule.clone());
+        let expected = if fails {
+            Outcome::Failed
+        } else {
+            Outcome::Passed
+        };
+        assert_eq!(
+            settled(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await,
+            (expected, CoverageState::Complete, Vec::new()),
+            "{rule:?}"
+        );
+        let evaluation = evaluated(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await;
+        let us = region_fact(&evaluation, US);
+        if fails {
+            assert!(
+                us.contains(
+                    "The cluster warehouse accepts its port 5439 from the whole internet through security group sg-0aaaaaaaaaaaaaaa1: rule sgr-0warehouse00000001 allows"
+                ),
+                "{us}"
+            );
+        } else {
+            assert_eq!(
+                us,
+                "1 cluster read; no security group of one allows its port from the whole internet."
+            );
+        }
+    }
+}
+
+/// A cluster without its port or security group, or in a Region whose security group rules
+/// could not be read, is a gap that names it, never a pass.
+#[tokio::test]
+async fn a_cluster_port_the_test_cannot_check_is_a_gap_never_a_pass() {
+    for (cluster, rules_denied, says) in [
+        (
+            RedshiftCluster {
+                port: None,
+                ..redshift_cluster(WAREHOUSE, Some(true))
+            },
+            false,
+            "Redshift DescribeClusters did not give the port of the cluster warehouse.",
+        ),
+        (
+            RedshiftCluster {
+                security_groups: Vec::new(),
+                ..redshift_cluster(WAREHOUSE, Some(true))
+            },
+            false,
+            "Redshift DescribeClusters named no VPC security group of the cluster warehouse.",
+        ),
+        (
+            redshift_cluster(WAREHOUSE, Some(true)),
+            true,
+            "EC2 DescribeSecurityGroupRules for cluster warehouse",
+        ),
+    ] {
+        let mut fake = healthy();
+        fake.redshift_clusters
+            .insert((US.to_owned(), None), page(vec![cluster]));
+        if rules_denied {
+            fake.group_rules
+                .insert((US.to_owned(), None), Err(CallError::Denied));
+        }
+        assert_eq!(
+            settled(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await.0,
+            Outcome::InsufficientEvidence,
+            "{says}"
+        );
+        let evaluation = evaluated(&fake, rules::REDSHIFT_PORT_NOT_OPEN).await;
+        let us = region_fact(&evaluation, US);
+        assert!(us.contains(says), "{us}");
+        assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    }
 }

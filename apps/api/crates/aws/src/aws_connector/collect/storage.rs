@@ -6,7 +6,7 @@
 
 use tokio::time::Instant;
 
-use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, regional};
+use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, redshift, regional};
 use crate::aws_connector::source::{
     CallError, DaxCluster, Domain, FileSystem, RecoveryPoint, RedshiftCluster, ReplicationGroup,
     Source,
@@ -16,7 +16,6 @@ const FILE_SYSTEMS_CALL: &str = "EFS DescribeFileSystems";
 const REPLICATION_GROUPS_CALL: &str = "ElastiCache DescribeReplicationGroups";
 const DOMAINS_CALL: &str = "OpenSearch ListDomainNames";
 const DOMAIN_CALL: &str = "OpenSearch DescribeDomain";
-const REDSHIFT_CLUSTERS_CALL: &str = "Redshift DescribeClusters";
 const DAX_CLUSTERS_CALL: &str = "DAX DescribeClusters";
 const BACKUP_VAULTS_CALL: &str = "Backup ListBackupVaults";
 const RECOVERY_POINTS_CALL: &str = "Backup ListRecoveryPointsByBackupVault";
@@ -251,20 +250,11 @@ pub(crate) async fn domains_encrypted<S: Source>(
 /// `aws-redshift-encrypted-at-rest`: the `Encrypted` flag of every provisioned Redshift cluster
 /// of the account, in every selected Region (Security Hub CSPM Redshift.10).
 /// https://docs.aws.amazon.com/redshift/latest/APIReference/API_DescribeClusters.html
-pub(crate) async fn redshift_clusters_encrypted<S: Source>(
-    source: &S,
-    regions: &[String],
-    deadline: Instant,
-) -> Evaluation {
+pub(crate) fn redshift_clusters_encrypted(clusters: &redshift::Clusters) -> Evaluation {
     let mut verdicts = Vec::new();
-    for region in regions {
+    for (region, listing) in clusters {
         let mut found = Found::default();
-        let listing = by(
-            deadline,
-            all_pages(|token| source.redshift_clusters(region, token)),
-        )
-        .await;
-        let clusters: Vec<RedshiftCluster> = found.listed(REDSHIFT_CLUSTERS_CALL, listing);
+        let clusters: Vec<RedshiftCluster> = found.listed(redshift::CLUSTERS_CALL, listing.clone());
         for cluster in &clusters {
             let name = format!("cluster {}", cluster.id);
             match cluster.encrypted {
@@ -273,9 +263,10 @@ pub(crate) async fn redshift_clusters_encrypted<S: Source>(
                     .failures
                     .push(format!("The {name} is not encrypted at rest.")),
                 None => found.unread(
-                    REDSHIFT_CLUSTERS_CALL,
+                    redshift::CLUSTERS_CALL,
                     format!(
-                        "{REDSHIFT_CLUSTERS_CALL} did not say whether the {name} is encrypted at rest."
+                        "{} did not say whether the {name} is encrypted at rest.",
+                        redshift::CLUSTERS_CALL
                     ),
                 ),
             }

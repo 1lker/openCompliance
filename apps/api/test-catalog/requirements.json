@@ -940,6 +940,68 @@
       ]
     },
     {
+      "rule": "aws-redshift-not-public",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-redshift-not-public"
+      },
+      "review": "Evidences that no provisioned Redshift cluster has an endpoint that accepts connections from the internet.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-redshift-port-not-open-to-internet",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-redshift-port-not-open-to-internet"
+      },
+      "review": "Evidences that no security group of a provisioned Redshift cluster admits the cluster port from the whole internet.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-root-mfa",
       "source": {
         "file": "tests-aws.json",

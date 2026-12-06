@@ -256,6 +256,12 @@ pub(crate) struct RedshiftCluster {
     pub(crate) id: String,
     /// `Encrypted`; None when Redshift did not say.
     pub(crate) encrypted: Option<bool>,
+    /// `PubliclyAccessible`; None when Redshift did not say.
+    pub(crate) public: Option<bool>,
+    /// `Endpoint.Port`; None when Redshift did not say, as for a cluster still being created.
+    pub(crate) port: Option<i32>,
+    /// The IDs of its VPC security groups.
+    pub(crate) security_groups: Vec<String>,
 }
 
 /// An AWS Backup recovery point as ListRecoveryPointsByBackupVault lists it.
