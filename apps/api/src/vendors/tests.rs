@@ -1169,9 +1169,15 @@ async fn reviewer_never_sees_the_risk_links_of_findings() {
     );
 }
 
-const LINK_FIELDS: [&str; 4] = ["website", "trustPageUrl", "dpaUrl", "subprocessorsUrl"];
+const LINK_FIELDS: [&str; 5] = [
+    "website",
+    "trustPageUrl",
+    "securityPageUrl",
+    "dpaUrl",
+    "subprocessorsUrl",
+];
 
-/// A vendor keeps the legal entity and the four links it was given, and an edit changes them as
+/// A vendor keeps the legal entity and the five links it was given, and an edit changes them as
 /// it changes any field. A link is an https URL with a host and no credentials; the legal entity
 /// and the links stay within the register's title and text limits.
 #[tokio::test]
@@ -1183,7 +1189,9 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
     body.as_object_mut().unwrap().extend(
         json!({
             "legalEntity":"  Paperlane GmbH ","website":"https://paperlane.example",
-            "trustPageUrl":"https://trust.paperlane.example/","dpaUrl":longest_link,
+            "trustPageUrl":"https://trust.paperlane.example/",
+            "securityPageUrl":"  https://paperlane.example/security  ",
+            "dpaUrl":longest_link,
             "subprocessorsUrl":"https://paperlane.example/legal/subprocessors"
         })
         .as_object()
@@ -1197,12 +1205,16 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
     assert_eq!(vendor["legalEntity"], "Paperlane GmbH");
     assert_eq!(vendor["website"], "https://paperlane.example");
     assert_eq!(vendor["trustPageUrl"], "https://trust.paperlane.example/");
+    assert_eq!(
+        vendor["securityPageUrl"],
+        "https://paperlane.example/security"
+    );
     assert_eq!(vendor["dpaUrl"], json!(longest_link));
     assert_eq!(
         vendor["subprocessorsUrl"],
         "https://paperlane.example/legal/subprocessors"
     );
-    // The register's list and the first revision in its history carry the same five fields.
+    // The register's list, detail history and revisions route carry the same six fields.
     let (status, list) = call(&fx.app, VENDORS, Some(&fx.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{list}");
     let listed = list["vendors"]
@@ -1211,11 +1223,18 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
         .iter()
         .find(|row| row["id"] == vendor["id"])
         .unwrap();
+    let rev_path = format!("{VENDORS}/{}/revisions", vendor["id"].as_str().unwrap());
+    let (status, rev_page) = call(&fx.app, &rev_path, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{rev_page}");
     for field in LINK_FIELDS.into_iter().chain(["legalEntity"]) {
         assert_eq!(listed[field], vendor[field], "list {field}");
         assert_eq!(
             detail["revisions"][0][field], vendor[field],
             "history {field}"
+        );
+        assert_eq!(
+            rev_page["revisions"][0][field], vendor[field],
+            "revisions {field}"
         );
     }
 
@@ -1223,13 +1242,21 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
         .edit(
             vendor,
             "paperlane-links-edit",
-            json!({"dataShared":"none","legalEntity":"Paperlane Inc.","website":"https://paperlane.example/de"}),
+            json!({
+                "dataShared":"none","legalEntity":"Paperlane Inc.",
+                "website":"https://paperlane.example/de",
+                "securityPageUrl":"https://paperlane.example/security/v2"
+            }),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{edited}");
     let vendor = &fx.read(&edited["vendor"]).await["vendor"];
     assert_eq!(vendor["legalEntity"], "Paperlane Inc.");
     assert_eq!(vendor["website"], "https://paperlane.example/de");
+    assert_eq!(
+        vendor["securityPageUrl"],
+        "https://paperlane.example/security/v2"
+    );
     for link in ["trustPageUrl", "dpaUrl", "subprocessorsUrl"] {
         assert!(vendor[link].is_null(), "{link}: {vendor}");
     }
@@ -1241,16 +1268,24 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
         detail["revisions"][1]["trustPageUrl"],
         "https://trust.paperlane.example/"
     );
+    assert_eq!(
+        detail["revisions"][1]["securityPageUrl"],
+        "https://paperlane.example/security"
+    );
     let tiered = fx.tier(vendor, "no", "no").await;
     assert_eq!(tiered["legalEntity"], "Paperlane Inc.");
     assert_eq!(tiered["website"], "https://paperlane.example/de");
+    assert_eq!(
+        tiered["securityPageUrl"],
+        "https://paperlane.example/security/v2"
+    );
     assert!(tiered["trustPageUrl"].is_null(), "{tiered}");
-    // An edit that leaves them out clears them, and an edit with a link that is not one is refused.
+    // An edit that leaves them out or passes whitespace clears them, and an invalid link is refused.
     let (status, cleared) = fx
         .edit(
             &tiered,
             "paperlane-links-clear",
-            json!({"dataShared":"none"}),
+            json!({"dataShared":"none","securityPageUrl":"   "}),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{cleared}");
@@ -1261,6 +1296,14 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
     for (index, (field, value)) in [
         ("website", json!("http://paperlane.example")),
         ("trustPageUrl", json!("https:paperlane.example")),
+        (
+            "securityPageUrl",
+            json!("http://paperlane.example/security"),
+        ),
+        (
+            "securityPageUrl",
+            json!("https://paperlane.example/a\u{7}b"),
+        ),
         ("dpaUrl", json!("https://paperlane.example/a\u{7}b")),
         ("legalEntity", json!("a".repeat(TITLE_MAX + 1))),
     ]
@@ -1278,6 +1321,19 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
     let refused = [
         ("website", json!("http://paperlane.example")),
         ("trustPageUrl", json!("javascript:alert(1)")),
+        (
+            "securityPageUrl",
+            json!("http://paperlane.example/security"),
+        ),
+        ("securityPageUrl", json!("javascript:alert(1)")),
+        (
+            "securityPageUrl",
+            json!("https://someone:secret@paperlane.example/security"),
+        ),
+        ("securityPageUrl", json!("https:paperlane.example")),
+        ("securityPageUrl", json!("https:///paperlane.example")),
+        ("securityPageUrl", json!("https://@paperlane.example")),
+        ("securityPageUrl", json!(format!("{longest_link}a"))),
         (
             "dpaUrl",
             json!("https://someone:secret@paperlane.example/dpa"),
@@ -1300,6 +1356,424 @@ async fn a_vendor_keeps_its_legal_entity_and_its_https_links() {
         let (status, answer) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{field}: {answer}");
     }
+}
+
+/// A vendor stores a normalized optional catalog ID immutably across edits and renames, and
+/// `GET /api/vendors?catalogVendorId=` matches it even after it has been renamed.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_keeps_normalized_catalog_vendor_id_across_renames_and_filters_by_it() {
+    let fx = fixture(None).await;
+    // Hand-typed vendors without a catalog ID, or with blank whitespace, store null.
+    let manual = fx
+        .create("manual-vendor", "Custom Vendor", "none", "none")
+        .await;
+    assert!(manual["catalogVendorId"].is_null(), "{manual}");
+    let mut blank_body = fx.vendor_body("blank-catalog", "Blank Catalog", "none", "none");
+    blank_body["catalogVendorId"] = json!("   ");
+    let (status, blank_created) =
+        call(&fx.app, VENDORS, Some(&fx.operator), Some(blank_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{blank_created}");
+    assert!(
+        blank_created["vendor"]["catalogVendorId"].is_null(),
+        "{blank_created}"
+    );
+
+    // A catalog vendor ID is trimmed and lowercased on create and normalized before replay check.
+    let mut ms_body = fx.vendor_body("ms-365", "Microsoft 365", "none", "subprocessor");
+    ms_body["catalogVendorId"] = json!("  Microsoft-365  ");
+    ms_body["securityPageUrl"] = json!("https://www.microsoft.com/en-us/security");
+    let (status, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(ms_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let ms = &created["vendor"];
+    assert_eq!(ms["catalogVendorId"], "microsoft-365");
+    assert_eq!(
+        ms["securityPageUrl"],
+        "https://www.microsoft.com/en-us/security"
+    );
+
+    let mut replay_body = fx.vendor_body("ms-365", "Microsoft 365", "none", "subprocessor");
+    replay_body["catalogVendorId"] = json!("microsoft-365");
+    replay_body["securityPageUrl"] = json!("https://www.microsoft.com/en-us/security");
+    let (status, replayed) = call(&fx.app, VENDORS, Some(&fx.operator), Some(replay_body)).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["vendor"]["id"], ms["id"]);
+    assert_eq!(replayed["vendor"]["catalogVendorId"], "microsoft-365");
+
+    let mut conflict_body = fx.vendor_body("ms-365", "Microsoft 365", "none", "subprocessor");
+    conflict_body["catalogVendorId"] = json!("microsoft-azure");
+    conflict_body["securityPageUrl"] = json!("https://www.microsoft.com/en-us/security");
+    let (status, conflict) = call(&fx.app, VENDORS, Some(&fx.operator), Some(conflict_body)).await;
+    assert_eq!(
+        (status, conflict["error"].clone()),
+        (StatusCode::CONFLICT, json!("request_id_reused"))
+    );
+
+    // Another catalog vendor in the same workspace must not match the filter.
+    let mut gh_body = fx.vendor_body("github", "GitHub", "none", "processor");
+    gh_body["catalogVendorId"] = json!("github");
+    let (status, gh) = call(&fx.app, VENDORS, Some(&fx.operator), Some(gh_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{gh}");
+
+    // Renaming the vendor preserves its catalog ID on current state and every revision.
+    let (status, renamed) = fx
+        .edit(
+            ms,
+            "rename-ms",
+            json!({
+                "name":"Office Suite","dataShared":"none","processingRole":"subprocessor",
+                "securityPageUrl":"https://www.microsoft.com/security"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{renamed}");
+    let renamed = &renamed["vendor"];
+    assert_eq!(renamed["name"], "Office Suite");
+    assert_eq!(renamed["catalogVendorId"], "microsoft-365");
+
+    let detail = fx.read(renamed).await;
+    assert_eq!(detail["vendor"]["catalogVendorId"], "microsoft-365");
+    assert_eq!(detail["revisions"][0]["catalogVendorId"], "microsoft-365");
+    assert_eq!(detail["revisions"][1]["catalogVendorId"], "microsoft-365");
+
+    let rev_path = format!("{VENDORS}/{}/revisions", renamed["id"].as_str().unwrap());
+    let (status, rev_page) = call(&fx.app, &rev_path, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{rev_page}");
+    assert_eq!(rev_page["revisions"][0]["catalogVendorId"], "microsoft-365");
+    assert_eq!(rev_page["revisions"][1]["catalogVendorId"], "microsoft-365");
+
+    // Lookup by catalogVendorId finds the renamed vendor, ignoring surrounding whitespace and case.
+    for query in [
+        "catalogVendorId=microsoft-365",
+        "catalogVendorId=%20Microsoft-365%20",
+    ] {
+        let (status, page) = call(
+            &fx.app,
+            &format!("{VENDORS}?{query}"),
+            Some(&fx.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{query}: {page}");
+        assert_eq!(page["total"], 1, "{query}: {page}");
+        assert_eq!(
+            ids(&page["vendors"]),
+            [renamed["id"].as_str().unwrap()],
+            "{query}"
+        );
+        assert_eq!(page["vendors"][0]["name"], "Office Suite");
+        assert_eq!(page["vendors"][0]["catalogVendorId"], "microsoft-365");
+    }
+
+    // Valid slug with no rows returns an empty page; blank parameter is treated as unfiltered.
+    let (status, empty) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=unknown-slug"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{empty}");
+    assert_eq!(empty["total"], 0);
+    assert_eq!(empty["vendors"], json!([]));
+
+    let (status, all_page) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=%20%20"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{all_page}");
+    assert_eq!(all_page["total"], 4);
+
+    // Filter combines with view=subprocessors.
+    let (status, none_in_use) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=microsoft-365&view=subprocessors"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{none_in_use}");
+    assert_eq!(none_in_use["total"], 0);
+    fx.in_use(renamed).await;
+    let (status, sub_in_use) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=microsoft-365&view=subprocessors"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sub_in_use}");
+    assert_eq!(sub_in_use["total"], 1);
+    assert_eq!(
+        ids(&sub_in_use["vendors"]),
+        [renamed["id"].as_str().unwrap()]
+    );
+
+    // Invalid slugs are refused on both POST /api/vendors and GET /api/vendors?catalogVendorId=.
+    let too_long = "a".repeat(TITLE_MAX + 1);
+    let invalid_slugs = [
+        ("bad_slug", "bad_slug"),
+        ("-leading", "-leading"),
+        ("trailing-", "trailing-"),
+        ("double--hyphen", "double--hyphen"),
+        ("bad slug", "bad%20slug"),
+        ("a/b", "a%2Fb"),
+        ("foo.bar", "foo.bar"),
+        (too_long.as_str(), too_long.as_str()),
+    ];
+    for (index, (raw, encoded)) in invalid_slugs.into_iter().enumerate() {
+        let mut body = fx.vendor_body(&format!("bad-slug-{index}"), "Bad Slug", "none", "none");
+        body["catalogVendorId"] = json!(raw);
+        let (status, answer) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "create {raw}: {answer}");
+
+        let (status, answer) = call(
+            &fx.app,
+            &format!("{VENDORS}?catalogVendorId={encoded}"),
+            Some(&fx.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "list {raw}: {answer}");
+    }
+}
+
+/// An offboarded catalog vendor can be added again with the same catalogVendorId, and POST never
+/// returns 409 for a duplicate catalogVendorId.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn offboarded_and_existing_catalog_vendors_can_be_added_again_without_conflict() {
+    let fx = fixture(None).await;
+    let mut first_body = fx.vendor_body("stripe-1", "Stripe", "none", "processor");
+    first_body["catalogVendorId"] = json!("stripe");
+    let (status, first) = call(&fx.app, VENDORS, Some(&fx.operator), Some(first_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let first = &first["vendor"];
+    assert_eq!(first["catalogVendorId"], "stripe");
+
+    let first_in_use = fx.in_use(first).await;
+    let ended = fx
+        .changed(
+            &first_in_use,
+            "offboarding",
+            "offboard-stripe-1",
+            json!({
+                "endedOn":fx.today.to_string(),"dataDisposition":"deleted",
+                "confirmation":"Deletion certificate received"
+            }),
+        )
+        .await;
+    assert_eq!(ended["status"], "ended");
+    assert_eq!(ended["catalogVendorId"], "stripe");
+
+    // Re-adding after offboarding succeeds with 201 Created.
+    let mut second_body = fx.vendor_body("stripe-2", "Stripe", "none", "processor");
+    second_body["catalogVendorId"] = json!("stripe");
+    let (status, second) = call(&fx.app, VENDORS, Some(&fx.operator), Some(second_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let second = &second["vendor"];
+    assert_eq!(second["catalogVendorId"], "stripe");
+    assert_eq!(second["status"], "proposed");
+
+    let (status, page) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=stripe"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["total"], 2);
+    assert_eq!(
+        ids(&page["vendors"]),
+        [
+            second["id"].as_str().unwrap(),
+            first["id"].as_str().unwrap()
+        ]
+    );
+    assert_eq!(page["vendors"][0]["status"], "proposed");
+    assert_eq!(page["vendors"][1]["status"], "ended");
+
+    // Adding another vendor while an active one already has the same catalogVendorId also succeeds
+    // with 201 (soft redirect lives in the picker; POST never returns 409).
+    let mut third_body = fx.vendor_body("stripe-3", "Stripe EU", "none", "processor");
+    third_body["catalogVendorId"] = json!("stripe");
+    let (status, third) = call(&fx.app, VENDORS, Some(&fx.operator), Some(third_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{third}");
+    let third = &third["vendor"];
+    assert_eq!(third["catalogVendorId"], "stripe");
+
+    let (status, page) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=stripe"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["total"], 3);
+    assert_eq!(
+        ids(&page["vendors"]),
+        [
+            third["id"].as_str().unwrap(),
+            second["id"].as_str().unwrap(),
+            first["id"].as_str().unwrap()
+        ]
+    );
+}
+
+/// Another workspace never sees a workspace's catalog vendor through `?catalogVendorId=` or direct
+/// reads, and a reviewer sees `securityPageUrl` and `catalogVendorId` only on selected vendors.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isolation() {
+    let fx = fixture(None).await;
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = sign_in(
+        &fx.pool,
+        &fx.app,
+        &foreign_workspace,
+        "priya",
+        Role::Operator,
+    )
+    .await;
+
+    let mut selected_body = fx.vendor_body("stripe", "Stripe", "none", "processor");
+    selected_body["catalogVendorId"] = json!("stripe");
+    selected_body["securityPageUrl"] = json!("https://docs.stripe.com/security");
+    let (status, selected) = call(&fx.app, VENDORS, Some(&fx.operator), Some(selected_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{selected}");
+    let selected = &selected["vendor"];
+
+    let mut unselected_body = fx.vendor_body("github", "GitHub", "none", "processor");
+    unselected_body["catalogVendorId"] = json!("github");
+    unselected_body["securityPageUrl"] = json!("https://github.com/security");
+    let (status, unselected) =
+        call(&fx.app, VENDORS, Some(&fx.operator), Some(unselected_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{unselected}");
+    let unselected = &unselected["vendor"];
+
+    // Another workspace's lookup is empty and its direct reads match a missing record byte-for-byte.
+    let (status, foreign_list) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=stripe"),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{foreign_list}");
+    assert_eq!(foreign_list["total"], 0);
+    assert_eq!(foreign_list["vendors"], json!([]));
+
+    let selected_path = format!("{VENDORS}/{}", selected["id"].as_str().unwrap());
+    let (missing_status, missing_body) = call(
+        &fx.app,
+        &format!("{VENDORS}/999999999"),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    let (foreign_status, foreign_body) = call(&fx.app, &selected_path, Some(&foreign), None).await;
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_body, missing_body);
+
+    let (missing_rev_status, missing_rev_body) = call(
+        &fx.app,
+        &format!("{VENDORS}/999999999/revisions"),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    let (foreign_rev_status, foreign_rev_body) = call(
+        &fx.app,
+        &format!("{selected_path}/revisions"),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    assert_eq!(missing_rev_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_rev_status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_rev_body, missing_rev_body);
+
+    // A reviewer reads securityPageUrl and catalogVendorId only on vendors in their open engagement.
+    let (status, engagement) = fx
+        .engagement(
+            json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit-catalog",
+                "title":"2026 SOC 2 audit","reviewerMemberId":"auditor",
+                "periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+                "selections":[],"vendorIds":[selected["id"]]
+            }),
+            true,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+
+    let (status, reviewer_stripe) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=stripe"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reviewer_stripe}");
+    assert_eq!(reviewer_stripe["total"], 1);
+    assert_eq!(
+        reviewer_stripe["vendors"][0]["securityPageUrl"],
+        "https://docs.stripe.com/security"
+    );
+    assert_eq!(reviewer_stripe["vendors"][0]["catalogVendorId"], "stripe");
+
+    let (status, reviewer_github) = call(
+        &fx.app,
+        &format!("{VENDORS}?catalogVendorId=github"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reviewer_github}");
+    assert_eq!(reviewer_github["total"], 0);
+    assert_eq!(reviewer_github["vendors"], json!([]));
+
+    let (status, reviewer_detail) = call(&fx.app, &selected_path, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{reviewer_detail}");
+    assert_eq!(
+        reviewer_detail["vendor"]["securityPageUrl"],
+        "https://docs.stripe.com/security"
+    );
+    assert_eq!(reviewer_detail["vendor"]["catalogVendorId"], "stripe");
+    assert_eq!(
+        reviewer_detail["revisions"][0]["securityPageUrl"],
+        "https://docs.stripe.com/security"
+    );
+    assert_eq!(reviewer_detail["revisions"][0]["catalogVendorId"], "stripe");
+
+    let (status, reviewer_revs) = call(
+        &fx.app,
+        &format!("{selected_path}/revisions"),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reviewer_revs}");
+    assert_eq!(
+        reviewer_revs["revisions"][0]["securityPageUrl"],
+        "https://docs.stripe.com/security"
+    );
+    assert_eq!(reviewer_revs["revisions"][0]["catalogVendorId"], "stripe");
+
+    let unselected_path = format!("{VENDORS}/{}", unselected["id"].as_str().unwrap());
+    assert_eq!(
+        call(&fx.app, &unselected_path, Some(&reviewer), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]

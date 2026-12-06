@@ -23,7 +23,8 @@ const vendor: Vendor = {
   lastReviewedOn: "2026-11-20", nextReviewOn: "2027-11-20", reviewState: "upcoming", certificateState: "valid",
   certificateName: "ISO/IEC 27001", certificateExpiresOn: "2027-06-30", approvedOn: "2026-04-02", approvedByMemberId: "priya",
   approvedBy: priya, approvalConditions: null, endedOn: null, dataDisposition: null, dispositionConfirmation: null,
-  legalEntity: null, website: null, trustPageUrl: null, dpaUrl: null, subprocessorsUrl: null,
+  legalEntity: null, website: null, trustPageUrl: null, securityPageUrl: null, dpaUrl: null, subprocessorsUrl: null,
+  catalogVendorId: null,
   change: "reviewed", revision: 5, createdAt: "2026-03-30T09:00:00Z", createdByMemberId: "priya",
   revisedAt: "2026-11-20T10:00:00Z", revisedByMemberId: "priya", revisedBy: priya,
 };

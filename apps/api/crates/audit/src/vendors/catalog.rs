@@ -175,7 +175,7 @@ fn check_text(value: &str, maximum: usize, field: &str) -> Result<String, String
     text(value, maximum).map_err(|_| format!("{field} must be 1 to {maximum} characters"))
 }
 
-fn valid_slug(value: &str) -> bool {
+pub(crate) fn valid_slug(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= TITLE_MAX
         && value.split('-').all(|part| {
@@ -953,34 +953,1052 @@ mod tests {
         }
     }
 
-    /// A Microsoft product is in scope of a standard only where the standard's regulatory
-    /// offering page lists it, so each certification cites the offering page of its own
-    /// standard, never the Azure-only page, a hub or the offering index.
+    const MICROSOFT_REGULATORY_PREFIX: &str = "/en-us/compliance/regulatory/offering-";
+    const MICROSOFT_AZURE_OFFERING_PREFIX: &str = "/en-us/azure/compliance/offerings/offering-";
+    const MICROSOFT_COUNTRY_PREFIXES: &[&str] = &[
+        "australia-",
+        "canada-",
+        "china-",
+        "eu-",
+        "germany-",
+        "korea-",
+        "qatar-",
+        "singapore-",
+        "uae-",
+        "uk-",
+    ];
+    const MICROSOFT_COUNTRY_SUFFIXES: &[&str] = &[
+        "-australia",
+        "-france",
+        "-germany",
+        "-india",
+        "-japan",
+        "-netherlands",
+        "-singapore",
+        "-spain",
+        "-switzerland",
+        "-uk",
+        "-us",
+    ];
+    const MICROSOFT_LEADING_COUNTRIES: &[&str] = &[
+        "australia",
+        "canada",
+        "china",
+        "eu",
+        "france",
+        "germany",
+        "india",
+        "japan",
+        "korea",
+        "netherlands",
+        "qatar",
+        "singapore",
+        "spain",
+        "switzerland",
+        "uae",
+        "uk",
+        "us",
+    ];
+
+    fn ascii_alnum_lower(value: &str) -> String {
+        value
+            .to_ascii_lowercase()
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect()
+    }
+
+    fn normalize_microsoft_standard(kind: &str) -> String {
+        ascii_alnum_lower(kind)
+            .replace("iec", "")
+            .replace("nistsp", "nist")
+    }
+
+    fn check_microsoft_offering_url(
+        vendor_id: &str,
+        kind: &str,
+        source_url: &str,
+    ) -> Result<(), String> {
+        if kind.trim().eq_ignore_ascii_case("other") {
+            return Err(format!(
+                "{vendor_id}: Microsoft certifications must name their standard rather than \"other\""
+            ));
+        }
+        let url = Url::parse(source_url).map_err(|error| {
+            format!("{vendor_id}: {kind} has invalid URL {source_url}: {error}")
+        })?;
+        if url.scheme() != "https" || url.query().is_some() || url.fragment().is_some() {
+            return Err(format!(
+                "{vendor_id}: {kind} must cite a canonical offering or registry URL without query or fragment: {source_url}"
+            ));
+        }
+        let host = url
+            .host_str()
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+        let standard = normalize_microsoft_standard(kind);
+
+        if host == CERTIFICATION_REGISTRY {
+            if !standard.starts_with("csastar") {
+                return Err(format!(
+                    "{vendor_id}: {kind} is not a CSA STAR entry and must not cite {source_url}"
+                ));
+            }
+            let expected_path = match vendor_id {
+                "microsoft-azure" => "/star/registry/microsoft/services/microsoft-azure",
+                "microsoft-365" => "/star/registry/microsoft/services/microsoft-office-365",
+                _ => {
+                    return Err(format!(
+                        "{vendor_id}: {kind} must cite a Microsoft Learn offering page, not {source_url}"
+                    ));
+                }
+            };
+            if url.path().trim_end_matches('/') != expected_path {
+                return Err(format!(
+                    "{vendor_id}: {kind} must cite its direct CSA STAR listing ({expected_path}), not {source_url}"
+                ));
+            }
+            return Ok(());
+        }
+
+        if host != "learn.microsoft.com" {
+            return Err(format!(
+                "{vendor_id}: {kind} must cite learn.microsoft.com, not {source_url}"
+            ));
+        }
+
+        let allows_azure_path = matches!(vendor_id, "microsoft-365" | "microsoft-azure");
+        let page = url
+            .path()
+            .strip_prefix(MICROSOFT_REGULATORY_PREFIX)
+            .or_else(|| {
+                if allows_azure_path {
+                    url.path().strip_prefix(MICROSOFT_AZURE_OFFERING_PREFIX)
+                } else {
+                    None
+                }
+            })
+            .ok_or_else(|| format!("{vendor_id}: {kind} cites {source_url}"))?
+            .to_ascii_lowercase();
+
+        if page.is_empty() || page == "home" || page.contains('/') {
+            return Err(format!(
+                "{vendor_id}: {kind} cites non-offering page {source_url}"
+            ));
+        }
+
+        let stripped = MICROSOFT_COUNTRY_PREFIXES
+            .iter()
+            .find_map(|prefix| page.strip_prefix(prefix))
+            .or_else(|| {
+                MICROSOFT_COUNTRY_SUFFIXES
+                    .iter()
+                    .find_map(|suffix| page.strip_suffix(suffix))
+            })
+            .unwrap_or(page.as_str());
+
+        let aliased = if stripped == "hipaa-hitech" {
+            "hipaa"
+        } else {
+            stripped
+        };
+        let wanted = ascii_alnum_lower(aliased).replace("nistsp", "nist");
+        let unstripped_wanted = ascii_alnum_lower(&page).replace("nistsp", "nist");
+        if wanted.is_empty() || MICROSOFT_LEADING_COUNTRIES.contains(&wanted.as_str()) {
+            return Err(format!(
+                "{vendor_id}: {kind} cites invalid offering slug {page}"
+            ));
+        }
+
+        let trimmed_kind = kind.trim().to_ascii_lowercase();
+        let stripped_kind = MICROSOFT_LEADING_COUNTRIES.iter().find_map(|country| {
+            trimmed_kind
+                .strip_prefix(country)
+                .and_then(|rest| rest.strip_prefix([' ', '-']))
+                .map(normalize_microsoft_standard)
+        });
+
+        let matches_standard = standard.starts_with(&wanted)
+            || standard.starts_with(&unstripped_wanted)
+            || stripped_kind.as_deref().is_some_and(|candidate| {
+                candidate.starts_with(&wanted) || candidate.starts_with(&unstripped_wanted)
+            });
+
+        if !matches_standard {
+            return Err(format!(
+                "{vendor_id}: {kind} cites the offering page for {page}"
+            ));
+        }
+        Ok(())
+    }
+
+    fn cert_by_kind<'a>(vendor: &'a CatalogVendor, kind: &str) -> &'a CatalogCertification {
+        vendor
+            .certifications
+            .iter()
+            .find(|cert| cert.kind == kind)
+            .unwrap_or_else(|| panic!("{}: missing certification {kind}", vendor.id))
+    }
+
+    /// A Microsoft product is in scope of a standard only where the standard's offering page
+    /// (or, for CSA STAR, the product's direct CSA STAR Registry listing) lists it. Defender for
+    /// Endpoint, Entra ID and Intune stay on `/en-us/compliance/regulatory/offering-`; Microsoft
+    /// 365 and Azure also accept `/en-us/azure/compliance/offerings/offering-` where Microsoft
+    /// hosts the canonical offering page there.
     #[test]
     fn microsoft_product_certifications_cite_the_offering_page_of_their_own_standard() {
         let catalog = parse(SHIPPED).unwrap();
         for id in [
+            "microsoft-365",
+            "microsoft-azure",
             "microsoft-defender-for-endpoint",
             "microsoft-entra-id",
             "microsoft-intune",
         ] {
             for cert in &shipped_vendor(&catalog, id).certifications {
-                let url = Url::parse(&cert.source_url).unwrap();
-                let page = url
-                    .path()
-                    .strip_prefix("/en-us/compliance/regulatory/offering-")
-                    .unwrap_or_else(|| panic!("{id}: {} cites {}", cert.kind, cert.source_url));
-                let standard: String = cert
-                    .kind
-                    .to_lowercase()
-                    .chars()
-                    .filter(char::is_ascii_alphanumeric)
-                    .collect::<String>()
-                    .replace("iec", "");
-                let wanted: String = page.chars().filter(char::is_ascii_alphanumeric).collect();
-                assert!(
-                    standard.starts_with(&wanted),
-                    "{id}: {} cites the offering page for {page}",
+                if let Err(error) = check_microsoft_offering_url(id, &cert.kind, &cert.source_url) {
+                    panic!("{error}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn microsoft_offering_page_rule_accepts_research_positives_and_rejects_negatives() {
+        const POSITIVE_CASES: &[(&str, &str, &str)] = &[
+            // Existing Defender for Endpoint (7), Entra ID (5), Intune (5) = 17
+            (
+                "microsoft-defender-for-endpoint",
+                "SOC 1 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-1",
+            ),
+            (
+                "microsoft-defender-for-endpoint",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-defender-for-endpoint",
+                "ISO/IEC 27001",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+            ),
+            (
+                "microsoft-defender-for-endpoint",
+                "ISO/IEC 27017",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27017",
+            ),
+            (
+                "microsoft-defender-for-endpoint",
+                "ISO/IEC 27018",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27018",
+            ),
+            (
+                "microsoft-defender-for-endpoint",
+                "ISO/IEC 27701",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27701",
+            ),
+            (
+                "microsoft-defender-for-endpoint",
+                "ISO 22301",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-22301",
+            ),
+            (
+                "microsoft-entra-id",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-entra-id",
+                "ISO/IEC 27001",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+            ),
+            (
+                "microsoft-entra-id",
+                "ISO/IEC 27017",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27017",
+            ),
+            (
+                "microsoft-entra-id",
+                "ISO/IEC 27018",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27018",
+            ),
+            (
+                "microsoft-entra-id",
+                "ISO/IEC 27701",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27701",
+            ),
+            (
+                "microsoft-intune",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-intune",
+                "ISO/IEC 27001",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+            ),
+            (
+                "microsoft-intune",
+                "ISO/IEC 27017",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27017",
+            ),
+            (
+                "microsoft-intune",
+                "ISO/IEC 27018",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27018",
+            ),
+            (
+                "microsoft-intune",
+                "ISO/IEC 27701",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27701",
+            ),
+            // Microsoft 365 kept and updated (14)
+            (
+                "microsoft-365",
+                "SOC 1 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-1",
+            ),
+            (
+                "microsoft-365",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-365",
+                "SOC 3",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-3",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 27001",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 27017",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27017",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 27018",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27018",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 27701",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27701",
+            ),
+            (
+                "microsoft-365",
+                "C5",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-c5-germany",
+            ),
+            (
+                "microsoft-365",
+                "FedRAMP (High)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-fedramp",
+            ),
+            (
+                "microsoft-365",
+                "HDS",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hds-france",
+            ),
+            (
+                "microsoft-365",
+                "IRAP",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-irap-australia",
+            ),
+            (
+                "microsoft-365",
+                "ENS",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ens-spain",
+            ),
+            (
+                "microsoft-365",
+                "TISAX",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-tisax",
+            ),
+            (
+                "microsoft-365",
+                "PCI DSS (Level 1 service provider, v4.0.1)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-pci-dss",
+            ),
+            // Microsoft Azure kept and updated (18)
+            (
+                "microsoft-azure",
+                "SOC 1 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-1",
+            ),
+            (
+                "microsoft-azure",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-azure",
+                "SOC 3",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-3",
+            ),
+            (
+                "microsoft-azure",
+                "ISO/IEC 27001",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+            ),
+            (
+                "microsoft-azure",
+                "ISO/IEC 27017",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27017",
+            ),
+            (
+                "microsoft-azure",
+                "ISO/IEC 27018",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27018",
+            ),
+            (
+                "microsoft-azure",
+                "ISO/IEC 27701",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27701",
+            ),
+            (
+                "microsoft-azure",
+                "ISO 9001",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-9001",
+            ),
+            (
+                "microsoft-azure",
+                "PCI DSS (Level 1 service provider, v4.0.1)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-pci-dss",
+            ),
+            (
+                "microsoft-azure",
+                "HIPAA BAA offered",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hipaa-hitech",
+            ),
+            (
+                "microsoft-azure",
+                "FedRAMP (High)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-fedramp",
+            ),
+            (
+                "microsoft-azure",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-azure",
+            ),
+            (
+                "microsoft-azure",
+                "C5",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-germany-c5",
+            ),
+            (
+                "microsoft-azure",
+                "TISAX",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-tisax",
+            ),
+            (
+                "microsoft-azure",
+                "HDS",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hds-france",
+            ),
+            (
+                "microsoft-azure",
+                "IRAP",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-australia-irap",
+            ),
+            (
+                "microsoft-azure",
+                "ENS",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ens-spain",
+            ),
+            (
+                "microsoft-azure",
+                "Cyber Essentials Plus",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-uk-cyber-essentials-plus",
+            ),
+            // Microsoft 365 research missing offerings (21)
+            (
+                "microsoft-365",
+                "HIPAA BAA offered",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hipaa-hitech",
+            ),
+            (
+                "microsoft-365",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-office-365",
+            ),
+            (
+                "microsoft-365",
+                "ISO 9001",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-9001",
+            ),
+            (
+                "microsoft-365",
+                "ISO 22301",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-22301",
+            ),
+            (
+                "microsoft-365",
+                "HITRUST CSF",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hitrust",
+            ),
+            (
+                "microsoft-365",
+                "ISMAP",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ismap",
+            ),
+            (
+                "microsoft-365",
+                "MTCS (Level 3)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-mtcs-singapore",
+            ),
+            (
+                "microsoft-365",
+                "DoD IL2",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-dod-il2",
+            ),
+            (
+                "microsoft-365",
+                "DoD IL5",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-dod-il5",
+            ),
+            (
+                "microsoft-365",
+                "NIST SP 800-171",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-nist-sp-800-171",
+            ),
+            (
+                "microsoft-365",
+                "NIST CSF",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-nist-csf",
+            ),
+            (
+                "microsoft-365",
+                "FISC (Japan)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-fisc-japan",
+            ),
+            (
+                "microsoft-365",
+                "KY3P (formerly TruSight)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ky3p",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 20000-1",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-20000-1",
+            ),
+            (
+                "microsoft-365",
+                "UK G-Cloud",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-g-cloud-uk",
+            ),
+            (
+                "microsoft-365",
+                "CCCS Medium",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-cccs-medium",
+            ),
+            (
+                "microsoft-365",
+                "MeitY (India)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-meity-india",
+            ),
+            (
+                "microsoft-365",
+                "UAE DESC",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-uae-desc",
+            ),
+            (
+                "microsoft-365",
+                "OSPAR (Singapore)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-ospar-singapore",
+            ),
+            (
+                "microsoft-365",
+                "CyberGRX",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-cybergrx",
+            ),
+            (
+                "microsoft-365",
+                "DFARS (Clause 252.204-7012)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-dfars",
+            ),
+            // Microsoft Azure research missing offerings (37)
+            (
+                "microsoft-azure",
+                "ISO 22301",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-22301",
+            ),
+            (
+                "microsoft-azure",
+                "StateRAMP (High)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-stateramp",
+            ),
+            (
+                "microsoft-azure",
+                "HITRUST CSF",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-hitrust",
+            ),
+            (
+                "microsoft-azure",
+                "ISMAP",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ismap",
+            ),
+            (
+                "microsoft-azure",
+                "EU Cloud CoC (Level 2)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-eu-cloud-coc",
+            ),
+            (
+                "microsoft-azure",
+                "MTCS (Level 3)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-singapore-mtcs",
+            ),
+            (
+                "microsoft-azure",
+                "DoD IL2",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-dod-il2",
+            ),
+            (
+                "microsoft-azure",
+                "DoD IL4",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-dod-il4",
+            ),
+            (
+                "microsoft-azure",
+                "DoD IL5",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-dod-il5",
+            ),
+            (
+                "microsoft-azure",
+                "DoD IL6",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-dod-il6",
+            ),
+            (
+                "microsoft-azure",
+                "PCI 3DS",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-pci-3ds",
+            ),
+            (
+                "microsoft-azure",
+                "Korea CSAP",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-korea-csap",
+            ),
+            (
+                "microsoft-azure",
+                "NIST SP 800-171",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-nist-800-171",
+            ),
+            (
+                "microsoft-azure",
+                "NIST CSF",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-nist-csf",
+            ),
+            (
+                "microsoft-azure",
+                "FISC (Japan)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-fisc-japan",
+            ),
+            (
+                "microsoft-azure",
+                "KY3P (formerly TruSight)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-ky3p",
+            ),
+            (
+                "microsoft-azure",
+                "ISO/IEC 20000-1",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-iso-20000-1",
+            ),
+            (
+                "microsoft-azure",
+                "UK G-Cloud",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-uk-g-cloud",
+            ),
+            (
+                "microsoft-azure",
+                "CCCS Medium (Canada Protected B)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-cccs-medium",
+            ),
+            (
+                "microsoft-azure",
+                "Korea K-ISMS",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-korea-k-isms",
+            ),
+            (
+                "microsoft-azure",
+                "MeitY (India)",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-meity-india",
+            ),
+            (
+                "microsoft-azure",
+                "OSPAR (Singapore)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-ospar-singapore",
+            ),
+            (
+                "microsoft-azure",
+                "UAE DESC",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-uae-desc",
+            ),
+            (
+                "microsoft-azure",
+                "Qatar NIA",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-qatar-nia",
+            ),
+            (
+                "microsoft-azure",
+                "GSMA SAS-SM",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-gsma",
+            ),
+            (
+                "microsoft-azure",
+                "UK PASF",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-uk-pasf",
+            ),
+            (
+                "microsoft-azure",
+                "CNSSI 1253",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-cnssi-1253",
+            ),
+            (
+                "microsoft-azure",
+                "ICD 503",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-icd-503",
+            ),
+            (
+                "microsoft-azure",
+                "JSIG",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-jsig",
+            ),
+            (
+                "microsoft-azure",
+                "MARS-E",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-mars-e-us",
+            ),
+            (
+                "microsoft-azure",
+                "NIST SP 800-161",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-nist-800-161",
+            ),
+            (
+                "microsoft-azure",
+                "CyberGRX",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-cybergrx",
+            ),
+            (
+                "microsoft-azure",
+                "China DJCP (MLPS Level 3)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-china-djcp",
+            ),
+            (
+                "microsoft-azure",
+                "China TCS",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-china-tcs",
+            ),
+            (
+                "microsoft-azure",
+                "China GB 18030",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-china-gb-18030",
+            ),
+            (
+                "microsoft-azure",
+                "DPP (UK) Committed to Security (Broadcast)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-dpp-uk",
+            ),
+            (
+                "microsoft-azure",
+                "DFARS (Clause 252.204-7012)",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-dfars",
+            ),
+        ];
+
+        const NEGATIVE_CASES: &[(&str, &str, &str)] = &[
+            (
+                "microsoft-365",
+                "SOC 1 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-365",
+                "SOC 3",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-365",
+                "C5",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 27017",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 27018",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-iso-27001",
+            ),
+            (
+                "microsoft-365",
+                "ISO/IEC 42001",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-home",
+            ),
+            (
+                "microsoft-azure",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/azure/compliance/",
+            ),
+            (
+                "microsoft-azure",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/",
+            ),
+            (
+                "microsoft-azure",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry?search=microsoft",
+            ),
+            (
+                "microsoft-azure",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry",
+            ),
+            (
+                "microsoft-azure",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/microsoft",
+            ),
+            (
+                "microsoft-azure",
+                "ISO/IEC 27001",
+                "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-azure",
+            ),
+            (
+                "microsoft-365",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-azure",
+            ),
+            (
+                "microsoft-azure",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-office-365",
+            ),
+            (
+                "microsoft-defender-for-endpoint",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-soc-2",
+            ),
+            (
+                "microsoft-azure",
+                "HIPAA BAA offered",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-hitrust",
+            ),
+            (
+                "microsoft-365",
+                "SOC 2 Type II",
+                "https://example.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-365",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2/extra",
+            ),
+            (
+                "microsoft-365",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2?view=o365",
+            ),
+            (
+                "microsoft-azure",
+                "other",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-soc-2",
+            ),
+            (
+                "microsoft-365",
+                "SOC 2 Type II",
+                "https://learn.microsoft.com/en-us/compliance/regulatory/offering-",
+            ),
+        ];
+
+        assert_eq!(POSITIVE_CASES.len(), 107);
+        for (vendor_id, kind, source_url) in POSITIVE_CASES {
+            assert!(
+                check_microsoft_offering_url(vendor_id, kind, source_url).is_ok(),
+                "expected positive case to pass: ({vendor_id}, {kind}, {source_url}) -> {:?}",
+                check_microsoft_offering_url(vendor_id, kind, source_url)
+            );
+        }
+
+        assert!(NEGATIVE_CASES.len() >= 15);
+        for (vendor_id, kind, source_url) in NEGATIVE_CASES {
+            assert!(
+                check_microsoft_offering_url(vendor_id, kind, source_url).is_err(),
+                "expected negative case to fail: ({vendor_id}, {kind}, {source_url})"
+            );
+        }
+    }
+
+    #[test]
+    fn microsoft_365_and_azure_carry_the_verified_certifications_and_scopes() {
+        let catalog = parse(SHIPPED).unwrap();
+
+        let m365 = shipped_vendor(&catalog, "microsoft-365");
+        let m365_types: BTreeSet<&str> = m365
+            .certifications
+            .iter()
+            .map(|cert| cert.kind.as_str())
+            .collect();
+        let expected_m365 = BTreeSet::from([
+            "SOC 1 Type II",
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "ISO/IEC 27701",
+            "C5",
+            "FedRAMP (High)",
+            "HDS",
+            "IRAP",
+            "ENS",
+            "TISAX",
+            "PCI DSS (Level 1 service provider, v4.0.1)",
+            "HIPAA BAA offered",
+            "CSA STAR (Level 1)",
+            "ISO 22301",
+            "HITRUST CSF",
+            "ISMAP",
+            "MTCS (Level 3)",
+        ]);
+        assert_eq!(m365.certifications.len(), expected_m365.len());
+        assert_eq!(m365_types, expected_m365);
+
+        for omitted in [
+            "Cyber Essentials Plus",
+            "CSA STAR (attestation)",
+            "ISO/IEC 42001",
+            "ISO 9001",
+            "ISO/IEC 20000-1",
+            "OSPAR (Singapore)",
+        ] {
+            assert!(
+                !m365_types.contains(omitted),
+                "microsoft-365 must omit {omitted}"
+            );
+        }
+
+        let m365_csa = cert_by_kind(m365, "CSA STAR (Level 1)");
+        assert_eq!(
+            m365_csa.source_url,
+            "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-office-365"
+        );
+        assert_eq!(m365_csa.access, Some(CertificationAccess::Public));
+
+        let m365_fedramp = cert_by_kind(m365, "FedRAMP (High)");
+        let fedramp_scope = m365_fedramp
+            .scope
+            .as_deref()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(
+            fedramp_scope.contains("government")
+                && (fedramp_scope.contains("gcc") || fedramp_scope.contains("only")),
+            "microsoft-365 FedRAMP scope must note US Government clouds only: {fedramp_scope:?}"
+        );
+
+        let m365_pci = cert_by_kind(m365, "PCI DSS (Level 1 service provider, v4.0.1)");
+        let pci_scope = m365_pci
+            .scope
+            .as_deref()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(
+            pci_scope.contains("onedrive")
+                && pci_scope.contains("sharepoint")
+                && (pci_scope.contains("acs") || pci_scope.contains("azure communication service")),
+            "microsoft-365 PCI DSS scope must note OneDrive for Business, SharePoint Online and ACS: {pci_scope:?}"
+        );
+
+        let m365_tisax = cert_by_kind(m365, "TISAX");
+        assert_eq!(
+            m365_tisax.source_url,
+            "https://learn.microsoft.com/en-us/azure/compliance/offerings/offering-tisax"
+        );
+        let tisax_scope = m365_tisax
+            .scope
+            .as_deref()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        assert!(
+            tisax_scope.contains("datacenter")
+                || tisax_scope.contains("data-centre")
+                || tisax_scope.contains("data centre"),
+            "microsoft-365 TISAX scope must note physical datacenter scope: {tisax_scope:?}"
+        );
+
+        let azure = shipped_vendor(&catalog, "microsoft-azure");
+        let azure_types: BTreeSet<&str> = azure
+            .certifications
+            .iter()
+            .map(|cert| cert.kind.as_str())
+            .collect();
+        let expected_azure = BTreeSet::from([
+            "SOC 1 Type II",
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "ISO/IEC 27017",
+            "ISO/IEC 27018",
+            "ISO/IEC 27701",
+            "ISO 9001",
+            "PCI DSS (Level 1 service provider, v4.0.1)",
+            "HIPAA BAA offered",
+            "FedRAMP (High)",
+            "CSA STAR (Level 1 and Level 2)",
+            "C5",
+            "TISAX",
+            "HDS",
+            "IRAP",
+            "ENS",
+            "Cyber Essentials Plus",
+            "ISO 22301",
+            "StateRAMP (High)",
+            "HITRUST CSF",
+            "ISMAP",
+            "EU Cloud CoC (Level 2)",
+            "MTCS (Level 3)",
+            "ISO/IEC 20000-1",
+        ]);
+        assert_eq!(azure.certifications.len(), expected_azure.len());
+        assert_eq!(azure_types, expected_azure);
+        assert!(!azure_types.contains("ISO/IEC 42001"));
+
+        let azure_csa = cert_by_kind(azure, "CSA STAR (Level 1 and Level 2)");
+        assert_eq!(
+            azure_csa.source_url,
+            "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-azure"
+        );
+        assert_eq!(azure_csa.access, Some(CertificationAccess::Public));
+    }
+
+    #[test]
+    fn microsoft_service_trust_portal_soc_reports_read_as_trust_portal() {
+        let catalog = parse(SHIPPED).unwrap();
+        for id in [
+            "microsoft-365",
+            "microsoft-azure",
+            "microsoft-defender-for-endpoint",
+            "microsoft-entra-id",
+            "microsoft-intune",
+            "azure-devops",
+        ] {
+            let soc_certs: Vec<&CatalogCertification> = shipped_vendor(&catalog, id)
+                .certifications
+                .iter()
+                .filter(|cert| cert.kind.starts_with("SOC "))
+                .collect();
+            assert!(!soc_certs.is_empty(), "{id}: expected SOC certifications");
+            for cert in soc_certs {
+                assert_eq!(
+                    cert.access,
+                    Some(CertificationAccess::TrustPortal),
+                    "{id}: {} should read as trust-portal",
                     cert.kind
                 );
             }
@@ -999,6 +2017,105 @@ mod tests {
                     cert.kind
                 );
             }
+        }
+    }
+
+    #[test]
+    fn no_certification_type_carries_a_not_stated_suffix() {
+        let catalog = parse(SHIPPED).unwrap();
+        for vendor in &catalog.vendors {
+            for cert in &vendor.certifications {
+                assert!(
+                    !cert.kind.to_ascii_lowercase().contains("not stated"),
+                    "{}: certification type {} must move unstated details into scope",
+                    vendor.id,
+                    cert.kind
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn verified_csa_star_rows_cite_registry_status() {
+        let catalog = parse(SHIPPED).unwrap();
+        for (vendor_id, expected_kind, expected_url) in [
+            (
+                "aha",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/aha/services/aha",
+            ),
+            (
+                "box",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/box/services/box",
+            ),
+            (
+                "ibm-cloud",
+                "CSA STAR (Level 1 and Level 2)",
+                "https://cloudsecurityalliance.org/star/registry/ibm-cloud",
+            ),
+            (
+                "monday-com",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/monday-com/services/monday-com",
+            ),
+            (
+                "new-relic",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/new-relic/services/apm",
+            ),
+            (
+                "slack",
+                "CSA STAR (Level 1)",
+                "https://cloudsecurityalliance.org/star/registry/salesforce-com-inc/services/slack",
+            ),
+        ] {
+            let vendor = shipped_vendor(&catalog, vendor_id);
+            let cert = cert_by_kind(vendor, expected_kind);
+            assert_eq!(cert.source_url, expected_url, "{vendor_id}");
+            assert_eq!(
+                cert.access,
+                Some(CertificationAccess::Public),
+                "{vendor_id}"
+            );
+        }
+
+        let new_relic = cert_by_kind(shipped_vendor(&catalog, "new-relic"), "CSA STAR (Level 1)");
+        assert!(
+            new_relic
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .contains("deprecated"),
+            "new-relic CSA STAR scope must note its deprecated registry listing"
+        );
+
+        let auth0 = cert_by_kind(shipped_vendor(&catalog, "auth0"), "CSA STAR");
+        assert_eq!(
+            auth0.source_url,
+            "https://auth0.com/docs/secure/data-privacy-and-compliance"
+        );
+        assert!(
+            auth0
+                .scope
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .contains("okta"),
+            "auth0 CSA STAR scope must note parent Okta context"
+        );
+    }
+
+    #[test]
+    fn regional_only_dpa_links_are_not_prefilled() {
+        let catalog = parse(SHIPPED).unwrap();
+        for id in ["workday", "ovhcloud", "quickbooks", "remote", "recurly"] {
+            assert_eq!(
+                shipped_vendor(&catalog, id).dpa_url,
+                None,
+                "{id}: regional-only DPA must not be prefilled"
+            );
         }
     }
 
