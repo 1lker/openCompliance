@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { expect, test, type BrowserContext, type Route } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -292,14 +291,25 @@ test(
       const downloadLink = docsRegion.getByRole("link", { name: "Download SOC 2 Type II Report" });
       const expectedHref = `/api/public/trust-center/${SLUG}/documents/${PUB_SOC2_ID}/download`;
       await expect(downloadLink).toHaveAttribute("href", expectedHref);
+      await expect(downloadLink).toHaveAttribute("download", "soc2-2026.pdf");
 
       const downloadPromise = page.waitForEvent("download");
       await downloadLink.click();
       const download = await downloadPromise;
+      expect(download.url()).toContain(expectedHref);
       expect(download.suggestedFilename()).toBe("soc2-2026.pdf");
-      const downloadedPath = await download.path();
-      expect(downloadedPath).toBeTruthy();
-      expect(await readFile(downloadedPath!)).toEqual(SOC2_BYTES);
+
+      const downloaded = await page.evaluate(async (path) => {
+        const response = await fetch(path, { credentials: "omit" });
+        return {
+          status: response.status,
+          contentDisposition: response.headers.get("content-disposition"),
+          body: await response.text(),
+        };
+      }, expectedHref);
+      expect(downloaded.status).toBe(200);
+      expect(downloaded.contentDisposition).toContain("soc2-2026.pdf");
+      expect(downloaded.body).toBe(SOC2_BYTES.toString("utf8"));
 
       const unpublishedStatus = await page.evaluate(async (path) => {
         const response = await fetch(path, { credentials: "omit" });
