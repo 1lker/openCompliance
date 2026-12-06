@@ -743,12 +743,12 @@ async fn receive_and_parse_source(
         return Err(api_error(StatusCode::BAD_REQUEST, "archive_empty"));
     }
     tokio::task::spawn_blocking(move || match platform {
-        MigrationSourcePlatform::CisoAssistant => {
-            parse_ciso_backup_archive(&bytes).map(ParsedMigrationSource::CisoAssistant)
-        }
-        MigrationSourcePlatform::Drata => {
-            parse_drata_snapshot(&bytes).map(ParsedMigrationSource::Drata)
-        }
+        MigrationSourcePlatform::CisoAssistant => parse_ciso_backup_archive(&bytes)
+            .map(Box::new)
+            .map(ParsedMigrationSource::CisoAssistant),
+        MigrationSourcePlatform::Drata => parse_drata_snapshot(&bytes)
+            .map(Box::new)
+            .map(ParsedMigrationSource::Drata),
     })
     .await
     .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?
@@ -776,11 +776,13 @@ async fn parse_staged_source(
         match platform {
             MigrationSourcePlatform::CisoAssistant => {
                 parse_ciso_backup_reader(BufReader::new(file), expected_bytes)
+                    .map(Box::new)
                     .map(ParsedMigrationSource::CisoAssistant)
                     .map_err(map_archive_error)
             }
             MigrationSourcePlatform::Drata => {
                 parse_drata_snapshot_reader(BufReader::new(file), expected_bytes)
+                    .map(Box::new)
                     .map(ParsedMigrationSource::Drata)
                     .map_err(map_archive_error)
             }

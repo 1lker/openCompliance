@@ -308,8 +308,8 @@ pub(crate) async fn read_report(
 
 /// Parsed migration archive/snapshot dispatched to the platform-specific planner.
 pub(crate) enum ParsedMigrationSource {
-    CisoAssistant(ParsedArchive),
-    Drata(ParsedDrataSnapshot),
+    CisoAssistant(Box<ParsedArchive>),
+    Drata(Box<ParsedDrataSnapshot>),
 }
 
 impl ParsedMigrationSource {
