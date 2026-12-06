@@ -70,10 +70,10 @@ async fn record_github_check(
     checked_at: &str,
     installation: Option<u64>,
 ) {
-    let coverage = if status == "insufficient_evidence" {
-        "unknown"
+    let (coverage, reasons): (&str, &[&str]) = if status == "insufficient_evidence" {
+        ("unknown", &["missing_permission"])
     } else {
-        "complete"
+        ("complete", &[])
     };
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
@@ -93,7 +93,7 @@ async fn record_github_check(
         "INSERT INTO connector_check_records
             (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
              coverage_reasons,record)
-         VALUES ($1,$2,'github',$3,$4,$5,$6,$7,'{}','{}')",
+         VALUES ($1,$2,'github',$3,$4,$5,$6,$7,$8,'{}')",
     )
     .bind(workspace)
     .bind(check_id)
@@ -102,6 +102,7 @@ async fn record_github_check(
     .bind(target_id)
     .bind(target_name)
     .bind(coverage)
+    .bind(reasons)
     .execute(pool)
     .await
     .unwrap();
