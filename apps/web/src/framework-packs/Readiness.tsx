@@ -27,6 +27,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import { packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading } from "./transport";
 
@@ -393,6 +394,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
   onClose: () => void;
 }) {
   const title = MISSING_TITLES[part];
+  const statusSize: StatusTextSize | undefined = narrow ? "supporting" : undefined;
   const close = <Button label="Show requirements" variant="secondary" width={narrow ? "100%" : undefined} onClick={onClose} />;
   const counted = part === "requirements" ? readiness.figure.applicable : {
     controls: readiness.controls, checks: readiness.checks, policies: readiness.policies, documents: readiness.evidenceDocuments,
@@ -417,7 +419,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                   </Text>
                 ),
               },
-              { key: "state", header: "Readiness", renderCell: (row) => <ReadinessText state={row.state} /> },
+              { key: "state", header: "Readiness", renderCell: (row) => <ReadinessText state={row.state} size={statusSize} /> },
             ], narrow)} />
         );
       case "controls":
@@ -426,7 +428,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
             idKey="key" density="compact" dividers="rows" hasHover verticalAlign="middle" emptyState={empty}
             columns={stacked<ControlRow>([
               { key: "title", header: "Control", renderCell: (row) => <ControlLink id={row.controlId} title={row.title} /> },
-              { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row) => <Person person={row.owner} inline /> },
+              { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row) => <Person person={row.owner} inline size={statusSize} /> },
               {
                 key: "freshness", header: "Evidence",
                 renderCell: (row) => (
@@ -436,8 +438,8 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                   </VStack>
                 ),
                 renderPieces: (row) => [
-                  <FreshnessText key="freshness" state={row.freshness.state} date={row.freshness.date} />,
-                  row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} />,
+                  <FreshnessText key="freshness" state={row.freshness.state} date={row.freshness.date} size="supporting" />,
+                  row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} size="supporting" />,
                 ],
               },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={narrow} /> },
@@ -464,8 +466,8 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
                     </VStack>
                   ),
                   renderPieces: (row) => [
-                    <CheckResultBadge key="result" result={row.result} />,
-                    row.notReported && <LifecycleText key="reported" kind="custom_rule" state="not_reported" />,
+                    <CheckResultBadge key="result" result={row.result} size="supporting" />,
+                    row.notReported && <LifecycleText key="reported" kind="custom_rule" state="not_reported" size="supporting" />,
                   ],
                 },
                 {
@@ -499,8 +501,8 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
               {
                 key: "state", header: "Status",
                 renderCell: (row) => row.state === "not_in_force" && row.policy
-                  ? <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} />
-                  : <PolicyGapText state={row.state} />,
+                  ? <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} size={statusSize} />
+                  : <PolicyGapText state={row.state} size={statusSize} />,
               },
               {
                 key: "controls", header: "Control", narrow: "supporting",
@@ -527,7 +529,7 @@ export function MissingList({ pack, part, readiness, narrow, onClose }: {
             columns={stacked<DocumentRow>([
               { key: "name", header: "Evidence item", renderCell: (row) => <Text type="body" dir="auto">{row.name}</Text> },
               { key: "control", header: "Control", narrow: "supporting", renderCell: (row) => <ControlLink id={row.controlId} title={row.controlTitle} supporting={narrow} /> },
-              { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} /> },
+              { key: "state", header: "State", renderCell: (row) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} size={statusSize} /> },
               { key: "requirements", header: "Requirements", renderCell: (row) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={narrow} /> },
             ], narrow)} />
         );
