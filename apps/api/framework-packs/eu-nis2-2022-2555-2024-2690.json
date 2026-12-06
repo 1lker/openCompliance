@@ -101,7 +101,6 @@
       "need": "required",
       "requirements": [
         "ART-21(2)(i)",
-        "ART-21(2)(j)",
         "CIR-11.1",
         "CIR-11.3"
       ],

@@ -796,7 +796,6 @@
           "edition": "2022-2555-2024-2690",
           "requirements": [
             "ART-21(2)(i)",
-            "ART-21(2)(j)",
             "CIR-6.7.2",
             "CIR-11.1",
             "CIR-11.1.1",
@@ -1368,13 +1367,6 @@
           ]
         },
         {
-          "framework": "eu-ai-act",
-          "edition": "2024-1689-2026-07-27",
-          "requirements": [
-            "ART-17(1)(d)"
-          ]
-        },
-        {
           "framework": "eu-cra",
           "edition": "2024-2847",
           "requirements": [
@@ -1758,8 +1750,6 @@
           "framework": "eu-cra",
           "edition": "2024-2847",
           "requirements": [
-            "ART-13(7)",
-            "ART-13(8)",
             "ANNEX-I.P2.2",
             "ANNEX-I.P2.3"
           ]
@@ -1768,8 +1758,6 @@
           "framework": "uk-cyber-essentials",
           "edition": "v3.3",
           "requirements": [
-            "CE-3.1",
-            "CE-3.2",
             "CE-3.3",
             "CE-3.4",
             "CEP-TC1",
@@ -2695,7 +2683,6 @@
           "edition": "2024-1689-2026-07-27",
           "requirements": [
             "ART-17(1)(i)",
-            "ART-20(1)",
             "ART-20(2)",
             "ART-26(5)",
             "ART-55(1)(c)",
@@ -3041,7 +3028,6 @@
             "ART-24(5)-(6)",
             "ART-26(5)",
             "ART-26(12)",
-            "ART-52(1)",
             "ART-53(3)",
             "ART-55(1)(c)",
             "ART-73(1)-(2)",
@@ -3332,15 +3318,11 @@
           "edition": "2024-2847",
           "requirements": [
             "ART-13(17)",
-            "ART-13(19)",
             "ART-13(23)",
             "ART-14(8)",
             "ART-19(8)",
-            "ANNEX-I.P2.4",
-            "ANNEX-I.P2.5",
             "ANNEX-I.P2.6",
-            "ANNEX-II.2",
-            "ANNEX-II.7"
+            "ANNEX-II.2"
           ]
         }
       ]

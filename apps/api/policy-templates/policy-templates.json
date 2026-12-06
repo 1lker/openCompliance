@@ -466,10 +466,9 @@
           "edition": "2022-2555-2024-2690",
           "need": "required",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-21(2)(i), ART-21(2)(j), CIR-11.1, CIR-11.3)",
+          "basis": "Shipped requiredPolicies entry (ART-21(2)(i), CIR-11.1, CIR-11.3)",
           "requirements": [
             "ART-21(2)(i)",
-            "ART-21(2)(j)",
             "CIR-11.1",
             "CIR-11.3"
           ]
@@ -1103,10 +1102,9 @@
           "edition": "2024-1689-2026-07-27",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (ART-17(1)(i), ART-20(1), ART-20(2), ART-26(5) and 5 more)",
+          "basis": "Shipped requiredPolicies entry (ART-17(1)(i), ART-20(2), ART-26(5), ART-55(1)(c) and 4 more)",
           "requirements": [
             "ART-17(1)(i)",
-            "ART-20(1)",
             "ART-20(2)",
             "ART-26(5)",
             "ART-55(1)(c)",
