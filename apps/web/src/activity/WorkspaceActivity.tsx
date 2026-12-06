@@ -26,6 +26,7 @@ import {
 } from "./transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
+import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 const labels = new Map([
@@ -261,7 +262,9 @@ function ActivityRow({ event, people }: { event: ActivityEvent; people: ReturnTy
             </HStack>
           )}
           {event.accessEndsOn !== null && (
-            <Text type="supporting">Access until <DateText value={event.accessEndsOn} /></Text>
+            <Text type="supporting">
+              {isOpenEnded(event.accessEndsOn) ? NO_END_DATE : <>Access until <DateText value={event.accessEndsOn} /></>}
+            </Text>
           )}
           {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
         </VStack>

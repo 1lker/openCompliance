@@ -10,7 +10,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type FormEvent } from "react";
 import { DateField } from "../ui/DateField";
-import { formatDate } from "../ui/format";
+import { formatDate, isOpenEnded } from "../ui/format";
 import { isValidIsoDate } from "./helpers";
 import type { AuditEngagement } from "./types";
 
@@ -84,7 +84,9 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
 /** What releasing shows the audit team, and when. */
 function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement) {
   const when = accessStartsOn && accessEndsOn
-    ? ` from ${formatDate(accessStartsOn)} to ${formatDate(accessEndsOn)}`
+    ? isOpenEnded(accessEndsOn)
+      ? ` from ${formatDate(accessStartsOn)}, with no end date`
+      : ` from ${formatDate(accessStartsOn)} to ${formatDate(accessEndsOn)}`
     : "";
   return `Every reviewer on the audit team can open the selected evidence and record dispositions${when}. `
     + "A release cannot be undone; revoke the engagement to end access.";

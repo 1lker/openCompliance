@@ -7,7 +7,7 @@ import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
+import { formatDate, isOpenEnded, NO_END_DATE } from "../ui/format";
 import { assuranceLabel } from "./assurance";
 import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
@@ -23,6 +23,7 @@ export function teamSummary({ activeReviewers, removedReviewers }: AuditEngageme
 /** When the audit team's access ends, or that the engagement has no access window. */
 export function AccessEndText({ engagement }: { engagement: AuditEngagement }) {
   if (!engagement.accessEndsOn) return <>No access end date</>;
+  if (isOpenEnded(engagement.accessEndsOn)) return <>{NO_END_DATE}</>;
   return <>Access ends <DateText value={engagement.accessEndsOn} /></>;
 }
 
