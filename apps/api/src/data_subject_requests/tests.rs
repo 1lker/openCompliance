@@ -853,6 +853,28 @@ async fn reviewer_sees_only_selected_pseudonymised_rows_and_cross_workspace_is_4
     assert_eq!(empty_list["counts"]["total"], 0);
     assert_eq!(empty_list["requests"].as_array().unwrap().len(), 0);
 
+    // Create a vendor so the audit engagement has at least one baseline selection, then release it.
+    let (v_st, vendor) = send_json(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        Some(&op_a),
+        Some(json!({
+            "workspaceId": workspace_a,
+            "memberId": "op-a",
+            "requestId": "vendor-for-dsr-eng",
+            "name": "Example Processor",
+            "service": "Hosted analytics",
+            "ownerMemberId": "op-a",
+            "dataShared": "internal",
+            "processingRole": "processor",
+            "country": "Ireland"
+        })),
+    )
+    .await;
+    assert_eq!(v_st, StatusCode::CREATED, "{vendor}");
+    let vendor_id = vendor["vendor"]["id"].as_str().unwrap().to_owned();
+
     // Create and release an open audit engagement for rev-a
     let (eng_st, eng) = send_json(
         &app,
@@ -869,7 +891,8 @@ async fn reviewer_sees_only_selected_pseudonymised_rows_and_cross_workspace_is_4
             "periodUntil": "2026-04-01",
             "accessStartsOn": "2026-01-01",
             "accessEndsOn": "2999-12-31",
-            "selections": []
+            "selections": [],
+            "vendorIds": [vendor_id]
         })),
     )
     .await;
@@ -979,6 +1002,20 @@ async fn reviewer_sees_only_selected_pseudonymised_rows_and_cross_workspace_is_4
     .await;
     assert_eq!(x_req_st, StatusCode::NOT_FOUND);
     assert_eq!(x_req_bytes, m_bytes);
+
+    // Removing dsr1 from the engagement immediately revokes reviewer access
+    let (rem_st, rem) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("{BASE}/{dsr1_id}/engagements/{eng_id}"),
+        Some(&op_a),
+        None,
+    )
+    .await;
+    assert_eq!(rem_st, StatusCode::OK, "{rem}");
+    let (after_rem_st, _) =
+        send_json(&app, Method::GET, &format!("{BASE}/{dsr1_id}"), Some(&rev_a), None).await;
+    assert_eq!(after_rem_st, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -1157,8 +1194,9 @@ async fn search_never_matches_restricted_pii_and_filters_work() {
     let mut body = create_body(&workspace, "priya", "dsr-search-1", "2026-02-01");
     body["requesterRef"] = json!("DSR-SEARCH-42");
     body["requestTypes"] = json!(["objection"]);
-    let (st, _) = send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(body)).await;
+    let (st, created) = send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(body)).await;
     assert_eq!(st, StatusCode::CREATED);
+    let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
 
     // Searching by restricted PII fullName/email returns 0 rows (prevents side-channel oracle!)
     let (st, pii_search) = send_json(
@@ -1184,4 +1222,52 @@ async fn search_never_matches_restricted_pii_and_filters_work() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(ref_search["total"], 1);
     assert_eq!(ref_search["requests"][0]["requesterRef"], "DSR-SEARCH-42");
+
+    // Explicit pause + resume and single-fact owner change
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/pause"),
+        Some(&privacy_cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "reason": "identity_verification_wait",
+            "pausedOn": "2026-02-05"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, resumed) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/resume"),
+        Some(&privacy_cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "resumedOn": "2026-02-08"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{resumed}");
+    assert_eq!(resumed["request"]["clockPaused"], false);
+    assert_eq!(resumed["request"]["totalPausedDays"], 3);
+    assert_eq!(resumed["request"]["effectiveDueOn"], "2026-03-04");
+
+    let (st, owned) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/owner"),
+        Some(&privacy_cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "ownerMemberId": "admin"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{owned}");
+    assert_eq!(owned["request"]["ownerMemberId"], "admin");
 }
