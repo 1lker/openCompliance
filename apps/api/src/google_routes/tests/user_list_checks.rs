@@ -414,8 +414,12 @@ async fn every_active_user_is_judged_each_fixture_gives_its_outcome_and_the_reco
     // control that names it.
     assert_eq!(
         mapped_codes(&setup, ALL_USERS).await,
-        [("aicpa-soc2-security", "CC6.1"), ("iso-iec-27001", "A.8.5")]
-            .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
+        [
+            ("aicpa-soc2-security", "CC6.1"),
+            ("au-essential-eight", "ISM-1679"),
+            ("iso-iec-27001", "A.8.5"),
+        ]
+        .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
 
     // Neither a reviewer nor a tester nor a participant, and no other workspace, reads the file.
@@ -730,8 +734,10 @@ async fn enforcement_is_judged_per_unit_and_group_and_per_account_and_each_outco
         mapped_codes(&setup, ENFORCEMENT).await,
         [
             ("aicpa-soc2-security", "CC6.1"),
+            ("au-essential-eight", "ISM-1679"),
             ("eu-gdpr", "ART-32"),
             ("iso-iec-27001", "A.8.5"),
+            ("tr-kvkk", "MADDE-12-1"),
         ]
         .map(|(framework, code)| (framework.to_owned(), code.to_owned()))
     );
