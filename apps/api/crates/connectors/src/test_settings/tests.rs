@@ -280,6 +280,19 @@ fn replay_judges_again_with_the_recorded_settings_never_other_ones() {
     let bare = result(Outcome::Failed, Settings::defaults(&[DAYS]), None);
     assert!(bundle(&bare).replay_judged([RULE], &JUDGES).is_err());
     assert!(bundle(&failed).replay([RULE]).is_err());
+
+    // Nor do settings no judge reads: a record of a rule replay does not judge carries none.
+    let unjudged = result(
+        Outcome::Failed,
+        Settings::defaults(&[DAYS]).with("days", Value::Days { days: 7 }),
+        None,
+    );
+    assert!(bundle(&unjudged).replay([RULE]).is_err());
+    let plain = result(Outcome::Failed, Settings::default(), None);
+    assert_eq!(
+        bundle(&plain).replay([RULE]).unwrap().outcome,
+        Outcome::Failed
+    );
 }
 
 #[test]
@@ -348,13 +361,63 @@ fn recorded_settings_conform_only_with_each_parameter_once_and_a_value_it_accept
                 value: Value::Range { min: 4, max: 3 },
             },
         ),
+        // An empty list the operator set is "none", never an operator's value.
+        (
+            "repositories",
+            State::Operator {
+                value: Value::Names { names: vec![] },
+            },
+        ),
+        // A default is only the parameter's own published one: none for a parameter without
+        // one, and never another value, source or version.
+        (
+            "days",
+            State::Default {
+                value: Value::Days { days: 3650 },
+                source: "A published baseline".into(),
+                version: "v1".into(),
+            },
+        ),
+        (
+            "repositories",
+            State::Default {
+                value: Value::Names { names: vec![] },
+                source: "A published baseline".into(),
+                version: "v1".into(),
+            },
+        ),
+        (
+            "range",
+            State::Default {
+                value: Value::Range { min: 1, max: 99 },
+                source: "A published baseline".into(),
+                version: "v1".into(),
+            },
+        ),
+        (
+            "range",
+            State::Default {
+                value: Value::Range { min: 2, max: 8 },
+                source: "Another baseline".into(),
+                version: "v1".into(),
+            },
+        ),
+        (
+            "range",
+            State::Default {
+                value: Value::Range { min: 2, max: 8 },
+                source: "A published baseline".into(),
+                version: "v2".into(),
+            },
+        ),
     ] {
+        let shown = format!("{key} {state:?}");
         let mut settings = set.clone().into_vec();
         settings
             .iter_mut()
             .find(|setting| setting.key == key)
             .unwrap()
             .state = state;
-        assert!(!Settings::new(settings).conforms(&parameters), "{key}");
+        assert!(!Settings::new(settings).conforms(&parameters), "{shown}");
     }
 }

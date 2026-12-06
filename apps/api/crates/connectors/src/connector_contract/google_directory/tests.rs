@@ -1128,6 +1128,29 @@ fn replay_refuses_recorded_settings_that_leave_out_a_parameter_or_do_not_fit_it(
         set_recorded(document, SUPER_ADMIN_RANGE.key, json!({"state": "unset"}));
     });
     assert!(unset_range.replay_judged(RULES, &JUDGES).is_err());
+    // A default is only the published one: never a wider range under its source, and never a
+    // list, which has no default. An empty list the operator set is recorded as none.
+    let wider_default = edited(&results[1], |document| {
+        set_recorded(
+            document,
+            SUPER_ADMIN_RANGE.key,
+            json!({"state": "default", "value": {"kind": "range", "min": 1, "max": 99},
+                   "source": "CISA SCuBA Google Workspace baseline",
+                   "version": "GWS.COMMONCONTROLS.6.2v1"}),
+        );
+    });
+    assert!(wider_default.replay_judged(RULES, &JUDGES).is_err());
+    for state in [
+        json!({"state": "default", "value": {"kind": "names", "names": []},
+               "source": "CISA SCuBA Google Workspace baseline",
+               "version": "GWS.COMMONCONTROLS.6.2v1"}),
+        json!({"state": "operator", "value": {"kind": "names", "names": []}}),
+    ] {
+        let list = edited(&results[0], |document| {
+            set_recorded(document, EXCLUDED_ACCOUNTS.key, state.clone());
+        });
+        assert!(list.replay_judged(RULES, &JUDGES).is_err(), "{state}");
+    }
 }
 
 /// The three results of `reading` judged with nothing set.

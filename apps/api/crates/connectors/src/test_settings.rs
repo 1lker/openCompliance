@@ -291,8 +291,9 @@ impl Settings {
     }
 
     /// Whether these are values of exactly `parameters`, as a run records them: each parameter
-    /// once, unset only when it has no default, "none" only for a list, and every value one the
-    /// parameter accepts.
+    /// once, unset only when it has no default, "none" only for a list, an operator's value one
+    /// the parameter accepts and never an empty list (which is "none"), and a default only the
+    /// parameter's own published one, with its source and version.
     pub fn conforms(&self, parameters: &[Parameter]) -> bool {
         self.0.len() == parameters.len()
             && parameters.iter().all(|parameter| {
@@ -306,9 +307,11 @@ impl Settings {
                         .is_some_and(|setting| match &setting.state {
                             State::Unset => parameter.default.is_none(),
                             State::None => parameter.kind == Kind::Names,
-                            State::Operator { value } | State::Default { value, .. } => {
+                            State::Operator { value } => {
                                 parameter.accepts(value)
+                                    && State::of_operator(value.clone()) == setting.state
                             }
+                            State::Default { .. } => State::of_default(parameter) == setting.state,
                         })
             })
     }

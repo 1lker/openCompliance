@@ -149,7 +149,7 @@ impl Bundle {
 
     /// [`Self::replay`], and for a rule of `judges` also judges the recorded inputs again with
     /// the recorded settings: the outcome must be the recorded one. A record that carries
-    /// inputs no judge reads does not replay.
+    /// inputs or settings no judge reads does not replay.
     pub fn replay_judged(
         &self,
         rules: impl IntoIterator<Item = super::RuleIdentity>,
@@ -206,7 +206,7 @@ impl Bundle {
             .iter()
             .find(|judge| judge.rule_id == rule.id && judge.rule_version == rule.version);
         match (judge, &record.judged) {
-            (None, None) => {}
+            (None, None) if record.settings.is_empty() => {}
             (Some(judge), Some(judged)) => {
                 let evaluated = (judge.judge)(&Judged {
                     settings: Settings::new(record.settings.clone()),
@@ -218,8 +218,8 @@ impl Bundle {
                     return Err(invalid());
                 }
             }
-            // A judged rule's record without its inputs cannot be judged again, and inputs
-            // nothing reads prove nothing.
+            // A judged rule's record without its inputs cannot be judged again, and inputs or
+            // settings nothing reads prove nothing.
             _ => return Err(invalid()),
         }
         Ok(Verification {
