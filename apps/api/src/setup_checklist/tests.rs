@@ -1671,18 +1671,40 @@ async fn auditor_invited_excludes_removed_reviewers_and_revoked_engagements() {
 async fn owners_assigned_drops_when_a_controls_owner_is_deactivated() {
     let f = fixture().await;
     sign_in(&f.pool, &f.app, &f.workspace, "owner_b", Role::Operator).await;
+    sign_in(&f.pool, &f.app, &f.workspace, "owner_c", Role::Operator).await;
     f.create_control_owned_by("ctrl-op", "applicable", "operator")
         .await;
     f.create_control_owned_by("ctrl-b", "applicable", "owner_b")
         .await;
+    f.create_control_owned_by("ctrl-c", "applicable", "owner_c")
+        .await;
     let before = f.checklist().await;
-    assert_eq!(workspace_count(&before, "owners_assigned"), (2, 2));
+    assert_eq!(workspace_count(&before, "owners_assigned"), (3, 3));
     assert_eq!(step(&before, "owners_assigned")["state"], "done");
 
+    // Deactivating an owner removes them from the workspace, so their control loses its owner.
     f.deactivate_member("owner_b", "deactivate-owner-b").await;
-    let after = f.checklist().await;
-    assert_eq!(workspace_count(&after, "owners_assigned"), (1, 2));
-    assert_eq!(step(&after, "owners_assigned")["state"], "to_do");
+    let after_deactivate = f.checklist().await;
+    assert_eq!(
+        workspace_count(&after_deactivate, "owners_assigned"),
+        (2, 3)
+    );
+    assert_eq!(step(&after_deactivate, "owners_assigned")["state"], "to_do");
+
+    // Moving a remaining owner to a role that may not own controls also drops their control out.
+    let mut role_change = f.actor("operator", "demote-owner-c");
+    role_change["role"] = json!("participant");
+    let (status, changed) = call(
+        &f.app,
+        "/api/members/owner_c/role",
+        Some(&f.operator),
+        Some(role_change),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    let after_demote = f.checklist().await;
+    assert_eq!(workspace_count(&after_demote, "owners_assigned"), (1, 3));
+    assert_eq!(step(&after_demote, "owners_assigned")["state"], "to_do");
 }
 
 #[tokio::test]
