@@ -766,6 +766,20 @@ test("surfaces test-catalog load and refresh failures in the page notice without
   await expect(loadNotice).toHaveCount(0);
   await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
   await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
+
+  // A later refresh failure keeps the loaded catalog results and offers Retry in a warning notice.
+  failCatalog = true;
+  await page.route(`${path}/runs`, (route) => route.fulfill({ status: 202, json: connection({ running: true }) }));
+  await page.getByRole("button", { name: "Run again" }).click();
+  const refreshNotice = page.getByRole("main").getByRole("status").filter({ hasText: /tests catalog/i });
+  await expect(refreshNotice).toBeVisible();
+  await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
+  await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
+
+  failCatalog = false;
+  await refreshNotice.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => catalogReads).toBeGreaterThanOrEqual(4);
+  await expect(refreshNotice).toHaveCount(0);
 });
 
 test("compares run and catalog timestamps numerically when choosing the latest result", async ({ page }) => {

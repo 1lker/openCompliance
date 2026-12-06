@@ -7,6 +7,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -76,11 +77,23 @@ type RipplingTestRow = {
   ruleId: string;
   title: string;
   relation: string;
-  result: CheckResult;
+  status: "ready" | "loading" | "unavailable";
+  result: CheckResult | null;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
   checkedAt: string | null;
   checkId: string | null;
+};
+
+type CatalogLoadState = "loading" | "error" | "ready";
+
+type DataFailure = {
+  connectionRefetchFailed: boolean;
+  connectionLoadedAt: string | null;
+  testsLoadFailed: boolean;
+  testsRefetchFailed: boolean;
+  testsLoadedAt: string | null;
+  retry: () => void;
 };
 
 /** Why a run read nothing, in the words the setup guide uses. */
@@ -127,12 +140,21 @@ function isRosterIncomplete(error: unknown): boolean {
   return error instanceof ControlApiError && error.code === "roster_incomplete";
 }
 
-function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  return [...entry.scopes].sort((a, b) => a.checkedAt.localeCompare(b.checkedAt)).at(-1);
+function timestampMs(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
-function buildTestRows(connection: Connection, entries: readonly TestCatalogEntry[] | undefined): RipplingTestRow[] {
+function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
+  if (!entry || entry.scopes.length === 0) return undefined;
+  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
+}
+
+function buildTestRows(
+  connection: Connection,
+  entries: readonly TestCatalogEntry[] | undefined,
+  catalogState: CatalogLoadState,
+): RipplingTestRow[] {
   const byId = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
   const seen = new Set<string>();
   const rows: RipplingTestRow[] = [];
@@ -141,11 +163,12 @@ function buildTestRows(connection: Connection, entries: readonly TestCatalogEntr
     const entry = byId.get(ruleId);
     const scope = latestScope(entry);
     const run = ruleId === DEVICE_CHECK_RULE_ID ? connection.latestRun : null;
-    if (run && (!scope || run.finishedAt >= scope.checkedAt)) {
+    if (run && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
         relation,
+        status: "ready",
         result: run.outcome,
         coverage: COVERAGE_KINDS[run.assessment.coverage],
         coverageReasons: run.assessment.coverageReasons,
@@ -158,6 +181,7 @@ function buildTestRows(connection: Connection, entries: readonly TestCatalogEntr
         ruleId,
         title: entry?.title ?? fallbackTitle,
         relation,
+        status: "ready",
         result: scope.result,
         coverage: COVERAGE_KINDS[scope.coverage],
         coverageReasons: scope.coverageReasons,
@@ -165,10 +189,24 @@ function buildTestRows(connection: Connection, entries: readonly TestCatalogEntr
         checkId: scope.checkId,
       };
     }
+    if (catalogState !== "ready") {
+      return {
+        ruleId,
+        title: entry?.title ?? fallbackTitle,
+        relation,
+        status: catalogState === "loading" ? "loading" : "unavailable",
+        result: null,
+        coverage: null,
+        coverageReasons: [],
+        checkedAt: null,
+        checkId: null,
+      };
+    }
     return {
       ruleId,
       title: entry?.title ?? fallbackTitle,
       relation,
+      status: "ready",
       result: "not_run",
       coverage: null,
       coverageReasons: [],
@@ -195,20 +233,58 @@ function buildTestRows(connection: Connection, entries: readonly TestCatalogEntr
  * last result on screen, a disconnected connection, a run that read nothing, a scope Rippling
  * did not grant, a parameter that is not set, then a roster that was not read in full.
  */
-function PageNotice({ connection, refreshFailure }: {
+function PageNotice({ connection, dataFailure }: {
   connection: Connection;
-  /** When the result on screen was loaded, and the way to read it again. */
-  refreshFailure: { loadedAt: string; retry: () => void } | null;
+  /** Any connection or tests-catalog load/refresh failure, with a Retry that refetches the failed parts. */
+  dataFailure: DataFailure | null;
 }) {
   const run = connection.latestRun;
   const missingScopes = connection.scopes.filter((scope) => scope.granted === false).map((scope) => scope.scope);
   const missingParameters = run?.assessment.missingParameters ?? [];
-  if (refreshFailure) {
-    return (
-      <Banner status="warning" role="status" title="Rippling data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
-        endContent={<Button label="Retry" onClick={refreshFailure.retry} />} />
-    );
+  if (dataFailure) {
+    if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
+      return (
+        <Banner status="error" role="alert"
+          title="Rippling data could not be refreshed and the tests catalog could not be loaded"
+          description={dataFailure.connectionLoadedAt
+            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : "Try again."}
+          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+      );
+    }
+    if (dataFailure.connectionRefetchFailed && dataFailure.testsRefetchFailed) {
+      const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt;
+      return (
+        <Banner status="warning" role="status" title="Rippling data and the tests catalog could not be refreshed"
+          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Try again."}
+          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+      );
+    }
+    if (dataFailure.connectionRefetchFailed) {
+      return (
+        <Banner status="warning" role="status" title="Rippling data could not be refreshed"
+          description={dataFailure.connectionLoadedAt
+            ? <>Showing results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : "Try again."}
+          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+      );
+    }
+    if (dataFailure.testsRefetchFailed) {
+      return (
+        <Banner status="warning" role="status" title="The tests catalog could not be refreshed"
+          description={dataFailure.testsLoadedAt
+            ? <>Showing test results loaded at <DateText value={dataFailure.testsLoadedAt} withTime />.</>
+            : "Try again."}
+          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+      );
+    }
+    if (dataFailure.testsLoadFailed) {
+      return (
+        <Banner status="error" role="alert" title="The tests catalog could not be loaded"
+          description="Results for tests that read Rippling could not be loaded. Try again."
+          endContent={<Button label="Retry" onClick={dataFailure.retry} />} />
+      );
+    }
   }
   if (connection.disconnected) {
     return (
@@ -249,32 +325,48 @@ function PageNotice({ connection, refreshFailure }: {
 
 function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[]; running: boolean }) {
   const isNarrow = useIsNarrow();
-  const resultCell = (row: RipplingTestRow) => (
-    <VStack gap={0.5}>
-      <CheckResultBadge result={row.result} />
-      {row.coverage && (
-        <CoverageText
-          coverage={row.coverage}
-          detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
-        />
-      )}
-    </VStack>
-  );
+  const resultCell = (row: RipplingTestRow) => {
+    if (row.status === "loading") {
+      return <Skeleton width="calc(var(--spacing-12) * 2)" height="var(--spacing-4)" />;
+    }
+    if (row.status === "unavailable" || row.result === null) {
+      return <Text color="secondary">Not available</Text>;
+    }
+    return (
+      <VStack gap={0.5}>
+        <CheckResultBadge result={row.result} />
+        {row.coverage && (
+          <CoverageText
+            coverage={row.coverage}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+          />
+        )}
+      </VStack>
+    );
+  };
   const checkedTime = (row: RipplingTestRow) => (
-    row.checkedAt
-      ? <DateText value={row.checkedAt} withTime />
-      : running && row.ruleId !== GOOGLE_LEAVERS_RULE_ID
-        ? <LifecycleText kind="connector_run" state="running" />
-        : null
+    row.status !== "ready"
+      ? null
+      : row.checkedAt
+        ? <DateText value={row.checkedAt} withTime />
+        : running && row.ruleId !== GOOGLE_LEAVERS_RULE_ID
+          ? <LifecycleText kind="connector_run" state="running" />
+          : null
   );
-  const checkedCell = (row: RipplingTestRow) => (
-    row.checkedAt ? (
+  const checkedCell = (row: RipplingTestRow) => {
+    if (row.status === "loading") {
+      return <Skeleton width="calc(var(--spacing-12) * 2)" height="var(--spacing-4)" />;
+    }
+    if (row.status === "unavailable") {
+      return <Text color="secondary">Not available</Text>;
+    }
+    return row.checkedAt ? (
       <VStack gap={0.5}>
         <DateText value={row.checkedAt} withTime />
         {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
       </VStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
-  );
+    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+  };
   const columns: TableColumn<RipplingTestRow>[] = isNarrow ? [{
     key: "test",
     header: "Test",
@@ -483,6 +575,15 @@ export default function RipplingConnection({ access, onHeaderAction }: {
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
   const configured = load.kind === "ready" && load.connection.configured;
   const testsQuery = useQuery(ripplingTestsQuery(access, configured));
+  const catalogState: CatalogLoadState = testsQuery.data
+    ? "ready"
+    : testsQuery.isError && !testsQuery.isFetching ? "error" : "loading";
+  const { isError: connectionErrored, refetch: refetchConnection } = query;
+  const { isError: testsErrored, refetch: refetchTests } = testsQuery;
+  const retryFailed = useCallback(() => {
+    if (connectionErrored) void refetchConnection();
+    if (testsErrored) void refetchTests();
+  }, [connectionErrored, refetchConnection, testsErrored, refetchTests]);
 
   /** A started run and a saved schedule return the connection; it replaces the cached one. */
   const setConnection = useCallback(
@@ -627,9 +728,9 @@ export default function RipplingConnection({ access, onHeaderAction }: {
 
   const testRows = useMemo(
     () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection, testsQuery.data?.entries)
+      ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
       : []),
-    [load, testsQuery.data],
+    [load, testsQuery.data, catalogState],
   );
 
   if (load.kind === "loading") return <WorkspacePending view="rippling" />;
@@ -664,14 +765,27 @@ export default function RipplingConnection({ access, onHeaderAction }: {
     ? "Not set"
     : maxDaysSinceMdmSync === 1 ? "1 day" : `${maxDaysSinceMdmSync} days`;
 
+  const connectionRefetchFailed = query.isRefetchError;
+  const testsRefetchFailed = testsQuery.isRefetchError;
+  const testsLoadFailed = catalogState === "error";
+  const dataFailure: DataFailure | null = connectionRefetchFailed || testsRefetchFailed || testsLoadFailed
+    ? {
+      connectionRefetchFailed,
+      connectionLoadedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null,
+      testsLoadFailed,
+      testsRefetchFailed,
+      testsLoadedAt: testsQuery.dataUpdatedAt > 0 ? new Date(testsQuery.dataUpdatedAt).toISOString() : null,
+      retry: retryFailed,
+    }
+    : null;
+
   return (
     <VStack gap={6}>
       <PageHeaderStatus>
         <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
       </PageHeaderStatus>
 
-      <PageNotice connection={connection}
-        refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null} />
+      <PageNotice connection={connection} dataFailure={dataFailure} />
 
       <section aria-label="Connection">
         <Panel>
