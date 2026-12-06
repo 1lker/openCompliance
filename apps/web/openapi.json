@@ -5059,7 +5059,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
     "/api/connectors/aws": {

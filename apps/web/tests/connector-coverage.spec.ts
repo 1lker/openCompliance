@@ -8,6 +8,13 @@ import {
 
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
 const tester = { workspaceId: "northwind", memberId: "mara-lindqvist", role: "tester" } satisfies WorkspaceAccess;
+const complianceManager = {
+  ...operator, presets: ["compliance_manager"], capabilities: [
+    { capability: "program_management", reach: "workspace" },
+    { capability: "contribution", reach: "workspace" },
+    { capability: "approval", reach: "workspace" },
+  ],
+} satisfies WorkspaceAccess;
 
 async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -94,6 +101,22 @@ test("a connector opens its tests, controls and requirements in a side panel the
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "GitHub" })).toHaveCount(0);
   await expect(page).toHaveURL(/\/connector-coverage$/);
+});
+
+test("a compliance manager reads each connector's tests and is offered no connector setup", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, complianceManager);
+  await mockConnectorCoverage(page);
+  await page.goto("/connector-coverage?connector=github");
+  const panel = page.getByRole("dialog", { name: "GitHub" });
+  await expect(panel.getByRole("link", { name: "Change approval" })).toHaveAttribute("href", "/tests?rule=github.change-approval");
+  await expect(panel.getByRole("link", { name: "Setup guide" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open Setup check" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Open GitHub connection" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(heading(page)).toBeVisible();
+  await expect(connectorRow(page, "GitHub")).toContainText("Connected");
+  if ((page.viewportSize()?.width ?? 0) < 1024) await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("link", { name: "Connector coverage", exact: true }).first()).toHaveAttribute("href", "/connector-coverage");
 });
 
 test("a connector that is not set up lists what it would test and says none of its tests has run yet", async ({ page }) => {

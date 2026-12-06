@@ -532,7 +532,9 @@ test("every connector page a row links to needs the capability that Connectors n
     expect(view, href).toBeDefined();
     expect(viewRequirements[view!]?.requires, `${provider}: ${href}`).toBe(needed);
   }
-  expect(viewRequirements["connector-coverage"]?.requires).toBe(needed);
+  // Connector coverage admits whoever Connectors admits, and program management too; its panel offers a
+  // connector's page only to those who may open it.
+  expect(viewRequirements["connector-coverage"]?.requires.split(" | ")).toContain(needed);
 });
 
 test("an Administrator, who holds only workspace administration, reads every connector and opens the page each row links to", { tag: "@matrix" }, async ({ page }) => {
