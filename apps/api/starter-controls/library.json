@@ -356,7 +356,8 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "monthly",
       "connectorTests": [
-        "google-workspace.leavers-suspended@1"
+        "google-workspace.leavers-suspended@1",
+        "rippling.leavers-have-end-date@1"
       ],
       "mappings": [
         {

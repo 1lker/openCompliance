@@ -206,6 +206,21 @@ async fn common_roster(pool: &PgPool, workspace: &str) -> Recorded {
     recorded
 }
 
+/// The outcomes of the end date checks recorded for the workspace, oldest first.
+async fn end_date_checks(pool: &PgPool, workspace: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT checks.status::text FROM connector_check_records record
+         JOIN checks ON checks.workspace_id = record.workspace_id AND checks.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.rule_id = $2
+         ORDER BY checks.checked_at, record.check_id",
+    )
+    .bind(workspace)
+    .bind(crate::rippling::leavers::END_DATE_RULE.id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
 /// Waits, a bounded number of times, for the run Run now started to record.
 async fn recorded_run(pool: &PgPool, workspace: &str, runs: i64) {
     for _ in 0..200 {
@@ -325,6 +340,11 @@ async fn an_operator_runs_the_check_and_its_receipt_replays_without_exposing_the
         .await,
         1
     );
+    // The same run records the end date check of its workers: the one who left has an end date.
+    assert_eq!(
+        end_date_checks(&pool, &workspace).await,
+        ["passed".to_owned()]
+    );
 
     let (_, period) = listed(&state, &rippling, &operator, "2026-01-01", "2026-03-31")
         .await
@@ -396,6 +416,10 @@ async fn a_roster_not_read_in_full_lists_nobody_and_a_revoked_token_grants_no_sc
     let common = common_roster(&pool, &workspace).await;
     assert!(!common.roster.complete);
     assert!(common.roster.people.is_empty());
+    assert_eq!(
+        end_date_checks(&pool, &workspace).await,
+        ["insufficient_evidence".to_owned()]
+    );
     assert_eq!(connection["health"], "degraded");
     let (status, error) = listed(&state, &rippling, &operator, "2026-01-01", "2026-12-31")
         .await

@@ -632,7 +632,7 @@ While a parameter is not set, the run is insufficient evidence. Otherwise it fai
 
 The recorded check counts every device in scope. It lists each device that is not encrypted first, then each undecided one, then each encrypted one, as many as the exported check holds; one more line says how many devices are counted and not listed, and the run's receipt holds each of them.
 
-Each run is recorded as an Evidence check through the shared connector contract (rule `rippling.device-disk-encryption`), with health recorded on its own. The check is mapped to the starter controls for endpoint management and encryption.
+Each run records two Evidence checks through the shared connector contract, with health recorded on its own. The disk encryption check (rule `rippling.device-disk-encryption`) is mapped to the starter controls for endpoint management and encryption. The end date check (rule `rippling.leavers-have-end-date`) reads the same workers listing: it passes when every worker whose status is `TERMINATED` has an end date, fails naming each one without, is not applicable when nobody is terminated, and is insufficient evidence when the workers listing was not read in full. It needs no setting, and it belongs to the leavers and movers starter control.
 
 ### Replay a run
 

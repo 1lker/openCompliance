@@ -1,9 +1,11 @@
 //! Rippling connector: an API token with read-only scopes lists the company's workers, its
-//! departments and the devices Rippling IT manages. One run gives the people roster and the
-//! disk encryption check, on the schedule an operator enables for the workspace and on demand;
-//! every run keeps a receipt that replays offline.
+//! departments and the devices Rippling IT manages. One run gives the people roster, the disk
+//! encryption check and the check that every worker who left has an end date, on the schedule an
+//! operator enables for the workspace and on demand; every run keeps a receipt that replays
+//! offline.
 
 pub mod client;
+pub mod leavers;
 pub mod routes;
 pub mod rules;
 #[cfg(any(test, feature = "test-support"))]
@@ -345,7 +347,7 @@ pub struct Claim {
     fence: i64,
 }
 
-/// Stores a run in the caller's transaction: its check through the connector contract, health,
+/// Stores a run in the caller's transaction: its checks through the connector contract, health,
 /// the receipt, the people roster the people tests of other connectors read and, for an
 /// operator's run, its Activity event. Refused when the connector was disconnected while the run
 /// read.
@@ -369,6 +371,12 @@ pub async fn store_run(
         collected.started_at,
     );
     let check_id = store::record(connection, &config.workspace, &result).await?;
+    store::record(
+        connection,
+        &config.workspace,
+        &leavers::end_date_result(&config.workspace, &receipt.inputs, collected.started_at),
+    )
+    .await?;
     health::record_change(
         connection,
         &config.workspace,

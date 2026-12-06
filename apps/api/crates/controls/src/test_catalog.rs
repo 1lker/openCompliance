@@ -281,6 +281,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::CATALOG,
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
+    rippling::leavers::END_DATE_CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -301,6 +302,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain([crate::entra::rules::RULE])
     .chain([crate::okta_connector::rules::RULE])
     .chain([crate::rippling::rules::RULE])
+    .chain([crate::rippling::leavers::END_DATE_RULE])
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
 }

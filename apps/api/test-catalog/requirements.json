@@ -2065,6 +2065,15 @@
       ]
     },
     {
+      "rule": "rippling.leavers-have-end-date",
+      "source": {
+        "file": "tests-rippling.json",
+        "test": "rippling-leavers-have-end-date"
+      },
+      "review": "Evidences only that every worker Rippling records as terminated has an end date, the date the offboarding tests count from; no requirement of the three packs asks for exactly that.",
+      "mappings": []
+    },
+    {
       "rule": "slack.admins-2fa-or-sso",
       "source": {
         "file": "tests-slack.json",

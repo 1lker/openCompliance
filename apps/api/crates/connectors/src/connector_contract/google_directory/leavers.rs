@@ -15,7 +15,7 @@ use open_compliance_google_workspace::{
     users::{Parameters, User},
 };
 
-use super::{Run, SOURCE, unit, who};
+use super::{Run, SOURCE, unit};
 use crate::{
     connector_contract::{
         CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, RuleIdentity,
@@ -260,12 +260,20 @@ fn leaver_fact(
         || "with no end date recorded".to_owned(),
         |end| format!("on {}", day(end)),
     );
-    let account = leaver.account.map_or_else(String::new, who);
+    // The work email already names the account, so only the account's own name is added.
+    let account = leaver
+        .account
+        .and_then(|user| user.name.as_ref()?.full_name.as_deref())
+        .filter(|full| !full.is_empty())
+        .map_or_else(
+            || "Their account".to_owned(),
+            |full| format!("Their account ({full})"),
+        );
     let (label, detail) = match leaver.standing {
         Standing::ActiveAfterGrace => (
             "Account still active",
             format!(
-                "{name} left {left}. The account {account} in {} can still sign in {} days after the end date, past the {} grace days.",
+                "{name} left {left}. {account} in {} can still sign in {} days after the end date, past the {} grace days.",
                 leaver.account.map_or("no unit reported", unit),
                 person.end_date.map_or(0, |end| (today - end).num_days()),
                 grace.unwrap_or_default(),
@@ -277,29 +285,27 @@ fn leaver_fact(
         ),
         Standing::Suspended => (
             "Account suspended",
-            format!("{name} left {left}. The account {account} is suspended."),
+            format!("{name} left {left}. {account} is suspended."),
         ),
         Standing::Archived => (
             "Account archived",
-            format!("{name} left {left}. The account {account} is archived."),
+            format!("{name} left {left}. {account} is archived."),
         ),
         Standing::NotDue => (
             "Not due yet",
             format!(
-                "{name} left {left}. The account {account} can still sign in; the end date plus the grace days has not passed."
+                "{name} left {left}. {account} can still sign in; the end date plus the grace days has not passed."
             ),
         ),
         Standing::GraceNotSet => (
             "Undecided",
             format!(
-                "{name} left {left}. The account {account} can still sign in, and the leaver grace days are not set."
+                "{name} left {left}. {account} can still sign in, and the leaver grace days are not set."
             ),
         ),
         Standing::NoEndDate => (
             "Undecided",
-            format!(
-                "{name} is recorded as having left {left}, and the account {account} can still sign in."
-            ),
+            format!("{name} is recorded as having left {left}. {account} can still sign in."),
         ),
         Standing::NoWorkEmail => (
             "Undecided",
@@ -398,7 +404,7 @@ pub fn leavers_result(
             "summary".to_owned(),
             "People who left",
             format!(
-                "{judged} of {total} people who left were judged: {} have no account, {} have a suspended or archived account and {} still have an account that can sign in after the grace days. {} are not due yet and {undecided} are undecided.",
+                "{judged} of {total} people who left were judged. No account: {}. Suspended or archived account: {}. Account that can still sign in after the grace days: {}. Not due yet: {}. Undecided: {undecided}.",
                 count(Standing::NoAccount),
                 count(Standing::Suspended) + count(Standing::Archived),
                 count(Standing::ActiveAfterGrace),
