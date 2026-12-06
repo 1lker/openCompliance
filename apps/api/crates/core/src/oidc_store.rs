@@ -1,7 +1,16 @@
+use std::collections::BTreeSet;
+
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool, types::Json};
 
-use crate::{access::Member, oidc_provider::PendingLogin};
+use crate::{
+    access::{DEMO_WORKSPACE, Member, WORKSPACE as EXAMPLE_WORKSPACE},
+    oidc_provider::PendingLogin,
+    signin_throttle::SYSTEM_MEMBER_ID,
+};
+
+/// `access_events.kind` recorded when an OIDC policy change invalidates existing credentials.
+pub const OIDC_POLICY_INVALIDATED_EVENT_KIND: &str = "oidc_policy_invalidated";
 
 #[derive(sqlx::FromRow)]
 pub struct LoginAttempt {
@@ -67,13 +76,21 @@ pub async fn activate_policy(
         return Ok(None);
     }
 
+    let mut invalidated_workspaces = BTreeSet::new();
     if previous.is_some() != fingerprint.is_some() || (inserted && fingerprint.is_some()) {
-        sqlx::query("DELETE FROM sessions WHERE authentication_method = 'preview'")
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("DELETE FROM access_codes")
-            .execute(&mut *tx)
-            .await?;
+        let deleted_sessions: Vec<String> = sqlx::query_scalar(
+            "DELETE FROM sessions WHERE authentication_method = 'preview'
+             RETURNING workspace_id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        invalidated_workspaces.extend(deleted_sessions);
+
+        let deleted_codes: Vec<String> =
+            sqlx::query_scalar("DELETE FROM access_codes RETURNING workspace_id")
+                .fetch_all(&mut *tx)
+                .await?;
+        invalidated_workspaces.extend(deleted_codes);
     }
     if previous.as_deref() != fingerprint {
         generation = sqlx::query_scalar(
@@ -82,6 +99,41 @@ pub async fn activate_policy(
         )
         .bind(fingerprint)
         .fetch_one(&mut *tx)
+        .await?;
+
+        if previous.is_some() {
+            let stale_oidc: Vec<String> = sqlx::query_scalar(
+                "SELECT workspace_id FROM sessions
+                 WHERE authentication_method = 'oidc'
+                   AND oidc_generation < $1
+                   AND expires_at > statement_timestamp()
+                 UNION
+                 SELECT workspace_id FROM oidc_login_attempts
+                 WHERE oidc_generation < $1
+                   AND expires_at > statement_timestamp()",
+            )
+            .bind(generation)
+            .fetch_all(&mut *tx)
+            .await?;
+            invalidated_workspaces.extend(stale_oidc);
+        }
+    }
+    for workspace_id in invalidated_workspaces
+        .into_iter()
+        .filter(|id| id != DEMO_WORKSPACE && id != EXAMPLE_WORKSPACE)
+    {
+        tracing::warn!(
+            workspace = %workspace_id,
+            generation,
+            "OIDC authentication policy invalidated existing credentials"
+        );
+        crate::access::event(
+            &mut tx,
+            &workspace_id,
+            SYSTEM_MEMBER_ID,
+            OIDC_POLICY_INVALIDATED_EVENT_KIND,
+            None,
+        )
         .await?;
     }
     tx.commit().await?;
@@ -322,7 +374,19 @@ mod tests {
         assert!(require_preview_policy(&mut preview).await.unwrap());
         preview.commit().await.unwrap();
         let (session_digest, code_digest) = seed_preview_credentials(&pool).await;
+        async fn invalidation_events(pool: &PgPool) -> i64 {
+            sqlx::query_scalar(
+                "SELECT count(*) FROM access_events
+                 WHERE workspace_id = 'default' AND member_id = $1 AND kind = $2",
+            )
+            .bind(SYSTEM_MEMBER_ID)
+            .bind(OIDC_POLICY_INVALIDATED_EVENT_KIND)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+        }
         assert_eq!(activate_policy(&pool, None, false).await.unwrap(), Some(1));
+        assert_eq!(invalidation_events(&pool).await, 0);
         assert_eq!(
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
             (true, true)
@@ -333,6 +397,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(generation, 2);
+        assert_eq!(invalidation_events(&pool).await, 1);
         let mut denied = pool.begin().await.unwrap();
         assert!(!require_preview_policy(&mut denied).await.unwrap());
         denied.rollback().await.unwrap();
@@ -346,6 +411,8 @@ mod tests {
                 .unwrap(),
             Some(generation)
         );
+        // Re-activating the same fingerprint invalidates nothing and adds no event.
+        assert_eq!(invalidation_events(&pool).await, 1);
         assert_eq!(activate_policy(&pool, None, false).await.unwrap(), None);
 
         let state = "synthetic-fixture-state";
@@ -405,6 +472,7 @@ mod tests {
         seed_preview_credentials(&pool).await;
         let preview = activate_policy(&pool, None, true).await.unwrap().unwrap();
         assert_eq!(preview, generation + 1);
+        assert_eq!(invalidation_events(&pool).await, 2);
         assert_eq!(
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
             (false, false)
@@ -425,6 +493,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(restored, preview + 1);
+        assert_eq!(invalidation_events(&pool).await, 2);
         assert!(
             consume(&pool, state, &browser, restored)
                 .await
@@ -452,6 +521,7 @@ mod tests {
                 .unwrap(),
             Some(1)
         );
+        assert_eq!(invalidation_events(&pool).await, 3);
         assert_eq!(
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
             (false, false)

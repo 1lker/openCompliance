@@ -14,5 +14,6 @@ pub mod page_cursor;
 pub mod people;
 pub mod route_guard;
 pub mod server_secret;
+pub mod signin_throttle;
 
 pub use api_core::{ApiError, ApiFailure, AppState, api_error, valid_id};

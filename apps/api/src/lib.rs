@@ -11,6 +11,13 @@ mod oidc_store {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_core::signin_throttle`, with the sign-in throttling tests that drive the
+/// router.
+mod signin_throttle {
+    pub(crate) use open_compliance_core::signin_throttle::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_core::page_cursor`, with the paging tests that drive the router.
 mod page_cursor {
     #[cfg(test)]
@@ -912,6 +919,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let sign_in_throttle = if command.is_none() {
+        Some(signin_throttle::SignInThrottle::from_env()?)
+    } else {
+        None
+    };
     let metrics_settings = if let Some(runtime) = runtime_access.as_ref() {
         Some(ops_metrics::configure(runtime.policy.public_demo)?)
     } else {
@@ -1145,6 +1157,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(settings) = api_token_settings {
         router = router.layer(Extension(settings));
     }
+    if let Some(throttle) = sign_in_throttle {
+        router = router.layer(Extension(throttle));
+    }
     if let Some(config) = azure {
         router = router.layer(Extension(config));
     }
@@ -1160,9 +1175,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
-    let result = axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown())
-        .await;
+    let result = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await;
     if let Some(server) = metrics_server {
         server.shutdown().await;
     }
