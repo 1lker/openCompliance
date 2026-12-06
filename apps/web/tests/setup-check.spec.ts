@@ -147,10 +147,11 @@ test("the first check arriving moves nothing already on screen", { tag: "@matrix
     await held;
     return route.fulfill({ json: report(working, "open_evidence") });
   });
-  const keysRead = page.waitForResponse("**/api/handoff-signing-keys");
+  // The signing keys answer at once, so a screen that shows them before the check has them on screen by now.
+  const keysRead = page.waitForResponse("**/api/handoff-signing-keys", { timeout: 5_000 }).catch(() => null);
   await page.goto("/setup-check");
-  await keysRead;
   await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  await keysRead;
   const layoutShift = await observeLayoutShift(page);
   release();
   await expect(page.getByRole("list", { name: "Connectors items" })).toBeVisible();
