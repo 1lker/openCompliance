@@ -117,7 +117,9 @@ pub fn compute_extended_due_on(
         return Err(DeadlineError::InvalidExtensionMonths);
     }
     let total_months = 1u32
-        .checked_add(u32::try_from(additional_months).map_err(|_| DeadlineError::InvalidExtensionMonths)?)
+        .checked_add(
+            u32::try_from(additional_months).map_err(|_| DeadlineError::InvalidExtensionMonths)?,
+        )
         .ok_or(DeadlineError::DateOutOfRange)?;
     add_calendar_months(received_on, total_months).ok_or(DeadlineError::DateOutOfRange)
 }
@@ -159,7 +161,9 @@ pub fn sum_pause_days(intervals: impl IntoIterator<Item = i64>) -> Result<i64, D
         if days < 0 {
             return Err(DeadlineError::NegativePauseInterval);
         }
-        total = total.checked_add(days).ok_or(DeadlineError::PauseOverflow)?;
+        total = total
+            .checked_add(days)
+            .ok_or(DeadlineError::PauseOverflow)?;
     }
     Ok(total)
 }
@@ -186,7 +190,8 @@ pub fn validate_extension(
     if reason.is_none() {
         return Err(DeadlineError::ExtensionReasonRequired);
     }
-    let notified_on = extension_notified_on.ok_or(DeadlineError::ExtensionNotificationDateRequired)?;
+    let notified_on =
+        extension_notified_on.ok_or(DeadlineError::ExtensionNotificationDateRequired)?;
     if !valid_calendar_date(notified_on) {
         return Err(DeadlineError::DateOutOfRange);
     }
@@ -252,7 +257,10 @@ pub fn compute_queue_state(
 }
 
 /// Computes the retention cutoff date (`today - retention_days`) using checked arithmetic.
-pub fn retention_cutoff_date(today: NaiveDate, retention_days: i32) -> Result<NaiveDate, DeadlineError> {
+pub fn retention_cutoff_date(
+    today: NaiveDate,
+    retention_days: i32,
+) -> Result<NaiveDate, DeadlineError> {
     if !valid_calendar_date(today) || retention_days < 0 {
         return Err(DeadlineError::DateOutOfRange);
     }
@@ -307,7 +315,8 @@ mod tests {
     }
 
     #[test]
-    fn extension_adds_one_or_two_further_calendar_months_from_receipt_and_requires_reason_and_notice_date() {
+    fn extension_adds_one_or_two_further_calendar_months_from_receipt_and_requires_reason_and_notice_date()
+     {
         let received = d(2026, 1, 31);
         let initial = compute_initial_due_on(received).unwrap();
         assert_eq!(initial, d(2026, 2, 28));

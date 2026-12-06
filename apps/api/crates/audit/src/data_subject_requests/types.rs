@@ -80,7 +80,10 @@ impl DsrRightType {
 
     /// GDPR Art. 19 recipient notification applies to rectification, erasure, and restriction.
     pub const fn requires_art19_check(self) -> bool {
-        matches!(self, Self::Rectification | Self::Erasure | Self::Restriction)
+        matches!(
+            self,
+            Self::Rectification | Self::Erasure | Self::Restriction
+        )
     }
 }
 

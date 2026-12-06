@@ -192,30 +192,64 @@ async fn happy_flow_month_end_leap_year_pause_verify_respond_and_pseudonymised_e
     let mut body = create_body(&workspace, "priya", "dsr-jan31-nonleap", "2026-01-31");
     body["requestTypes"] = json!(["access", "erasure"]);
     body["affectedSystemIds"] = json!([scope_id]);
-    let (status, created) = send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(body.clone())).await;
+    let (status, created) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&privacy_cookie),
+        Some(body.clone()),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["request"]["initialDueOn"], "2026-02-28");
     assert_eq!(created["request"]["effectiveDueOn"], "2026-02-28");
     assert_eq!(created["request"]["art19Applicable"], true);
     assert_eq!(created["request"]["art19NoticeStatus"], "pending");
-    assert_eq!(created["request"]["requesterDetails"]["fullName"], "Jane Confidential");
-    assert_eq!(created["request"]["affectedSystems"][0]["scopeEntryId"], scope_id);
+    assert_eq!(
+        created["request"]["requesterDetails"]["fullName"],
+        "Jane Confidential"
+    );
+    assert_eq!(
+        created["request"]["affectedSystems"][0]["scopeEntryId"],
+        scope_id
+    );
     let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
 
     // Idempotent replay returns 200 OK with same ID; reused requestId with different payload returns 409.
-    let (replay_status, replay) = send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(body.clone())).await;
+    let (replay_status, replay) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&privacy_cookie),
+        Some(body.clone()),
+    )
+    .await;
     assert_eq!(replay_status, StatusCode::OK, "{replay}");
     assert_eq!(replay["request"]["id"], dsr_id);
 
     let mut mutated = body;
     mutated["summary"] = json!("Different summary for same requestId");
-    let (conflict_status, conflict) = send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(mutated)).await;
+    let (conflict_status, conflict) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&privacy_cookie),
+        Some(mutated),
+    )
+    .await;
     assert_eq!(conflict_status, StatusCode::CONFLICT, "{conflict}");
     assert_eq!(conflict["error"], "request_id_reused");
 
     // 2. Leap year 31 Jan 2024 -> 29 Feb 2024
     let leap_body = create_body(&workspace, "priya", "dsr-jan31-leap", "2024-01-31");
-    let (leap_status, leap_created) = send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(leap_body)).await;
+    let (leap_status, leap_created) = send_json(
+        &app,
+        Method::POST,
+        BASE,
+        Some(&privacy_cookie),
+        Some(leap_body),
+    )
+    .await;
     assert_eq!(leap_status, StatusCode::CREATED, "{leap_created}");
     assert_eq!(leap_created["request"]["initialDueOn"], "2024-02-29");
 
@@ -301,7 +335,10 @@ async fn happy_flow_month_end_leap_year_pause_verify_respond_and_pseudonymised_e
     .await;
     assert_eq!(wf_status, StatusCode::OK, "{wf}");
     assert_eq!(wf["request"]["art19NoticeStatus"], "sent");
-    assert_eq!(wf["request"]["affectedSystems"][0]["executionStatus"], "completed");
+    assert_eq!(
+        wf["request"]["affectedSystems"][0]["executionStatus"],
+        "completed"
+    );
 
     // Respond before effective deadline (2026-03-01 <= 2026-03-05) -> closed_on_time
     let (resp_status, closed) = send_json(
@@ -649,7 +686,10 @@ async fn late_response_stays_permanently_late_after_close_and_anonymisation() {
     .bind(dsr_id.parse::<i64>().unwrap())
     .execute(&pool)
     .await;
-    assert!(trigger_err.is_err(), "DB trigger must forbid clearing answered_late");
+    assert!(
+        trigger_err.is_err(),
+        "DB trigger must forbid clearing answered_late"
+    );
 }
 
 #[tokio::test]
@@ -695,17 +735,28 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
         &[Preset::Contributor],
     )
     .await;
-    let tester_cookie =
-        sign_in_as(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
-    let participant_cookie =
-        sign_in_as(&pool, &app, &workspace, "participant", Role::Participant, &[]).await;
+    let tester_cookie = sign_in_as(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    let participant_cookie = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "participant",
+        Role::Participant,
+        &[],
+    )
+    .await;
 
     let (st, created) = send_json(
         &app,
         Method::POST,
         BASE,
         Some(&privacy_cookie),
-        Some(create_body(&workspace, "privacy-mgr", "dsr-priv", "2026-02-01")),
+        Some(create_body(
+            &workspace,
+            "privacy-mgr",
+            "dsr-priv",
+            "2026-02-01",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
@@ -721,7 +772,10 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{req_resp}");
-    assert_eq!(req_resp["requesterDetails"]["fullName"], "Jane Confidential");
+    assert_eq!(
+        req_resp["requesterDetails"]["fullName"],
+        "Jane Confidential"
+    );
     assert_eq!(
         req_resp["requesterDetails"]["contactEmail"],
         "jane.confidential@example.invalid"
@@ -731,19 +785,37 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
     // - see counts, status & pseudonymous requesterRef on list & detail
     // - NEVER receive requesterDetails
     // - get 403 role_not_allowed on /requester and on write routes
-    for (label, cookie) in [("administrator", &admin_cookie), ("control_owner", &owner_cookie)] {
+    for (label, cookie) in [
+        ("administrator", &admin_cookie),
+        ("control_owner", &owner_cookie),
+    ] {
         let (list_st, list_resp) = send_json(&app, Method::GET, BASE, Some(cookie), None).await;
         assert_eq!(list_st, StatusCode::OK, "{label}: {list_resp}");
         assert_eq!(list_resp["canReadRequesterDetails"], false, "{label}");
         assert_eq!(list_resp["canManage"], false, "{label}");
         assert_eq!(list_resp["counts"]["total"], 1, "{label}");
-        assert!(!list_resp.to_string().contains("Jane Confidential"), "{label} list leaked PII");
+        assert!(
+            !list_resp.to_string().contains("Jane Confidential"),
+            "{label} list leaked PII"
+        );
 
-        let (det_st, det_resp) =
-            send_json(&app, Method::GET, &format!("{BASE}/{dsr_id}"), Some(cookie), None).await;
+        let (det_st, det_resp) = send_json(
+            &app,
+            Method::GET,
+            &format!("{BASE}/{dsr_id}"),
+            Some(cookie),
+            None,
+        )
+        .await;
         assert_eq!(det_st, StatusCode::OK, "{label}: {det_resp}");
-        assert!(det_resp["request"].get("requesterDetails").is_none(), "{label} detail leaked PII");
-        assert!(!det_resp.to_string().contains("Jane Confidential"), "{label} detail leaked PII");
+        assert!(
+            det_resp["request"].get("requesterDetails").is_none(),
+            "{label} detail leaked PII"
+        );
+        assert!(
+            !det_resp.to_string().contains("Jane Confidential"),
+            "{label} detail leaked PII"
+        );
 
         let (req_st, req_err) = send_json(
             &app,
@@ -753,7 +825,11 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
             None,
         )
         .await;
-        assert_eq!(req_st, StatusCode::FORBIDDEN, "{label} /requester: {req_err}");
+        assert_eq!(
+            req_st,
+            StatusCode::FORBIDDEN,
+            "{label} /requester: {req_err}"
+        );
         assert_eq!(req_err["error"], "role_not_allowed", "{label}");
 
         let (create_st, create_err) = send_json(
@@ -761,10 +837,19 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
             Method::POST,
             BASE,
             Some(cookie),
-            Some(create_body(&workspace, "sys-admin", "unauth-create", "2026-02-02")),
+            Some(create_body(
+                &workspace,
+                "sys-admin",
+                "unauth-create",
+                "2026-02-02",
+            )),
         )
         .await;
-        assert_eq!(create_st, StatusCode::FORBIDDEN, "{label} POST: {create_err}");
+        assert_eq!(
+            create_st,
+            StatusCode::FORBIDDEN,
+            "{label} POST: {create_err}"
+        );
         assert_eq!(create_err["error"], "role_not_allowed", "{label}");
     }
 
@@ -931,17 +1016,35 @@ async fn reviewer_sees_only_selected_pseudonymised_rows_and_cross_workspace_is_4
     assert_eq!(rev_list["requests"][0]["id"], dsr1_id);
     assert!(!rev_list.to_string().contains("Jane Confidential"));
 
-    let (st, rev_detail) =
-        send_json(&app, Method::GET, &format!("{BASE}/{dsr1_id}"), Some(&rev_a), None).await;
+    let (st, rev_detail) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr1_id}"),
+        Some(&rev_a),
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK, "{rev_detail}");
     assert!(rev_detail["request"].get("requesterDetails").is_none());
     assert!(!rev_detail.to_string().contains("Jane Confidential"));
 
     // Unselected dsr2 answers 404 byte-identical to missing record 999999999
-    let (unselected_st, _, unselected_bytes) =
-        send_raw(&app, Method::GET, &format!("{BASE}/{dsr2_id}"), Some(&rev_a), None).await;
-    let (missing_st, _, missing_bytes) =
-        send_raw(&app, Method::GET, &format!("{BASE}/999999999"), Some(&rev_a), None).await;
+    let (unselected_st, _, unselected_bytes) = send_raw(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr2_id}"),
+        Some(&rev_a),
+        None,
+    )
+    .await;
+    let (missing_st, _, missing_bytes) = send_raw(
+        &app,
+        Method::GET,
+        &format!("{BASE}/999999999"),
+        Some(&rev_a),
+        None,
+    )
+    .await;
     assert_eq!(unselected_st, StatusCode::NOT_FOUND);
     assert_eq!(missing_st, StatusCode::NOT_FOUND);
     assert_eq!(unselected_bytes, missing_bytes);
@@ -984,10 +1087,22 @@ async fn reviewer_sees_only_selected_pseudonymised_rows_and_cross_workspace_is_4
     assert!(read_recorded);
 
     // Cross-workspace operator (even with privacy:workspace) gets byte-identical 404
-    let (x_st, _, x_bytes) =
-        send_raw(&app, Method::GET, &format!("{BASE}/{dsr1_id}"), Some(&op_b), None).await;
-    let (m_st, _, m_bytes) =
-        send_raw(&app, Method::GET, &format!("{BASE}/999999999"), Some(&op_b), None).await;
+    let (x_st, _, x_bytes) = send_raw(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr1_id}"),
+        Some(&op_b),
+        None,
+    )
+    .await;
+    let (m_st, _, m_bytes) = send_raw(
+        &app,
+        Method::GET,
+        &format!("{BASE}/999999999"),
+        Some(&op_b),
+        None,
+    )
+    .await;
     assert_eq!(x_st, StatusCode::NOT_FOUND);
     assert_eq!(m_st, StatusCode::NOT_FOUND);
     assert_eq!(x_bytes, m_bytes);
@@ -1013,8 +1128,14 @@ async fn reviewer_sees_only_selected_pseudonymised_rows_and_cross_workspace_is_4
     )
     .await;
     assert_eq!(rem_st, StatusCode::OK, "{rem}");
-    let (after_rem_st, _) =
-        send_json(&app, Method::GET, &format!("{BASE}/{dsr1_id}"), Some(&rev_a), None).await;
+    let (after_rem_st, _) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{dsr1_id}"),
+        Some(&rev_a),
+        None,
+    )
+    .await;
     assert_eq!(after_rem_st, StatusCode::NOT_FOUND);
 }
 
@@ -1064,7 +1185,12 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-ret-old", &old_received.to_string())),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-ret-old",
+            &old_received.to_string(),
+        )),
     )
     .await;
     let id_a = req_a["request"]["id"].as_str().unwrap().to_owned();
@@ -1092,7 +1218,12 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-ret-recent", &recent_received.to_string())),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-ret-recent",
+            &recent_received.to_string(),
+        )),
     )
     .await;
     let id_b = req_b["request"]["id"].as_str().unwrap().to_owned();
@@ -1117,7 +1248,12 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
         Method::POST,
         BASE,
         Some(&cookie),
-        Some(create_body(&workspace, "priya", "dsr-ret-open", &old_received.to_string())),
+        Some(create_body(
+            &workspace,
+            "priya",
+            "dsr-ret-open",
+            &old_received.to_string(),
+        )),
     )
     .await;
     let id_c = req_c["request"]["id"].as_str().unwrap().to_owned();
@@ -1140,11 +1276,21 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
     assert_eq!(run_resp["anonymisedIds"], json!([id_a]));
 
     // Request A: identifying details physically deleted; deadline audit trail completely preserved
-    let (_, detail_a) = send_json(&app, Method::GET, &format!("{BASE}/{id_a}"), Some(&cookie), None).await;
+    let (_, detail_a) = send_json(
+        &app,
+        Method::GET,
+        &format!("{BASE}/{id_a}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
     assert!(detail_a["request"].get("requesterDetails").is_none());
     assert!(detail_a["request"]["anonymisedAt"].is_string());
     assert_eq!(detail_a["request"]["receivedOn"], old_received.to_string());
-    assert_eq!(detail_a["request"]["respondedOn"], old_responded.to_string());
+    assert_eq!(
+        detail_a["request"]["respondedOn"],
+        old_responded.to_string()
+    );
     assert_eq!(detail_a["request"]["answeredLate"], false);
     assert!(!detail_a["request"]["events"].as_array().unwrap().is_empty());
 
@@ -1160,8 +1306,18 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
 
     // Request B and Request C still retain identifying details
     for id in [&id_b, &id_c] {
-        let (_, detail) = send_json(&app, Method::GET, &format!("{BASE}/{id}"), Some(&cookie), None).await;
-        assert_eq!(detail["request"]["requesterDetails"]["fullName"], "Jane Confidential");
+        let (_, detail) = send_json(
+            &app,
+            Method::GET,
+            &format!("{BASE}/{id}"),
+            Some(&cookie),
+            None,
+        )
+        .await;
+        assert_eq!(
+            detail["request"]["requesterDetails"]["fullName"],
+            "Jane Confidential"
+        );
         assert!(detail["request"]["anonymisedAt"].is_null());
     }
 }
@@ -1194,7 +1350,8 @@ async fn search_never_matches_restricted_pii_and_filters_work() {
     let mut body = create_body(&workspace, "priya", "dsr-search-1", "2026-02-01");
     body["requesterRef"] = json!("DSR-SEARCH-42");
     body["requestTypes"] = json!(["objection"]);
-    let (st, created) = send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(body)).await;
+    let (st, created) =
+        send_json(&app, Method::POST, BASE, Some(&privacy_cookie), Some(body)).await;
     assert_eq!(st, StatusCode::CREATED);
     let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
 

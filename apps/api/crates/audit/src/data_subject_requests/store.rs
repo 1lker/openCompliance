@@ -180,7 +180,11 @@ struct RawDsrRow {
 }
 
 impl RawDsrRow {
-    fn into_summary(self, today: NaiveDate, due_soon_days: i32) -> Result<DataSubjectRequestSummary, ApiFailure> {
+    fn into_summary(
+        self,
+        today: NaiveDate,
+        due_soon_days: i32,
+    ) -> Result<DataSubjectRequestSummary, ApiFailure> {
         let intake_channel =
             DsrIntakeChannel::parse(&self.intake_channel).ok_or_else(internal_corrupt)?;
         let processing_role =
@@ -202,18 +206,19 @@ impl RawDsrRow {
             .as_deref()
             .map(|value| DsrOutcome::parse(value).ok_or_else(internal_corrupt))
             .transpose()?;
-        let (effective_due_on, total_paused_days) = if let Some(frozen) = self.effective_due_on_at_close {
-            (frozen, self.completed_pause_days)
-        } else {
-            compute_effective_due_on(
-                self.initial_due_on,
-                self.extended_due_on,
-                self.completed_pause_days,
-                self.active_paused_on,
-                today,
-            )
-            .map_err(deadline_error)?
-        };
+        let (effective_due_on, total_paused_days) =
+            if let Some(frozen) = self.effective_due_on_at_close {
+                (frozen, self.completed_pause_days)
+            } else {
+                compute_effective_due_on(
+                    self.initial_due_on,
+                    self.extended_due_on,
+                    self.completed_pause_days,
+                    self.active_paused_on,
+                    today,
+                )
+                .map_err(deadline_error)?
+            };
         let queue_state = compute_queue_state(
             self.closed_at.is_some(),
             self.answered_late,
@@ -465,7 +470,15 @@ pub async fn list(
     reader: Reader,
     settings: &DsrSettings,
     query: &ListDsrQuery,
-) -> Result<(DsrQueueCounts, Vec<DataSubjectRequestSummary>, i64, Option<String>), ApiFailure> {
+) -> Result<
+    (
+        DsrQueueCounts,
+        Vec<DataSubjectRequestSummary>,
+        i64,
+        Option<String>,
+    ),
+    ApiFailure,
+> {
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let search = query
         .search
@@ -759,7 +772,10 @@ pub async fn load_detail(
             created_at: row.created_at,
         })
         .collect();
-    let active_pause = pauses.iter().find(|pause| pause.resumed_on.is_none()).cloned();
+    let active_pause = pauses
+        .iter()
+        .find(|pause| pause.resumed_on.is_none())
+        .cloned();
 
     let raw_systems = sqlx::query_as::<_, RawSystemRow>(
         "SELECT s.scope_entry_id, entry.name, entry.kind::text AS kind,
@@ -937,7 +953,12 @@ pub async fn create(
     )
     .await?;
 
-    verify_scope_entries(connection, &member.workspace_id, &params.affected_system_ids).await?;
+    verify_scope_entries(
+        connection,
+        &member.workspace_id,
+        &params.affected_system_ids,
+    )
+    .await?;
 
     let initial_due_on = compute_initial_due_on(params.received_on).map_err(deadline_error)?;
     let requester_ref = match params.requester_ref {
@@ -960,12 +981,15 @@ pub async fn create(
     } else {
         DsrArt19Status::NotApplicable
     };
-    let step_verification_done = params.identity_verification_status.satisfies_verification_step();
-    let identity_verified_on = if params.identity_verification_status == DsrVerificationStatus::Verified {
-        Some(today_utc(connection).await?)
-    } else {
-        None
-    };
+    let step_verification_done = params
+        .identity_verification_status
+        .satisfies_verification_step();
+    let identity_verified_on =
+        if params.identity_verification_status == DsrVerificationStatus::Verified {
+            Some(today_utc(connection).await?)
+        } else {
+            None
+        };
     let right_strings: Vec<String> = params
         .request_types
         .iter()
@@ -1033,8 +1057,13 @@ pub async fn create(
         upsert_requester_details(connection, member, dsr_id, Some(details)).await?;
     }
 
-    replace_affected_systems(connection, &member.workspace_id, dsr_id, &params.affected_system_ids)
-        .await?;
+    replace_affected_systems(
+        connection,
+        &member.workspace_id,
+        dsr_id,
+        &params.affected_system_ids,
+    )
+    .await?;
 
     record_dsr_event(
         connection,
@@ -1228,7 +1257,12 @@ pub async fn update(
         &DSR_OWNERS,
     )
     .await?;
-    verify_scope_entries(connection, &member.workspace_id, &params.affected_system_ids).await?;
+    verify_scope_entries(
+        connection,
+        &member.workspace_id,
+        &params.affected_system_ids,
+    )
+    .await?;
 
     let art19_applicable = params
         .request_types
@@ -1279,8 +1313,13 @@ pub async fn update(
     if let Some(details) = params.update_requester_details {
         upsert_requester_details(connection, member, dsr_id, details).await?;
     }
-    replace_affected_systems(connection, &member.workspace_id, dsr_id, &params.affected_system_ids)
-        .await?;
+    replace_affected_systems(
+        connection,
+        &member.workspace_id,
+        dsr_id,
+        &params.affected_system_ids,
+    )
+    .await?;
 
     record_dsr_event(
         connection,
@@ -1309,8 +1348,13 @@ pub async fn change_owner(
     owner_member_id: &str,
 ) -> Result<(), ApiFailure> {
     let _locked = lock_dsr(connection, &member.workspace_id, dsr_id).await?;
-    access::require_admitted_member(connection, &member.workspace_id, owner_member_id, &DSR_OWNERS)
-        .await?;
+    access::require_admitted_member(
+        connection,
+        &member.workspace_id,
+        owner_member_id,
+        &DSR_OWNERS,
+    )
+    .await?;
 
     sqlx::query(
         "UPDATE data_subject_requests
@@ -1376,12 +1420,12 @@ pub async fn update_identity(
     // If identity verification completes while an identity-verification pause is active, close the
     // pause on the verification date so the exact pause days are locked into the audit trail.
     if status.satisfies_verification_step()
-        && let Some((pause_id, paused_on)) = active_pause(connection, &member.workspace_id, dsr_id).await?
+        && let Some((pause_id, paused_on)) =
+            active_pause(connection, &member.workspace_id, dsr_id).await?
     {
         let resume_day = verified_date.unwrap_or_else(|| today.max(paused_on));
-        let days = pause_interval_days(paused_on, resume_day).map_err(|_| {
-            api_error(StatusCode::BAD_REQUEST, "invalid_resume_date")
-        })?;
+        let days = pause_interval_days(paused_on, resume_day)
+            .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_resume_date"))?;
         sqlx::query(
             "UPDATE dsr_clock_pauses
              SET resumed_on = $4, resumed_by_member_id = $5
@@ -1565,7 +1609,8 @@ pub async fn resume_clock(
     if locked.closed_at.is_some() {
         return Err(api_error(StatusCode::CONFLICT, "request_already_closed"));
     }
-    let Some((pause_id, paused_on)) = active_pause(connection, &member.workspace_id, dsr_id).await?
+    let Some((pause_id, paused_on)) =
+        active_pause(connection, &member.workspace_id, dsr_id).await?
     else {
         return Err(api_error(StatusCode::CONFLICT, "clock_not_paused"));
     };
@@ -1842,7 +1887,10 @@ pub async fn record_response(
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_response_date"));
     }
     if params.outcome == DsrOutcome::Refused && params.refusal_reason.is_none() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "refusal_reason_required"));
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "refusal_reason_required",
+        ));
     }
     if let Some(status) = params.art19_notice_status
         && !locked.art19_applicable

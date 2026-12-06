@@ -121,8 +121,10 @@ pub async fn create(
     let requester_ref = types::normalize_requester_ref(input.requester_ref.as_deref())?;
     let request_types = types::normalize_request_types(&input.request_types)?;
     let summary = types::require_summary(&input.summary)?;
-    let identity_verification_method =
-        types::optional_text(input.identity_verification_method.as_deref(), types::NOTE_MAX)?;
+    let identity_verification_method = types::optional_text(
+        input.identity_verification_method.as_deref(),
+        types::NOTE_MAX,
+    )?;
     let affected_system_ids = types::normalize_system_ids(&input.affected_system_ids)?;
     let requester_details = input
         .requester_details
@@ -168,7 +170,8 @@ pub async fn create(
 
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok((
@@ -312,7 +315,8 @@ pub async fn update(
 
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -355,7 +359,8 @@ pub async fn change_owner(
     store::change_owner(&mut tx, &member, dsr_id, &input.owner_member_id).await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -396,10 +401,19 @@ pub async fn update_identity(
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
     let method = types::optional_text(input.method.as_deref(), types::NOTE_MAX)?;
 
-    store::update_identity(&mut tx, &member, dsr_id, input.status, method, input.verified_on).await?;
+    store::update_identity(
+        &mut tx,
+        &member,
+        dsr_id,
+        input.status,
+        method,
+        input.verified_on,
+    )
+    .await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -441,10 +455,19 @@ pub async fn pause_clock(
     types::validate_date(input.paused_on)?;
     let note = types::optional_text(input.note.as_deref(), types::NOTE_MAX)?;
 
-    store::pause_clock(&mut tx, &member, dsr_id, input.reason, input.paused_on, note).await?;
+    store::pause_clock(
+        &mut tx,
+        &member,
+        dsr_id,
+        input.reason,
+        input.paused_on,
+        note,
+    )
+    .await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -488,7 +511,8 @@ pub async fn resume_clock(
     store::resume_clock(&mut tx, &member, dsr_id, input.resumed_on).await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -540,7 +564,8 @@ pub async fn extend_deadline(
 
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -603,7 +628,8 @@ pub async fn update_workflow(
 
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -674,7 +700,8 @@ pub async fn record_response(
 
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -717,7 +744,8 @@ pub async fn anonymise(
     store::anonymise_one(&mut tx, &member, dsr_id).await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -843,7 +871,10 @@ pub async fn export(
     let bytes = serde_json::to_vec(&snapshot)
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "dsr_export_unavailable"))?;
     if bytes.len() > types::MAX_EXPORT_BYTES {
-        return Err(api_error(StatusCode::UNPROCESSABLE_ENTITY, "dsr_export_too_large"));
+        return Err(api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "dsr_export_too_large",
+        ));
     }
     let filename = HeaderValue::from_str(&format!(
         "attachment; filename=data-subject-requests-{}-to-{}.json",
@@ -896,7 +927,8 @@ pub async fn select_for_engagement(
     store::select_for_engagement(&mut tx, &member, dsr_id, &input.engagement_id).await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
@@ -940,7 +972,8 @@ pub async fn remove_from_engagement(
     store::remove_from_engagement(&mut tx, &member, dsr_id, &engagement_id).await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
-    let request = store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
+    let request =
+        store::load_detail(&mut tx, &member, store::Reader::Operator, &settings, dsr_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let can_privacy = member.has_privacy();
     Ok(Json(DataSubjectRequestDetailResponse {
