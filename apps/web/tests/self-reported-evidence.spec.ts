@@ -222,9 +222,11 @@ test("an engagement lists a pinned self-reported check as self-reported and show
 
   await page.goto("/?view=engagements&engagement=eng-1");
   const selected = page.getByRole("region", { name: "Selected evidence (2)", exact: true });
-  await expect(selected.getByRole("button", { name: `${scripted.title} Self-reported`, exact: true })).toContainText("Self-reported");
-  await expect(selected.getByRole("button", { name: connector.title, exact: true })).not.toContainText("Self-reported");
-  await expect(page.getByRole("heading", { name: scripted.title, level: 4 })).toBeVisible();
+  const scriptedRow = selected.getByRole("listitem").filter({ has: page.getByRole("link", { name: scripted.title, exact: true }) });
+  const connectorRow = selected.getByRole("listitem").filter({ has: page.getByRole("link", { name: connector.title, exact: true }) });
+  await expect(scriptedRow).toContainText("Self-reported");
+  await expect(connectorRow).not.toContainText("Self-reported");
+  await expect(page.getByRole("heading", { name: scripted.title, level: 2 })).toBeVisible();
   await expect(page.getByText("Subject", { exact: true })).toBeVisible();
   await expect(page.getByText("billing-db")).toBeVisible();
   await expect(page.getByText("Backup script", { exact: true })).toBeVisible();
