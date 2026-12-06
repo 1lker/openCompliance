@@ -761,7 +761,7 @@ test("surfaces test-catalog load and refresh failures in the page notice without
   await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Not run");
 
   failCatalog = false;
-  await loadNotice.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
   await expect.poll(() => catalogReads).toBe(2);
   await expect(loadNotice).toHaveCount(0);
   await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
@@ -777,7 +777,7 @@ test("surfaces test-catalog load and refresh failures in the page notice without
   await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
 
   failCatalog = false;
-  await refreshNotice.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
   await expect.poll(() => catalogReads).toBeGreaterThanOrEqual(4);
   await expect(refreshNotice).toHaveCount(0);
 });
