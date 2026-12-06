@@ -142,7 +142,7 @@ test("leaves out a connection that is not set up and distinguishes unverified fr
   await expect(panel.getByText("Next scheduled delivery", { exact: true })).toHaveCount(0);
 });
 
-test("withholds recorded data during a scope refresh and ignores a superseded response", async ({ page }) => {
+test("keeps recorded coverage during a manual refresh and ignores a superseded response", async ({ page }) => {
   await workspace(page);
   const held = deferred();
   const settled = deferred();
@@ -338,4 +338,51 @@ test("keeps the last good coverage and its loaded time when a manual refresh fai
   await expect(alert).toHaveCount(0);
   await expect(refresh).toBeFocused();
   expect(reads).toBe(3);
+});
+
+test("disables Refresh recorded coverage during the first-load skeleton, then enables it and keeps coverage visible on manual refresh", async ({ page }) => {
+  await workspace(page);
+  const firstLoad = deferred();
+  const refreshLoad = deferred();
+  let reads = 0;
+  await page.route(path, async (route) => {
+    reads += 1;
+    if (reads === 1) {
+      await firstLoad.promise;
+      return route.fulfill({ json: recorded });
+    }
+    await refreshLoad.promise;
+    return route.fulfill({
+      json: { ...recorded, coverage: { checkpoint: horizon, lastWindow: { ...completeWindow, captured: 3 } } },
+    });
+  });
+
+  await page.goto("/");
+  const panel = coveragePanel(page);
+  const refresh = panel.getByRole("button", { name: "Refresh recorded coverage", exact: true });
+  try {
+    await expect(panel.locator('[aria-busy="true"]')).toBeVisible();
+    await expect(refresh).toBeDisabled();
+  } finally {
+    firstLoad.release();
+  }
+
+  await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+
+  const secondRead = page.waitForRequest(path);
+  try {
+    await refresh.click();
+    await secondRead;
+    await expect(refresh).toBeDisabled();
+    await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
+    await expect(panel.getByText("0 pull requests captured", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("status").filter({ hasText: /loading/i })).toHaveCount(0);
+  } finally {
+    refreshLoad.release();
+  }
+
+  await expect(panel.getByText("3 pull requests captured", { exact: true })).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  expect(reads).toBe(2);
 });
