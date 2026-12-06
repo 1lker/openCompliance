@@ -1,6 +1,6 @@
 # Framework packs
 
-A framework pack is a versioned list of requirements. An operator activates a pack in a workspace, maps controls to its requirements, and the Frameworks view shows each requirement with its mapped controls or a plain `No control` state. The view shows counts per state and never a percentage or a single score.
+A framework pack is a versioned list of requirements. An operator activates a pack in a workspace, maps controls to its requirements, and the Frameworks view shows each requirement with its mapped controls or a plain `No control` state. The view shows counts per state. The one percentage is each active framework's readiness, always beside its count (see Readiness); there is no score across frameworks.
 
 ## Shipped packs
 
@@ -103,6 +103,21 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - The ISO/IEC 27001 access control and backup rows rest on a reading of the control text only: the standard's paid text has not been checked for them.
 - A row counts as in force only through a policy linked to its control whose revision is in force. A link to a retired policy or an ended link does not count; deactivating a pack hides its rows and keeps the links.
 
+## Readiness
+
+Each active framework has one readiness figure, computed by the API and shown the same on the frameworks list, the framework page and Home. It is judged today (UTC) from records the workspace already keeps; it adds no threshold of its own.
+
+- Every requirement that is not a section counts. It is **not applicable** when controls are mapped to it and every one is excluded from the Statement of Applicability; it then leaves the denominator.
+- A requirement is **met** when at least one applicable control is mapped to it and every applicable mapped control has current evidence, no check pinned to its current revision failed or lacked evidence, and every policy the requirement needs is in force.
+- A control has **current evidence** when its evidence schedule says current or due soon and none of its active required evidence documents is missing or stale. Evidence that is stale, never provided, or a required document missing or stale, keeps it from current evidence, whatever other records it holds.
+- The **policies a requirement needs** are, first, the framework's required policies that list it (shipped packs only). Each is judged as the Policies screen judges it: by the policies linked to the starter control that carries it, in force when one of them has a revision in force. A required policy whose starter control is not adopted, or that has no linked policy, is not in force. All four needs count (`required`, `required_when_applicable`, `expected_by_auditors`, `required_when_proportionate`); a `required_when_applicable` policy drops out only while the control that carries it is excluded in the Statement of Applicability. Second, every policy linked to any other applicable mapped control must have a revision in force.
+- It is **due soon** when it is met and some of its evidence, or a required document, is due soon (a document is due soon when it is due again within the deployment's due-soon window, `OPEN_COMPLIANCE_DUE_SOON_DAYS`). A due soon requirement counts as met and is also counted on its own (`77% ready · 24 of 31 requirements met · 5 due soon`).
+- It is **not met** otherwise: no control, evidence never provided or stale, a required document missing or stale, a pinned check failed or lacked evidence, or a policy it needs not in force.
+- The figure is `met of applicable`, and the percentage is that fraction rounded down. With no applicable requirement there is no percentage.
+- The parts count the same records: applicable mapped controls with current evidence, pinned checks passing, policies in force (the framework's required policies and each policy linked to another applicable mapped control, each once) and required evidence documents collected. Each part lists what it is missing with the requirements it holds back.
+
+`GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` returns the figure, its parts and what each part is missing for an active pack (`409 pack_inactive` otherwise). The pack list carries the figure on each active pack, and the gap view carries each requirement's readiness and each mapped control's owner and evidence. Other code reads the same figure through `framework_packs::readiness::of_pack(connection, member, origin, framework, edition, window)`, which returns the report with `figure()` and `as_of()`, the time it was judged; a surface that shows the figure states that date beside it.
+
 ## API
 
 All routes are operator-only. Reviewers, testers, participants and other workspaces get `404 not_found`, the same answer as a missing record, so the routes do not reveal what exists.
@@ -114,6 +129,7 @@ All routes are operator-only. Reviewers, testers, participants and other workspa
 | `POST /api/framework-packs/imports` | Import a custom pack (`201`), or return the identical one (`200`) |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/activation` | Activate or deactivate |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements` | Gap view; `state` and `section` filters |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` | Readiness figure, its parts and what each is missing |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
 

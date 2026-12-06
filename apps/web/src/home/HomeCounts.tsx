@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect } from "react";
 import { ApiError, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
+import { readinessWords } from "../framework-packs/Readiness";
 import { packKey, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { useIsNarrow } from "../my-work/useIsNarrow";
@@ -98,8 +99,9 @@ function NoChecks({ access }: { access: WorkspaceAccess }) {
 }
 
 /**
- * One line per active framework: how many of its requirements have a control, linked to its gaps. With none active,
- * activating one is the next step. A failed read is the page's one banner; these counts keep the earlier result, or say they have none.
+ * One line per active framework: how ready it is, the percentage always with its count, linked to the framework.
+ * With none active, activating one is the next step. A failed read is the page's one banner; these counts keep the
+ * earlier result, or say they have none.
  */
 function FrameworkCounts({ access, active, failed, loaded }: { access: WorkspaceAccess; active: PackSummary[]; failed: boolean; loaded: boolean }) {
   const narrow = useIsNarrow();
@@ -113,7 +115,7 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
         isCompact
         headingLevel={3}
         title="No active framework"
-        description="Activate a framework to count how many of its requirements have a control."
+        description="Activate a framework to see how ready you are for it."
         actions={<Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>}
       />
     );
@@ -122,22 +124,23 @@ function FrameworkCounts({ access, active, failed, loaded }: { access: Workspace
     <VStack as="ul" gap={1} aria-label="Active frameworks">
       {active.map((pack) => {
         const mark = <Mark kind="framework" id={pack.framework}><Text type="body">{pack.name}</Text></Mark>;
-        const mapped = (
+        const figure = pack.readiness;
+        const ready = figure && (
           <HStack as="span" gap={1.5} vAlign="center" wrap="wrap">
-            <Text type="body" color="secondary">Requirements with a control:</Text>
+            <Text type="body" color="secondary">Ready:</Text>
             <Link href={workspaceHref("frameworks", { pack: packKey(pack) })} hasUnderline
-              label={`${pack.name} requirements with a control: ${pack.mappedRequirementCount} of ${pack.requirementCount}`}>
-              <Text type="body" hasTabularNumbers>{`${pack.mappedRequirementCount} of ${pack.requirementCount}`}</Text>
+              label={`${pack.name} readiness: ${readinessWords(figure, "long")}`}>
+              <Text type="body" hasTabularNumbers>{readinessWords(figure, "short")}</Text>
             </Link>
           </HStack>
         );
         return narrow ? (
-          <VStack as="li" key={packKey(pack)} gap={0.5}>{mark}{mapped}</VStack>
+          <VStack as="li" key={packKey(pack)} gap={0.5}>{mark}{ready}</VStack>
         ) : (
           <HStack as="li" key={packKey(pack)} gap={1.5} vAlign="center" wrap="wrap">
             {mark}
-            <Text type="body" color="secondary" aria-hidden>·</Text>
-            {mapped}
+            {ready && <Text type="body" color="secondary" aria-hidden>·</Text>}
+            {ready}
           </HStack>
         );
       })}
@@ -171,7 +174,10 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
   return { active, failed, withdrawn, loaded, loadedAt: packs.dataUpdatedAt ? new Date(packs.dataUpdatedAt).toISOString() : undefined };
 }
 
-/** Coverage as counts with their totals: check results, then each active framework. No percentages and no stage cards. */
+/**
+ * Coverage as counts with their totals: check results, then each active framework's readiness. A percentage appears
+ * only as a framework's readiness, and always with its count. No stage cards.
+ */
 export default function HomeCounts({ access, overview, onAccessChange }: {
   access: WorkspaceAccess;
   overview: Overview | undefined;

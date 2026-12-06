@@ -94,6 +94,7 @@ export const sectionRequirements = {
   assignRemediation: { route: "POST /api/remediations", requires: "program_management:workspace" },
   controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
   proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
+  decideException: { route: "POST /api/checks/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",

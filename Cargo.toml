@@ -51,6 +51,7 @@ aws-sdk-cloudtrail = { version = "1.134.0", default-features = false, features =
 aws-sdk-iam = { version = "1.141.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-kms = { version = "1.134.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-lambda = { version = "1.163.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
+aws-sdk-rds = { version = "1.167.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-guardduty = { version = "1.159.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-ec2 = { version = "1.286.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-ecr = { version = "1.144.0", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }

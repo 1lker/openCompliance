@@ -13,28 +13,37 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
+import { WrittenText } from "../ui/WrittenText";
+import { NO_INDEPENDENT_APPROVER } from "./approvalMark";
 import { loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
 
-/** A failed run that an approved exception of an earlier run covered when it arrived. */
-export function CoveredBy({ covering }: { covering: CoveringException }) {
+/**
+ * A failed run that an approved exception of an earlier run covered when it arrived. `linked` offers
+ * the check the exception was decided on, which an engagement's auditor cannot open.
+ */
+export function CoveredBy({ covering, linked = true }: { covering: CoveringException; linked?: boolean }) {
   const headingId = useId();
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
-      <Heading level={5} id={headingId}>Covered by an exception</Heading>
+      <Text type="label" id={headingId}>Covered by an exception</Text>
       <Text as="p">
         {covering.state === "approved"
           ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
           : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
       </Text>
-      <MetadataList label={{ position: "top" }}>
+      <MetadataList label={{ position: "top" }} orientation="horizontal">
         <MetadataListItem label="Exception">
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>
         <MetadataListItem label="Owner"><Person person={covering.owner} /></MetadataListItem>
         <MetadataListItem label="Expires"><DateText value={covering.expiresAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Proposal rationale"><Text className="auditor-prose">{covering.reason}</Text></MetadataListItem>
       </MetadataList>
-      <Link href={evidenceHref(covering.checkId)} hasUnderline>Open the exception</Link>
+      {covering.singleOperator && <Text as="p" type="supporting" weight="semibold">{NO_INDEPENDENT_APPROVER}</Text>}
+      <VStack gap={1}>
+        <Text type="label">Proposal rationale</Text>
+        <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
+      </VStack>
+      {linked && <Link href={evidenceHref(covering.checkId)} hasUnderline>Open the exception</Link>}
     </VStack>
   );
 }

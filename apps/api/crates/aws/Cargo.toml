@@ -28,6 +28,7 @@ aws-sdk-ecr.workspace = true
 aws-sdk-accessanalyzer.workspace = true
 aws-sdk-config.workspace = true
 aws-sdk-securityhub.workspace = true
+aws-sdk-rds.workspace = true
 aws-sdk-sns.workspace = true
 aws-sdk-sqs.workspace = true
 aws-sdk-ssm.workspace = true

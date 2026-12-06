@@ -29,6 +29,7 @@ mod ec2;
 mod iam;
 mod policy;
 mod public;
+mod rds;
 
 use iam::Authorizations;
 
@@ -949,11 +950,14 @@ pub(crate) async fn security_hub<S: Source>(source: &S, regions: &[String]) -> E
 const BUDGET: &str = "The run's time budget";
 
 /// One read that must finish by the deadline; past it, the read is a gap, and what was read
-/// before it is kept.
+/// before it is kept. A read that would start after the deadline is not started.
 async fn by<T>(
     deadline: Instant,
     read: impl Future<Output = Result<T, CallError>>,
 ) -> Result<T, CallError> {
+    if Instant::now() >= deadline {
+        return Err(CallError::Unavailable);
+    }
     tokio::time::timeout_at(deadline, read)
         .await
         .unwrap_or(Err(CallError::Unavailable))
@@ -989,6 +993,16 @@ pub(crate) async fn run_all<S: Source>(
     let volumes = test_by(deadline, ec2::volumes_encrypted(source, regions)).await;
     let snapshots = test_by(deadline, ec2::public_snapshots(source, regions)).await;
     let images = test_by(deadline, ec2::public_images(source, regions)).await;
+    let rds = rds::read(source, regions, deadline).await;
+    let rds_public = rds::instances_not_public(&rds);
+    let rds_encrypted = rds::instances_and_clusters_encrypted(&rds);
+    let rds_snapshots_public = rds::snapshots_not_public(&rds);
+    let rds_snapshots_encrypted = rds::snapshots_encrypted(&rds);
+    let documentdb_encrypted = rds::clusters_encrypted(&rds, rds::DOCUMENTDB, "DocumentDB");
+    let documentdb_snapshots_public =
+        rds::cluster_snapshots_not_public(&rds, rds::DOCUMENTDB, "DocumentDB");
+    let neptune_encrypted = rds::clusters_encrypted(&rds, rds::NEPTUNE, "Neptune");
+    let neptune_snapshots_public = rds::cluster_snapshots_not_public(&rds, rds::NEPTUNE, "Neptune");
     let queues = test_by(deadline, public::queues(source, regions)).await;
     let topics = test_by(deadline, public::topics(source, regions)).await;
     let keys = test_by(deadline, public::keys(source, regions)).await;
@@ -1035,6 +1049,20 @@ pub(crate) async fn run_all<S: Source>(
         (rules::VOLUMES_ENCRYPTED, volumes),
         (rules::PUBLIC_SNAPSHOTS, snapshots),
         (rules::PUBLIC_IMAGES, images),
+        (rules::RDS_NOT_PUBLIC, rds_public),
+        (rules::RDS_ENCRYPTED, rds_encrypted),
+        (rules::RDS_SNAPSHOTS_NOT_PUBLIC, rds_snapshots_public),
+        (rules::RDS_SNAPSHOTS_ENCRYPTED, rds_snapshots_encrypted),
+        (rules::DOCUMENTDB_ENCRYPTED, documentdb_encrypted),
+        (
+            rules::DOCUMENTDB_SNAPSHOTS_NOT_PUBLIC,
+            documentdb_snapshots_public,
+        ),
+        (rules::NEPTUNE_ENCRYPTED, neptune_encrypted),
+        (
+            rules::NEPTUNE_SNAPSHOTS_NOT_PUBLIC,
+            neptune_snapshots_public,
+        ),
         (rules::QUEUE_POLICY, queues),
         (rules::TOPIC_POLICY, topics),
         (rules::KEY_POLICY, keys),
