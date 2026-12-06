@@ -18,7 +18,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, Reader, WriteBinding, bind_session, cadence, conflict,
+    PAGE_SIZE, ReadScope, Reader, WriteBinding, bind_session, cadence, conflict,
     constants::{
         MANAGEMENT_REVIEW_AGENDA_ITEMS, MAX_ATTENDEES, MAX_DECISIONS, MAX_LINKED_IDS,
         is_valid_agenda_key,
@@ -764,31 +764,89 @@ async fn load_linked_audits(
     workspace_id: &str,
     review_id: i64,
     revision: i32,
+    scope: ReadScope<'_>,
 ) -> Result<Vec<LinkedAuditRef>, ApiFailure> {
-    sqlx::query_as::<_, LinkedAuditRef>(
-        "SELECT a.id::text AS id,
-                latest.title,
-                latest.status,
-                latest.planned_date,
-                latest.audit_date
-         FROM management_review_revision_audits link
-         JOIN internal_audits a
-           ON (a.workspace_id, a.id) = (link.workspace_id, link.audit_id)
-         JOIN LATERAL (
-             SELECT title, status, planned_date, audit_date
-             FROM internal_audit_revisions r
-             WHERE (r.workspace_id, r.audit_id) = (a.workspace_id, a.id)
-             ORDER BY r.revision DESC LIMIT 1
-         ) latest ON true
-         WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
-         ORDER BY a.id",
-    )
-    .bind(workspace_id)
-    .bind(review_id)
-    .bind(revision)
-    .fetch_all(connection)
-    .await
-    .map_err(access::unavailable)
+    match scope {
+        ReadScope::Operator => sqlx::query_as::<_, LinkedAuditRef>(
+            "SELECT a.id::text AS id,
+                    latest.title,
+                    latest.status,
+                    latest.planned_date,
+                    latest.audit_date
+             FROM management_review_revision_audits link
+             JOIN internal_audits a
+               ON (a.workspace_id, a.id) = (link.workspace_id, link.audit_id)
+             JOIN LATERAL (
+                 SELECT title, status, planned_date, audit_date
+                 FROM internal_audit_revisions r
+                 WHERE (r.workspace_id, r.audit_id) = (a.workspace_id, a.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) latest ON true
+             WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
+             ORDER BY a.id",
+        )
+        .bind(workspace_id)
+        .bind(review_id)
+        .bind(revision)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable),
+        ReadScope::Reviewer(member) => sqlx::query_as::<_, LinkedAuditRef>(&format!(
+            "SELECT a.id::text AS id,
+                    r.title,
+                    r.status,
+                    r.planned_date,
+                    r.audit_date
+             FROM management_review_revision_audits link
+             JOIN (
+                 SELECT selected.workspace_id, selected.audit_id,
+                        max(selected.audit_revision) AS pinned_revision
+                 FROM audit_engagement_internal_audits selected
+                 WHERE selected.workspace_id = $1 AND {reviewed}
+                 GROUP BY selected.workspace_id, selected.audit_id
+             ) vis ON (vis.workspace_id, vis.audit_id) = (link.workspace_id, link.audit_id)
+             JOIN internal_audits a
+               ON (a.workspace_id, a.id) = (link.workspace_id, link.audit_id)
+             JOIN internal_audit_revisions r
+               ON (r.workspace_id, r.audit_id, r.revision)
+                = (vis.workspace_id, vis.audit_id, vis.pinned_revision)
+             WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
+             ORDER BY a.id",
+            reviewed = reviewed_by("selected", "$4"),
+        ))
+        .bind(workspace_id)
+        .bind(review_id)
+        .bind(revision)
+        .bind(&member.member_id)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable),
+        ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, LinkedAuditRef>(
+            "SELECT a.id::text AS id,
+                    r.title,
+                    r.status,
+                    r.planned_date,
+                    r.audit_date
+             FROM management_review_revision_audits link
+             JOIN audit_engagement_internal_audits sel
+               ON (sel.workspace_id, sel.engagement_id, sel.audit_id)
+                = (link.workspace_id, $4, link.audit_id)
+             JOIN internal_audits a
+               ON (a.workspace_id, a.id) = (link.workspace_id, link.audit_id)
+             JOIN internal_audit_revisions r
+               ON (r.workspace_id, r.audit_id, r.revision)
+                = (sel.workspace_id, sel.audit_id, sel.audit_revision)
+             WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
+             ORDER BY a.id",
+        )
+        .bind(workspace_id)
+        .bind(review_id)
+        .bind(revision)
+        .bind(engagement_id)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable),
+    }
 }
 
 async fn load_linked_nonconformities(
@@ -796,31 +854,90 @@ async fn load_linked_nonconformities(
     workspace_id: &str,
     review_id: i64,
     revision: i32,
+    scope: ReadScope<'_>,
 ) -> Result<Vec<LinkedNonconformityRef>, ApiFailure> {
-    sqlx::query_as::<_, LinkedNonconformityRef>(
-        "SELECT nc.id::text AS id,
-                latest.title,
-                latest.status,
-                latest.severity,
-                latest.due_on
-         FROM management_review_revision_nonconformities link
-         JOIN nonconformities nc
-           ON (nc.workspace_id, nc.id) = (link.workspace_id, link.nonconformity_id)
-         JOIN LATERAL (
-             SELECT title, status, severity, due_on
-             FROM nonconformity_revisions r
-             WHERE (r.workspace_id, r.nonconformity_id) = (nc.workspace_id, nc.id)
-             ORDER BY r.revision DESC LIMIT 1
-         ) latest ON true
-         WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
-         ORDER BY nc.id",
-    )
-    .bind(workspace_id)
-    .bind(review_id)
-    .bind(revision)
-    .fetch_all(connection)
-    .await
-    .map_err(access::unavailable)
+    match scope {
+        ReadScope::Operator => sqlx::query_as::<_, LinkedNonconformityRef>(
+            "SELECT nc.id::text AS id,
+                    latest.title,
+                    latest.status,
+                    latest.severity,
+                    latest.due_on
+             FROM management_review_revision_nonconformities link
+             JOIN nonconformities nc
+               ON (nc.workspace_id, nc.id) = (link.workspace_id, link.nonconformity_id)
+             JOIN LATERAL (
+                 SELECT title, status, severity, due_on
+                 FROM nonconformity_revisions r
+                 WHERE (r.workspace_id, r.nonconformity_id) = (nc.workspace_id, nc.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) latest ON true
+             WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
+             ORDER BY nc.id",
+        )
+        .bind(workspace_id)
+        .bind(review_id)
+        .bind(revision)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable),
+        ReadScope::Reviewer(member) => sqlx::query_as::<_, LinkedNonconformityRef>(&format!(
+            "SELECT nc.id::text AS id,
+                    r.title,
+                    r.status,
+                    r.severity,
+                    r.due_on
+             FROM management_review_revision_nonconformities link
+             JOIN (
+                 SELECT selected.workspace_id, selected.nonconformity_id,
+                        max(selected.nonconformity_revision) AS pinned_revision
+                 FROM audit_engagement_nonconformities selected
+                 WHERE selected.workspace_id = $1 AND {reviewed}
+                 GROUP BY selected.workspace_id, selected.nonconformity_id
+             ) vis ON (vis.workspace_id, vis.nonconformity_id)
+                    = (link.workspace_id, link.nonconformity_id)
+             JOIN nonconformities nc
+               ON (nc.workspace_id, nc.id) = (link.workspace_id, link.nonconformity_id)
+             JOIN nonconformity_revisions r
+               ON (r.workspace_id, r.nonconformity_id, r.revision)
+                = (vis.workspace_id, vis.nonconformity_id, vis.pinned_revision)
+             WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
+             ORDER BY nc.id",
+            reviewed = reviewed_by("selected", "$4"),
+        ))
+        .bind(workspace_id)
+        .bind(review_id)
+        .bind(revision)
+        .bind(&member.member_id)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable),
+        ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, LinkedNonconformityRef>(
+            "SELECT nc.id::text AS id,
+                    r.title,
+                    r.status,
+                    r.severity,
+                    r.due_on
+             FROM management_review_revision_nonconformities link
+             JOIN audit_engagement_nonconformities sel
+               ON (sel.workspace_id, sel.engagement_id, sel.nonconformity_id)
+                = (link.workspace_id, $4, link.nonconformity_id)
+             JOIN nonconformities nc
+               ON (nc.workspace_id, nc.id) = (link.workspace_id, link.nonconformity_id)
+             JOIN nonconformity_revisions r
+               ON (r.workspace_id, r.nonconformity_id, r.revision)
+                = (sel.workspace_id, sel.nonconformity_id, sel.nonconformity_revision)
+             WHERE link.workspace_id = $1 AND link.review_id = $2 AND link.revision = $3
+             ORDER BY nc.id",
+        )
+        .bind(workspace_id)
+        .bind(review_id)
+        .bind(revision)
+        .bind(engagement_id)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable),
+    }
 }
 
 async fn load_detail(
@@ -829,6 +946,7 @@ async fn load_detail(
     review_id: i64,
     target_revision: Option<i32>,
     max_revision: Option<i32>,
+    scope: ReadScope<'_>,
 ) -> Result<Option<ManagementReviewDetail>, ApiFailure> {
     let summary = sqlx::query_as::<_, ManagementReviewSummary>(&format!(
         "SELECT {fields}
@@ -864,9 +982,15 @@ async fn load_detail(
 
     let actions = load_actions(connection, workspace_id, review_id).await?;
     let linked_audits =
-        load_linked_audits(connection, workspace_id, review_id, summary.revision).await?;
-    let linked_nonconformities =
-        load_linked_nonconformities(connection, workspace_id, review_id, summary.revision).await?;
+        load_linked_audits(connection, workspace_id, review_id, summary.revision, scope).await?;
+    let linked_nonconformities = load_linked_nonconformities(
+        connection,
+        workspace_id,
+        review_id,
+        summary.revision,
+        scope,
+    )
+    .await?;
 
     Ok(Some(ManagementReviewDetail {
         id: summary.id,
@@ -1003,10 +1127,12 @@ pub async fn selected_for_engagement(
     for item in summaries {
         let review_id = positive_id(&item.id)?;
         let actions = load_actions(connection, workspace_id, review_id).await?;
+        let scope = ReadScope::Engagement(engagement_id);
         let linked_audits =
-            load_linked_audits(connection, workspace_id, review_id, item.revision).await?;
+            load_linked_audits(connection, workspace_id, review_id, item.revision, scope).await?;
         let linked_nonconformities =
-            load_linked_nonconformities(connection, workspace_id, review_id, item.revision).await?;
+            load_linked_nonconformities(connection, workspace_id, review_id, item.revision, scope)
+                .await?;
         out.push(SelectedManagementReview {
             id: item.id,
             revision: item.revision,
@@ -1288,9 +1414,16 @@ pub async fn create(
         (StatusCode::CREATED, review_id)
     };
 
-    let review = load_detail(&mut tx, &member.workspace_id, review_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let review = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        review_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -1338,9 +1471,21 @@ pub async fn read(
     } else {
         None
     };
-    let mut review = load_detail(&mut tx, &member.workspace_id, review_id, pinned, pinned)
-        .await?
-        .ok_or_else(not_found)?;
+    let scope = if reader == Reader::Reviewer {
+        ReadScope::Reviewer(&member)
+    } else {
+        ReadScope::Operator
+    };
+    let mut review = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        review_id,
+        pinned,
+        pinned,
+        scope,
+    )
+    .await?
+    .ok_or_else(not_found)?;
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, [&mut review]);
     Ok(Json(ManagementReviewResponse {
@@ -1556,9 +1701,16 @@ pub async fn append_revision(
         StatusCode::CREATED
     };
 
-    let review = load_detail(&mut tx, &member.workspace_id, review_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let review = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        review_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -1637,9 +1789,16 @@ pub async fn complete(
         }
         StatusCode::OK
     } else {
-        let current = load_detail(&mut tx, &member.workspace_id, review_id, None, None)
-            .await?
-            .ok_or_else(not_found)?;
+        let current = load_detail(
+            &mut tx,
+            &member.workspace_id,
+            review_id,
+            None,
+            None,
+            ReadScope::Operator,
+        )
+        .await?
+        .ok_or_else(not_found)?;
         if current.status == ManagementReviewStatus::Completed {
             return Err(conflict("management_review_completed").into());
         }
@@ -1735,9 +1894,16 @@ pub async fn complete(
         StatusCode::CREATED
     };
 
-    let review = load_detail(&mut tx, &member.workspace_id, review_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let review = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        review_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -1850,9 +2016,16 @@ pub async fn create_action(
         StatusCode::CREATED
     };
 
-    let review = load_detail(&mut tx, &member.workspace_id, review_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let review = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        review_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -1920,9 +2093,16 @@ pub async fn complete_action(
         .map_err(access::unavailable)?;
     }
 
-    let review = load_detail(&mut tx, &member.workspace_id, review_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let review = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        review_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ManagementReviewResponse {
         access: member,

@@ -44,6 +44,19 @@ pub(crate) enum Reader {
     Reviewer,
 }
 
+/// Scope governing which linked and source records are visible to a read.
+#[derive(Clone, Copy)]
+pub(crate) enum ReadScope<'a> {
+    /// Operator with program management: reads every workspace record at its latest revision.
+    Operator,
+    /// External reviewer on standalone governance routes: sees only linked/source records
+    /// selected in their active open engagements, at the maximum pinned revision.
+    Reviewer(&'a Member),
+    /// Snapshot for a single audit engagement (detail or handoff): sees only linked/source
+    /// records selected in this engagement, at this engagement's pinned revision.
+    Engagement(&'a str),
+}
+
 /// Authorizes the signed-in member inside a transaction using the route's declared guard.
 /// Operators read and write; reviewers read only selected engagement snapshots.
 pub(crate) async fn governance_member(

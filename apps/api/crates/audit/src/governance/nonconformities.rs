@@ -16,13 +16,15 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, Reader, WriteBinding, conflict, governance_member, optional_text, record_event,
-    record_reviewer_read, request_digest, reviewed_by, today_utc, valid_date, valid_opt_date,
+    PAGE_SIZE, ReadScope, Reader, WriteBinding, conflict, governance_member, optional_text,
+    record_event, record_reviewer_read, request_digest, reviewed_by, today_utc, valid_date,
+    valid_opt_date,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    audit_engagement::team_open,
     control_register::{
         LATEST_CONTROL_REVISION, TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found,
         positive_id, text,
@@ -915,9 +917,16 @@ async fn create_atomic(
         (StatusCode::CREATED, nc_id)
     };
 
-    let detail = load_detail(tx, &member.workspace_id, nc_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let detail = load_detail(
+        tx,
+        &member.workspace_id,
+        nc_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     Ok((status, detail))
 }
 
@@ -1106,8 +1115,35 @@ async fn load_effectiveness_reviews(
     workspace_id: &str,
     nonconformity_id: i64,
     max_revision: Option<i32>,
+    scope: ReadScope<'_>,
 ) -> Result<Vec<EffectivenessReview>, ApiFailure> {
-    sqlx::query_as::<_, EffectivenessReview>(&format!(
+    let (doc_filter, scope_param) = match scope {
+        ReadScope::Operator => (String::new(), None),
+        ReadScope::Reviewer(member) => (
+            format!(
+                "AND EXISTS (
+                    SELECT 1 FROM audit_engagement_document_versions pinned
+                    WHERE (pinned.workspace_id, pinned.document_id, pinned.document_version)
+                        = (er.workspace_id, er.evidence_document_id, er.evidence_document_version)
+                      AND pinned.withdrawn_at IS NULL AND {reviewed}
+                )",
+                reviewed = reviewed_by("pinned", "$4"),
+            ),
+            Some(member.member_id.as_str()),
+        ),
+        ReadScope::Engagement(engagement_id) => (
+            "AND EXISTS (
+                SELECT 1 FROM audit_engagement_document_versions pinned
+                WHERE (pinned.workspace_id, pinned.document_id, pinned.document_version)
+                    = (er.workspace_id, er.evidence_document_id, er.evidence_document_version)
+                  AND pinned.engagement_id = $4
+                  AND pinned.withdrawn_at IS NULL
+            )"
+            .to_owned(),
+            Some(engagement_id),
+        ),
+    };
+    let mut query = sqlx::query_as::<_, EffectivenessReview>(&format!(
         "SELECT er.id::text AS id,
                 er.nonconformity_id::text AS nonconformity_id,
                 er.nonconformity_revision,
@@ -1126,6 +1162,7 @@ async fn load_effectiveness_reviews(
                     )
                     FROM evidence_documents doc
                     WHERE (doc.workspace_id, doc.id) = (er.workspace_id, er.evidence_document_id)
+                      {doc_filter}
                 ) END AS evidence_document,
                 er.recorded_at
          FROM nonconformity_effectiveness_reviews er
@@ -1137,10 +1174,14 @@ async fn load_effectiveness_reviews(
     ))
     .bind(workspace_id)
     .bind(nonconformity_id)
-    .bind(max_revision)
-    .fetch_all(connection)
-    .await
-    .map_err(access::unavailable)
+    .bind(max_revision);
+    if let Some(param) = scope_param {
+        query = query.bind(param);
+    }
+    query
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable)
 }
 
 #[derive(FromRow)]
@@ -1160,6 +1201,7 @@ async fn load_sources(
     connection: &mut PgConnection,
     workspace_id: &str,
     summary: &NonconformitySummary,
+    scope: ReadScope<'_>,
 ) -> Result<
     (
         Option<InternalAuditSource>,
@@ -1171,37 +1213,91 @@ async fn load_sources(
 > {
     let internal_audit_source = if let Some(audit_id_str) = &summary.internal_audit_id {
         let audit_id = positive_id(audit_id_str)?;
-        let audit_title = sqlx::query_scalar::<_, String>(
-            "SELECT title FROM internal_audit_revisions
-             WHERE workspace_id = $1 AND audit_id = $2
-             ORDER BY revision DESC LIMIT 1",
-        )
-        .bind(workspace_id)
-        .bind(audit_id)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(access::unavailable)?;
-        let finding_title = if let Some(finding_id_str) = &summary.internal_audit_finding_id {
-            let finding_id = positive_id(finding_id_str)?;
-            sqlx::query_scalar::<_, String>(
-                "SELECT title FROM internal_audit_findings
-                 WHERE workspace_id = $1 AND audit_id = $2 AND id = $3",
+        let audit_row: Option<(String, Option<i32>)> = match scope {
+            ReadScope::Operator => sqlx::query_scalar::<_, String>(
+                "SELECT title FROM internal_audit_revisions
+                 WHERE workspace_id = $1 AND audit_id = $2
+                 ORDER BY revision DESC LIMIT 1",
             )
             .bind(workspace_id)
             .bind(audit_id)
-            .bind(finding_id)
             .fetch_optional(&mut *connection)
             .await
             .map_err(access::unavailable)?
+            .map(|title| (title, None)),
+            ReadScope::Reviewer(member) => sqlx::query_as::<_, (String, i32)>(&format!(
+                "SELECT r.title, vis.pinned_revision
+                 FROM (
+                     SELECT selected.workspace_id, selected.audit_id,
+                            max(selected.audit_revision) AS pinned_revision
+                     FROM audit_engagement_internal_audits selected
+                     WHERE selected.workspace_id = $1 AND selected.audit_id = $2
+                       AND {reviewed}
+                     GROUP BY selected.workspace_id, selected.audit_id
+                 ) vis
+                 JOIN internal_audit_revisions r
+                   ON (r.workspace_id, r.audit_id, r.revision)
+                    = (vis.workspace_id, vis.audit_id, vis.pinned_revision)",
+                reviewed = reviewed_by("selected", "$3"),
+            ))
+            .bind(workspace_id)
+            .bind(audit_id)
+            .bind(&member.member_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?
+            .map(|(title, rev)| (title, Some(rev))),
+            ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, (String, i32)>(
+                "SELECT r.title, sel.audit_revision
+                 FROM audit_engagement_internal_audits sel
+                 JOIN internal_audit_revisions r
+                   ON (r.workspace_id, r.audit_id, r.revision)
+                    = (sel.workspace_id, sel.audit_id, sel.audit_revision)
+                 WHERE sel.workspace_id = $1
+                   AND sel.engagement_id = $2
+                   AND sel.audit_id = $3",
+            )
+            .bind(workspace_id)
+            .bind(engagement_id)
+            .bind(audit_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?
+            .map(|(title, rev)| (title, Some(rev))),
+        };
+        if let Some((audit_title, max_finding_rev)) = audit_row {
+            let (finding_id, finding_title) =
+                if let Some(finding_id_str) = &summary.internal_audit_finding_id {
+                    let fid = positive_id(finding_id_str)?;
+                    let title = sqlx::query_scalar::<_, String>(
+                        "SELECT title FROM internal_audit_findings
+                         WHERE workspace_id = $1 AND audit_id = $2 AND id = $3
+                           AND ($4::integer IS NULL OR audit_revision <= $4)",
+                    )
+                    .bind(workspace_id)
+                    .bind(audit_id)
+                    .bind(fid)
+                    .bind(max_finding_rev)
+                    .fetch_optional(&mut *connection)
+                    .await
+                    .map_err(access::unavailable)?;
+                    if title.is_some() {
+                        (Some(finding_id_str.clone()), title)
+                    } else {
+                        (None, None)
+                    }
+                } else {
+                    (None, None)
+                };
+            Some(InternalAuditSource {
+                audit_id: audit_id_str.clone(),
+                audit_title,
+                finding_id,
+                finding_title,
+            })
         } else {
             None
-        };
-        audit_title.map(|audit_title| InternalAuditSource {
-            audit_id: audit_id_str.clone(),
-            audit_title,
-            finding_id: summary.internal_audit_finding_id.clone(),
-            finding_title,
-        })
+        }
     } else {
         None
     };
@@ -1210,59 +1306,122 @@ async fn load_sources(
         summary.audit_engagement_id.as_deref(),
         summary.audit_feedback_id.as_deref(),
     ) {
-        let feedback_id = positive_id(feedback_id_str)?;
-        let row = sqlx::query_as::<_, EngagementSourceRow>(&format!(
-            "SELECT f.engagement_id,
-                    e.title AS engagement_title,
-                    f.id::text AS feedback_id,
-                    CASE WHEN f.check_id IS NOT NULL THEN jsonb_build_object(
-                        'kind', 'check',
-                        'checkId', f.check_id,
-                        'evidenceRevisionDigest', f.evidence_revision_digest
-                    )
-                    WHEN f.finding_id IS NOT NULL THEN jsonb_build_object(
-                        'kind', 'report',
-                        'findingId', f.finding_id,
-                        'reportId', f.report_id
-                    ) END AS selection,
-                    {auditor} AS auditor,
-                    f.recorded_at,
-                    f.message AS rationale
-             FROM audit_engagement_feedback f
-             JOIN audit_engagements e
-               ON (e.workspace_id, e.id) = (f.workspace_id, f.engagement_id)
-             WHERE f.workspace_id = $1 AND f.engagement_id = $2 AND f.id = $3",
-            auditor = person_json("f.workspace_id", "f.author_member_id"),
-        ))
-        .bind(workspace_id)
-        .bind(engagement_id)
-        .bind(feedback_id)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(access::unavailable)?;
-        row.map(|r| EngagementExceptionSource {
-            engagement_id: r.engagement_id,
-            engagement_title: r.engagement_title,
-            feedback_id: r.feedback_id,
-            selection: r.selection,
-            auditor: r.auditor,
-            recorded_at: r.recorded_at,
-            rationale: r.rationale,
-        })
+        let allowed = match scope {
+            ReadScope::Operator => true,
+            ReadScope::Engagement(scoped_id) => scoped_id == engagement_id,
+            ReadScope::Reviewer(member) => sqlx::query_scalar::<_, bool>(&format!(
+                "SELECT EXISTS (
+                     SELECT 1 FROM audit_engagements engagement
+                     JOIN audit_engagement_reviewers reviewer
+                       ON (reviewer.workspace_id, reviewer.engagement_id)
+                        = (engagement.workspace_id, engagement.id)
+                     WHERE engagement.workspace_id = $1
+                       AND engagement.id = $2
+                       AND {open}
+                       AND reviewer.member_id = $3
+                       AND reviewer.removed_at IS NULL
+                 )",
+                open = team_open!(engagement),
+            ))
+            .bind(workspace_id)
+            .bind(engagement_id)
+            .bind(&member.member_id)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(access::unavailable)?,
+        };
+        if allowed {
+            let feedback_id = positive_id(feedback_id_str)?;
+            let row = sqlx::query_as::<_, EngagementSourceRow>(&format!(
+                "SELECT f.engagement_id,
+                        e.title AS engagement_title,
+                        f.id::text AS feedback_id,
+                        CASE WHEN f.check_id IS NOT NULL THEN jsonb_build_object(
+                            'kind', 'check',
+                            'checkId', f.check_id,
+                            'evidenceRevisionDigest', f.evidence_revision_digest
+                        )
+                        WHEN f.finding_id IS NOT NULL THEN jsonb_build_object(
+                            'kind', 'report',
+                            'findingId', f.finding_id,
+                            'reportId', f.report_id
+                        ) END AS selection,
+                        {auditor} AS auditor,
+                        f.recorded_at,
+                        f.message AS rationale
+                 FROM audit_engagement_feedback f
+                 JOIN audit_engagements e
+                   ON (e.workspace_id, e.id) = (f.workspace_id, f.engagement_id)
+                 WHERE f.workspace_id = $1 AND f.engagement_id = $2 AND f.id = $3",
+                auditor = person_json("f.workspace_id", "f.author_member_id"),
+            ))
+            .bind(workspace_id)
+            .bind(engagement_id)
+            .bind(feedback_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?;
+            row.map(|r| EngagementExceptionSource {
+                engagement_id: r.engagement_id,
+                engagement_title: r.engagement_title,
+                feedback_id: r.feedback_id,
+                selection: r.selection,
+                auditor: r.auditor,
+                recorded_at: r.recorded_at,
+                rationale: r.rationale,
+            })
+        } else {
+            None
+        }
     } else {
         None
     };
 
     let check_source = if let Some(check_id) = summary.check_id.as_deref() {
-        sqlx::query_scalar::<_, String>(
-            "SELECT title FROM checks WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(workspace_id)
-        .bind(check_id)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(access::unavailable)?
-        .map(|title| NonconformityCheckSource {
+        let title = match scope {
+            ReadScope::Operator => sqlx::query_scalar::<_, String>(
+                "SELECT title FROM checks WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(check_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?,
+            ReadScope::Reviewer(member) => sqlx::query_scalar::<_, String>(&format!(
+                "SELECT c.title FROM checks c
+                 WHERE c.workspace_id = $1 AND c.id = $2
+                   AND EXISTS (
+                       SELECT 1 FROM audit_engagement_checks sel
+                       WHERE sel.workspace_id = c.workspace_id
+                         AND sel.check_id = c.id
+                         AND {reviewed}
+                   )",
+                reviewed = reviewed_by("sel", "$3"),
+            ))
+            .bind(workspace_id)
+            .bind(check_id)
+            .bind(&member.member_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?,
+            ReadScope::Engagement(engagement_id) => sqlx::query_scalar::<_, String>(
+                "SELECT c.title FROM checks c
+                 WHERE c.workspace_id = $1 AND c.id = $2
+                   AND EXISTS (
+                       SELECT 1 FROM audit_engagement_checks sel
+                       WHERE sel.workspace_id = c.workspace_id
+                         AND sel.engagement_id = $3
+                         AND sel.check_id = c.id
+                   )",
+            )
+            .bind(workspace_id)
+            .bind(check_id)
+            .bind(engagement_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?,
+        };
+        title.map(|title| NonconformityCheckSource {
             check_id: check_id.to_owned(),
             title,
         })
@@ -1272,17 +1431,56 @@ async fn load_sources(
 
     let management_review_source = if let Some(review_id_str) = &summary.management_review_id {
         let review_id = positive_id(review_id_str)?;
-        sqlx::query_as::<_, (String, NaiveDate)>(
-            "SELECT title, review_date FROM management_review_revisions
-             WHERE workspace_id = $1 AND review_id = $2
-             ORDER BY revision DESC LIMIT 1",
-        )
-        .bind(workspace_id)
-        .bind(review_id)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(access::unavailable)?
-        .map(|(title, review_date)| ManagementReviewSource {
+        let row = match scope {
+            ReadScope::Operator => sqlx::query_as::<_, (String, NaiveDate)>(
+                "SELECT title, review_date FROM management_review_revisions
+                 WHERE workspace_id = $1 AND review_id = $2
+                 ORDER BY revision DESC LIMIT 1",
+            )
+            .bind(workspace_id)
+            .bind(review_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?,
+            ReadScope::Reviewer(member) => sqlx::query_as::<_, (String, NaiveDate)>(&format!(
+                "SELECT r.title, r.review_date
+                 FROM (
+                     SELECT selected.workspace_id, selected.review_id,
+                            max(selected.review_revision) AS pinned_revision
+                     FROM audit_engagement_management_reviews selected
+                     WHERE selected.workspace_id = $1 AND selected.review_id = $2
+                       AND {reviewed}
+                     GROUP BY selected.workspace_id, selected.review_id
+                 ) vis
+                 JOIN management_review_revisions r
+                   ON (r.workspace_id, r.review_id, r.revision)
+                    = (vis.workspace_id, vis.review_id, vis.pinned_revision)",
+                reviewed = reviewed_by("selected", "$3"),
+            ))
+            .bind(workspace_id)
+            .bind(review_id)
+            .bind(&member.member_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?,
+            ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, (String, NaiveDate)>(
+                "SELECT r.title, r.review_date
+                 FROM audit_engagement_management_reviews sel
+                 JOIN management_review_revisions r
+                   ON (r.workspace_id, r.review_id, r.revision)
+                    = (sel.workspace_id, sel.review_id, sel.review_revision)
+                 WHERE sel.workspace_id = $1
+                   AND sel.engagement_id = $2
+                   AND sel.review_id = $3",
+            )
+            .bind(workspace_id)
+            .bind(engagement_id)
+            .bind(review_id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(access::unavailable)?,
+        };
+        row.map(|(title, review_date)| ManagementReviewSource {
             review_id: review_id_str.clone(),
             title,
             review_date,
@@ -1299,12 +1497,44 @@ async fn load_sources(
     ))
 }
 
+/// Masks source foreign IDs on list/revision summary rows that are not selected in any active
+/// open engagement reviewed by `member`.
+async fn redact_unselected_summary_sources(
+    connection: &mut PgConnection,
+    member: &Member,
+    summaries: &mut [NonconformitySummary],
+) -> Result<(), ApiFailure> {
+    let scope = ReadScope::Reviewer(member);
+    for summary in summaries {
+        let (ia, eng, chk, mr) =
+            load_sources(connection, &member.workspace_id, summary, scope).await?;
+        if let Some(ia) = ia {
+            summary.internal_audit_finding_id = ia.finding_id;
+        } else {
+            summary.internal_audit_id = None;
+            summary.internal_audit_finding_id = None;
+        }
+        if eng.is_none() {
+            summary.audit_engagement_id = None;
+            summary.audit_feedback_id = None;
+        }
+        if chk.is_none() {
+            summary.check_id = None;
+        }
+        if mr.is_none() {
+            summary.management_review_id = None;
+        }
+    }
+    Ok(())
+}
+
 async fn load_detail(
     connection: &mut PgConnection,
     workspace_id: &str,
     nonconformity_id: i64,
     target_revision: Option<i32>,
     max_revision: Option<i32>,
+    scope: ReadScope<'_>,
 ) -> Result<Option<NonconformityDetail>, ApiFailure> {
     let summary = sqlx::query_as::<_, NonconformitySummary>(&format!(
         "SELECT {fields}
@@ -1342,10 +1572,15 @@ async fn load_detail(
     .map_err(access::unavailable)?;
 
     let (internal_audit_source, engagement_source, check_source, management_review_source) =
-        load_sources(connection, workspace_id, &summary).await?;
-    let effectiveness_reviews =
-        load_effectiveness_reviews(connection, workspace_id, nonconformity_id, max_revision)
-            .await?;
+        load_sources(connection, workspace_id, &summary, scope).await?;
+    let effectiveness_reviews = load_effectiveness_reviews(
+        connection,
+        workspace_id,
+        nonconformity_id,
+        max_revision,
+        scope,
+    )
+    .await?;
 
     Ok(Some(NonconformityDetail {
         id: summary.id,
@@ -1412,11 +1647,17 @@ pub async fn selected_for_engagement(
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
         let nc_id = positive_id(&item.id)?;
+        let scope = ReadScope::Engagement(engagement_id);
         let (internal_audit_source, engagement_source, check_source, management_review_source) =
-            load_sources(connection, workspace_id, &item).await?;
-        let effectiveness_reviews =
-            load_effectiveness_reviews(connection, workspace_id, nc_id, Some(item.revision))
-                .await?;
+            load_sources(connection, workspace_id, &item, scope).await?;
+        let effectiveness_reviews = load_effectiveness_reviews(
+            connection,
+            workspace_id,
+            nc_id,
+            Some(item.revision),
+            scope,
+        )
+        .await?;
         out.push(SelectedNonconformity {
             id: item.id,
             revision: item.revision,
@@ -1498,6 +1739,20 @@ pub async fn list(
                  GROUP BY selected.workspace_id, selected.nonconformity_id
              )"
         );
+        let source_eng_allowed = format!(
+            "EXISTS (
+                SELECT 1 FROM audit_engagements engagement
+                JOIN audit_engagement_reviewers reviewer
+                  ON (reviewer.workspace_id, reviewer.engagement_id)
+                   = (engagement.workspace_id, engagement.id)
+                WHERE engagement.workspace_id = nc.workspace_id
+                  AND engagement.id = nc.audit_engagement_id
+                  AND {open}
+                  AND reviewer.member_id = $2
+                  AND reviewer.removed_at IS NULL
+            )",
+            open = team_open!(engagement),
+        );
         let total = sqlx::query_scalar::<_, i64>(&format!(
             "{cte}
              SELECT count(*)
@@ -1509,7 +1764,7 @@ pub async fn list(
                 = (v.workspace_id, v.nonconformity_id, v.pinned_revision)
              WHERE ($4::text IS NULL OR r.status = $4)
                AND ($5::text IS NULL OR nc.source_kind = $5)
-               AND ($6::text IS NULL OR nc.audit_engagement_id = $6)"
+               AND ($6::text IS NULL OR (nc.audit_engagement_id = $6 AND {source_eng_allowed}))"
         ))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -1521,7 +1776,7 @@ pub async fn list(
         .await
         .map_err(access::unavailable)?;
 
-        let rows = sqlx::query_as::<_, NonconformitySummary>(&format!(
+        let mut rows = sqlx::query_as::<_, NonconformitySummary>(&format!(
             "{cte}
              SELECT {fields}
              FROM visible v
@@ -1534,7 +1789,7 @@ pub async fn list(
                ON (rt.workspace_id, rt.id) = (nc.workspace_id, nc.remediation_task_id)
              WHERE ($4::text IS NULL OR r.status = $4)
                AND ($5::text IS NULL OR nc.source_kind = $5)
-               AND ($6::text IS NULL OR nc.audit_engagement_id = $6)
+               AND ($6::text IS NULL OR (nc.audit_engagement_id = $6 AND {source_eng_allowed}))
                AND ($7::bigint IS NULL OR nc.id < $7)
              ORDER BY nc.id DESC
              LIMIT $8",
@@ -1551,6 +1806,7 @@ pub async fn list(
         .fetch_all(&mut *tx)
         .await
         .map_err(access::unavailable)?;
+        redact_unselected_summary_sources(&mut tx, &member, &mut rows).await?;
         (total, rows)
     } else {
         let cte = "WITH current_nc AS (
@@ -1714,9 +1970,15 @@ pub async fn read(
     } else {
         None
     };
-    let mut nonconformity = load_detail(&mut tx, &member.workspace_id, nc_id, pinned, pinned)
-        .await?
-        .ok_or_else(not_found)?;
+    let scope = if reader == Reader::Reviewer {
+        ReadScope::Reviewer(&member)
+    } else {
+        ReadScope::Operator
+    };
+    let mut nonconformity =
+        load_detail(&mut tx, &member.workspace_id, nc_id, pinned, pinned, scope)
+            .await?
+            .ok_or_else(not_found)?;
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, [&mut nonconformity]);
     Ok(Json(NonconformityResponse {
@@ -1804,6 +2066,9 @@ pub async fn list_revisions(
     } else {
         None
     };
+    if reader == Reader::Reviewer {
+        redact_unselected_summary_sources(&mut tx, &member, &mut revisions).await?;
+    }
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, &mut revisions);
     Ok(Json(NonconformityRevisionPage {
@@ -2010,9 +2275,16 @@ pub async fn append_revision(
         StatusCode::CREATED
     };
 
-    let nonconformity = load_detail(&mut tx, &member.workspace_id, nc_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let nonconformity = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        nc_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -2255,9 +2527,16 @@ pub async fn record_effectiveness_review(
         StatusCode::CREATED
     };
 
-    let nonconformity = load_detail(&mut tx, &member.workspace_id, nc_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let nonconformity = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        nc_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,

@@ -16,7 +16,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, Reader, WriteBinding, cadence, conflict,
+    PAGE_SIZE, ReadScope, Reader, WriteBinding, cadence, conflict,
     constants::{CLAUSE_REF_MAX, MAX_LINKED_IDS},
     governance_member, normalize_framework_codes, normalize_id_list, optional_text, record_event,
     record_reviewer_read, request_digest, reviewed_by, valid_date, valid_opt_date,
@@ -754,8 +754,32 @@ async fn load_findings(
     workspace_id: &str,
     audit_id: i64,
     max_revision: Option<i32>,
+    scope: ReadScope<'_>,
 ) -> Result<Vec<InternalAuditFinding>, ApiFailure> {
-    sqlx::query_as::<_, InternalAuditFinding>(&format!(
+    let (nc_filter, scope_param) = match scope {
+        ReadScope::Operator => (String::new(), None),
+        ReadScope::Reviewer(member) => (
+            format!(
+                "AND EXISTS (
+                    SELECT 1 FROM audit_engagement_nonconformities sel
+                    WHERE (sel.workspace_id, sel.nonconformity_id) = (nc.workspace_id, nc.id)
+                      AND {reviewed}
+                )",
+                reviewed = reviewed_by("sel", "$4"),
+            ),
+            Some(member.member_id.as_str()),
+        ),
+        ReadScope::Engagement(engagement_id) => (
+            "AND EXISTS (
+                SELECT 1 FROM audit_engagement_nonconformities sel
+                WHERE (sel.workspace_id, sel.nonconformity_id) = (nc.workspace_id, nc.id)
+                  AND sel.engagement_id = $4
+            )"
+            .to_owned(),
+            Some(engagement_id),
+        ),
+    };
+    let mut query = sqlx::query_as::<_, InternalAuditFinding>(&format!(
         "SELECT f.id::text AS id,
                 f.audit_id::text AS audit_id,
                 f.audit_revision,
@@ -779,6 +803,7 @@ async fn load_findings(
                     WHERE nc.workspace_id = f.workspace_id
                       AND nc.internal_audit_id = f.audit_id
                       AND nc.internal_audit_finding_id = f.id
+                      {nc_filter}
                 ), '[]'::jsonb) AS nonconformity_ids
          FROM internal_audit_findings f
          WHERE f.workspace_id = $1 AND f.audit_id = $2
@@ -788,10 +813,14 @@ async fn load_findings(
     ))
     .bind(workspace_id)
     .bind(audit_id)
-    .bind(max_revision)
-    .fetch_all(connection)
-    .await
-    .map_err(access::unavailable)
+    .bind(max_revision);
+    if let Some(param) = scope_param {
+        query = query.bind(param);
+    }
+    query
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable)
 }
 
 #[derive(FromRow)]
@@ -809,6 +838,7 @@ async fn load_detail(
     audit_id: i64,
     target_revision: Option<i32>,
     max_finding_revision: Option<i32>,
+    scope: ReadScope<'_>,
 ) -> Result<Option<InternalAuditDetail>, ApiFailure> {
     let summary = sqlx::query_as::<_, InternalAuditSummary>(&format!(
         "SELECT {fields}
@@ -901,7 +931,8 @@ async fn load_detail(
     .map(|(id, name)| AuditScopeEntryRef { id, name })
     .collect();
 
-    let findings = load_findings(connection, workspace_id, audit_id, max_finding_revision).await?;
+    let findings =
+        load_findings(connection, workspace_id, audit_id, max_finding_revision, scope).await?;
 
     Ok(Some(InternalAuditDetail {
         id: summary.id,
@@ -1074,8 +1105,14 @@ pub async fn selected_for_engagement(
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
         let audit_id = positive_id(&item.id)?;
-        let findings =
-            load_findings(connection, workspace_id, audit_id, Some(item.revision)).await?;
+        let findings = load_findings(
+            connection,
+            workspace_id,
+            audit_id,
+            Some(item.revision),
+            ReadScope::Engagement(engagement_id),
+        )
+        .await?;
         out.push(SelectedInternalAudit {
             id: item.id,
             revision: item.revision,
@@ -1390,9 +1427,16 @@ pub async fn create(
         (StatusCode::CREATED, audit_id)
     };
 
-    let audit = load_detail(&mut tx, &member.workspace_id, audit_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let audit = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        audit_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -1440,7 +1484,12 @@ pub async fn read(
     } else {
         None
     };
-    let mut audit = load_detail(&mut tx, &member.workspace_id, audit_id, pinned, pinned)
+    let scope = if reader == Reader::Reviewer {
+        ReadScope::Reviewer(&member)
+    } else {
+        ReadScope::Operator
+    };
+    let mut audit = load_detail(&mut tx, &member.workspace_id, audit_id, pinned, pinned, scope)
         .await?
         .ok_or_else(not_found)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -1678,9 +1727,16 @@ pub async fn append_revision(
         StatusCode::CREATED
     };
 
-    let audit = load_detail(&mut tx, &member.workspace_id, audit_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let audit = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        audit_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
@@ -1820,9 +1876,16 @@ pub async fn record_finding(
         StatusCode::CREATED
     };
 
-    let audit = load_detail(&mut tx, &member.workspace_id, audit_id, None, None)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let audit = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        audit_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,
