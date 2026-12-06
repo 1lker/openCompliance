@@ -181,12 +181,12 @@ test("retries a transport error and rejects a current successful response for an
   });
   await page.goto("/");
   const panel = coveragePanel(page);
-  await expect(panel.getByRole("alert").filter({ hasText: "Could not load recorded GitHub coverage." })).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: "Could not load recorded GitHub coverage" })).toBeVisible();
   await panel.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(panel.getByText("example/production", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Refresh recorded coverage", exact: true })).toBeFocused();
   await panel.getByRole("button", { name: "Refresh recorded coverage", exact: true }).press("Enter");
-  await expect(panel.getByRole("alert").filter({ hasText: "Recorded GitHub coverage is unavailable." })).toBeVisible();
+  await expect(panel.getByRole("alert").filter({ hasText: "Recorded GitHub coverage unavailable" })).toBeVisible();
   await expect(panel.getByText("example/production", { exact: true })).toHaveCount(0);
   await expect(panel.getByText("example/private", { exact: true })).toHaveCount(0);
 });
