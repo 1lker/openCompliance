@@ -2,10 +2,13 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
@@ -167,38 +170,53 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   }
 
   if (vm.status === "unavailable") {
-    return <EmptyState title="Members unavailable" headingLevel={2}
-      description="Could not confirm operator access to this workspace."
-      actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
+    return (
+      <Banner status="warning" role="alert" title={<Heading level={2}>Members unavailable</Heading>}
+        description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
+        endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+    );
   }
   if (!vm.directory && vm.status === "loading") return <WorkspacePending view="members" />;
   if (!vm.directory) {
-    return <Banner status="error" role="alert" title="Could not load members" endContent={<Button label="Retry" onClick={vm.retry} />} />;
+    return (
+      <Banner status="error" role="alert" title={<Heading level={2}>Could not load members</Heading>}
+        endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
+    );
   }
   const { directory } = vm;
+  const count = directory.members.length;
 
   return (
     <VStack gap={4}>
-      {error && <Banner status="error" role="alert" title={error} />}
-      {vm.status === "error" && (
-        <Banner status="warning" role="status" title="Could not refresh members. Showing the last loaded list."
-          endContent={<Button label="Retry" onClick={vm.retry} />} />
+      {vm.status === "error" ? (
+        <Banner status="error" role="alert"
+          title={<Heading level={2}>{vm.current ? "Could not refresh members" : "Could not load that page of members"}</Heading>}
+          description={vm.loadedAt
+            ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
+            : "Showing the last loaded list."}
+          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={() => { setError(""); vm.retry(); }} />} />
+      ) : error && (
+        <Banner status="error" role="alert" title={<Heading level={2}>Could not issue a sign-in code</Heading>}
+          description={error} />
       )}
-      {directory.members.length ? (
-        <VStack as="section" aria-label="Workspace members" gap={3}>
-          <MemberTable members={directory.members} method={directory.signInMethod} selfId={access.memberId}
-            isNarrow={isNarrow} onAction={act} />
-          {vm.paging === "error" && <Banner status="error" role="alert" title="Could not load more members." />}
-          {directory.nextAfter && (
-            <VStack hAlign="start">
-              <Button label={vm.paging === "error" ? "Retry" : "Load more members"} variant="secondary"
-                isLoading={vm.paging === "loading"} style={{ minHeight: "var(--spacing-11)" }} onClick={vm.loadMore} />
-            </VStack>
-          )}
-        </VStack>
-      ) : (
+      {count === 0 && vm.page === 1 ? (
         <EmptyState title="No members yet" headingLevel={2}
           description="Use Add member to give operators, reviewers, testers and participants access to this workspace." />
+      ) : (
+        <VStack as="section" aria-label="Workspace members" gap={3}>
+          {count > 0 ? (
+            <MemberTable members={directory.members} method={directory.signInMethod} selfId={access.memberId}
+              isNarrow={isNarrow} isFetching={vm.isFetching} onAction={act} />
+          ) : (
+            <EmptyState isCompact title="No members on this page" headingLevel={2}
+              description="The list changed since this page was read. Return to the previous page to see the current members." />
+          )}
+          {(vm.page > 1 || vm.hasMore) && (
+            <Pagination variant="none" page={vm.page} hasMore={vm.hasMore}
+              onChange={(target) => { setError(""); vm.goTo(target); }}
+              isDisabled={!vm.settled} label="Member pages" />
+          )}
+        </VStack>
       )}
 
       <AddMemberDialog isOpen={adding} method={directory.signInMethod} busy={vm.busy} error={addError}

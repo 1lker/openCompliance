@@ -421,3 +421,129 @@ for (const presets of [["auditor_admin"], "administrator"]) {
     await expect(page.getByRole("table", { name: "Workspace members" }).getByText(omar.displayName!)).toBeVisible();
   });
 }
+
+test("members page forward and back with Pagination instead of Load more", async ({ page }) => {
+  await mockSession(page);
+  const reads: string[] = [];
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const after = url.searchParams.get("after");
+    return route.fulfill({ json: {
+      access: operator,
+      signInMethod: "accessCode",
+      members: after === "owner" ? [tester] : [omar, owner],
+      nextAfter: after === "owner" ? null : "owner",
+    } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  expect(reads).toEqual(["", "?after=owner"]);
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+});
+
+test("a failed members page keeps the rows already shown, offers Retry, and recovers on Retry", async ({ page }) => {
+  await mockSession(page);
+  const reads: string[] = [];
+  let page2Failures = 1;
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const after = url.searchParams.get("after");
+    if (after === "owner") {
+      if (page2Failures > 0) {
+        page2Failures -= 1;
+        return route.fulfill({ status: 500, json: { error: "failed" } });
+      }
+      return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [tester], nextAfter: null } });
+    }
+    return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [omar, owner], nextAfter: "owner" } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(failure).toBeVisible();
+  await expect(failure.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
+  expect(reads).toEqual(["", "?after=owner", "?after=owner"]);
+});
+
+test("returning to the previous page after a failed members page clears the error banner", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    if (after === "owner") return route.fulfill({ status: 500, json: { error: "failed" } });
+    return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [omar, owner], nextAfter: "owner" } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(failure).toBeVisible();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+});
+
+test("an empty later members page keeps Pagination so the previous page stays in reach", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    return route.fulfill({ json: {
+      access: operator,
+      signInMethod: "accessCode",
+      members: after === "owner" ? [] : [omar, owner],
+      nextAfter: after === "owner" ? null : "owner",
+    } });
+  });
+  await page.goto("/members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  const pages = page.getByRole("navigation", { name: "Member pages" });
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+
+  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await expect(table).toHaveCount(0);
+  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(table.getByText("Omar Haddad")).toBeVisible();
+});
