@@ -62,17 +62,36 @@ test("a monogram, a tile and an unknown id draw as their decisions say", () => {
   }
 });
 
-test("every connector without an owner's file draws our tile with the glyph for what it reads, and none is ever a bare name", () => {
+test("every connector draws our tile with the glyph for what it reads where it has no owner's file, and none is ever a bare name", () => {
   const kinds = {
     github: "code", google_workspace: "directory", entra: "directory", okta: "directory", rippling: "directory", google_cloud: "cloud", azure: "cloud", aws: "cloud", slack: "chat", email_domain: "mail",
   } as const;
   expect(Object.keys(connectorMarks).sort()).toEqual(Object.keys(kinds).sort());
   for (const [provider, tile] of Object.entries(kinds)) {
-    expect(connectorMarks[provider as keyof typeof connectorMarks].tile, provider).toBe(tile);
+    const mark = connectorMarks[provider as keyof typeof connectorMarks];
+    expect(mark.tile, provider).toBe(tile);
     const form = resolveMarkForm("connector", provider, {});
-    // GitHub's file is not among the URLs here, so it cannot draw and falls back; every other connector is a tile.
-    if (provider === "github") expect(form).toEqual({ form: "fallback" });
+    // No file is among the URLs here, so a file decision cannot draw and falls back; every other connector is its tile.
+    if (mark.decision === "file") expect(form, provider).toEqual({ form: "fallback" });
     else expect(form, provider).toEqual({ form: "tile", tile });
   }
   for (const mark of Object.values(connectorMarks)) expect(["file", "tile"]).toContain(mark.decision);
+});
+
+test("every framework draws its owner's file where the manifest decides one, and our text tile where it does not, and none is ever a bare name", () => {
+  for (const [framework, mark] of Object.entries(frameworkMarks)) {
+    const form = resolveMarkForm("framework", framework, {});
+    // No file is among the URLs here, so a file decision cannot draw and falls back; every other framework is its text tile.
+    if (mark.decision === "file") expect(form, framework).toEqual({ form: "fallback" });
+    else expect(form, framework).toEqual({ form: "monogram", text: mark.text });
+    const urls = Object.fromEntries(markAssets.map((asset) => [`./assets/${asset.file}`, `/assets/${asset.file}`]));
+    if (mark.decision === "file") expect(resolveMarkForm("framework", framework, urls), framework).toMatchObject({ form: "file" });
+  }
+});
+
+test("every connector decided as a file draws it once the build ships its files", () => {
+  const urls = Object.fromEntries(markAssets.map((asset) => [`./assets/${asset.file}`, `/assets/${asset.file}`]));
+  for (const [provider, mark] of Object.entries(connectorMarks)) {
+    if (mark.decision === "file") expect(resolveMarkForm("connector", provider, urls), provider).toMatchObject({ form: "file" });
+  }
 });

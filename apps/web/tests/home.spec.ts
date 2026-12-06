@@ -4,7 +4,7 @@ import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
-import { expectMarked, setAppearance } from "./support/marks";
+import { expectMarked, manifestForm, setAppearance } from "./support/marks";
 import { person } from "./support/people";
 import { emptyReadiness } from "./support/readiness";
 
@@ -279,23 +279,23 @@ test("says No due date for work without a date, never a blank cell", { tag: "@ma
 });
 
 for (const mode of ["light", "dark"] as const) {
-  test(`marks each active framework with its monogram before its name in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
+  test(`marks each active framework with its mark before its name in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
     await routeWorkspace(page, operator);
     const shipped = { ...soc2, framework: "aicpa-soc2-security", name: "SOC 2 Security (Common Criteria)" };
     await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [shipped] } }));
     await setAppearance(page, mode);
     await page.goto("/");
     const frameworks = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Active frameworks");
-    await expectMarked(frameworks.getByText(shipped.name, { exact: true }), "monogram");
+    await expectMarked(frameworks.getByText(shipped.name, { exact: true }), manifestForm("framework", shipped.framework));
   });
 }
 
 for (const mode of ["light", "dark"] as const) {
-  test(`marks the GitHub remediations heading with GitHub's file in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
+  test(`marks the GitHub remediations heading with GitHub's mark in ${mode} mode`, { tag: "@matrix" }, async ({ page }) => {
     await routeWorkspace(page, operator);
     await setAppearance(page, mode);
     await page.goto("/");
-    await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub remediations" }), "file", "lg");
+    await expectMarked(page.getByRole("heading", { level: 2, name: "GitHub remediations" }), manifestForm("connector", "github"), "lg");
   });
 }
 
@@ -309,7 +309,7 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(results.getByRole("link")).toHaveCount(0);
   const frameworks = coverage.getByLabel("Active frameworks");
   const soc2Row = frameworks.getByRole("listitem");
-  await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", "monogram");
+  await expect(soc2Row.locator("[data-mark]")).toHaveAttribute("data-mark", manifestForm("framework", "aicpa-soc2-security"));
   await expect(soc2Row.locator(".oc-mark-name")).toHaveText("SOC 2 Security");
   const link = frameworks.getByRole("link", { name: "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met", exact: true });
   await expect(link).toHaveText("20% · 12 of 60");

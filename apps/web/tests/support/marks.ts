@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { connectorMarks, frameworkMarks, markAssets, type MarkKind } from "../../src/ui/marks/manifest";
 
 export type Appearance = "light" | "dark" | "system";
 export type MarkFormName = "file" | "monogram" | "tile" | "fallback";
@@ -9,8 +10,23 @@ const appearanceKey = "open-compliance.appearance";
 const stepTokens = { md: "--spacing-5", lg: "--spacing-6" } as const;
 /** An owner's file sits inside its slot one token step smaller. */
 const fileTokens = { md: "--spacing-4", lg: "--spacing-5" } as const;
-/** The forms that fill a square slot as wide as it is high; a text tile is as wide as its text. */
-const squareForms: MarkFormName[] = ["file", "tile", "fallback"];
+/** The forms that fill a square slot as wide as it is high; a text tile is as wide as its text, and a framework's file is as wide as the file is. */
+const squareForms: MarkFormName[] = ["tile", "fallback"];
+
+/**
+ * The form of mark the manifest decides for one framework or connector: the owner's file, our own text tile or
+ * glyph tile, or the neutral tile for an id it does not know. Specs ask the manifest instead of naming a form, so
+ * an owner's file added or withdrawn there changes no spec.
+ */
+export function manifestForm(kind: MarkKind, id: string): MarkFormName {
+  const decisions: Record<string, { decision: "file" | "tile" | "monogram" }> = kind === "framework" ? frameworkMarks : connectorMarks;
+  return Object.hasOwn(decisions, id) ? decisions[id]!.decision : "fallback";
+}
+
+/** The appearances the owner's files for one id are drawn in: `any` for one file that reads on both, otherwise `light` and `dark`. */
+export function manifestThemes(kind: MarkKind, id: string) {
+  return markAssets.filter((asset) => asset.kind === kind && asset.id === id).map((asset) => asset.theme);
+}
 
 /** Sets the app's appearance mode, and the operating system's colour scheme the `system` mode follows. */
 export async function setAppearance(page: Page, mode: Appearance, os: "light" | "dark" = "light") {
@@ -61,8 +77,10 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
   const symbols = mark.locator(".oc-mark-tile, .oc-mark-slot");
   await expect(symbols).toHaveCount(1);
   const symbol = symbols.first();
+  // A file for one appearance, or two files of which this appearance draws one.
+  const connector = await mark.evaluate((root) => root.querySelector(".oc-mark-square") !== null);
   if (form === "file") {
-    await expect(symbol.locator("img")).toHaveCount(2);
+    expect([1, 2]).toContain(await symbol.locator("img").count());
     await expect(symbol.locator("img:visible")).toHaveCount(1);
     await expect(symbol.locator("img:visible")).toHaveAttribute("alt", "");
   } else {
@@ -95,7 +113,8 @@ export async function expectMarked(name: Locator, form: MarkFormName, step: Mark
   expect(symbolBox.x + symbolBox.width <= nameBox.x + 0.5 || symbolBox.y + symbolBox.height <= nameBox.y + 0.5).toBe(true);
   const slotSize = await tokenHeight(page, stepTokens[step]);
   expect(symbolBox.height).toBeCloseTo(slotSize, 0);
-  if (squareForms.includes(form)) expect(symbolBox.width).toBeCloseTo(slotSize, 0);
+  // A connector's file sits in the square slot every connector shares; a framework's file is as wide as the file is.
+  if (squareForms.includes(form) || (form === "file" && connector)) expect(symbolBox.width).toBeCloseTo(slotSize, 0);
   expect(symbolBox.height).toBeLessThanOrEqual(lineBox.height + 0.5);
 
   if (form === "file") {

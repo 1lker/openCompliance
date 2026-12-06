@@ -35,11 +35,12 @@ function GlyphTile({ icon, size }: { icon: OcIconName; size: MarkSize }) {
   );
 }
 
-function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
+function MarkSymbol({ kind, mark, size }: { kind: MarkKind; mark: MarkForm; size: MarkSize }) {
   switch (mark.form) {
     case "file":
+      // A connector's file sits in the square slot every connector shares; a framework's file is as high as the step and as wide as the file is, like a framework's text tile.
       return (
-        <span className={`oc-mark-slot oc-mark-square oc-mark-${size}`}>
+        <span className={`oc-mark-slot ${kind === "connector" ? "oc-mark-square " : ""}oc-mark-${size}`}>
           {mark.assets.map(({ asset, url }) => (
             <img key={asset.file} src={url} alt="" width={asset.width} height={asset.height} className="oc-mark-image" data-appearance={asset.theme} />
           ))}
@@ -59,10 +60,11 @@ function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
 }
 
 /**
- * A framework's or a connector's mark, then its name. The mark follows the owner's rules as the manifest
- * records them: the owner's own file, our own text tile (a framework), or our own glyph tile (a connector). A
- * connector's mark is always a square slot of one size, the file one token step smaller inside it, so every
- * connector name in a list starts at the same place. The mark is level with the name's first line, and a name
+ * A framework's or a connector's mark, then its name. The mark is what the manifest decides: the owner's own
+ * file, our own text tile (a framework whose owner publishes no logo), or our own glyph tile (a connector whose
+ * owner offers no file). A connector's mark is always a square slot of one size, the file one token step smaller
+ * inside it, so every connector name in a list starts at the same place; a framework's file is as wide as it is
+ * drawn, like its text tile. The mark is level with the name's first line, and a name
  * that wraps continues beside it (the stylesheet aligns them by their first baseline). An id the manifest does
  * not know draws a neutral tile.
  * The name is always shown, so the mark is hidden from assistive technology. `children` is the name as the
@@ -80,7 +82,7 @@ export function Mark({ kind, id, size = "md", inline = false, children }: {
   const Name = inline ? "span" : "div";
   return (
     <HStack as={inline ? "span" : undefined} gap={2} vAlign="start" wrap="wrap" className="oc-mark" data-mark={mark.form} data-size={size}>
-      <MarkSymbol mark={mark} size={size} />
+      <MarkSymbol kind={kind} mark={mark} size={size} />
       <Name className="oc-mark-name">{children}</Name>
     </HStack>
   );
