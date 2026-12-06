@@ -494,7 +494,7 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   // Opens peek drawer, then navigates to full record and records a finding.
   const peek = page.getByRole("dialog", { name: "Annual IAM audit" });
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: "Open full record" }).click();
+  await peek.getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Annual IAM audit" })).toBeVisible();
 
   await page.getByRole("tab", { name: /^Findings/ }).click();
@@ -516,7 +516,7 @@ test("management review blocks completion until all 8 required inputs are addres
   await page.route(/\/api\/nonconformities(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, nonconformities: [], total: 0, nextBefore: null } }));
 
-  const missingKeys = ["audit_results", "continual_improvement"] as const;
+  const missingKeys = ["audit_results_and_nonconformities", "stakeholder_feedback_and_improvement"] as const;
   let currentReview = sampleReviewDetail(missingKeys);
   const completeAttempts: number[] = [];
 
@@ -565,21 +565,21 @@ test("management review blocks completion until all 8 required inputs are addres
 
   // First completion attempt fails because 2 required inputs remain pending.
   await page.getByRole("button", { name: "Mark complete" }).click();
-  const incompleteBanner = page.getByRole("alert").filter({ hasText: /Audit results/i });
+  const incompleteBanner = page.getByRole("alert").filter({ hasText: /Internal and external audit results/i });
   await expect(incompleteBanner).toBeVisible();
-  await expect(incompleteBanner).toContainText(/continual improvement/i);
+  await expect(incompleteBanner).toContainText(/Stakeholder feedback/i);
 
   // Edit draft to address one input and mark the other N/A with reason.
   await page.getByRole("button", { name: "Edit draft" }).click();
   const drawer = page.getByRole("dialog", { name: "Edit management review" });
 
-  await drawer.getByRole("combobox", { name: /^Status for Audit results/i }).click();
+  await drawer.getByRole("combobox", { name: /^Status for Internal and external audit results/i }).click();
   await page.getByRole("option", { name: "Addressed" }).click();
-  await drawer.getByLabel(/^Summary for Audit results/i).fill("Reviewed Q4 internal audit results and open findings.");
+  await drawer.getByLabel(/^Summary for Internal and external audit results/i).fill("Reviewed Q4 internal audit results and open findings.");
 
-  await drawer.getByRole("combobox", { name: /^Status for Opportunities for continual improvement/i }).click();
+  await drawer.getByRole("combobox", { name: /^Status for Stakeholder feedback/i }).click();
   await page.getByRole("option", { name: "Not applicable" }).click();
-  await drawer.getByLabel(/^Reason not applicable for Opportunities for continual improvement/i).fill(
+  await drawer.getByLabel(/^Reason not applicable for Stakeholder feedback/i).fill(
     "Tracked separately in the Q1 annual roadmap review.",
   );
 
