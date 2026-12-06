@@ -34,11 +34,6 @@
       "count": 2
     }
   },
-  "src/controls/FocusedEvidenceRequest.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/evidence/FocusedCheckException.tsx": {
     "no-restricted-syntax": {
       "count": 1

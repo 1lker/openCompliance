@@ -472,7 +472,9 @@ test("a vendor link with a malformed or empty ID reads as not found, with a head
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   }
   expect(detailReads).toEqual([]);
-  await page.getByRole("button", { name: "Back to vendors" }).click();
+  const back = page.getByRole("link", { name: "Back to vendors", exact: true });
+  await expect(back).toHaveAttribute("href", "/vendors");
+  await back.click();
   await expect(page).toHaveURL("/vendors");
 
   // A well-formed ID the server refuses still reads as not found, not as a failure to retry.
@@ -523,16 +525,19 @@ async function routeDocuments(page: Page, documents: EvidenceDocument[], limits:
   return detailReads;
 }
 
-test("a document link with a malformed ID reads as not found beside the list", async ({ page }) => {
+test("a document link with a malformed ID replaces the list with Document unavailable and links back to documents", async ({ page }) => {
   await signedIn(page);
   const detailReads = await routeDocuments(page, [evidenceDocument], null);
 
   await page.goto("/evidence?section=documents&document=not-a-document");
   await expect(page.getByRole("heading", { name: "Document unavailable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Access review" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   expect(detailReads).toEqual([]);
-  await page.getByRole("button", { name: "Back to documents" }).click();
+  const back = page.getByRole("link", { name: "Back to documents", exact: true });
+  await expect(back).toHaveAttribute("href", "/evidence?section=documents");
+  await back.click();
   await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
+  await expect(page.getByRole("link", { name: "Access review" })).toBeVisible();
 });
 
 test("a document ID past the largest record ID is never sent, and an ID the server refuses reads as not found, not as a failure to retry", async ({ page }) => {
@@ -557,7 +562,10 @@ test("a document link in a workspace with no documents still says the document i
     await routeDocuments(page, [], limits);
     await page.goto("/evidence?section=documents&document=not-a-document");
     await expect(page.getByRole("heading", { name: "Document unavailable" }), String(limits)).toBeVisible();
-    await page.getByRole("button", { name: "Back to documents" }).click();
+    await expect(page.getByRole("button", { name: "Upload document" }), String(limits)).toHaveCount(0);
+    const back = page.getByRole("link", { name: "Back to documents", exact: true });
+    await expect(back, String(limits)).toHaveAttribute("href", "/evidence?section=documents");
+    await back.click();
     await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
     await expect(page.getByRole("heading", { name: "Document unavailable" })).toHaveCount(0);
   }
@@ -566,14 +574,13 @@ test("a document link in a workspace with no documents still says the document i
 test("an empty document link shows the same selected state as any other link that names no document", { tag: "@matrix" }, async ({ page }) => {
   await signedIn(page);
   await routeDocuments(page, [evidenceDocument], storageLimits);
-  // At narrow widths a selected document replaces the list, which comes back with "Back to documents".
-  const narrow = (page.viewportSize()?.width ?? 1440) < 1024;
 
   for (const link of ["/evidence?section=documents&document=not-a-document", "/evidence?section=documents&document="]) {
     await page.goto(link);
     await expect(page.getByRole("heading", { name: "Document unavailable" }), link).toBeVisible();
-    const list = page.getByRole("table", { name: "Documents" });
-    if (narrow) await expect(list, link).toBeHidden();
-    else await expect(list, link).toBeVisible();
+    await expect(page.getByRole("button", { name: "Upload document" }), link).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Back to documents", exact: true }), link)
+      .toHaveAttribute("href", "/evidence?section=documents");
+    await expect(page.getByRole("table", { name: "Documents" }), link).toHaveCount(0);
   }
 });
