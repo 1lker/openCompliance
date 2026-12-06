@@ -402,7 +402,7 @@ fn standing(device: &Device, parameters: &Parameters, observed_at: DateTime<Utc>
 
 /// One record per ID, the one read last winning: a record a cursor listing served twice, once
 /// before and once after it changed, counts once. Ordered by ID.
-fn latest_by_id<'a, T>(items: &'a [T], id: impl Fn(&T) -> &str) -> Vec<&'a T> {
+fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
     let mut latest = BTreeMap::new();
     for item in items {
         latest.insert(id(item), item);

@@ -12,15 +12,16 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config,
+    Config, claim_due, claim_now,
     routes::{configure_schedule, joiners_and_leavers, read, run_now},
     rules::Receipt,
-    test_support::{CLEO, FakeRippling, Page, TOKEN, parameters, token_file},
+    test_support::{ANA, CLEO, FakeRippling, Page, TOKEN, device, listing, parameters, token_file},
 };
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     route_guard_app::serving,
+    test_catalog::tests::{app, get, post, sign_in},
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -150,10 +151,22 @@ async fn scheduled(
     member: &str,
     enabled: bool,
 ) -> Answer {
+    scheduled_every(state, rippling, headers, workspace, member, 24, enabled).await
+}
+
+async fn scheduled_every(
+    state: &AppState,
+    rippling: &Rippling,
+    headers: &HeaderMap,
+    workspace: &str,
+    member: &str,
+    hours: i32,
+    enabled: bool,
+) -> Answer {
     let request = serde_json::from_value(json!({
         "workspaceId": workspace,
         "memberId": member,
-        "intervalHours": 24,
+        "intervalHours": hours,
         "enabled": enabled,
     }));
     serving(
@@ -476,4 +489,300 @@ async fn another_workspaces_rippling_connection_reads_exactly_like_none() {
         assert_eq!(schedule.0, StatusCode::NOT_FOUND);
     }
     assert_eq!(fake.hits("/workers/?limit=100"), 0);
+}
+
+/// A company with more devices than one exported record can list still records a check whose
+/// export the operator can download and verify offline.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_company_with_many_devices_records_a_check_that_exports() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeRippling::start().await;
+    let mut devices: Vec<Value> = (0..400)
+        .map(|n| device(&format!("dev-{n:04}"), "MACOS", Some(true), Some(1), ANA))
+        .collect();
+    devices[399] = device("dev-0399", "WINDOWS", Some(false), Some(1), ANA);
+    fake.set(
+        "/devices/?limit=100",
+        vec![Page::ok(listing(devices, None))],
+    );
+    let (_directory, file) = token_file();
+    let rippling = Some(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+        parameters(),
+    ));
+    started(&state, &rippling, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+    let check_id: String =
+        sqlx::query_scalar("SELECT check_id FROM rippling_runs WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let payload: crate::checks::export::ExportRequest =
+        serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+    let exported = serving(
+        &state.access,
+        Method::POST,
+        "/checks/{id}/connector-record",
+        crate::connector_record::export(
+            State(state.clone()),
+            axum::extract::Path(check_id),
+            operator.clone(),
+            Ok(Json(payload)),
+        ),
+    )
+    .await
+    .map_err(|(status, _)| status)
+    .unwrap();
+    assert_eq!(exported.status(), StatusCode::OK);
+    let digest = exported.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let record = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(record.contains("device-dev-0399"));
+    assert!(record.contains("devices-not-listed"));
+    assert!(!record.contains(TOKEN));
+    crate::connector_contract::portable::verify(
+        &bytes[..],
+        &digest,
+        crate::test_catalog::replayable_rules(),
+    )
+    .unwrap();
+}
+
+/// The Connectors screen lists Rippling with its token file, and disconnecting it there stops
+/// Run now and the schedule until it is reconnected. A deployment without Rippling has no such
+/// connector.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rippling_disconnects_and_reconnects_on_the_connectors_screen() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeRippling::start().await;
+    let (_directory, file) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), file.clone(), parameters());
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let member = |workspace: &str| json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    let (status, inventory) = get(&deployment, "/api/connectors/inventory", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    let listed = inventory["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "rippling")
+        .cloned()
+        .unwrap();
+    assert_eq!(listed["collection"], "connected");
+    assert_eq!(listed["secretReference"]["source"], "file");
+    assert_eq!(
+        listed["secretReference"]["reference"],
+        file.display().to_string()
+    );
+    assert!(!inventory.to_string().contains(TOKEN));
+
+    let (status, changed) = post(
+        &deployment,
+        "/api/connectors/inventory/rippling/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(changed["connector"]["collection"], "disconnected");
+    let (_, connection) = get(&deployment, "/api/connectors/rippling", &operator).await;
+    assert_eq!(connection["disconnected"], true);
+    let (status, error) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        member(&workspace),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "connector_disconnected");
+    assert_eq!(fake.hits("/workers/?limit=100"), 0);
+
+    let (status, changed) = post(
+        &deployment,
+        "/api/connectors/inventory/rippling/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(changed["connector"]["collection"], "connected");
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        member(&workspace),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 1).await;
+
+    let elsewhere = app(&pool, None);
+    let (status, _) = post(
+        &elsewhere,
+        "/api/connectors/inventory/rippling/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The router refuses a period that is missing or not a day; a write naming another member, or
+/// sent from another origin, is refused; and Run now while another run holds the company says so.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_routes_refuse_a_bad_period_another_member_another_origin_and_a_second_run() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let fake = FakeRippling::start().await;
+    let (_directory, file) = token_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), file, parameters());
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let cookie = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    for query in [
+        "",
+        "?from=2026-01-01",
+        "?to=2026-03-31",
+        "?from=2026-02-30&to=2026-03-31",
+    ] {
+        let (status, error) = get(
+            &deployment,
+            &format!("/api/connectors/rippling/joiners-and-leavers{query}"),
+            &cookie,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(error["error"], "invalid_request", "{query}");
+    }
+
+    let rippling = Some(config);
+    let operator = session(&pool, &workspace, "omar", Role::Operator).await;
+    let (status, error) = started(&state, &rippling, &operator, &workspace, "priya")
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["error"], "permission_denied");
+    let mut elsewhere = operator.clone();
+    elsewhere.insert(header::ORIGIN, "https://elsewhere.example".parse().unwrap());
+    let (status, _) = started(&state, &rippling, &elsewhere, &workspace, "omar")
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = scheduled(&state, &rippling, &elsewhere, &workspace, "omar", true)
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let mut tx = pool.begin().await.unwrap();
+    assert!(claim_now(&mut tx, &workspace).await.unwrap().is_some());
+    tx.commit().await.unwrap();
+    let (status, error) = started(&state, &rippling, &operator, &workspace, "omar")
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "rippling_run_in_progress");
+    assert_eq!(fake.hits("/workers/?limit=100"), 0);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM access_events WHERE workspace_id = $1
+               AND kind IN ('rippling_collected', 'rippling_schedule_configured')",
+            &workspace
+        )
+        .await,
+        0
+    );
+}
+
+/// No scheduled run starts until an operator enables the schedule. Enabled, it is due at once
+/// and one claim holds it; disabled, nothing is due. An interval outside 1 to 168 hours is
+/// refused, and a disconnected connector cannot be turned on.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_schedule_is_off_until_an_operator_enables_it() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    let fake = FakeRippling::start().await;
+    let (_directory, file) = token_file();
+    let rippling = Some(Config::fixture(
+        &workspace,
+        fake.origin.clone(),
+        file,
+        parameters(),
+    ));
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+    for hours in [0, 169] {
+        let (status, error) = scheduled_every(
+            &state, &rippling, &operator, &workspace, "priya", hours, true,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{hours}");
+        assert_eq!(error["error"], "invalid_schedule_interval");
+    }
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+    let (_, on) = scheduled_every(&state, &rippling, &operator, &workspace, "priya", 6, true)
+        .await
+        .unwrap();
+    assert_eq!(on["schedule"], json!({"enabled": true, "intervalHours": 6}));
+    assert!(on["nextRunAt"].is_string());
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_some());
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+    let (_, off) = scheduled_every(&state, &rippling, &operator, &workspace, "priya", 6, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        off["schedule"],
+        json!({"enabled": false, "intervalHours": 6})
+    );
+    assert_eq!(off["nextRunAt"], Value::Null);
+    sqlx::query("UPDATE rippling_check_schedules SET lease_until = NULL WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at,
+              updated_by_member_id)
+         VALUES ($1, 'rippling', ARRAY['rippling'], 'priya', statement_timestamp(), 'priya')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, error) = scheduled(&state, &rippling, &operator, &workspace, "priya", true)
+        .await
+        .unwrap_err();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "connector_disconnected");
+    let (_, connection) = shown(&state, &rippling, &operator).await.unwrap();
+    assert_eq!(connection["disconnected"], true);
+    assert_eq!(connection["nextRunAt"], Value::Null);
 }

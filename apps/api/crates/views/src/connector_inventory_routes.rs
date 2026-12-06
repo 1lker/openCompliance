@@ -213,11 +213,12 @@ fn bootstraps(
             secret_problem: None,
         });
     }
-    // The token reads one Rippling company, which no setting names.
+    // The token reads one Rippling company, which no setting names: the resource is the target
+    // its checks name.
     if let Some(config) = rippling::routes::configured_for(rippling, workspace) {
         items.push(Bootstrap {
             provider: Provider::Rippling,
-            resources: Vec::new(),
+            resources: vec![rippling::rules::TARGET.to_owned()],
             selected_by_id: false,
             secret: SecretReference::file(config.token_file()),
             runtime_changes: false,

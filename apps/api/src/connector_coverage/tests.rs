@@ -1443,6 +1443,100 @@ async fn an_okta_test_counts_only_for_the_org_the_deployment_reads() {
     assert_eq!(test_of(&view, "okta", rule.id)["covers"], true);
 }
 
+/// A complete result of the Rippling test, as a run records it.
+async fn record_rippling_result(pool: &sqlx::PgPool, workspace: &str, outcome: Outcome) {
+    let now = Utc::now();
+    let rule = crate::rippling::rules::RULE;
+    let result = CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: crate::rippling::rules::TARGET.to_owned(),
+                name: "Rippling".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["devices".to_owned(), "workers".to_owned()],
+                window_from: None,
+                as_of: now,
+                collector_version: "rippling-collector@1",
+                started_at: now,
+                finished_at: now,
+            },
+            coverage: Coverage::complete(),
+        },
+        outcome,
+        Vec::new(),
+        format!("{} for Rippling.", rule.title),
+    );
+    let mut tx = pool.begin().await.unwrap();
+    checks::record(&mut tx, workspace, &result).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The coverage a deployment that reads Rippling with `parameters` shows the operator.
+async fn rippling_coverage(
+    pool: &sqlx::PgPool,
+    operator: &str,
+    workspace: &str,
+    parameters: crate::rippling::rules::Parameters,
+) -> Value {
+    let config = crate::rippling::Config::fixture(
+        workspace,
+        url::Url::parse("https://rest.ripplingapis.example").unwrap(),
+        std::path::PathBuf::from("/run/secrets/rippling_token"),
+        parameters,
+    );
+    let deployment = app(pool, None).layer(axum::Extension(config));
+    let (status, view) = get(&deployment, ENDPOINT, operator).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    view
+}
+
+/// A Rippling run that read everything while a parameter was unset decided nothing, so the test
+/// covers no requirement until both parameters are set.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rippling_test_counts_only_once_both_parameters_are_set() {
+    use crate::rippling::rules::{Parameters, Platform};
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(
+        &pool,
+        &app(&pool, None),
+        &workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    record_health(&pool, &workspace, Provider::Rippling, HealthState::Verified).await;
+    record_rippling_result(&pool, &workspace, Outcome::InsufficientEvidence).await;
+    let rule = crate::rippling::rules::RULE.id;
+    let set = Parameters {
+        platforms: Some(vec![Platform::Macos]),
+        max_days_since_mdm_sync: Some(7),
+    };
+    for unset in [
+        Parameters::default(),
+        Parameters {
+            platforms: None,
+            ..set.clone()
+        },
+        Parameters {
+            max_days_since_mdm_sync: None,
+            ..set.clone()
+        },
+    ] {
+        let view = rippling_coverage(&pool, &operator, &workspace, unset.clone()).await;
+        assert_eq!(
+            test_of(&view, "rippling", rule)["covers"],
+            false,
+            "{unset:?}"
+        );
+    }
+    let view = rippling_coverage(&pool, &operator, &workspace, set).await;
+    assert_eq!(test_of(&view, "rippling", rule)["covers"], true);
+}
+
 /// The test catalog's entry for the Okta test as the list and the rule's own route serve it
 /// for `deployment`.
 async fn okta_catalog_entries(deployment: &axum::Router, operator: &str) -> [Value; 2] {
