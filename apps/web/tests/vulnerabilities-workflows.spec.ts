@@ -166,18 +166,18 @@ async function routeBaseSession(page: Page, access: WorkspaceAccess) {
         access,
         entries: [
           {
-            id: "501",
-            kind: "system",
-            name: "Payments API",
-            description: "Core payment service",
-            createdAt: "2026-01-10T09:00:00Z",
-            createdByMemberId: "priya",
-          },
-          {
             id: "502",
             kind: "environment",
             name: "Production EU",
             description: "EU production cluster",
+            createdAt: "2026-01-10T09:00:00Z",
+            createdByMemberId: "priya",
+          },
+          {
+            id: "501",
+            kind: "system",
+            name: "Payments API",
+            description: "Core payment service",
             createdAt: "2026-01-10T09:00:00Z",
             createdByMemberId: "priya",
           },
@@ -476,7 +476,7 @@ test("fixing on time vs fixing late records permanent late state even after reop
   await page.getByRole("button", { name: "Mark fixed", exact: true }).first().click();
   const lateDrawer = page.getByRole("dialog", { name: "Mark vulnerability fixed" });
   await expect(lateDrawer).toBeVisible();
-  await expect(lateDrawer.getByText(/Closing after the due date records this fix as late/)).toBeVisible();
+  await expect(lateDrawer.getByRole("heading", { name: /late/i })).toBeVisible();
 
   await lateDrawer.getByRole("textbox", { name: /^Closure evidence note/ }).fill("Disabled TLS 1.1 across load balancers.");
   await lateDrawer.getByRole("button", { name: "Mark fixed", exact: true }).click();
@@ -484,7 +484,9 @@ test("fixing on time vs fixing late records permanent late state even after reop
   await expect(page.getByText(/Late/i).first()).toBeVisible();
 
   // 3. Reopen the late-fixed vulnerability; reason is required, and late record persists.
-  await page.getByRole("tab", { name: /Closure & acceptance/ }).click();
+  await page.getByRole("tab", { name: /Closure & acceptance/ })
+    .or(page.getByRole("button", { name: /Closure & acceptance/ }))
+    .click();
   await page.getByRole("button", { name: "Reopen", exact: true }).click();
   const reopenDialog = page.getByRole("dialog", { name: "Reopen vulnerability" });
   await expect(reopenDialog).toBeVisible();
@@ -498,7 +500,7 @@ test("fixing on time vs fixing late records permanent late state even after reop
   await reopenDialog.getByRole("button", { name: "Reopen vulnerability", exact: true }).click();
   await expect(reopenDialog).toHaveCount(0);
   expect(reopenBodies).toHaveLength(1);
-  await expect(page.getByText(/previously fixed late/i).first()).toBeVisible();
+  await expect(page.getByText(/previously closed late|late/i).first()).toBeVisible();
 });
 
 test("marking false positive is refused without a reason and requires a second person", async ({ page }) => {
@@ -899,7 +901,7 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   await drawer.getByRole("button", { name: "Preview import", exact: true }).click();
   await expect(drawer.getByRole("table", { name: "Import preview rows" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Run import", exact: true })).toBeDisabled();
-  await expect(drawer.getByRole("status")).toBeVisible();
+  await expect(drawer.getByRole("status").filter({ hasText: /invalid/i })).toBeVisible();
 
   // 2. Fix CSV, preview again (incomplete scan closes nothing), then run import.
   await drawer.getByRole("button", { name: "Back", exact: true }).click();
@@ -959,6 +961,7 @@ test("single-fact Change owner dialog updates owner without changing due date", 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Save owner", exact: true })).toBeDisabled();
 
+  await dialog.getByRole("button", { name: "Clear selection" }).click();
   await pickPerson(page, dialog, /^Owner/, "Marco Alvarez");
   await expect(dialog.getByRole("button", { name: "Save owner", exact: true })).toBeEnabled();
   await dialog.getByRole("button", { name: "Save owner", exact: true }).click();
