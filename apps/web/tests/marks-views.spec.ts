@@ -73,9 +73,9 @@ for (const mode of modes) {
       await expectMarked(page.getByText("github.retired-branch-protection", { exact: true }), form.github);
 
       await page.goto("/?view=tests&rule=github.change-approval");
-      await expectMarked(page.getByRole("heading", { level: 2, name: "Change approval" }), form.github, "lg");
+      await expectMarked(page.getByRole("heading", { level: 1, name: "Change approval" }), form.github, "lg");
       await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-      await expectMarked(page.getByRole("heading", { level: 2, name: "Super admin 2-Step Verification" }), form.googleWorkspace, "lg");
+      await expectMarked(page.getByRole("heading", { level: 1, name: "Super admin 2-Step Verification" }), form.googleWorkspace, "lg");
     });
 
     test("each connector screen marks its title with the mark the manifest decides for it", async ({ page }) => {
@@ -148,7 +148,7 @@ for (const mode of modes) {
     test("a test record's mappings mark each requirement's framework", async ({ page }) => {
       await mockTestCatalog(page);
       await visit(page, mode, "/?view=tests&rule=github.change-approval");
-      await page.getByRole("button", { name: "Mappings", exact: true }).click();
+      await page.getByRole("button", { name: /^Mappings\b/ }).click();
       const requirements = page.getByRole("region", { name: "Requirements it can support" });
       for (const [name, expected] of [["SOC 2 Security (Common Criteria)", form.soc2], ["ISO/IEC 27001", form.iso27001]] as const) {
         const rows = requirements.getByText(name, { exact: true });

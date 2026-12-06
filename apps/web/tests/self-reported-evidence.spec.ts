@@ -317,6 +317,11 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
 
   await page.goto("/");
   const recent = page.getByRole("region", { name: "Recent checks", exact: true });
+  await expect(recent.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${passed.id}`);
+  await expect(recent.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${connector.id}`);
+  await expect(recent.getByRole("link", { name: new RegExp(`${connector.title}.*Self-reported`) })).toHaveCount(0);
   await expect(recent.getByRole("listitem").filter({ hasText: passed.title })).toContainText("Self-reported");
   await expect(recent.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");
 
@@ -324,6 +329,34 @@ test("the Evidence list and Home recent checks say a check was self-reported", a
   const table = page.getByRole("table", { name: "Checks", exact: true });
   await expect(table.getByRole("button", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true })).toContainText("Self-reported");
   await expect(table.getByRole("button", { name: `${connector.title} ${connector.repository}`, exact: true })).not.toContainText("Self-reported");
+});
+
+test("operator Home Recent checks puts Self-reported in a pushed custom-rule link's accessible name, and not on a connector check", async ({ page }) => {
+  const passed = { ...scripted, status: "passed" } satisfies Check;
+  const checks = [summaryOf(passed), summaryOf(connector)];
+  const none = { total: 0, items: [], nextCursor: null };
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await signIn(page, operator);
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: {
+      access: operator, total: 2, passed: 2, failed: 0, insufficientEvidence: 0, repositoryCount: 1, tenantCount: 0,
+      latestCheckedAt: passed.checkedAt, recentChecks: checks,
+    },
+  }));
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: operator, asOf: "2026-12-06T09:00:00Z", dueSoonDays: 7, asked: ["failed_check"],
+      groups: { overdue: none, dueSoon: none, upcoming: none, waiting: none, noDate: none },
+    },
+  }));
+
+  await page.goto("/");
+  const recent = page.getByRole("region", { name: "Recent checks", exact: true });
+  await expect(recent.getByRole("link", { name: `${passed.title} ${passed.repository} Self-reported`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${passed.id}`);
+  await expect(recent.getByRole("link", { name: `${connector.title} ${connector.repository}`, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${connector.id}`);
+  await expect(recent.getByRole("link", { name: new RegExp(`${connector.title}.*Self-reported`) })).toHaveCount(0);
 });
 
 const coverageCases = [

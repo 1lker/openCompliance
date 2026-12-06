@@ -4,29 +4,9 @@
       "count": 1
     }
   },
-  "src/activity/WorkspaceActivity.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "src/appearance.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/applicability-statements/ApplicabilityStatements.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/applicability-statements/StatementControlCatalog.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/applicability-statements/StatementControlList.tsx": {
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "src/controls/ExactControlPicker.tsx": {
@@ -37,26 +17,6 @@
   "src/evidence/FocusedCheckException.tsx": {
     "no-restricted-syntax": {
       "count": 1
-    }
-  },
-  "src/members/MemberTable.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/members/MembersView.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/members/OneTimeCodeDialog.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "src/policies/PolicyRevisionView.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "src/policy-acknowledgements/AssignedPolicies.tsx": {

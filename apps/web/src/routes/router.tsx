@@ -135,7 +135,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const applicabilityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["applicability-statements"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("peek", "statement"),
     ...screenOptions("applicability-statements", () => import("./screens/ApplicabilityStatementsScreen")),
   });
   const policiesRoute = createRoute({
@@ -273,13 +273,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const testsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tests,
-    validateSearch: searchParams("rule", "custom"),
+    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "page", "peek", "tab"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
   const connectorCoverageRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["connector-coverage"],
-    validateSearch: searchParams("connector"),
+    validateSearch: searchParams("connector", "peek"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
   const unknownPathRoute = createRoute({
