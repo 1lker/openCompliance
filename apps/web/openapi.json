@@ -17143,6 +17143,624 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/migrations": {
+      "get": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "listPlatformMigrations",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size from 1 to 100. Defaults to 30.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Past platform migrations in the workspace, newest first, with upload and evidence store limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationImportPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Migrations unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Migrations could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "runPlatformMigration",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this migration request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourcePlatform",
+            "in": "query",
+            "description": "Source compliance platform (ciso_assistant)",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MigrationSourcePlatform"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodFrom",
+            "in": "query",
+            "description": "First included UTC date of an operating observation period",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "periodUntil",
+            "in": "query",
+            "description": "First excluded UTC date of an operating observation period",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "asOfOn",
+            "in": "query",
+            "description": "Point-in-time UTC cutoff",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "defaultClassification",
+            "in": "query",
+            "description": "Classification assigned to imported evidence documents; defaults to confidential",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          },
+          {
+            "name": "defaultNextReviewOn",
+            "in": "query",
+            "description": "Next review date assigned to imported controls; defaults to today UTC",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "includeOutsidePeriodEvidence",
+            "in": "query",
+            "description": "Whether evidence outside the observation period is still imported; defaults to false",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "expectedArchiveDigest",
+            "in": "query",
+            "description": "Optional sha256:<64-hex> digest from preview; import is refused with 409 if the archive changed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "content": {
+            "application/gzip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Identical archive and options (or exact requestId) were already imported; returns the persisted report with zero duplicate records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationReportResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Migration completed and persisted report recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters, empty archive, or malformed/unsafe archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace or migrations unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused with different inputs, or archive digest differs from preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Archive exceeds the upload or bounded decompression size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Migration could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is required for evidence files in this archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/preview": {
+      "post": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "previewPlatformMigration",
+        "parameters": [
+          {
+            "name": "sourcePlatform",
+            "in": "query",
+            "description": "Source compliance platform (ciso_assistant)",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MigrationSourcePlatform"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original archive file name for display",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodFrom",
+            "in": "query",
+            "description": "First included UTC date of an operating observation period; requires periodUntil, not with asOfOn",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "periodUntil",
+            "in": "query",
+            "description": "First excluded UTC date of an operating observation period; requires periodFrom, not with asOfOn",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "asOfOn",
+            "in": "query",
+            "description": "Point-in-time UTC cutoff (evidence dated on or before this date); not with periodFrom/periodUntil",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "defaultClassification",
+            "in": "query",
+            "description": "Classification assigned to imported evidence documents; defaults to confidential",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          },
+          {
+            "name": "defaultNextReviewOn",
+            "in": "query",
+            "description": "Next review date assigned to imported controls; defaults to today UTC",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "includeOutsidePeriodEvidence",
+            "in": "query",
+            "description": "Whether evidence dated outside the observation period would still be imported; defaults to false",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full",
+          "content": {
+            "application/gzip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dry-run preview naming preserved records, missing links, unsupported fields and files, outside-period evidence, and provenance-only items; zero mutations performed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid options, empty archive, or malformed/unsafe CISO Assistant archive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Migrations unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Archive exceeds the upload or bounded decompression size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Preview could not be computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/migrations/{id}": {
+      "get": {
+        "tags": [
+          "platform_migration::routes"
+        ],
+        "operationId": "getPlatformMigration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Migration import ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum sourceLinks and unresolvedItems per page (1 to 500, default 200)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "afterLinkId",
+            "in": "query",
+            "description": "Use nextAfterLinkId from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterUnresolvedId",
+            "in": "query",
+            "description": "Use nextAfterUnresolvedId from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisted post-import report linking migrated records to source IDs and giving the reason for every unresolved item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid migration ID, limit, or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Migration import not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Migration report could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/my-work": {
       "get": {
         "tags": [
@@ -32993,6 +33611,13 @@
                   }
                 ]
               },
+              "externalCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional external control code preserved from a platform migration."
+              },
               "id": {
                 "type": "string"
               },
@@ -42862,6 +43487,735 @@
                 "description": "Null once the member is deactivated."
               }
             ]
+          }
+        }
+      },
+      "MigrationCounts": {
+        "type": "object",
+        "description": "Record counts shared by previews and persisted import reports.",
+        "required": [
+          "controlsCreated",
+          "controlsReused",
+          "evidenceDocumentsCreated",
+          "evidenceDocumentsReused",
+          "evidenceVersionsCreated",
+          "evidenceVersionsReused",
+          "controlDocumentPinsCreated",
+          "controlDocumentPinsReused",
+          "policiesCreated",
+          "policiesReused",
+          "requirementMappingsCreated",
+          "requirementMappingsReused",
+          "policyControlLinksCreated",
+          "policyControlLinksReused",
+          "missingLinks",
+          "unsupportedItems",
+          "outsidePeriodEvidence",
+          "provenanceOnlyItems"
+        ],
+        "properties": {
+          "controlDocumentPinsCreated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "controlDocumentPinsReused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "controlsCreated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "controlsReused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidenceDocumentsCreated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidenceDocumentsReused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidenceVersionsCreated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidenceVersionsReused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missingLinks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outsidePeriodEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policiesCreated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policiesReused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyControlLinksCreated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyControlLinksReused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provenanceOnlyItems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requirementMappingsCreated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requirementMappingsReused": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unsupportedItems": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MigrationFindingCategory": {
+        "type": "string",
+        "description": "Category of an unresolved or provenance-only migration finding.",
+        "enum": [
+          "missing_link",
+          "unsupported_field",
+          "unsupported_entity",
+          "outside_period",
+          "validation_rejected",
+          "no_inferred_pass"
+        ]
+      },
+      "MigrationFindingItem": {
+        "type": "object",
+        "description": "One finding raised in preview (missing link, unsupported field/file/entity, outside period,\nor no-inferred-pass provenance item).",
+        "required": [
+          "sourceEntityType",
+          "sourceId",
+          "sourceLabel",
+          "category",
+          "reasonCode",
+          "detail",
+          "governingDate",
+          "frameworkKey"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/MigrationFindingCategory"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "frameworkKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "governingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "sourceEntityType": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          }
+        }
+      },
+      "MigrationImportPage": {
+        "type": "object",
+        "description": "Paged list of past migrations in the workspace (`GET /api/migrations`).",
+        "required": [
+          "access",
+          "documentStorageAvailable",
+          "maxArchiveBytes",
+          "maxEvidenceFileBytes",
+          "allowedEvidenceTypes",
+          "imports",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "allowedEvidenceTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "documentStorageAvailable": {
+            "type": "boolean"
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationImportSummary"
+            }
+          },
+          "maxArchiveBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxEvidenceFileBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MigrationImportStatus": {
+        "type": "string",
+        "description": "Persisted import run status.",
+        "enum": [
+          "completed"
+        ]
+      },
+      "MigrationImportSummary": {
+        "type": "object",
+        "description": "Summary of one persisted platform migration run.",
+        "required": [
+          "id",
+          "sourcePlatform",
+          "sourceWorkspaceId",
+          "sourceWorkspaceName",
+          "archiveFileName",
+          "archiveDigest",
+          "observationPeriod",
+          "includeOutsidePeriodEvidence",
+          "defaultClassification",
+          "defaultNextReviewOn",
+          "status",
+          "importedAt",
+          "importedByMemberId",
+          "importedBy",
+          "counts"
+        ],
+        "properties": {
+          "archiveDigest": {
+            "type": "string",
+            "description": "SHA-256 of the imported archive prefixed with `sha256:`."
+          },
+          "archiveFileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MigrationCounts"
+          },
+          "defaultClassification": {
+            "$ref": "#/components/schemas/Classification"
+          },
+          "defaultNextReviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "importedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "importedByMemberId": {
+            "type": "string"
+          },
+          "includeOutsidePeriodEvidence": {
+            "type": "boolean"
+          },
+          "observationPeriod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MigrationObservationPeriod"
+              }
+            ]
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          },
+          "sourceWorkspaceId": {
+            "type": "string"
+          },
+          "sourceWorkspaceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/MigrationImportStatus"
+          }
+        }
+      },
+      "MigrationLinkDisposition": {
+        "type": "string",
+        "description": "Whether a persisted link in a migration report was created or reused by that import run.",
+        "enum": [
+          "created",
+          "reused"
+        ]
+      },
+      "MigrationObservationPeriod": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Half-open UTC date interval `[periodFrom, periodUntil)`.",
+            "required": [
+              "periodFrom",
+              "periodUntil",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "period"
+                ]
+              },
+              "periodFrom": {
+                "type": "string",
+                "format": "date"
+              },
+              "periodUntil": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Point-in-time UTC cutoff `<= asOfOn`.",
+            "required": [
+              "asOfOn",
+              "kind"
+            ],
+            "properties": {
+              "asOfOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "as_of"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Selected observation period applied to migrated evidence dates using `EvidenceWindow` semantics."
+      },
+      "MigrationPreviewPreservedItem": {
+        "type": "object",
+        "description": "One record or link that will be preserved during migration preview.",
+        "required": [
+          "sourceEntityType",
+          "sourceId",
+          "sourceVersion",
+          "sourceCode",
+          "label",
+          "targetEntityType",
+          "action",
+          "existingTargetId",
+          "governingDate",
+          "contentDigest",
+          "detail",
+          "frameworkKey"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/MigrationRecordAction"
+          },
+          "contentDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "existingTargetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frameworkKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "governingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "label": {
+            "type": "string"
+          },
+          "sourceCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceEntityType": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetEntityType": {
+            "type": "string"
+          }
+        }
+      },
+      "MigrationPreviewResponse": {
+        "type": "object",
+        "description": "Dry-run preview returned by `POST /api/migrations/preview`.",
+        "required": [
+          "access",
+          "sourcePlatform",
+          "sourceWorkspaceId",
+          "sourceWorkspaceName",
+          "archiveFileName",
+          "archiveDigest",
+          "alreadyImported",
+          "existingImportId",
+          "observationPeriod",
+          "includeOutsidePeriodEvidence",
+          "defaultClassification",
+          "defaultNextReviewOn",
+          "counts",
+          "preservedRecords",
+          "missingLinks",
+          "unsupportedItems",
+          "outsidePeriodEvidence",
+          "provenanceOnlyItems"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "alreadyImported": {
+            "type": "boolean"
+          },
+          "archiveDigest": {
+            "type": "string",
+            "description": "SHA-256 of the uploaded archive prefixed with `sha256:`."
+          },
+          "archiveFileName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MigrationCounts"
+          },
+          "defaultClassification": {
+            "$ref": "#/components/schemas/Classification"
+          },
+          "defaultNextReviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "existingImportId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "includeOutsidePeriodEvidence": {
+            "type": "boolean"
+          },
+          "missingLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationFindingItem"
+            }
+          },
+          "observationPeriod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MigrationObservationPeriod"
+              }
+            ]
+          },
+          "outsidePeriodEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationFindingItem"
+            }
+          },
+          "preservedRecords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationPreviewPreservedItem"
+            }
+          },
+          "provenanceOnlyItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationFindingItem"
+            }
+          },
+          "sourcePlatform": {
+            "$ref": "#/components/schemas/MigrationSourcePlatform"
+          },
+          "sourceWorkspaceId": {
+            "type": "string"
+          },
+          "sourceWorkspaceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unsupportedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationFindingItem"
+            }
+          }
+        }
+      },
+      "MigrationRecordAction": {
+        "type": "string",
+        "description": "Whether a preserved item will be newly created or reused from an earlier import.",
+        "enum": [
+          "create",
+          "reuse"
+        ]
+      },
+      "MigrationReportResponse": {
+        "type": "object",
+        "description": "Persisted post-import report (`POST /api/migrations` and `GET /api/migrations/{id}`).",
+        "required": [
+          "access",
+          "alreadyImported",
+          "import",
+          "sourceLinks",
+          "nextAfterLinkId",
+          "unresolvedItems",
+          "nextAfterUnresolvedId"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "alreadyImported": {
+            "type": "boolean"
+          },
+          "import": {
+            "$ref": "#/components/schemas/MigrationImportSummary"
+          },
+          "nextAfterLinkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextAfterUnresolvedId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationSourceLink"
+            }
+          },
+          "unresolvedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationUnresolvedItem"
+            }
+          }
+        }
+      },
+      "MigrationSourceLink": {
+        "type": "object",
+        "description": "One migrated record link in a persisted post-import report.",
+        "required": [
+          "id",
+          "sourceEntityType",
+          "sourceId",
+          "sourceVersion",
+          "sourceCode",
+          "sourceLabel",
+          "targetEntityType",
+          "targetId",
+          "targetVersionOrRevision",
+          "contentDigest",
+          "disposition",
+          "frameworkKey"
+        ],
+        "properties": {
+          "contentDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disposition": {
+            "$ref": "#/components/schemas/MigrationLinkDisposition"
+          },
+          "frameworkKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "sourceCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceEntityType": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "sourceVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetEntityType": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetVersionOrRevision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MigrationSourcePlatform": {
+        "type": "string",
+        "description": "Supported source platform for migration imports.",
+        "enum": [
+          "ciso_assistant"
+        ]
+      },
+      "MigrationUnresolvedItem": {
+        "type": "object",
+        "description": "One unresolved or provenance-only item in a persisted post-import report.",
+        "required": [
+          "id",
+          "sourceEntityType",
+          "sourceId",
+          "sourceLabel",
+          "category",
+          "reasonCode",
+          "detail",
+          "governingDate",
+          "frameworkKey"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/MigrationFindingCategory"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "frameworkKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "governingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "sourceEntityType": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
           }
         }
       },
