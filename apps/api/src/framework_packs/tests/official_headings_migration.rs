@@ -738,7 +738,10 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
 
     let outcome = futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(body)).await;
     pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+    // Drop without WITH (FORCE): a non-superuser role with CREATEDB fails with 42501 if
+    // WITH (FORCE) tries to terminate an autovacuum worker, whereas plain DROP DATABASE lets
+    // PostgreSQL cancel autovacuum internally after `pool.close().await`.
+    sqlx::query(&format!("DROP DATABASE {name}"))
         .execute(&base)
         .await
         .unwrap();
