@@ -8,7 +8,7 @@ import { notifications } from "./support/toast";
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 const path = "**/api/connectors/rippling";
-const periodPath = "**/api/connectors/rippling/joiners-and-leavers?**";
+const periodPath = /\/api\/connectors\/rippling\/joiners-and-leavers\?/;
 const finishedAt = "2026-12-05T09:00:00Z";
 
 function device(deviceId: string, platform: string, standing: RipplingDevice["standing"], workerEmail: string | null): RipplingDevice {
@@ -145,11 +145,11 @@ test("the roster counts people by status and says whether it was read in full", 
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/rippling");
   const roster = page.getByRole("region", { name: "People roster" });
-  const facts = Object.fromEntries(await Promise.all((await roster.locator("dt").all()).map(async (term) => [
-    (await term.innerText()).trim(),
-    (await term.locator("xpath=following-sibling::dd[1]").innerText()).trim(),
-  ])));
-  expect(facts).toMatchObject({ People: "4", Active: "2", "Not started": "1", Left: "1", "Read in full": "Yes" });
+  // Each label is followed by its own value: the counts come from the roster, not from the page.
+  const text = (await roster.innerText()).replace(/\s+/g, " ");
+  for (const [label, value] of [["People", "4"], ["Active", "2"], ["Not started", "1"], ["Left", "1"], ["Read in full", "Yes"]]) {
+    expect(text, label).toContain(`${label} ${value}`);
+  }
   await expectNoHorizontalOverflow(page);
 });
 

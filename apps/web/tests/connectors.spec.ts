@@ -12,11 +12,13 @@ type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
 type GoogleCloud = components["schemas"]["GoogleCloudConnection"];
 type Slack = components["schemas"]["SlackConnection"];
 type EmailDomains = components["schemas"]["EmailDomains"];
+type Rippling = components["schemas"]["RipplingConnection"];
 
 const inventoryPath = /\/api\/connectors\/inventory$/;
 const googleCloudPath = /\/api\/connectors\/google-cloud$/;
 const slackPath = /\/api\/connectors\/slack$/;
 const emailDomainsPath = /\/api\/email-domains$/;
+const ripplingPath = /\/api\/connectors\/rippling$/;
 
 /** Every connector the API contract names; the Connectors page lists each one. */
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
@@ -134,8 +136,13 @@ const listedEmailDomains = (complete: boolean): EmailDomains => ({
 });
 
 /** What each connector the inventory does not report on reads on its own screen. */
-type OwnReads = { googleCloud: GoogleCloud; slack: Slack; emailDomains: EmailDomains };
-const ownDefaults: OwnReads = { googleCloud: googleCloudOff, slack: slackOff, emailDomains: noEmailDomains };
+const ripplingOff: Rippling = {
+  access: operator, configured: false, health: "not_configured", disconnected: false, schedule: null, nextRunAt: null,
+  running: false, scopes: [], parameters: { platforms: null, maxDaysSinceMdmSync: null }, latestRun: null, roster: null,
+};
+
+type OwnReads = { googleCloud: GoogleCloud; slack: Slack; emailDomains: EmailDomains; rippling: Rippling };
+const ownDefaults: OwnReads = { googleCloud: googleCloudOff, slack: slackOff, emailDomains: noEmailDomains, rippling: ripplingOff };
 
 const lostAccess: ResourceCheck[] = [
   { resource: "northwind/payments-api", reachable: true, problem: null, missingPermissions: [] },
@@ -160,6 +167,7 @@ async function routeOwnReads(page: Page, own: Partial<OwnReads> = {}) {
   await page.route(googleCloudPath, (route) => route.fulfill({ json: reads.googleCloud }));
   await page.route(slackPath, (route) => route.fulfill({ json: reads.slack }));
   await page.route(emailDomainsPath, (route) => route.fulfill({ json: reads.emailDomains }));
+  await page.route(ripplingPath, (route) => route.fulfill({ json: reads.rippling }));
 }
 
 async function openNavigation(page: Page): Promise<Locator> {
@@ -571,7 +579,7 @@ for (const [who, access] of withoutAdministration) {
   test(`${who} is offered no Connectors, and none of its connectors is read for them`, { tag: "@matrix" }, async ({ page }) => {
     await mockSession(page, access);
     const reads: string[] = [];
-    for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath]) {
+    for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath, ripplingPath]) {
       await page.route(path, (route) => {
         reads.push(new URL(route.request().url()).pathname);
         return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
@@ -806,7 +814,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   const demoOperator = { workspaceId: "demo", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
   await mockSession(page, demoOperator);
   let privateReads = 0;
-  for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath]) {
+  for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath, ripplingPath]) {
     await page.route(path, (route) => {
       privateReads += 1;
       return route.fulfill({ status: 404, json: { error: "not_found" } });
