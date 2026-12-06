@@ -445,7 +445,8 @@ test("a missing list whose readiness cannot be read shows the requirements inste
   await expect(page.getByRole("tree")).toBeVisible();
 });
 
-test("a requirement whose controls are all excluded is not applicable and not counted", async ({ page }) => {
+/** ISO with A.5.9's only control excluded in the Statement of Applicability, so A.5.9 is not counted. */
+async function openExcludedIso(page: Page) {
   const view = judgedGaps();
   for (const item of view.requirements) {
     if (item.identifier !== "A.5.9") continue;
@@ -455,8 +456,15 @@ test("a requirement whose controls are all excluded is not applicable and not co
   await openJudgedIso(page, () => ({ ...isoReadiness(), figure: { ...isoReadiness().figure, met: 0, applicable: 1, percent: 0, notMet: 1, notApplicable: 1 } }));
   await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) => route.fulfill({ json: view }));
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022");
-  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
-  await expect(readiness).toContainText(/\b1 not applicable\b/);
+}
+
+test("the readiness says how many requirements are not applicable and left out of the count", async ({ page }) => {
+  await openExcludedIso(page);
+  await expect(page.getByRole("region", { name: "Readiness", exact: true })).toContainText(/\b1 not applicable\b/);
+});
+
+test("a requirement whose controls are all excluded is not applicable, and its controls are not counted", async ({ page }) => {
+  await openExcludedIso(page);
   const excluded = page.getByRole("treeitem", { name: /A\.5\.9/ });
   await expect(excluded).toContainText("Not applicable");
   await excluded.click();
@@ -484,16 +492,21 @@ test("a part that counts nothing says so instead of listing nothing missing", as
   await expect(page.getByRole("region", { name: "Checks not passing" }).getByRole("heading", { name: "Nothing to count yet" })).toBeVisible();
 });
 
-test("each missing control and check shows its state, and a check opens in Evidence", async ({ page }) => {
+test("each missing control and check shows its state", async ({ page }) => {
   await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=controls");
   const controls = page.getByRole("region", { name: "Controls without current evidence" });
   await expect(controls.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) })).toContainText("Never provided");
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
   const checks = page.getByRole("region", { name: "Checks not passing" });
-  const row = checks.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) });
-  await expect(row.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(row.getByRole("link", { name: "Console users sign in with MFA" })).toHaveAttribute("href", /check=31/);
+  await expect(checks.getByRole("row").filter({ has: page.getByRole("link", { name: control.title }) }).getByText("Failed", { exact: true })).toBeVisible();
+});
+
+test("a check not passing opens in Evidence", async ({ page }) => {
+  await openJudgedIso(page);
+  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
+  await expect(page.getByRole("region", { name: "Checks not passing" }).getByRole("link", { name: "Console users sign in with MFA" }))
+    .toHaveAttribute("href", /check=31/);
 });
 
 test("the open missing list marks its readiness link current", { tag: "@matrix" }, async ({ page }) => {
@@ -561,18 +574,19 @@ function keepsItsLine(link: Locator) {
   });
 }
 
-test("a narrow missing-list row is three layers at most, its links keeping their lines", { tag: "@matrix" }, async ({ page }) => {
+test("a narrow missing-list row is three layers at most", { tag: "@matrix" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "Wider screens show the lists as tables");
   await openJudgedIso(page);
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=checks");
-  const checks = page.getByRole("region", { name: "Checks not passing" });
-  const check = checks.getByRole("link", { name: "Console users sign in with MFA" });
-  expect(await layers(check, checks.getByRole("link", { name: "A.5.15" }))).toBeLessThanOrEqual(3);
+  for (const [part, name] of [["checks", "Checks not passing"], ["controls", "Controls without current evidence"]]) {
+    await page.goto(`/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=${part}`);
+    const list = page.getByRole("region", { name });
+    expect(await layers(list.getByRole("link", { name: control.title }), list.getByRole("link", { name: "A.5.15" }))).toBeLessThanOrEqual(3);
+  }
+});
 
-  await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=controls");
-  const controls = page.getByRole("region", { name: "Controls without current evidence" });
-  expect(await layers(controls.getByRole("link", { name: control.title }), controls.getByRole("link", { name: "A.5.15" }))).toBeLessThanOrEqual(3);
-
+test("a narrow requirements not met row keeps its link on its line", { tag: "@matrix" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 640, "The touch-target height applies below 640 px");
+  await openJudgedIso(page);
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&missing=requirements");
   const requirement = page.getByRole("region", { name: "Requirements not met" }).getByRole("link", { name: /A\.5\.15/ });
   await expect(requirement).toBeVisible();
