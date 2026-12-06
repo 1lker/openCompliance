@@ -1254,7 +1254,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
   await expect(history.getByText("Fix sent back", { exact: true })).toBeVisible();
   await expect(history.getByText(sendBackReason, { exact: true })).toBeVisible();
   await expect(history).toContainText("TLS ingress config and curl check (v2)");
-  await expect(history.getByRole("link", { name: "TLS ingress config and curl check" })).toBeVisible();
+  await expect(history.getByRole("link", { name: "TLS ingress config and curl check" }).first()).toHaveAttribute("href", /document=72/);
 
   // 4. Assignee records a new fix after send-back.
   activeAccess = assigneeAccess;
