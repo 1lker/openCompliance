@@ -292,7 +292,11 @@ fn excluding(ids: &[&str]) -> Parameters {
     Parameters::new(ids.iter().map(ToString::to_string).collect()).unwrap()
 }
 
-/// The `(framework, code)` pairs the test catalog lists for `rule`.
+/// The frameworks whose codes these tests pin. The library maps the same controls to every shipped pack, so a
+/// newly shipped pack would otherwise change the exact lists below.
+const PINNED_FRAMEWORKS: [&str; 3] = ["aicpa-soc2-security", "iso-iec-27001", "eu-gdpr"];
+
+/// The `(framework, code)` pairs of `PINNED_FRAMEWORKS` that the test catalog lists for `rule`.
 async fn mapped_codes(setup: &Setup, rule: &str) -> Vec<(String, String)> {
     let (status, catalog) = setup
         .client
@@ -315,6 +319,7 @@ async fn mapped_codes(setup: &Setup, rule: &str) -> Vec<(String, String)> {
                 requirement["identifier"].as_str().unwrap().to_owned(),
             )
         })
+        .filter(|(framework, _)| PINNED_FRAMEWORKS.contains(&framework.as_str()))
         .collect();
     codes.sort();
     codes
