@@ -142,6 +142,20 @@ async function mockWorkspace(page: Page, scoped: ControlEvidenceReadiness = read
   await page.route(`**/api/controls/${accessReview.id}/revisions*`, (route) =>
     route.fulfill({ json: { access: actor, revisions: [accessReview], nextBefore: null } }));
   await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => route.fulfill({ json: periods }));
+  await page.route(`**/api/controls/${accessReview.id}/evidence-items*`, (route) =>
+    route.fulfill({ json: { access: actor, items: [], nextAfter: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/evidence-items/library-changes*`, (route) =>
+    route.fulfill({ json: { access: actor, version: 1, changes: [] } }));
+  await page.route(`**/api/controls/${accessReview.id}/evidence-links*`, (route) =>
+    route.fulfill({ json: { access: actor, links: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/evidence-requests*`, (route) =>
+    route.fulfill({ json: { access: actor, requests: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/manual-evidence*`, (route) =>
+    route.fulfill({ json: { access: actor, evidence: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/document-pins*`, (route) =>
+    route.fulfill({ json: { access: actor, pins: [], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/prowler-evidence*`, (route) =>
+    route.fulfill({ json: { access: actor, evidence: [], configuredAccountId: null, nextBefore: null } }));
 }
 
 async function capture(page: Page, name: string) {

@@ -62,7 +62,7 @@ test.describe("the approval example", () => {
     test(`${role}: no screen prints a long digest, a time with seconds or an ISO date`, { tag: "@matrix" }, async ({ page }) => {
       await page.goto("/");
       const chooser = page.getByRole("region", { name: "Example workspace" });
-      await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
+      await chooser.getByRole("button", { name: new RegExp(`· ${role}`) }).click();
       // The role's start screen is a path of its own (/my-work for every role but the operator).
       await expect(chooser).toHaveCount(0);
       await page.waitForURL((url) => url.pathname === startHref({ workspaceId: "approval-example", memberId: `example-${roleKeys[role]}`, role: roleKeys[role] }));

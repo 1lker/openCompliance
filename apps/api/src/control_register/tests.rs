@@ -96,6 +96,19 @@ pub(crate) async fn call(
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
+fn as_older_snapshot(control: &Value) -> Value {
+    let mut snapshot = control.clone();
+    snapshot["reviewState"] = Value::Null;
+    snapshot["freshness"] = Value::Null;
+    snapshot
+}
+
+fn without_changes(revision: &Value) -> Value {
+    let mut snapshot = revision.clone();
+    snapshot.as_object_mut().unwrap().remove("changes");
+    snapshot
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn control_definitions_preserve_scope_current_owner_and_idempotent_requests() {
@@ -431,7 +444,10 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
             Some(winning_body.clone())
         )
         .await,
-        (StatusCode::OK, winner.1.clone())
+        (
+            StatusCode::OK,
+            json!({"access": winner.1["access"], "control": as_older_snapshot(second)})
+        )
     );
     let mut mismatched_revision = winning_body.clone();
     mismatched_revision["expectedRevision"] = json!(3);
@@ -453,12 +469,29 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     );
     assert_eq!(
         call(&app, CONTROLS, Some(&primary), Some(original.clone())).await,
-        (StatusCode::OK, saved.clone())
+        (
+            StatusCode::OK,
+            json!({"access": saved["access"], "control": as_older_snapshot(first)})
+        )
     );
     let (_, listed) = call(&app, CONTROLS, Some(&primary), None).await;
     assert_eq!(listed["controls"], json!([third]));
     let (_, history) = call(&app, &path, Some(&primary), None).await;
-    assert_eq!(history["revisions"], json!([third, second, first]));
+    let history_controls: Vec<Value> = history["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(without_changes)
+        .collect();
+    assert_eq!(
+        history_controls,
+        vec![
+            third.clone(),
+            as_older_snapshot(second),
+            as_older_snapshot(first),
+        ]
+    );
+    assert_eq!(history["revisions"][2]["changes"], json!([]));
     assert!(history["nextBefore"].is_null());
 
     crate::members::codes::revoke(&pool, &workspace, "old-owner")
@@ -473,7 +506,10 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     let (status, inactive_create) =
         call(&app, CONTROLS, Some(&primary), Some(original.clone())).await;
     assert_eq!(status, StatusCode::OK, "{inactive_create}");
-    assert_eq!(inactive_create["control"], old["revisions"][1]);
+    assert_eq!(
+        inactive_create["control"],
+        without_changes(&old["revisions"][1])
+    );
     assert_eq!(
         call(
             &app,
@@ -511,9 +547,19 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
         None,
     )
     .await;
+    let older_controls: Vec<Value> = older["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(without_changes)
+        .collect();
     assert_eq!(
-        older["revisions"],
-        json!([third, old["revisions"][0], old["revisions"][1]])
+        older_controls,
+        vec![
+            as_older_snapshot(third),
+            without_changes(&old["revisions"][0]),
+            without_changes(&old["revisions"][1]),
+        ]
     );
     assert!(older["nextBefore"].is_null());
 }
@@ -851,9 +897,17 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     assert!(older["nextBefore"].is_null());
     let (_, control_history) = call(&app, &revisions, Some(&operator), None).await;
     assert_eq!(
-        control_history["revisions"],
-        json!([updated_control["control"], control["control"]])
+        control_history["revisions"][0]["freshness"]["state"],
+        "current"
     );
+    let mut latest_without_freshness = without_changes(&control_history["revisions"][0]);
+    latest_without_freshness["freshness"] = updated_control["control"]["freshness"].clone();
+    assert_eq!(latest_without_freshness, updated_control["control"]);
+    assert_eq!(
+        without_changes(&control_history["revisions"][1]),
+        as_older_snapshot(&control["control"])
+    );
+    assert_eq!(control_history["revisions"][1]["changes"], json!([]));
 
     let retained_evidence: Value = sqlx::query_scalar(
         "SELECT evidence FROM review_evidence_receipts
@@ -1181,3 +1235,4 @@ mod evidence_type;
 mod people_in_links;
 mod policy_links;
 mod policy_templates;
+mod register_and_history;

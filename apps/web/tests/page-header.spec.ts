@@ -341,7 +341,8 @@ test("the Vendors list places shell banners in the same order relative to the pa
     await page.goto(path);
     await expect(pageHeader(page).getByRole("heading", { level: 1 })).toBeVisible();
     const nav = await openNavigation(page);
-    await nav.getByRole("button", { name: "Sign out", exact: true }).click();
+    await nav.getByRole("button", { name: /^Operator\b/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
     if ((page.viewportSize()?.width ?? 0) < HEADER_ROW_MIN_WIDTH) {
       await page.keyboard.press("Escape");
       await expect(nav).toBeHidden();

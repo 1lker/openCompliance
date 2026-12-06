@@ -41,19 +41,30 @@ const replay: Reference = {
 
 async function mockWorkspace(page: Page, current = () => control, access: () => WorkspaceAccess = () => operator) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access() }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(requirementsPath, (route) => route.fulfill({ json: { access: access(), requirements: [], nextBefore: null } }));
-  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: access(), controls: [current(), other], nextBefore: null } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: { access: access(), controls: [current(), other], nextBefore: null } }));
+  await page.route("**/api/controls/12/revisions*", (route) => route.fulfill({ json: { access: access(), revisions: [current()], nextBefore: null } }));
+  await page.route("**/api/controls/13/revisions*", (route) => route.fulfill({ json: { access: access(), revisions: [other], nextBefore: null } }));
+  await page.route("**/api/controls/*/policies*", (route) => route.fulfill({ json: { access: access(), links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/scope-links*", (route) => route.fulfill({ json: { access: access(), links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/evidence-items*", (route) => route.fulfill({ json: { access: access(), items: [], nextAfter: null } }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) => route.fulfill({ json: { access: access(), version: 1, changes: [] } }));
+  await page.route("**/api/controls/*/evidence-links*", (route) => route.fulfill({ json: { access: access(), links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/evidence-requests*", (route) => route.fulfill({ json: { access: access(), requests: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/manual-evidence*", (route) => route.fulfill({ json: { access: access(), evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/document-pins*", (route) => route.fulfill({ json: { access: access(), pins: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/prowler-evidence*", (route) => route.fulfill({ json: { access: access(), evidence: [], configuredAccountId: null, nextBefore: null } }));
 }
 
-async function openReferences(page: Page) {
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View framework references" }).click();
+async function openMappingsTab(page: Page) {
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
   return page.getByRole("region", { name: "Framework references", exact: true });
 }
 
 async function addCitation(page: Page, section: Locator, framework: string, edition: string, code: string) {
   await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
-  const form = section.getByRole("region", { name: "Add framework reference", exact: true });
+  const form = page.getByRole("dialog", { name: "Add framework reference", exact: true });
   await form.getByRole("combobox", { name: "Framework" }).click();
   await page.getByRole("option", { name: framework, exact: true }).click();
   await form.getByRole("textbox", { name: /^Edition/ }).fill(edition);
@@ -87,10 +98,10 @@ test("loads citations lazily, retries canonical input and keeps the original map
     } });
   });
 
-  await page.goto("/?view=controls");
-  await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
+  await page.goto("/controls/12");
+  await expect(page.getByRole("heading", { level: 1, name: control.title, exact: true })).toBeVisible();
   expect(cursors).toHaveLength(0);
-  const section = await openReferences(page);
+  const section = await openMappingsTab(page);
   const list = section.getByRole("list", { name: "Control framework references", exact: true });
   await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
   await section.getByRole("button", { name: "Load older framework references" }).click();
@@ -104,11 +115,11 @@ test("loads citations lazily, retries canonical input and keeps the original map
   // The check belongs to the reference code, so it shows on that field and not in the form's error banner.
   await expect(form.getByRole("textbox", { name: /^Reference code/ })).toHaveAttribute("aria-invalid", "true");
   await expect(form.getByRole("textbox", { name: /^Edition/ })).not.toHaveAttribute("aria-invalid", "true");
-  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(form.locator('[role="alert"]:not([data-astryx-modal-live-region])')).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Reference code/ }).fill(" gv.oc-01 ");
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Could not save the framework reference.");
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save the framework reference." })).toBeVisible();
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("GV.OC-01");
   await submit.click();
   await expect(notifications(page).getByText("Framework reference already recorded.")).toBeVisible();
@@ -134,9 +145,11 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   const writes: Attach[] = [];
   let revisionReads = 0;
   let result: Reference | undefined;
-  await page.route("**/api/controls/12/revisions", (route) => {
+  await page.unroute("**/api/controls/12/revisions*");
+  await page.route("**/api/controls/12/revisions*", (route) => {
     revisionReads += 1;
-    return route.fulfill({ json: { access: operator, revisions: [{ ...control, revision: 3 }, control], nextBefore: null } });
+    const revisions = revisionReads === 1 ? [control] : [{ ...control, revision: 3 }, control];
+    return route.fulfill({ json: { access: operator, revisions, nextBefore: null } });
   });
   await page.route(referencesPath, (route) => {
     if (route.request().method() === "GET") {
@@ -149,19 +162,19 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
     return route.fulfill({ status: 201, json: { access: operator, reference: result } });
   });
 
-  await page.goto("/?view=controls");
-  const section = await openReferences(page);
+  await page.goto("/controls/12?tab=mappings");
+  const section = page.getByRole("region", { name: "Framework references", exact: true });
   let form = await addCitation(page, section, "CIS Controls", "V8-1", "4.1");
   await form.getByRole("button", { name: "Save framework reference" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(form).toHaveCount(0);
-  expect(revisionReads).toBe(0);
-  await page.getByRole("button", { name: "Hide framework references" }).click();
-  await page.getByRole("button", { name: "View framework references" }).click();
+  expect(revisionReads).toBe(1);
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Mappings", exact: true }).click();
   await expect(section.getByRole("button", { name: "Add framework reference", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
-  form = section.getByRole("region", { name: "Add framework reference", exact: true });
+  form = page.getByRole("dialog", { name: "Add framework reference", exact: true });
   await expect(form).toContainText("Control revision 3");
   await expect(form.getByRole("textbox", { name: /^Edition/ })).toBeEmpty();
   await expect(form.getByRole("textbox", { name: /^Reference code/ })).toBeEmpty();
@@ -177,7 +190,7 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await expect(current).toContainText("Edition v8-1");
   await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Control revision 1");
   expect(writes.map(({ expectedRevision }) => expectedRevision)).toEqual([2, 3]);
-  expect(revisionReads).toBe(1);
+  expect(revisionReads).toBe(2);
 });
 
 test("rejects an invalid successful receipt and an unreadable older page without retaining displayed citations", async ({ page }) => {
@@ -193,22 +206,22 @@ test("rejects an invalid successful receipt and an unreadable older page without
       : route.fulfill({ json: { access: operator, references: [replay], nextBefore: replay.id } });
   });
 
-  await page.goto("/?view=controls");
-  const section = await openReferences(page);
+  await page.goto("/controls/12?tab=mappings");
+  const section = page.getByRole("region", { name: "Framework references", exact: true });
   await expect(section.getByText(replay.referenceCode, { exact: true })).toBeVisible();
   const form = await addCitation(page, section, "SOC 2", "2017", "cc6.1");
   await form.getByRole("button", { name: "Save framework reference" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
   await expect(section).toHaveCount(0);
   await expect(page.getByText("unexpected-operator")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.goto("/controls/12?tab=mappings");
   await section.getByRole("button", { name: "Load older framework references" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable." })).toBeVisible();
   await expect(section).toHaveCount(0);
 });
 
-test("aborts a held control-specific read on selection change and blocks reviewer reads", async ({ page }) => {
+test("aborts a held control-specific read on tab switch and blocks reviewer reads", async ({ page }) => {
   let access: WorkspaceAccess = operator;
   await mockWorkspace(page, () => control, () => access);
   let release!: () => void;
@@ -222,18 +235,18 @@ test("aborts a held control-specific read on selection change and blocks reviewe
       await held;
       await route.fulfill({ json: { access: operator, references: [replay], nextBefore: null } });
     } catch {
-      // Control replacement can cancel the browser fetch.
+      // Tab switch can cancel the browser fetch.
     } finally {
       settles();
     }
   });
 
-  await page.goto("/?view=controls");
+  await page.goto("/controls/12");
   const request = page.waitForRequest(referencesPath);
-  const section = await openReferences(page);
+  const section = await openMappingsTab(page);
   try {
     await request;
-    await page.getByRole("button", { name: other.title, exact: true }).click();
+    await page.getByRole("button", { name: "Evidence", exact: true }).click();
     await expect(section).toHaveCount(0);
   } finally {
     release();
@@ -242,9 +255,9 @@ test("aborts a held control-specific read on selection change and blocks reviewe
   await expect(page.getByText(replay.referenceCode, { exact: true })).toHaveCount(0);
   const operatorReads = reads;
   access = { ...operator, role: "reviewer" };
-  await page.goto("/?view=controls");
+  await page.goto("/controls/12?tab=mappings");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "View framework references" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mappings", exact: true })).toHaveCount(0);
   expect(reads).toBe(operatorReads);
 });
 
@@ -253,8 +266,8 @@ test("lists a control mapped only to GDPR, which has no recorded citation", asyn
   await page.route(requirementsPath, (route) => route.fulfill({ json: { access: operator, requirements: [gdpr], nextBefore: null } }));
   await page.route(referencesPath, (route) => route.fulfill({ json: { access: operator, references: [], nextBefore: null } }));
 
-  await page.goto("/?view=controls");
-  const section = await openReferences(page);
+  await page.goto("/controls/12?tab=mappings");
+  const section = page.getByRole("region", { name: "Framework references", exact: true });
   const list = section.getByRole("list", { name: "Control framework references", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(1);
   const row = list.getByRole("listitem").filter({ hasText: "GDPR" });
@@ -262,7 +275,7 @@ test("lists a control mapped only to GDPR, which has no recorded citation", asyn
   await expect(row).toContainText("Security of processing");
   await expect(row).toContainText("Edition 2016-679");
   await expect(row.locator('time[datetime="2026-12-03T20:23:13Z"]')).toBeVisible();
-  await expect(section.getByText("No framework references recorded.")).toHaveCount(0);
+  await expect(section.getByText("No framework references recorded")).toHaveCount(0);
 });
 
 test("lists every pack requirement across pages with its framework and shows a recorded citation only once", { tag: "@matrix" }, async ({ page }) => {
@@ -285,8 +298,8 @@ test("lists every pack requirement across pages with its framework and shows a r
     json: { access: operator, references: [replay, coveredCitation], nextBefore: null },
   }));
 
-  await page.goto("/?view=controls");
-  const section = await openReferences(page);
+  await page.goto("/controls/12?tab=mappings");
+  const section = page.getByRole("region", { name: "Framework references", exact: true });
   const list = section.getByRole("list", { name: "Control framework references", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(6);
   expect(cursors).toEqual([null, "40"]);
@@ -320,8 +333,8 @@ test("keeps recorded citations when the requirements cannot be read, and retries
     : route.fulfill({ json: { access: operator, requirements: [gdpr], nextBefore: null } }));
   await page.route(referencesPath, (route) => route.fulfill({ json: { access: operator, references: [replay], nextBefore: null } }));
 
-  await page.goto("/?view=controls");
-  const section = await openReferences(page);
+  await page.goto("/controls/12?tab=mappings");
+  const section = page.getByRole("region", { name: "Framework references", exact: true });
   const list = section.getByRole("list", { name: "Control framework references", exact: true });
   await expect(section.getByRole("alert").filter({ hasText: "Could not load framework requirements." })).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
