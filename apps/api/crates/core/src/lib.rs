@@ -1,8 +1,9 @@
-//! The shared base of the API: state and errors, access and the route guard mechanism, people,
-//! paging, sign-in, the evidence store, settings and limits. It uses no feature crate.
+//! The shared base of the API: state and errors, access and the route guard mechanism, API
+//! tokens, people, paging, sign-in, the evidence store, settings and limits. It uses no feature crate.
 
 pub mod access;
 pub mod api_core;
+pub mod api_tokens;
 pub mod capabilities;
 pub mod config;
 pub mod evidence_store;
