@@ -2226,7 +2226,8 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
     let mut covering = std::collections::BTreeSet::new();
     for listed in email["tests"].as_array().unwrap() {
         let rule = listed["ruleId"].as_str().unwrap();
-        // Each email domain test lists exactly the requirements its research names.
+        // Each email domain test lists exactly the requirements of the active packs it maps to
+        // directly.
         let listed_codes: Vec<(String, String)> = listed["requirements"]
             .as_array()
             .unwrap()
@@ -2241,6 +2242,7 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
         let named: Vec<(String, String)> = direct
             .of(rule)
             .iter()
+            .filter(|supported| packs.contains(&(supported.framework, supported.edition)))
             .map(|supported| {
                 (
                     supported.framework.to_owned(),
@@ -2287,6 +2289,159 @@ async fn with_only_the_email_domain_connected_covered_counts_only_what_its_tests
         &test.operator,
         Method::GET,
         "/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements/CC1.1/control-tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let checking: Vec<&str> = listed["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|listed| listed["controls"][0]["controlId"] == control.as_str())
+        .map(|listed| listed["ruleId"].as_str().unwrap())
+        .collect();
+    for listed in email["tests"].as_array().unwrap() {
+        let rule = listed["ruleId"].as_str().unwrap();
+        assert!(checking.contains(&rule), "{rule}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn with_only_the_email_domain_connected_no_essential_eight_application_control_requirement_reads_covered()
+ {
+    const ESSENTIAL_EIGHT: &str = "au-essential-eight/2023-11-ism-2026.09.4";
+    let pack = format!("/api/framework-packs/shipped/{ESSENTIAL_EIGHT}");
+    let test = fixture(recorded_with(&[])).await;
+    activate_soc2(&test).await;
+    activate(&test, ESSENTIAL_EIGHT).await;
+    let (status, gaps) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        &format!("{pack}/requirements"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{gaps}");
+    let application_control: Vec<&str> = gaps["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|requirement| requirement["parent"] == "E8-AC")
+        .map(|requirement| requirement["identifier"].as_str().unwrap())
+        .collect();
+    assert!(
+        application_control.contains(&"ISM-0843"),
+        "{application_control:?}"
+    );
+
+    // The configuration management starter control names every email domain test. Mapped to
+    // application control on workstations, it puts those tests on that requirement, as the
+    // starter library's mappings once did.
+    let library = crate::control_register::starter_controls::library::require_valid().unwrap();
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/starter-controls/adoptions",
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "priya", "requestId": "adopt-configuration",
+            "libraryVersion": library.version,
+            "packs": [{"framework": "aicpa-soc2-security", "edition": "2017"}],
+            "entryIds": ["configuration-management"], "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let control = body["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        &format!("{pack}/mappings"),
+        Some(json!({
+            "workspaceId": test.workspace, "memberId": "priya", "requestId": "map-ism-0843",
+            "requirementIdentifier": "ISM-0843", "controlId": control
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    add(&test, "example.com", &["google"]).await;
+    add_parked(&test, "example.org").await;
+    run_now(&test).await;
+    let (status, view) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/connector-coverage",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let email = view["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "email_domain")
+        .unwrap();
+    let mut covering = std::collections::BTreeSet::new();
+    for listed in email["tests"].as_array().unwrap() {
+        if listed["covers"] == json!(true) {
+            covering.extend(
+                listed["requirements"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|requirement| {
+                        (
+                            requirement["framework"].as_str().unwrap().to_owned(),
+                            requirement["identifier"].as_str().unwrap().to_owned(),
+                        )
+                    }),
+            );
+        }
+    }
+    let covered = |name: &str| -> i64 {
+        view["frameworks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["framework"] == name)
+            .unwrap()["covered"]
+            .as_i64()
+            .unwrap()
+    };
+    // The run counts: the email domain tests cover what they map to directly.
+    assert!(covered("aicpa-soc2-security") > 0, "{view}");
+    // No application control requirement is covered, and the Essential Eight counts only what a
+    // covering test maps to there directly.
+    for code in &application_control {
+        assert!(
+            !covering.contains(&("au-essential-eight".to_owned(), (*code).to_owned())),
+            "{code}"
+        );
+    }
+    assert_eq!(
+        covered("au-essential-eight"),
+        covering
+            .iter()
+            .filter(|(of, _)| of == "au-essential-eight")
+            .count() as i64,
+        "{view}"
+    );
+
+    // ISM-0843's detail lists the email domain tests as tests of its mapped control, apart from
+    // its own.
+    let (status, listed) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        &format!("{pack}/requirements/ISM-0843/control-tests"),
         None,
     )
     .await;

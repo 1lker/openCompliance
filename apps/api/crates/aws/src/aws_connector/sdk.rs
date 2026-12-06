@@ -33,13 +33,15 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, InlinePolicy, ManagedPolicy,
-        ManagementEvents, NetworkInterface, Page, PasswordPolicy, Principal, PublicAccessBlock,
-        RecorderLastStatus, SecurityGroupRule, Snapshots, Source, StandardStatus, Trail,
-        TrailStatus, UserCredentials, Volume,
+        CredentialReport, CredentialRow, DbInstance, DbResource, FunctionUrl, InlinePolicy,
+        ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy, PolicyRead,
+        PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus, SecurityGroupRule,
+        Snapshots, Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
+
+mod resources;
 
 const DENIED: &[&str] = &[
     "AccessDenied",
@@ -51,6 +53,14 @@ const DENIED: &[&str] = &[
     "InvalidClientTokenId",
     "UnrecognizedClientException",
     "AuthorizationError",
+    // SQS and SNS answer a request that was not signed as they require (HTTPS, Signature
+    // Version 4) with InvalidSecurity, and refuse a caller with NotAuthorized. An expired
+    // session (ExpiredToken, ExpiredTokenException) is not here: it is a credential problem,
+    // not a missing permission, so it reads as a source that did not answer.
+    // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_GetQueueAttributes.html
+    // https://docs.aws.amazon.com/sns/latest/api/API_GetTopicAttributes.html
+    // https://docs.aws.amazon.com/sns/latest/api/CommonErrors.html
+    "InvalidSecurity",
     "NotAuthorized",
 ];
 const THROTTLED: &[&str] = &[
@@ -59,6 +69,16 @@ const THROTTLED: &[&str] = &[
     "TooManyRequestsException",
     "RequestLimitExceeded",
     "SlowDown",
+    // SQS answers a throttled request with RequestThrottled (RequestThrottledException in some
+    // SDK models), SNS with Throttled or ThrottledException, and KMS, ECR and Lambda answer a
+    // request over a limit with LimitExceededException.
+    // https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_GetQueueAttributes.html
+    // https://docs.aws.amazon.com/sns/latest/api/API_Publish.html
+    "RequestThrottled",
+    "RequestThrottledException",
+    "Throttled",
+    "ThrottledException",
+    "LimitExceededException",
 ];
 
 /// The largest page DescribeSecurityGroupRules documents for MaxResults ("between 5 and
@@ -362,6 +382,7 @@ impl Session {
                     .await,
                 probe,
             ),
+            Probe::Resource(probe) => resources::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -406,6 +427,8 @@ enum Probe {
     DbSnapshotAttributes,
     DbClusterSnapshots,
     DbClusterSnapshotAttributes,
+    /// A read of the resource policy and sharing tests.
+    Resource(resources::ResourceProbe),
 }
 
 impl Probe {
@@ -445,7 +468,7 @@ impl Probe {
             "rds:DescribeDBSnapshotAttributes" => Self::DbSnapshotAttributes,
             "rds:DescribeDBClusterSnapshots" => Self::DbClusterSnapshots,
             "rds:DescribeDBClusterSnapshotAttributes" => Self::DbClusterSnapshotAttributes,
-            _ => return None,
+            _ => return resources::ResourceProbe::of(action).map(Self::Resource),
         })
     }
 
@@ -1694,6 +1717,54 @@ impl Source for Session {
             .await
             .map_err(|error| classify(&error))?;
         Ok(cluster_snapshot_restore(&output))
+    }
+
+    async fn policy_resources(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        resources::listed(&self.regional(region), kind, token).await
+    }
+
+    async fn resource_policy(
+        &self,
+        kind: PolicyResource,
+        region: &str,
+        resource: &str,
+    ) -> PolicyRead {
+        resources::policy(&self.regional(region), kind, resource).await
+    }
+
+    async fn function_urls(
+        &self,
+        region: &str,
+        function: &str,
+        token: Option<String>,
+    ) -> Result<Page<FunctionUrl>, CallError> {
+        resources::function_urls(&self.regional(region), function, token).await
+    }
+
+    async fn documents(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        resources::documents(&self.regional(region), token).await
+    }
+
+    async fn document_shares(
+        &self,
+        region: &str,
+        document: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        resources::document_shares(&self.regional(region), document, token).await
+    }
+
+    async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {
+        resources::document_public_sharing(&self.regional(region)).await
     }
 }
 
