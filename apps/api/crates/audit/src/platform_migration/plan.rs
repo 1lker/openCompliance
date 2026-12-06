@@ -25,7 +25,7 @@ use super::{
         AttachmentPayload, DjangoObject, ManifestEntry, ParsedArchive, sanitize_multiline,
         sanitize_single_line, truncate_chars,
     },
-    constants::{EXTERNAL_CODE_MAX, SOURCE_ID_MAX, TEXT_MAX, TITLE_MAX},
+    constants::{EXTERNAL_CODE_MAX, POLICY_CONTENT_MAX, SOURCE_ID_MAX, TEXT_MAX, TITLE_MAX},
     html::{PolicyTextOutcome, convert_policy_html},
     types::{
         MigrationCounts, MigrationFindingCategory, MigrationFindingItem,
@@ -2463,6 +2463,7 @@ pub(crate) async fn build_plan(
                 Some(ResolvedRequirement::UnmappedFramework { framework_label }) => {
                     let req_code = requirement_nodes
                         .get(req_pk)
+                        .copied()
                         .and_then(requirement_display_code);
                     let source_label = match req_code {
                         Some(code) => format!("{framework_label} {code}"),
@@ -2495,6 +2496,7 @@ pub(crate) async fn build_plan(
                 Some(ResolvedRequirement::DanglingFramework) => {
                     let req_title = requirement_nodes
                         .get(req_pk)
+                        .copied()
                         .and_then(requirement_display_code)
                         .map(|code| format!("{code} — missing framework"))
                         .unwrap_or_else(|| "Requirement with missing framework".to_owned());
