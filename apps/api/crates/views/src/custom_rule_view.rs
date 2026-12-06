@@ -21,14 +21,12 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    checks::CheckStatus,
+    checks::{CheckStatus, ResultCoverage},
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, not_found},
     page_cursor::{AfterQuery, after_cursor},
     test_catalog_view::{PinnedControl, VISIBLE, Viewer},
 };
-use open_compliance_controls::custom_rules::{
-    CustomRuleDefinition, ResultCoverage, definition_columns,
-};
+use open_compliance_controls::custom_rules::{CustomRuleDefinition, definition_columns};
 
 /// Whether a custom rule has a result within its cadence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]

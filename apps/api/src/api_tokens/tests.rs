@@ -44,7 +44,7 @@ pub(crate) async fn database() -> PgPool {
     pool
 }
 
-fn state(pool: &PgPool, public_demo: bool) -> AppState {
+pub(crate) fn state(pool: &PgPool, public_demo: bool) -> AppState {
     AppState {
         pool: pool.clone(),
         evidence_store: None,

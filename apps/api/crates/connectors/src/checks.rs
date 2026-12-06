@@ -53,16 +53,44 @@ pub struct Check {
 
 /// The custom rule and the API token behind a self-reported check, and the coverage the script
 /// stated.
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SelfReportedSource {
+pub struct SelfReportedSource {
     rule_id: String,
     rule_title: String,
     token_name: String,
-    /// complete, incomplete or not_stated.
-    coverage: String,
+    coverage: ResultCoverage,
     #[schema(required = true)]
     coverage_reason: Option<String>,
+}
+
+/// The coverage a self-reported result carries.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schema(as = CustomResultCoverage)]
+pub enum ResultCoverage {
+    Complete,
+    Incomplete,
+    /// The result came without a coverage statement.
+    NotStated,
+}
+
+/// The self-reported source of the check `check` of the workspace `workspace` as a JSON object, or
+/// NULL for a check no script reported.
+pub fn self_reported_json(workspace: &str, check: &str) -> String {
+    format!(
+        "(SELECT jsonb_build_object(
+                     'ruleId', reported.rule_id, 'ruleTitle', rule.title,
+                     'tokenName', token.name, 'coverage', reported.coverage,
+                     'coverageReason', reported.coverage_reason)
+          FROM custom_rule_results reported
+          JOIN custom_rules rule
+            ON (rule.workspace_id, rule.id) = (reported.workspace_id, reported.rule_id)
+          JOIN api_tokens token
+            ON (token.workspace_id, token.id) = (reported.workspace_id, reported.api_token_id)
+          WHERE reported.workspace_id = {workspace} AND reported.check_id = {check})"
+    )
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -129,6 +157,11 @@ pub struct CheckSummary {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     provider: Option<Provider>,
+    /// Present when a script reported the check for a custom rule through an API token: the
+    /// result is self-reported.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    self_reported: Option<SelfReportedSource>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -236,17 +269,7 @@ async fn read_scoped(
                        ORDER BY health.id DESC LIMIT 1
                    )
                ) END AS source,
-               (SELECT jsonb_build_object(
-                           'ruleId', reported.rule_id, 'ruleTitle', rule.title,
-                           'tokenName', token.name, 'coverage', reported.coverage,
-                           'coverageReason', reported.coverage_reason)
-                FROM custom_rule_results reported
-                JOIN custom_rules rule
-                  ON (rule.workspace_id, rule.id) = (reported.workspace_id, reported.rule_id)
-                JOIN api_tokens token
-                  ON (token.workspace_id, token.id) = (reported.workspace_id, reported.api_token_id)
-                WHERE reported.workspace_id = checks.workspace_id
-                  AND reported.check_id = checks.id) AS self_reported
+               {self_reported} AS self_reported
         FROM checks
         LEFT JOIN connector_check_records record
           ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
@@ -267,6 +290,7 @@ async fn read_scoped(
         ) AS evidence
         WHERE {CHECK_SCOPE} AND checks.id = ANY($3)
         "#,
+        self_reported = self_reported_json("checks.workspace_id", "checks.id"),
     ))
     .bind(workspace)
     .bind(reviewer)
@@ -298,7 +322,7 @@ pub async fn summaries(
         "SELECT jsonb_build_object(
                     'id', checks.id, 'title', checks.title, 'repository', checks.repository,
                     'checkedAt', checks.checked_at, 'status', checks.status,
-                    'provider', record.provider
+                    'provider', record.provider, 'selfReported', {self_reported}
                 )
          FROM checks
          LEFT JOIN connector_check_records record
@@ -310,7 +334,8 @@ pub async fn summaries(
                 OR strpos(lower(checks.id), lower($4)) > 0)
            AND ($5::check_status[] IS NULL OR checks.status = ANY($5))
            {after}
-         ORDER BY checks.checked_at DESC, checks.id LIMIT $3"
+         ORDER BY checks.checked_at DESC, checks.id LIMIT $3",
+        self_reported = self_reported_json("checks.workspace_id", "checks.id"),
     );
     let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
         .bind(workspace)
@@ -395,7 +420,7 @@ async fn overview_in(
         r#"
         WITH authorized AS NOT MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
-                   record.provider
+                   record.provider, {self_reported} AS self_reported
             FROM checks
             LEFT JOIN connector_check_records record
               ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
@@ -414,10 +439,12 @@ async fn overview_in(
                max(checked_at) AS latest_checked_at,
                (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'id', id, 'title', title, 'repository', repository,
-                   'checkedAt', checked_at, 'status', status, 'provider', provider
+                   'checkedAt', checked_at, 'status', status, 'provider', provider,
+                   'selfReported', self_reported
                ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM recent) AS recent_checks
         FROM authorized
         "#,
+        self_reported = self_reported_json("checks.workspace_id", "checks.id"),
     ))
     .bind(workspace)
     .bind(reviewer)

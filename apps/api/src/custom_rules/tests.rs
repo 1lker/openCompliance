@@ -8,11 +8,15 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use std::{num::NonZeroU64, path::Path};
+
 use crate::{
     access::{self, Role},
-    api_tokens::tests::{Answer, Credentials, app, database, revoke, secret, send, stored},
+    api_tokens::tests::{Answer, Credentials, app, database, revoke, secret, send, state, stored},
     capabilities::Preset,
     control_register::PAGE_SIZE,
+    github_store,
+    github_transport::{Capture, Repository},
     test_catalog::tests::{pin_to_control, select_for_reviewer, sign_in},
 };
 
@@ -824,4 +828,219 @@ async fn the_rule_list_pages_by_identifier() {
     assert_eq!(next.body["nextAfter"], Value::Null);
     let invalid = get(&app, &cookie, &format!("{RULES}?after=%00")).await;
     assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
+}
+
+/// A check the GitHub connector recorded for a change merged at `merged_at`.
+async fn connector_check(pool: &PgPool, workspace: &str, merged_at: &str) -> String {
+    let mut tx = pool.begin().await.unwrap();
+    let captured = github_store::store_capture(
+        &mut tx,
+        None,
+        workspace,
+        &Repository {
+            owner: "fixture",
+            name: "custom-rules",
+        },
+        NonZeroU64::new(1).unwrap(),
+        Capture {
+            repository_id: NonZeroU64::new(800),
+            snapshot: serde_json::from_value(json!({
+                "authorId": 1, "mergedAt": merged_at,
+                "headSha": "abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd",
+                "reviewsComplete": true, "dismissalHistoryComplete": true,
+                "reviews": [], "dismissals": []
+            }))
+            .unwrap(),
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    captured.check_id
+}
+
+/// The check's current evidence revision, which a pin and an engagement name.
+async fn revision(app: &Router, cookie: &str, check_id: &str) -> String {
+    let review = get(app, cookie, &format!("/api/checks/{check_id}/review")).await;
+    assert_eq!(review.status, StatusCode::OK, "{}", review.text);
+    review.body["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn find_by<'a>(list: &'a Value, key: &str, id: &str) -> &'a Value {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item[key] == id)
+        .unwrap_or_else(|| panic!("{id} is missing from {list}"))
+}
+
+/// The item names the rule and the token that pushed the result, and the coverage stated.
+fn assert_self_reported(item: &Value) {
+    let source = &item["selfReported"];
+    assert_eq!(source["ruleId"], RULE_A, "{item}");
+    assert_eq!(source["ruleTitle"], format!("Rule {RULE_A}"), "{item}");
+    assert_eq!(source["tokenName"], "Backup script", "{item}");
+    assert_eq!(source["coverage"], "complete", "{item}");
+    assert_eq!(source["coverageReason"], Value::Null, "{item}");
+}
+
+fn assert_not_self_reported(item: &Value) {
+    assert!(item.get("selfReported").is_none(), "{item}");
+}
+
+/// A workspace with a result pushed for rule A and a GitHub check, both inside January 2026.
+struct Pushed {
+    pool: PgPool,
+    app: Router,
+    workspace: String,
+    cookie: String,
+    reviewer: String,
+    pushed: String,
+    connector: String,
+}
+
+async fn pushed_and_connector_checks() -> Pushed {
+    let pool = database().await;
+    let app = crate::handoff_package::signed_app(state(&pool, false), Path::new("unused"));
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let mut body = result("orders-db", "passed", complete(), 1);
+    body["observedAt"] = json!("2026-01-12T00:00:00Z");
+    let pushed = push_value(&app, &value, RULE_A, "january", &body).await;
+    assert_eq!(pushed.status, StatusCode::CREATED, "{}", pushed.text);
+    let connector = connector_check(&pool, &workspace, "2026-01-12T00:00:00Z").await;
+    Pushed {
+        pushed: pushed.body["resultId"].as_str().unwrap().to_owned(),
+        pool,
+        app,
+        workspace,
+        cookie,
+        reviewer,
+        connector,
+    }
+}
+
+/// Creates and releases an engagement for January 2026 that selects `checks` for the reviewer
+/// `auditor`; its ID.
+async fn engagement(fixture: &Pushed, checks: &[&str]) -> String {
+    let Pushed {
+        app,
+        workspace,
+        cookie,
+        ..
+    } = fixture;
+    let mut selections = Vec::new();
+    for check in checks {
+        selections.push(json!({
+            "kind": "check", "checkId": check,
+            "evidenceRevisionDigest": revision(app, cookie, check).await,
+        }));
+    }
+    let created = send(
+        app,
+        Method::POST,
+        "/api/audit-engagements",
+        Credentials::Session(cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "audit-1",
+            "title": "January sample", "periodFrom": "2026-01-10", "periodUntil": "2026-01-20",
+            "accessStartsOn": "2026-01-01", "accessEndsOn": "2999-12-31",
+            "reviewerMemberId": "auditor", "selections": selections,
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let released = send(
+        app,
+        Method::POST,
+        &format!("/api/audit-engagements/{id}/release"),
+        Credentials::Session(cookie),
+        Some(json!({ "workspaceId": workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(released.status, StatusCode::OK, "{}", released.text);
+    id
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pushed_result_is_labelled_self_reported_in_check_lists_pins_and_engagements() {
+    let fixture = pushed_and_connector_checks().await;
+    let Pushed {
+        pool,
+        app,
+        workspace,
+        cookie,
+        pushed,
+        connector,
+        ..
+    } = &fixture;
+
+    let summaries = get(app, cookie, "/api/check-summaries").await;
+    assert_eq!(summaries.status, StatusCode::OK, "{}", summaries.text);
+    assert_self_reported(find_by(&summaries.body["checks"], "id", pushed));
+    assert_not_self_reported(find_by(&summaries.body["checks"], "id", connector));
+    let overview = get(app, cookie, "/api/overview").await;
+    assert_eq!(overview.status, StatusCode::OK, "{}", overview.text);
+    assert_self_reported(find_by(&overview.body["recentChecks"], "id", pushed));
+    assert_not_self_reported(find_by(&overview.body["recentChecks"], "id", connector));
+
+    // Pinned to a control through the route, and listed with the control's evidence.
+    let control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+             (workspace_id, title, objective, scope, owner_member_id, applicability,
+              next_review_on, created_by_member_id, request_id)
+         VALUES ($1, 'Restore tests', 'Backups restore.', 'Orders', 'operator', 'applicable',
+                 '2027-03-01', 'operator', 'control-1')
+         RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let links = format!("/api/controls/{control}/evidence-links");
+    for check in [pushed, connector] {
+        let linked = send(
+            app,
+            Method::POST,
+            &links,
+            Credentials::Session(cookie),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "expectedRevision": 1,
+                "checkId": check, "evidenceRevisionDigest": revision(app, cookie, check).await,
+            })),
+        )
+        .await;
+        assert_eq!(linked.status, StatusCode::CREATED, "{}", linked.text);
+        if check == pushed {
+            assert_self_reported(&linked.body["link"]);
+        } else {
+            assert_not_self_reported(&linked.body["link"]);
+        }
+    }
+    let listed = get(app, cookie, &links).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    assert_self_reported(find_by(&listed.body["links"], "checkId", pushed));
+    assert_not_self_reported(find_by(&listed.body["links"], "checkId", connector));
+
+    // Selected for an engagement through the route.
+    let id = engagement(&fixture, &[pushed.as_str(), connector.as_str()]).await;
+    for viewer in [cookie, &fixture.reviewer] {
+        let detail = get(app, viewer, &format!("/api/audit-engagements/{id}")).await;
+        assert_eq!(detail.status, StatusCode::OK, "{}", detail.text);
+        assert_self_reported(find_by(&detail.body["selections"], "checkId", pushed));
+        assert_not_self_reported(find_by(&detail.body["selections"], "checkId", connector));
+    }
 }

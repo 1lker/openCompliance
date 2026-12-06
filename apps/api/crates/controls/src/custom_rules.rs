@@ -25,7 +25,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    checks::CheckStatus,
+    checks::{CheckStatus, ResultCoverage},
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
     page_cursor::{AfterQuery, after_cursor},
     people::{PersonRef, person_json},
@@ -333,18 +333,6 @@ pub enum CoverageStatement {
     Incomplete {
         reason: String,
     },
-}
-
-/// The coverage a stored result carries.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-#[schema(as = CustomResultCoverage)]
-pub enum ResultCoverage {
-    Complete,
-    Incomplete,
-    /// The result came without a coverage statement.
-    NotStated,
 }
 
 /// The coverage rule every connector result follows, applied to a pushed result: only complete
