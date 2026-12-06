@@ -1016,6 +1016,7 @@ pub(crate) async fn run_all<S: Source>(
     let replication_groups = storage::replication_groups_encrypted(source, regions, deadline).await;
     let domains = storage::domains_encrypted(source, regions, deadline).await;
     let redshift = storage::redshift_clusters_encrypted(source, regions, deadline).await;
+    let dax = storage::dax_clusters_encrypted(source, regions, deadline).await;
     let summary = by(deadline, source.account_summary()).await;
     let policy = by(deadline, source.password_policy()).await;
     let authorization = by(
@@ -1079,6 +1080,7 @@ pub(crate) async fn run_all<S: Source>(
         (rules::ELASTICACHE_ENCRYPTED, replication_groups),
         (rules::OPENSEARCH_ENCRYPTED, domains),
         (rules::REDSHIFT_ENCRYPTED, redshift),
+        (rules::DAX_ENCRYPTED, dax),
     ]
 }
 

@@ -1,8 +1,9 @@
 //! The data at rest tests on hand-written provider responses.
 
 use super::{
-    CallError, CoverageReason, CoverageState, Domain, EU, Fake, FileSystem, Outcome, Page,
-    RedshiftCluster, ReplicationGroup, US, evaluated, healthy, page, region_fact, rules, settled,
+    CallError, CoverageReason, CoverageState, DaxCluster, Domain, EU, Fake, FileSystem, Outcome,
+    Page, RedshiftCluster, ReplicationGroup, US, evaluated, healthy, page, region_fact, rules,
+    settled,
 };
 
 const UPLOADS: &str = "fs-0123456789abcdef0";
@@ -13,6 +14,7 @@ const SEARCH: &str = "search";
 const PLAIN_DOMAIN: &str = "legacy-logs";
 const WAREHOUSE: &str = "warehouse";
 const PLAIN_WAREHOUSE: &str = "staging-warehouse";
+const ACCELERATOR: &str = "orders-cache";
 
 fn file_system(id: &str, name: Option<&str>, encrypted: Option<bool>) -> FileSystem {
     FileSystem {
@@ -49,6 +51,14 @@ fn redshift_cluster(id: &str, encrypted: Option<bool>) -> RedshiftCluster {
     }
 }
 
+fn dax_cluster(at_rest: Option<&str>, endpoint: Option<&str>) -> DaxCluster {
+    DaxCluster {
+        name: ACCELERATOR.to_owned(),
+        at_rest: at_rest.map(str::to_owned),
+        endpoint: endpoint.map(str::to_owned),
+    }
+}
+
 /// Every resource of a Region where each data at rest test passes.
 pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     fake.file_systems.insert(
@@ -74,6 +84,10 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
     fake.redshift_clusters.insert(
         (region.to_owned(), None),
         page(vec![redshift_cluster(WAREHOUSE, Some(true))]),
+    );
+    fake.dax_clusters.insert(
+        (region.to_owned(), None),
+        page(vec![dax_cluster(Some("ENABLED"), Some("TLS"))]),
     );
 }
 
@@ -101,6 +115,10 @@ pub(super) fn failing_account(fake: &mut Fake) {
         (US.to_owned(), None),
         page(vec![redshift_cluster(PLAIN_WAREHOUSE, Some(false))]),
     );
+    fake.dax_clusters.insert(
+        (US.to_owned(), None),
+        page(vec![dax_cluster(Some("DISABLED"), Some("TLS"))]),
+    );
 }
 
 /// Every read of the data at rest tests in `region` is denied.
@@ -112,6 +130,8 @@ pub(super) fn denied_region(fake: &mut Fake, region: &str) {
     fake.domains
         .insert(region.to_owned(), Err(CallError::Denied));
     fake.redshift_clusters
+        .insert((region.to_owned(), None), Err(CallError::Denied));
+    fake.dax_clusters
         .insert((region.to_owned(), None), Err(CallError::Denied));
 }
 
@@ -454,4 +474,111 @@ async fn an_unencrypted_redshift_cluster_fails_and_an_unreported_one_is_a_gap() 
         "{us}"
     );
     assert_eq!(evaluation.unread, vec![US.to_owned()]);
+}
+
+/// Each DAX setting is judged on its own: a documented SSE state other than ENABLED fails,
+/// an endpoint without TLS fails, and both are named; a cluster with both settings on passes,
+/// on any page.
+#[tokio::test]
+async fn a_dax_cluster_fails_on_either_setting_and_names_it() {
+    let mut fake = healthy();
+    for (at_rest, endpoint, says) in [
+        (
+            "DISABLED",
+            "TLS",
+            "The DAX cluster orders-cache is not encrypted at rest: its SSEDescription status is DISABLED.",
+        ),
+        (
+            "ENABLING",
+            "TLS",
+            "The DAX cluster orders-cache is not encrypted at rest: its SSEDescription status is ENABLING.",
+        ),
+        (
+            "ENABLED",
+            "NONE",
+            "The DAX cluster orders-cache endpoint does not use TLS: its ClusterEndpointEncryptionType is NONE.",
+        ),
+    ] {
+        fake.dax_clusters.insert(
+            (US.to_owned(), None),
+            Ok(Page {
+                items: Vec::new(),
+                next: Some("token-2".to_owned()),
+            }),
+        );
+        fake.dax_clusters.insert(
+            (US.to_owned(), Some("token-2".to_owned())),
+            page(vec![dax_cluster(Some(at_rest), Some(endpoint))]),
+        );
+        assert_eq!(
+            settled(&fake, rules::DAX_ENCRYPTED).await,
+            (Outcome::Failed, CoverageState::Complete, Vec::new()),
+            "{says}"
+        );
+        let evaluation = evaluated(&fake, rules::DAX_ENCRYPTED).await;
+        let us = region_fact(&evaluation, US);
+        assert!(us.contains(says), "{us}");
+    }
+    fake.dax_clusters.insert(
+        (US.to_owned(), Some("token-2".to_owned())),
+        page(vec![dax_cluster(Some("ENABLED"), Some("TLS"))]),
+    );
+    assert_eq!(
+        settled(&fake, rules::DAX_ENCRYPTED).await,
+        (Outcome::Passed, CoverageState::Complete, Vec::new())
+    );
+    let evaluation = evaluated(&fake, rules::DAX_ENCRYPTED).await;
+    assert_eq!(
+        region_fact(&evaluation, US),
+        "1 DAX cluster read; each is encrypted at rest and its endpoint uses TLS."
+    );
+}
+
+/// A DAX setting that is missing, or holds a value DAX does not document, is a gap that names
+/// the cluster and the field, never a pass; a failure on the other setting still stands.
+#[tokio::test]
+async fn a_dax_setting_dax_did_not_settle_is_a_gap_never_a_pass() {
+    let mut fake = healthy();
+    for (cluster, says) in [
+        (
+            dax_cluster(None, Some("TLS")),
+            "DAX DescribeClusters did not say whether the DAX cluster orders-cache is encrypted at rest.",
+        ),
+        (
+            dax_cluster(Some("ENABLED"), None),
+            "DAX DescribeClusters did not say whether the DAX cluster orders-cache endpoint uses TLS.",
+        ),
+        (
+            dax_cluster(Some("ARCHIVED"), Some("TLS")),
+            "an SSEDescription status DAX does not document for the DAX cluster orders-cache: ARCHIVED.",
+        ),
+        (
+            dax_cluster(Some("ENABLED"), Some("MTLS")),
+            "an endpoint encryption type DAX does not document for the DAX cluster orders-cache: MTLS.",
+        ),
+    ] {
+        fake.dax_clusters
+            .insert((US.to_owned(), None), page(vec![cluster]));
+        assert_eq!(
+            settled(&fake, rules::DAX_ENCRYPTED).await,
+            (
+                Outcome::InsufficientEvidence,
+                CoverageState::Partial,
+                vec![CoverageReason::SourceUnavailable]
+            ),
+            "{says}"
+        );
+        let evaluation = evaluated(&fake, rules::DAX_ENCRYPTED).await;
+        let us = region_fact(&evaluation, US);
+        assert!(us.contains(says), "{us}");
+        assert_eq!(evaluation.unread, vec![US.to_owned()]);
+    }
+    fake.dax_clusters.insert(
+        (US.to_owned(), None),
+        page(vec![dax_cluster(None, Some("NONE"))]),
+    );
+    assert_eq!(
+        settled(&fake, rules::DAX_ENCRYPTED).await.0,
+        Outcome::Failed
+    );
 }

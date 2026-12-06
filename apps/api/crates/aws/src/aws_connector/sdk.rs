@@ -33,11 +33,11 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, Domain, FileSystem, FunctionUrl,
-        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus,
-        Trail, TrailStatus, UserCredentials, Volume,
+        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
+        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
+        RecorderLastStatus, RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots,
+        Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
@@ -1806,6 +1806,14 @@ impl Source for Session {
         token: Option<String>,
     ) -> Result<Page<RedshiftCluster>, CallError> {
         storage::redshift_clusters(&self.regional(region), token).await
+    }
+
+    async fn dax_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<DaxCluster>, CallError> {
+        storage::dax_clusters(&self.regional(region), token).await
     }
 
     async fn document_public_sharing(&self, region: &str) -> Result<Option<String>, CallError> {

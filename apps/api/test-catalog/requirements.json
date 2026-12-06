@@ -77,6 +77,38 @@
       ]
     },
     {
+      "rule": "aws-dax-encryption",
+      "source": {
+        "file": "tests-aws.json",
+        "test": "aws-dax-encryption"
+      },
+      "review": "Evidences that every DAX cluster is encrypted at rest and that its endpoint uses TLS.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-documentdb-cluster-encrypted-at-rest",
       "source": {
         "file": "tests-aws.json",

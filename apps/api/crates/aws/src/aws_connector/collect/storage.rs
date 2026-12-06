@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, rds::counted, regional};
 use crate::aws_connector::source::{
-    CallError, Domain, FileSystem, RedshiftCluster, ReplicationGroup, Source,
+    CallError, DaxCluster, Domain, FileSystem, RedshiftCluster, ReplicationGroup, Source,
 };
 
 const FILE_SYSTEMS_CALL: &str = "EFS DescribeFileSystems";
@@ -16,6 +16,7 @@ const REPLICATION_GROUPS_CALL: &str = "ElastiCache DescribeReplicationGroups";
 const DOMAINS_CALL: &str = "OpenSearch ListDomainNames";
 const DOMAIN_CALL: &str = "OpenSearch DescribeDomain";
 const REDSHIFT_CLUSTERS_CALL: &str = "Redshift DescribeClusters";
+const DAX_CLUSTERS_CALL: &str = "DAX DescribeClusters";
 
 /// What one Region's reads found for one test: one sentence for each resource that fails, the
 /// reads that left a gap, and whether any read answered.
@@ -284,4 +285,98 @@ pub(crate) async fn redshift_clusters_encrypted<S: Source>(
         "Amazon Redshift DescribeClusters",
         verdicts,
     )
+}
+
+/// What a DAX cluster's encryption at rest says, by `SSEDescription.Status`: only `ENABLED`
+/// encrypts; `ENABLING`, `DISABLING` and `DISABLED` are documented states that do not, and any
+/// other value is unknown.
+/// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_SSEDescription.html
+fn dax_at_rest(status: &str) -> Option<bool> {
+    match status {
+        "ENABLED" => Some(true),
+        "ENABLING" | "DISABLING" | "DISABLED" => Some(false),
+        _ => None,
+    }
+}
+
+/// What a DAX cluster's endpoint encryption says: `TLS` encrypts in transit, `NONE` does not,
+/// and any other value is unknown.
+/// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_Cluster.html
+fn dax_endpoint(kind: &str) -> Option<bool> {
+    match kind {
+        "TLS" => Some(true),
+        "NONE" => Some(false),
+        _ => None,
+    }
+}
+
+/// `aws-dax-encryption`: the encryption at rest and the endpoint encryption of every DAX
+/// cluster of the account, in every selected Region (Security Hub CSPM DynamoDB.3 and
+/// DynamoDB.7). Each setting is judged on its own; a value DAX did not report, or one its
+/// reference does not document, is a gap that names the cluster and the field.
+/// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_DescribeClusters.html
+pub(crate) async fn dax_clusters_encrypted<S: Source>(
+    source: &S,
+    regions: &[String],
+    deadline: Instant,
+) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let mut found = Found::default();
+        let listing = by(
+            deadline,
+            all_pages(|token| source.dax_clusters(region, token)),
+        )
+        .await;
+        let clusters: Vec<DaxCluster> = found.listed(DAX_CLUSTERS_CALL, listing);
+        for cluster in &clusters {
+            let name = format!("DAX cluster {}", cluster.name);
+            match cluster.at_rest.as_deref().map(|status| (status, dax_at_rest(status))) {
+                Some((_, Some(true))) => {}
+                Some((status, Some(false))) => found.failures.push(format!(
+                    "The {name} is not encrypted at rest: its SSEDescription status is {status}."
+                )),
+                Some((status, None)) => found.unread(
+                    DAX_CLUSTERS_CALL,
+                    format!(
+                        "{DAX_CLUSTERS_CALL} reported an SSEDescription status DAX does not document for the {name}: {status}."
+                    ),
+                ),
+                None => found.unread(
+                    DAX_CLUSTERS_CALL,
+                    format!(
+                        "{DAX_CLUSTERS_CALL} did not say whether the {name} is encrypted at rest."
+                    ),
+                ),
+            }
+            match cluster.endpoint.as_deref().map(|kind| (kind, dax_endpoint(kind))) {
+                Some((_, Some(true))) => {}
+                Some((_, Some(false))) => found.failures.push(format!(
+                    "The {name} endpoint does not use TLS: its ClusterEndpointEncryptionType is NONE."
+                )),
+                Some((kind, None)) => found.unread(
+                    DAX_CLUSTERS_CALL,
+                    format!(
+                        "{DAX_CLUSTERS_CALL} reported an endpoint encryption type DAX does not document for the {name}: {kind}."
+                    ),
+                ),
+                None => found.unread(
+                    DAX_CLUSTERS_CALL,
+                    format!(
+                        "{DAX_CLUSTERS_CALL} did not say whether the {name} endpoint uses TLS."
+                    ),
+                ),
+            }
+        }
+        let passes = if clusters.is_empty() {
+            "No DAX cluster.".to_owned()
+        } else {
+            format!(
+                "{} read; each is encrypted at rest and its endpoint uses TLS.",
+                counted(clusters.len(), "DAX cluster")
+            )
+        };
+        verdicts.push((region.clone(), found.verdict(passes)));
+    }
+    regional("DAX clusters", "Amazon DAX DescribeClusters", verdicts)
 }

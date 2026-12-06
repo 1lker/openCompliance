@@ -1,6 +1,10 @@
 //! The live reads of the data at rest tests, and the permission probes of those calls.
 
 use aws_config::SdkConfig;
+use aws_sdk_dax::operation::describe_clusters::{
+    DescribeClustersOutput as DaxClustersOutput,
+    builders::DescribeClustersFluentBuilder as DaxClustersFluentBuilder,
+};
 use aws_sdk_efs::operation::describe_file_systems::{
     DescribeFileSystemsOutput, builders::DescribeFileSystemsFluentBuilder,
 };
@@ -17,7 +21,7 @@ use aws_sdk_redshift::operation::describe_clusters::{
 
 use super::{PROBE_NAME, Session, classify, named, next_page, resources::granted_or_not_found};
 use crate::aws_connector::source::{
-    CallError, Domain, FileSystem, Page, RedshiftCluster, ReplicationGroup,
+    CallError, DaxCluster, Domain, FileSystem, Page, RedshiftCluster, ReplicationGroup,
 };
 
 /// The name a probe gives the one resource it asks for where [`PROBE_NAME`] is too long:
@@ -35,6 +39,10 @@ const REPLICATION_GROUPS_PAGE: i32 = 100;
 /// https://docs.aws.amazon.com/redshift/latest/APIReference/API_DescribeClusters.html
 const REDSHIFT_CLUSTERS_PAGE: i32 = 100;
 
+/// The largest page DAX DescribeClusters documents for MaxResults ("between 20 and 100").
+/// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_DescribeClusters.html
+const DAX_CLUSTERS_PAGE: i32 = 100;
+
 /// The answers that tell a probe of a named resource the read is allowed and the resource does
 /// not exist.
 mod missing {
@@ -47,6 +55,9 @@ mod missing {
     /// DescribeClusters: ClusterNotFound, the code of ClusterNotFoundFault.
     /// https://docs.aws.amazon.com/redshift/latest/APIReference/API_DescribeClusters.html
     pub(super) const REDSHIFT_CLUSTER: &[&str] = &["ClusterNotFound"];
+    /// DAX DescribeClusters: ClusterNotFoundFault.
+    /// https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_dax_DescribeClusters.html
+    pub(super) const DAX_CLUSTER: &[&str] = &["ClusterNotFoundFault"];
 }
 
 /// The harmless read that probes one action of the data at rest tests.
@@ -57,6 +68,7 @@ pub(crate) enum StorageProbe {
     DomainNames,
     Domain,
     RedshiftClusters,
+    DaxClusters,
 }
 
 impl StorageProbe {
@@ -67,6 +79,7 @@ impl StorageProbe {
             "es:ListDomainNames" => Self::DomainNames,
             "es:DescribeDomain" => Self::Domain,
             "redshift:DescribeClusters" => Self::RedshiftClusters,
+            "dax:DescribeClusters" => Self::DaxClusters,
             _ => return None,
         })
     }
@@ -294,6 +307,59 @@ pub(super) async fn redshift_clusters(
     redshift_clusters_listing(&output)
 }
 
+/// One page of DAX DescribeClusters.
+fn dax_clusters_page(
+    client: &aws_sdk_dax::Client,
+    token: Option<String>,
+) -> DaxClustersFluentBuilder {
+    client
+        .describe_clusters()
+        .max_results(DAX_CLUSTERS_PAGE)
+        .set_next_token(token)
+}
+
+/// The DAX DescribeClusters probe names one cluster by the short probe name, so a probe that
+/// is allowed reads nothing: DAX answers that no such cluster exists.
+fn dax_clusters_probe(client: &aws_sdk_dax::Client) -> DaxClustersFluentBuilder {
+    client.describe_clusters().cluster_names(SHORT_PROBE_NAME)
+}
+
+/// The clusters of one page of DAX DescribeClusters, each setting as DAX spelled it; one
+/// without its name leaves the page unreadable.
+fn dax_clusters_listing(output: &DaxClustersOutput) -> Result<Page<DaxCluster>, CallError> {
+    Ok(Page {
+        items: output
+            .clusters()
+            .iter()
+            .map(|cluster| {
+                Ok(DaxCluster {
+                    name: named(cluster.cluster_name())?,
+                    at_rest: cluster
+                        .sse_description()
+                        .and_then(|sse| sse.status())
+                        .map(|status| status.as_str().to_owned()),
+                    endpoint: cluster
+                        .cluster_endpoint_encryption_type()
+                        .map(|kind| kind.as_str().to_owned()),
+                })
+            })
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// One page of the DAX clusters in the Region of `config`.
+pub(super) async fn dax_clusters(
+    config: &SdkConfig,
+    token: Option<String>,
+) -> Result<Page<DaxCluster>, CallError> {
+    let output = dax_clusters_page(&aws_sdk_dax::Client::new(config), token)
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+    dax_clusters_listing(&output)
+}
+
 /// Probes one action. A listing reads only the probe name where the API takes one, and is
 /// granted only by a success or by the documented answer that the named resource does not
 /// exist; a refusal means the permission is missing, and any other answer proves nothing.
@@ -336,6 +402,11 @@ pub(super) async fn probe(
                 .map(drop)
                 .or_else(|error| granted_or_not_found(&error, missing::REDSHIFT_CLUSTER))
         }
+        StorageProbe::DaxClusters => dax_clusters_probe(&aws_sdk_dax::Client::new(&config))
+            .send()
+            .await
+            .map(drop)
+            .or_else(|error| granted_or_not_found(&error, missing::DAX_CLUSTER)),
     }
 }
 
@@ -351,14 +422,16 @@ mod tests {
     };
 
     use super::{
-        CallError, DescribeClustersOutput, DescribeDomainOutput, DescribeFileSystemsOutput,
-        DescribeReplicationGroupsOutput, Domain, FileSystem, ListDomainNamesOutput, PROBE_NAME,
-        REDSHIFT_CLUSTERS_PAGE, REPLICATION_GROUPS_PAGE, RedshiftCluster, ReplicationGroup,
-        SHORT_PROBE_NAME, StorageProbe, domain_encryption, domain_read, domains_listing,
-        file_systems_listing, file_systems_page, file_systems_probe, redshift_clusters_listing,
-        redshift_clusters_page, redshift_clusters_probe, replication_groups_listing,
-        replication_groups_page, replication_groups_probe,
+        CallError, DAX_CLUSTERS_PAGE, DaxCluster, DaxClustersOutput, DescribeClustersOutput,
+        DescribeDomainOutput, DescribeFileSystemsOutput, DescribeReplicationGroupsOutput, Domain,
+        FileSystem, ListDomainNamesOutput, PROBE_NAME, REDSHIFT_CLUSTERS_PAGE,
+        REPLICATION_GROUPS_PAGE, RedshiftCluster, ReplicationGroup, SHORT_PROBE_NAME, StorageProbe,
+        dax_clusters_listing, dax_clusters_page, dax_clusters_probe, domain_encryption,
+        domain_read, domains_listing, file_systems_listing, file_systems_page, file_systems_probe,
+        redshift_clusters_listing, redshift_clusters_page, redshift_clusters_probe,
+        replication_groups_listing, replication_groups_page, replication_groups_probe,
     };
+    use aws_sdk_dax::types::{ClusterEndpointEncryptionType, SseDescription, SseStatus};
 
     fn elasticache_client() -> aws_sdk_elasticache::Client {
         aws_sdk_elasticache::Client::from_conf(
@@ -735,5 +808,78 @@ mod tests {
             redshift_clusters_listing(&unnamed),
             Err(CallError::Unavailable)
         );
+    }
+
+    fn dax_client() -> aws_sdk_dax::Client {
+        aws_sdk_dax::Client::from_conf(
+            aws_sdk_dax::Config::builder()
+                .behavior_version(aws_sdk_dax::config::BehaviorVersion::latest())
+                .region(aws_sdk_dax::config::Region::new("us-east-1"))
+                .build(),
+        )
+    }
+
+    /// The DAX listing asks for the largest documented page and passes the token on; the
+    /// probe names one cluster by the short probe name, which fits a DAX cluster name.
+    #[test]
+    fn the_dax_listing_pages_by_token_and_the_probe_names_one_cluster() {
+        let client = dax_client();
+        let next = dax_clusters_page(&client, Some("token-2".to_owned()));
+        assert_eq!(*next.as_input().get_max_results(), Some(DAX_CLUSTERS_PAGE));
+        assert_eq!(next.as_input().get_next_token().as_deref(), Some("token-2"));
+        assert!(next.as_input().get_cluster_names().is_none());
+        let probe = dax_clusters_probe(&client);
+        assert_eq!(
+            probe.as_input().get_cluster_names().as_deref(),
+            Some(&[SHORT_PROBE_NAME.to_owned()][..])
+        );
+        assert!(SHORT_PROBE_NAME.len() <= 20);
+        assert_eq!(
+            StorageProbe::of("dax:DescribeClusters"),
+            Some(StorageProbe::DaxClusters)
+        );
+    }
+
+    /// A DAX cluster carries both settings into the listing as DAX spelled them; a missing
+    /// setting stays unknown, and a cluster without its name leaves the page unreadable.
+    #[test]
+    fn a_dax_cluster_keeps_both_settings_as_dax_reported_them() {
+        let output = DaxClustersOutput::builder()
+            .clusters(
+                aws_sdk_dax::types::Cluster::builder()
+                    .cluster_name("cache")
+                    .sse_description(SseDescription::builder().status(SseStatus::Enabled).build())
+                    .cluster_endpoint_encryption_type(ClusterEndpointEncryptionType::Tls)
+                    .build(),
+            )
+            .clusters(
+                aws_sdk_dax::types::Cluster::builder()
+                    .cluster_name("legacy")
+                    .sse_description(SseDescription::builder().build())
+                    .build(),
+            )
+            .next_token("token-2")
+            .build();
+        let page = dax_clusters_listing(&output).unwrap();
+        assert_eq!(
+            page.items,
+            vec![
+                DaxCluster {
+                    name: "cache".to_owned(),
+                    at_rest: Some("ENABLED".to_owned()),
+                    endpoint: Some("TLS".to_owned()),
+                },
+                DaxCluster {
+                    name: "legacy".to_owned(),
+                    at_rest: None,
+                    endpoint: None,
+                },
+            ]
+        );
+        assert_eq!(page.next.as_deref(), Some("token-2"));
+        let unnamed = DaxClustersOutput::builder()
+            .clusters(aws_sdk_dax::types::Cluster::builder().build())
+            .build();
+        assert_eq!(dax_clusters_listing(&unnamed), Err(CallError::Unavailable));
     }
 }

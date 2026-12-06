@@ -221,6 +221,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-dax"
+version = "1.125.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8aa0782b588e522a08c315af07e63f8f6a810e9153b5d3b85f138609a6410caf"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-ec2"
 version = "1.286.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2923,6 +2946,7 @@ dependencies = [
  "aws-sdk-accessanalyzer",
  "aws-sdk-cloudtrail",
  "aws-sdk-config",
+ "aws-sdk-dax",
  "aws-sdk-ec2",
  "aws-sdk-ecr",
  "aws-sdk-efs",

@@ -16,11 +16,11 @@ use super::{
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization,
         BlockPublicAccess, CallError, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DbInstance, DbResource, Domain, FileSystem, FunctionUrl,
-        InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page, PasswordPolicy,
-        PolicyRead, PolicyResource, Principal, PublicAccessBlock, RecorderLastStatus,
-        RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots, Source, StandardStatus,
-        Trail, TrailStatus, UserCredentials, Volume,
+        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource, Domain, FileSystem,
+        FunctionUrl, InlinePolicy, ManagedPolicy, ManagementEvents, NetworkInterface, Page,
+        PasswordPolicy, PolicyRead, PolicyResource, Principal, PublicAccessBlock,
+        RecorderLastStatus, RedshiftCluster, ReplicationGroup, SecurityGroupRule, Snapshots,
+        Source, StandardStatus, Trail, TrailStatus, UserCredentials, Volume,
     },
 };
 
@@ -108,6 +108,8 @@ struct Fake {
     domain_encryption: HashMap<(String, String), Answer<Option<bool>>>,
     /// Provisioned Redshift clusters by Region and page token.
     redshift_clusters: HashMap<(String, Option<String>), Answer<Page<RedshiftCluster>>>,
+    /// DAX clusters by Region and page token.
+    dax_clusters: HashMap<(String, Option<String>), Answer<Page<DaxCluster>>>,
 }
 
 fn regions() -> Vec<String> {
@@ -435,6 +437,7 @@ fn healthy() -> Fake {
         domains: HashMap::new(),
         domain_encryption: HashMap::new(),
         redshift_clusters: HashMap::new(),
+        dax_clusters: HashMap::new(),
     };
     for region in regions() {
         healthy_rds(&mut fake, &region);
@@ -727,6 +730,9 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<RedshiftCluster>> {
         get(&self.redshift_clusters, &(region.to_owned(), token))
+    }
+    async fn dax_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<DaxCluster>> {
+        get(&self.dax_clusters, &(region.to_owned(), token))
     }
     async fn domain_encrypted(&self, region: &str, domain: &str) -> Answer<Option<bool>> {
         get(
@@ -3806,6 +3812,7 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         rules::ELASTICACHE_ENCRYPTED,
         rules::OPENSEARCH_ENCRYPTED,
         rules::REDSHIFT_ENCRYPTED,
+        rules::DAX_ENCRYPTED,
     ] {
         assert_eq!(
             recorded[rule.id],
@@ -4030,6 +4037,9 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<RedshiftCluster>> {
         self.0.redshift_clusters(region, token).await
+    }
+    async fn dax_clusters(&self, region: &str, token: Option<String>) -> Answer<Page<DaxCluster>> {
+        self.0.dax_clusters(region, token).await
     }
 }
 

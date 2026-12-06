@@ -467,8 +467,17 @@ pub(crate) const REDSHIFT_ENCRYPTED: RuleIdentity = identity(
     "Every provisioned Redshift cluster of the account is encrypted at rest in every selected Region.",
 );
 
+pub(crate) const DAX_ENCRYPTED: RuleIdentity = identity(
+    "aws-dax-encryption",
+    "aws-dax-encryption@1",
+    "aws-dax-encryption",
+    &["ec2:DescribeRegions", "dax:DescribeClusters"],
+    "DAX clusters encrypted at rest and in transit",
+    "Every DAX cluster of the account is encrypted at rest and its endpoint uses TLS in every selected Region.",
+);
+
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 37] = [
+pub const ALL: [RuleIdentity; 38] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -506,6 +515,7 @@ pub const ALL: [RuleIdentity; 37] = [
     ELASTICACHE_ENCRYPTED,
     OPENSEARCH_ENCRYPTED,
     REDSHIFT_ENCRYPTED,
+    DAX_ENCRYPTED,
 ];
 
 const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
@@ -1073,6 +1083,19 @@ pub const CATALOG_REDSHIFT_ENCRYPTED: CatalogRule = catalog(
         checks: "The Encrypted flag of every provisioned cluster Redshift DescribeClusters lists in each selected Region (Security Hub CSPM Redshift.10). Redshift Serverless namespaces are not read.",
         passes_when: "Every cluster is encrypted at rest, or there is none, in every selected Region.",
         fails_when: "A cluster is not encrypted at rest; the result names it.",
+        insufficient_when: AT_REST_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_DAX_ENCRYPTED: CatalogRule = catalog(
+    DAX_ENCRYPTED,
+    REGION_SCOPE,
+    "Neither setting can be changed after a DAX cluster is created: create a cluster with encryption at rest and TLS on its endpoint, move the application to it, and delete the old one.",
+    &[RuleVersion {
+        version: "aws-dax-encryption@1",
+        checks: "SSEDescription.Status and ClusterEndpointEncryptionType of every cluster DAX DescribeClusters lists in each selected Region (Security Hub CSPM DynamoDB.3 and DynamoDB.7).",
+        passes_when: "Every cluster has SSEDescription status ENABLED and endpoint encryption TLS, or there is none, in every selected Region.",
+        fails_when: "A cluster's SSEDescription status is ENABLING, DISABLING or DISABLED, or its endpoint encryption is NONE; the result names the cluster and the setting.",
         insufficient_when: AT_REST_READ_FAILURE,
     }],
 );

@@ -258,6 +258,18 @@ pub(crate) struct RedshiftCluster {
     pub(crate) encrypted: Option<bool>,
 }
 
+/// A DAX cluster as DescribeClusters lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DaxCluster {
+    pub(crate) name: String,
+    /// `SSEDescription.Status`: `ENABLING`, `ENABLED`, `DISABLING`, `DISABLED`, or a value DAX
+    /// adds later; None when DAX did not say.
+    pub(crate) at_rest: Option<String>,
+    /// `ClusterEndpointEncryptionType`: `NONE`, `TLS`, or a value DAX adds later; None when
+    /// DAX did not say.
+    pub(crate) endpoint: Option<String>,
+}
+
 /// Whether any IAM user other than root has a console password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConsolePasswords {
@@ -626,6 +638,12 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<RedshiftCluster>, CallError>> + Send;
+    /// One page of the account's DAX clusters (DAX DescribeClusters).
+    fn dax_clusters(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<DaxCluster>, CallError>> + Send;
     /// Waits between two checks of the credential report.
     fn pause(&self, delay: Duration) -> impl Future<Output = ()> + Send {
         tokio::time::sleep(delay)
