@@ -11177,6 +11177,8 @@ export interface components {
              * @description Control revision the link opens.
              */
             revision: number | null;
+            /** @description Set on a check result a script pushed for a custom rule through an API token; left out for a connector's check. */
+            selfReported?: boolean;
             /** @description Human name of the record the work belongs to. */
             title: string;
             /**

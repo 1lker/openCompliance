@@ -1080,7 +1080,8 @@ async fn a_pushed_result_is_labelled_self_reported_in_check_lists_pins_and_engag
 }
 
 /// The custom-rule checks My Work asks the operator about.
-async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<String> {
+/// The given checks My work lists, each with whether it is labelled self-reported.
+async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<(String, Value)> {
     let work = get(app, cookie, "/api/my-work").await;
     assert_eq!(work.status, StatusCode::OK, "{}", work.text);
     ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
@@ -1091,8 +1092,11 @@ async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<Stri
                 .unwrap()
                 .clone()
         })
-        .filter_map(|item| item["checkId"].as_str().map(str::to_owned))
-        .filter(|check| checks.contains(&check.as_str()))
+        .filter_map(|item| {
+            let check = item["checkId"].as_str()?.to_owned();
+            Some((check, item["selfReported"].clone()))
+        })
+        .filter(|(check, _)| checks.contains(&check.as_str()))
         .collect()
 }
 
@@ -1125,13 +1129,32 @@ async fn a_later_result_for_the_same_rule_and_subject_clears_the_earlier_failure
         assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
         pushed.push(answer.body["resultId"].as_str().unwrap().to_owned());
     }
-    let ids = pushed.iter().map(String::as_str).collect::<Vec<_>>();
+    // A connector's failed check beside them.
+    let connector = format!("fixture-{}", "c".repeat(72));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,'Branch protection','Synthetic','northwind/payments-api',statement_timestamp(),'failed','Fixture')",
+    )
+    .bind(&workspace)
+    .bind(&connector)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ids = pushed
+        .iter()
+        .chain([&connector])
+        .map(String::as_str)
+        .collect::<Vec<_>>();
     // The day-1 failure of orders-db is superseded; billing-db's failure is its own subject's
-    // latest.
-    assert_eq!(
-        waiting_checks(&app, &cookie, &ids).await,
-        vec![pushed[1].clone()]
-    );
+    // latest, and it says it was self-reported. The connector's check does not.
+    let mut waiting = waiting_checks(&app, &cookie, &ids).await;
+    waiting.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut expected = vec![
+        (pushed[1].clone(), json!(true)),
+        (connector.clone(), Value::Null),
+    ];
+    expected.sort_by(|left, right| left.0.cmp(&right.0));
+    assert_eq!(waiting, expected);
 }
 
 #[tokio::test]

@@ -104,18 +104,22 @@ function isNullable<T>(value: unknown, test: (item: unknown) => item is T): valu
 
 function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   if (!isRecord(value)) throw new MyWorkScopeError();
-  const { kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count } = value;
+  const {
+    kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count, selfReported,
+  } = value;
   const isDate = (item: unknown): item is string => typeof item === "string" && datePattern.test(item);
   const isRevision = (item: unknown): item is number => isCount(item) && item > 0;
   if (!workKinds.includes(kind as WorkKind) || !workActions.includes(primaryAction as WorkAction)
     || !isText(id) || !isNullable(parentId, isText) || !isNullable(revision, isRevision) || !isNullable(checkId, isText)
     || !isNullable(evidenceRevisionDigest, isText) || !isText(title) || !isNullable(detail, isText)
     || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate) || !isCount(count) || count === 0
-    || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")) {
+    || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")
+    || !(selfReported === undefined || selfReported === true)) {
     throw new MyWorkScopeError();
   }
   return {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
+    ...(selfReported ? { selfReported } : {}),
   };
 }
 

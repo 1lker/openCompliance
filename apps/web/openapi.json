@@ -50488,6 +50488,10 @@
             "format": "int32",
             "description": "Control revision the link opens."
           },
+          "selfReported": {
+            "type": "boolean",
+            "description": "Set on a check result a script pushed for a custom rule through an API token; left out for a connector's check."
+          },
           "title": {
             "type": "string",
             "description": "Human name of the record the work belongs to."

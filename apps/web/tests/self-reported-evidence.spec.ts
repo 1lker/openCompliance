@@ -244,6 +244,43 @@ test("the engagement check picker says a check was self-reported", async ({ page
   await expect(drawer.getByText(/billing-db/)).toHaveCount(1);
 });
 
+test("My work and Home's Needs attention say a failed check was self-reported, and a connector's check does not", async ({ page }) => {
+  const failed = (id: string, title: string, detail: string, selfReported?: true) => ({
+    kind: "failed_check", primaryAction: "open_check", id, parentId: null, revision: null, checkId: id,
+    evidenceRevisionDigest: null, title, detail, dueOn: null, waitingSince: "2026-12-05", count: 1,
+    ...(selfReported ? { selfReported } : {}),
+  });
+  const none = { total: 0, items: [], nextCursor: null };
+  const work = {
+    access: operator, asOf: "2026-12-06T09:00:00Z", dueSoonDays: 7,
+    asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate",
+      "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
+    groups: {
+      overdue: none, dueSoon: none, upcoming: none, noDate: none,
+      waiting: {
+        total: 2, nextCursor: null,
+        items: [failed(scripted.id, scripted.title, scripted.repository, true), failed(connector.id, connector.title, connector.repository)],
+      },
+    },
+  };
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await signIn(page, operator);
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: {
+      access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0, tenantCount: 0,
+      latestCheckedAt: null, recentChecks: [],
+    },
+  }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: work }));
+
+  for (const [path, where] of [["/", page.getByRole("region", { name: "Needs attention", exact: true })], ["/my-work", page.getByRole("main")]] as const) {
+    await page.goto(path);
+    await expect(where.getByRole("row").filter({ hasText: scripted.title })).toContainText("Self-reported");
+    await expect(where.getByRole("row").filter({ hasText: connector.title })).toContainText(connector.repository);
+    await expect(where.getByRole("row").filter({ hasText: connector.title })).not.toContainText("Self-reported");
+  }
+});
+
 test("the Evidence list and Home recent checks say a check was self-reported", async ({ page }) => {
   const passed = { ...scripted, status: "passed" } satisfies Check;
   const checks = [summaryOf(passed), summaryOf(connector)];
