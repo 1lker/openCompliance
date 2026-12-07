@@ -33,17 +33,17 @@ pub use types::{
     AcceptanceDecision, AcceptanceDecisionKind, AcceptanceState, ApplyVulnerabilityImport,
     ClosedTimeliness, CreateVulnerability, DecideFalsePositive, DecideVulnerabilityAcceptance,
     EditableVulnerabilityStatus, FalsePositiveDecision, FalsePositiveDecisionKind,
-    FalsePositiveProposal, FalsePositiveState, FixVulnerability, ImportRowAction, ImportSource,
+    FalsePositiveProposal, FalsePositiveState, FixVulnerability, ImportRowAction,
     PreviewVulnerabilityImport, ProposeFalsePositive, ProposeVulnerabilityAcceptance,
     ReopenVulnerability, SelectVulnerabilityForEngagement, SeverityScale, UpdateVulnerability,
     UpdateVulnerabilityPolicy, Vulnerability, VulnerabilityAcceptance, VulnerabilityDetail,
     VulnerabilityHistoryEntry, VulnerabilityHistoryPage, VulnerabilityHistoryQuery,
     VulnerabilityImportApplySummary, VulnerabilityImportMissingItem, VulnerabilityImportPreview,
     VulnerabilityImportPreviewRow, VulnerabilityImportPreviewSummary, VulnerabilityImportResult,
-    VulnerabilityListQuery, VulnerabilityPage, VulnerabilityPolicy, VulnerabilityPolicyResponse,
-    VulnerabilityResponse, VulnerabilityReviewerSelection, VulnerabilityScopeKind,
-    VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySource, VulnerabilityStatus,
-    VulnerabilitySummary, VulnerabilityTimeliness,
+    VulnerabilityImportSource, VulnerabilityListQuery, VulnerabilityPage, VulnerabilityPolicy,
+    VulnerabilityPolicyResponse, VulnerabilityResponse, VulnerabilityReviewerSelection,
+    VulnerabilityScopeKind, VulnerabilityScopeRef, VulnerabilitySeverity, VulnerabilitySource,
+    VulnerabilityStatus, VulnerabilitySummary, VulnerabilityTimeliness,
 };
 
 use constants::PAGE_SIZE;

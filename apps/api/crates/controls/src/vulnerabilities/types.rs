@@ -40,12 +40,12 @@ impl VulnerabilitySource {
 /// Source values allowed on CSV import batches.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum ImportSource {
+pub enum VulnerabilityImportSource {
     ScannerImport,
     PenetrationTest,
 }
 
-impl ImportSource {
+impl VulnerabilityImportSource {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::ScannerImport => "scanner_import",
@@ -813,7 +813,7 @@ pub enum ImportRowAction {
 pub struct PreviewVulnerabilityImport {
     pub workspace_id: String,
     pub member_id: String,
-    pub source: ImportSource,
+    pub source: VulnerabilityImportSource,
     pub scanner_name: String,
     #[serde(default)]
     pub scan_complete: bool,
@@ -829,7 +829,7 @@ pub struct ApplyVulnerabilityImport {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
-    pub source: ImportSource,
+    pub source: VulnerabilityImportSource,
     pub scanner_name: String,
     #[serde(default)]
     pub scan_complete: bool,
@@ -887,7 +887,7 @@ pub struct VulnerabilityImportMissingItem {
 #[serde(rename_all = "camelCase")]
 pub struct VulnerabilityImportPreview {
     pub access: Member,
-    pub source: ImportSource,
+    pub source: VulnerabilityImportSource,
     pub scanner_name: String,
     pub scan_complete: bool,
     pub close_missing_policy_enabled: bool,
@@ -911,7 +911,7 @@ pub struct VulnerabilityImportApplySummary {
 pub struct VulnerabilityImportResult {
     pub access: Member,
     pub batch_id: String,
-    pub source: ImportSource,
+    pub source: VulnerabilityImportSource,
     pub scanner_name: String,
     pub scan_complete: bool,
     pub close_missing_applied: bool,

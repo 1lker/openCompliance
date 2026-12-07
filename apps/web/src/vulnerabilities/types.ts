@@ -4,7 +4,7 @@ import type { components } from "../generated/schema";
 type Schemas = components["schemas"];
 
 export type VulnerabilitySource = Schemas["VulnerabilitySource"];
-export type VulnerabilityImportSource = Schemas["ImportSource"];
+export type VulnerabilityImportSource = Schemas["VulnerabilityImportSource"];
 export type VulnerabilitySeverity = Schemas["VulnerabilitySeverity"];
 export type VulnerabilitySeverityScale = Schemas["SeverityScale"];
 export type VulnerabilityStatus = Schemas["VulnerabilityStatus"];

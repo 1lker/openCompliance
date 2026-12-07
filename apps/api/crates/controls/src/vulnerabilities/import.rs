@@ -22,13 +22,13 @@ use super::{
         request_digest, today_utc,
     },
     types::{
-        ApplyVulnerabilityImport, EditableVulnerabilityStatus, ImportRowAction, ImportSource,
+        ApplyVulnerabilityImport, EditableVulnerabilityStatus, ImportRowAction,
         PreviewVulnerabilityImport, SeverityScale, VulnerabilityImportApplySummary,
         VulnerabilityImportMissingItem, VulnerabilityImportPreview, VulnerabilityImportPreviewRow,
-        VulnerabilityImportPreviewSummary, VulnerabilityImportResult, VulnerabilityPolicy,
-        VulnerabilitySeverity, compute_due_date, format_human_date, normalize_cvss_score,
-        normalize_cvss_vector, normalize_description, normalize_external_key, normalize_references,
-        normalize_scanner_name, normalize_title, valid_day,
+        VulnerabilityImportPreviewSummary, VulnerabilityImportResult, VulnerabilityImportSource,
+        VulnerabilityPolicy, VulnerabilitySeverity, compute_due_date, format_human_date,
+        normalize_cvss_score, normalize_cvss_vector, normalize_description, normalize_external_key,
+        normalize_references, normalize_scanner_name, normalize_title, valid_day,
     },
 };
 use crate::{
@@ -946,8 +946,8 @@ pub async fn apply(
             return Err(conflict("request_id_reused"));
         }
         let source = match saved.source.as_str() {
-            "penetration_test" => ImportSource::PenetrationTest,
-            _ => ImportSource::ScannerImport,
+            "penetration_test" => VulnerabilityImportSource::PenetrationTest,
+            _ => VulnerabilityImportSource::ScannerImport,
         };
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((
