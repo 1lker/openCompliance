@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { bounded } from "../program-scope/useScopeRecords";
+import { withRequestTimeout } from "../requestTimeout";
+import { myWorkKeys, myWorkQuery } from "./queries";
 import {
   appendPage,
-  loadMyWork,
   loadMyWorkPage,
   MyWorkScopeError,
   workItemKey,
@@ -34,86 +35,108 @@ export function useMyWork({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [data, setData] = useState<MyWork>();
-  const [loadedAt, setLoadedAt] = useState<string>();
-  const [status, setStatus] = useState<MyWorkStatus>("loading");
+  const queryClient = useQueryClient();
+  const queryKey = useMemo(() => myWorkKeys.queue(access), [access]);
+  const keyHash = JSON.stringify(queryKey);
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
+
+  const [unavailable, setUnavailable] = useState(false);
   const [more, setMore] = useState<MoreStatus>({});
   const [focusRow, setFocusRow] = useState<string>();
   const latest = useRef<MyWork | undefined>(undefined);
-  const pending = useRef<AbortController | null>(null);
   const pages = useRef(new Set<AbortController>());
+
+  useLayoutEffect(() => {
+    setUnavailable(false);
+    setMore({});
+    return () => {
+      pages.current.forEach((controller) => controller.abort());
+      pages.current.clear();
+    };
+  }, [keyHash]);
+
+  const query = useQuery({
+    ...myWorkQuery(access),
+    enabled: !unavailable,
+    refetchOnWindowFocus: false,
+  });
+
+  const leave = useCallback((failure: unknown) => {
+    pages.current.forEach((controller) => controller.abort());
+    pages.current.clear();
+    setUnavailable(true);
+    setMore({});
+    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      onAccessChangeRef.current(failure);
+    }
+  }, [queryClient]);
+
+  const failure = query.error;
+  useLayoutEffect(() => {
+    if (failure && isUnavailable(failure)) {
+      leave(failure);
+    }
+  }, [failure, leave]);
+
+  const withdrawn = unavailable || (query.isError && isUnavailable(query.error));
+  const data = withdrawn ? undefined : query.data;
+  const loadedAt = !withdrawn && query.dataUpdatedAt > 0
+    ? new Date(query.dataUpdatedAt).toISOString()
+    : undefined;
+  const status: MyWorkStatus = withdrawn
+    ? "unavailable"
+    : query.isFetching
+      ? "loading"
+      : query.isError
+        ? "error"
+        : data
+          ? "ready"
+          : "loading";
 
   useLayoutEffect(() => {
     latest.current = data;
   }, [data]);
 
-  const leave = useCallback((failure: unknown) => {
-    setData(undefined);
-    setStatus("unavailable");
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      onAccessChange(failure);
-    }
-  }, [onAccessChange]);
+  const refetchRef = useRef(query.refetch);
+  refetchRef.current = query.refetch;
 
   const load = useCallback(() => {
-    pending.current?.abort();
     pages.current.forEach((controller) => controller.abort());
     pages.current.clear();
-    const controller = new AbortController();
-    pending.current = controller;
-    const signal = controller.signal;
-    setStatus("loading");
     setMore({});
-    void loadMyWork(access, bounded(signal))
-      .then(
-        (next) => {
-          if (signal.aborted) return;
-          setData(next);
-          setLoadedAt(new Date().toISOString());
-          setStatus("ready");
-        },
-        (failure: unknown) => {
-          if (signal.aborted) return;
-          if (isUnavailable(failure)) leave(failure);
-          else setStatus("error");
-        },
-      )
-      .finally(() => {
-        if (pending.current === controller) pending.current = null;
-      });
-  }, [access, leave]);
+    if (!unavailable) {
+      void refetchRef.current();
+    }
+  }, [unavailable]);
 
   /** Adds the page of `key` that follows `cursor` to the group; a refresh in between discards it. */
   const loadMore = useCallback((key: WorkGroupKey, cursor: string) => {
     const controller = new AbortController();
     pages.current.add(controller);
     setMore((current) => ({ ...current, [key]: "loading" }));
-    void loadMyWorkPage(access, key, cursor, bounded(controller.signal))
+    void loadMyWorkPage(access, key, cursor, withRequestTimeout(controller.signal))
       .then(
         (page) => {
           if (controller.signal.aborted) return;
           const known = new Set((latest.current?.groups[key].items ?? []).map(workItemKey));
           const first = page.group.items.find((item) => !known.has(workItemKey(item)));
           setFocusRow(first ? workItemKey(first) : undefined);
-          setData((current) => current && appendPage(current, key, page));
+          queryClient.setQueryData<MyWork>(keyRef.current, (current) => current && appendPage(current, key, page));
           setMore((current) => ({ ...current, [key]: undefined }));
         },
-        (failure: unknown) => {
+        (err: unknown) => {
           if (controller.signal.aborted) return;
-          if (isUnavailable(failure)) leave(failure);
+          if (isUnavailable(err)) leave(err);
           else setMore((current) => ({ ...current, [key]: "error" }));
         },
       )
       .finally(() => pages.current.delete(controller));
-  }, [access, leave]);
-
-  useLayoutEffect(() => {
-    load();
-    return () => {
-      pending.current?.abort();
-      pages.current.forEach((controller) => controller.abort());
-    };
-  }, [load]);
+  }, [access, leave, queryClient]);
 
   useEffect(() => {
     const reload = () => {

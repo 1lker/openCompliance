@@ -2,6 +2,12 @@ import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, isRecord, isTimestamp } from "../audit-engagements/helpers";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import type { components } from "../generated/schema";
+import {
+  governanceHref,
+  internalAuditHref,
+  managementReviewHref,
+  nonconformityHref,
+} from "../internal-audits/route";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
@@ -36,6 +42,9 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "open_management_review",
+  "open_internal_audit",
+  "open_corrective_action",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
@@ -72,6 +81,9 @@ const workKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "management_review",
+  "internal_audit",
+  "corrective_action",
 ];
 
 /** The page of each connection whose health can ask an operator to act. */
@@ -282,5 +294,15 @@ export function workItemHref(item: WorkItem): string {
       const view = connectionViews[item.id as keyof typeof connectionViews];
       return view ? workspaceHref(view) : views.connectors.href;
     }
+    case "management_review":
+      return item.id === "cadence"
+        ? governanceHref({ section: "reviews" })
+        : managementReviewHref(item.id);
+    case "internal_audit":
+      return item.id === "cadence"
+        ? governanceHref({ section: "audits" })
+        : internalAuditHref(item.id);
+    case "corrective_action":
+      return nonconformityHref(item.id);
   }
 }

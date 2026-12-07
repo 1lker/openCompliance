@@ -18,8 +18,8 @@ use utoipa::ToSchema;
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     applicability_statement, assurance::AssuranceChange, document_versions, engagement_in_scope,
-    event, feedback, github_window_sample, invalid, manual_evidence, policies, prowler, risks,
-    selected_check, selected_report, selections, team,
+    event, feedback, github_window_sample, governance_records, invalid, manual_evidence, policies,
+    prowler, risks, selected_check, selected_report, selections, team,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error, check_review,
@@ -79,6 +79,15 @@ pub struct Handoff {
     /// without an independent approver. People are named without their membership status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     risks: Vec<risks::SelectedRisk>,
+    /// Selected internal audits at their pinned revisions.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    internal_audits: Vec<governance_records::SelectedInternalAudit>,
+    /// Selected management reviews at their pinned revisions.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    management_reviews: Vec<governance_records::SelectedManagementReview>,
+    /// Selected nonconformities and corrective actions at their pinned revisions.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    nonconformities: Vec<governance_records::SelectedNonconformity>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -159,6 +168,15 @@ pub async fn export(
     let policies = policies::selected(&mut tx, &engagement, true).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);
+    let mut internal_audits =
+        governance_records::selected_internal_audits(&mut tx, &engagement).await?;
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut internal_audits);
+    let mut management_reviews =
+        governance_records::selected_management_reviews(&mut tx, &engagement).await?;
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut management_reviews);
+    let mut nonconformities =
+        governance_records::selected_nonconformities(&mut tx, &engagement).await?;
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
     if selected.len()
         + manual_selections.len()
         + prowler_evidence.len()
@@ -167,6 +185,9 @@ pub async fn export(
         + document_selections.len()
         + policies::count(&policies)
         + risks.len()
+        + internal_audits.len()
+        + management_reviews.len()
+        + nonconformities.len()
         + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
@@ -357,6 +378,9 @@ pub async fn export(
         document_versions,
         policies,
         risks,
+        internal_audits,
+        management_reviews,
+        nonconformities,
     };
     // Everything but the selected documents' bytes shares the serialized JSON limit. Each
     // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the

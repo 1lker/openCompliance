@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/feedback/{feedback_id}/nonconformity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["raiseNonconformityFromEngagementFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/feedback/{follow_up_id}": {
         parameters: {
             query?: never;
@@ -3060,6 +3076,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/governance/cadence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getGovernanceCadence"];
+        put: operations["updateGovernanceCadence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/handoff-signing-keys": {
         parameters: {
             query?: never;
@@ -3364,6 +3396,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/internal-audits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listInternalAudits"];
+        put?: never;
+        post: operations["createInternalAudit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/internal-audits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readInternalAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/internal-audits/{id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordInternalAuditFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/internal-audits/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listInternalAuditRevisions"];
+        put?: never;
+        post: operations["appendInternalAuditRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listManagementReviews"];
+        put?: never;
+        post: operations["createManagementReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readManagementReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management-reviews/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createManagementReviewAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management-reviews/{id}/actions/{actionId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeManagementReviewAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management-reviews/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeManagementReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/management-reviews/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listManagementReviewRevisions"];
+        put?: never;
+        post: operations["appendManagementReviewRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -3571,6 +3763,70 @@ export interface paths {
         get: operations["listMyWorkGroup"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nonconformities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listNonconformities"];
+        put?: never;
+        post: operations["createNonconformity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nonconformities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readNonconformity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nonconformities/{id}/effectiveness-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordNonconformityEffectivenessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/nonconformities/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listNonconformityRevisions"];
+        put?: never;
+        post: operations["appendNonconformityRevision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5712,6 +5968,12 @@ export interface components {
         AddEngagementEvidence: components["schemas"]["EngagementActor"] & {
             /** @description Document versions pinned to controls, dated inside the engagement's period. */
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
+            /** @description Internal audits pinned at their current revision. */
+            internalAuditIds?: string[];
+            /** @description Management reviews pinned at their current revision. */
+            managementReviewIds?: string[];
+            /** @description Nonconformities and corrective actions pinned at their current revision. */
+            nonconformityIds?: string[];
             /** @description Policies with a published revision in force in the engagement's period or on its as-of date. */
             policyIds?: string[];
             /**
@@ -6154,6 +6416,10 @@ export interface components {
              *     evidence requests waiting on an assignee who may no longer be asked for evidence.
              */
             missingOwners: components["schemas"]["AttentionGroup"];
+            /** @description Overdue planned or in-progress internal audits, or the workspace's overdue internal audit cadence when no open audit exists. */
+            overdueInternalAudits: components["schemas"]["AttentionGroup"];
+            /** @description Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists. */
+            overdueManagementReviews: components["schemas"]["AttentionGroup"];
             /** @description Open remediation tasks whose due date is before today in UTC. */
             overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
@@ -6172,7 +6438,7 @@ export interface components {
             vendorReviewsOverdue: components["schemas"]["AttentionGroup"];
         };
         /** @enum {string} */
-        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request";
+        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
         AttentionRow: {
             checkId: string | null;
             /**
@@ -6187,6 +6453,8 @@ export interface components {
              */
             id: string;
             label: string;
+            /** @description The nonconformity a remediation task was opened for. */
+            nonconformityId?: string | null;
             owner: null | components["schemas"]["PersonRef"];
             /** @description Whether the owner is a current operator of this workspace. */
             ownerActive: boolean;
@@ -6297,7 +6565,13 @@ export interface components {
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
+            /** @description Internal audits pinned at the revision current when each was added. */
+            internalAudits?: components["schemas"]["SelectedInternalAudit"][];
+            /** @description Management reviews pinned at the revision current when each was added. */
+            managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidenceSelections?: components["schemas"]["PinnedManualEvidence"][];
+            /** @description Nonconformities and corrective actions pinned at the revision current when each was added. */
+            nonconformities?: components["schemas"]["SelectedNonconformity"][];
             /** @description Policy revisions in force on the as-of date or during the period. */
             policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
@@ -6362,6 +6636,8 @@ export interface components {
             followUp: components["schemas"]["AuditFeedbackEvent"];
             resolved: boolean;
         };
+        /** @enum {string} */
+        AuditFindingGrade: "major_nonconformity" | "minor_nonconformity" | "observation" | "opportunity";
         AuditManualEvidence: {
             access: components["schemas"]["Member"];
             evidence: components["schemas"]["ManualEvidence"];
@@ -6390,6 +6666,10 @@ export interface components {
             access: components["schemas"]["Member"];
             report: components["schemas"]["Report"];
         };
+        AuditScopeEntryRef: {
+            id: string;
+            name: string;
+        };
         AuditSelection: {
             checkId: string;
             evidenceRevisionDigest: string;
@@ -6400,6 +6680,13 @@ export interface components {
             /** @enum {string} */
             kind: "report";
             reportId: string;
+        };
+        AuditedControlRef: {
+            id: string;
+            independenceConflict: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            title: string;
         };
         AuthOptions: {
             oidc: boolean;
@@ -6679,6 +6966,11 @@ export interface components {
             requests: components["schemas"]["RegisterRequestKey"][];
             workspaceId: string;
         };
+        /**
+         * @description Time state of a governance review schedule against the UTC calendar and deployment due-soon setting.
+         * @enum {string}
+         */
+        CadenceState: "not_set" | "overdue" | "due_soon" | "upcoming";
         /**
          * @description What a route requires of an internal member.
          * @enum {string}
@@ -7235,7 +7527,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        ClosedBy: "run" | "evidence" | "decision";
+        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review";
         /**
          * @description Permanent closure timeliness recorded when a finding is marked fixed.
          * @enum {string}
@@ -7277,9 +7569,25 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        CompleteManagementReview: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        CompleteManagementReviewAction: {
+            memberId: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
+        ConflictedControl: {
+            controlId: string;
+            owner: components["schemas"]["PersonRef"];
+            title: string;
+        };
         ConnectionStatus: {
             configured: boolean;
             memberId: string;
@@ -7995,8 +8303,17 @@ export interface components {
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
             githubWindowSample?: null | components["schemas"]["PinGitHubWindowSample"];
+            /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
+            internalAuditIds?: string[];
+            /** @description Management reviews pinned at their current revision, included in the shared 50-item limit. */
+            managementReviewIds?: string[];
             /** @description Manual metadata selections share the 50-item limit with selections. */
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
+            /**
+             * @description Nonconformities and corrective actions pinned at their current revision, included in the
+             *     shared 50-item limit.
+             */
+            nonconformityIds?: string[];
             /**
              * Format: date
              * @description First included UTC date of the operating period. Not for a point-in-time type.
@@ -8115,6 +8432,26 @@ export interface components {
             observationId?: string | null;
             prompt: string;
         };
+        /**
+         * @description Request body for turning an auditor's "exception noted" engagement disposition into a
+         *     nonconformity (Acceptance 4).
+         */
+        CreateFromEngagementFeedback: {
+            controlId?: string | null;
+            correction?: string | null;
+            correctiveAction?: string | null;
+            description?: string | null;
+            /** Format: date */
+            dueOn?: string | null;
+            dueReason?: string | null;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            rootCause?: string | null;
+            severity: components["schemas"]["Severity"];
+            title?: string | null;
+            workspaceId: string;
+        };
         CreateIncident: {
             affectedSystemIds?: string[];
             /**
@@ -8142,10 +8479,84 @@ export interface components {
             title: string;
             workspaceId: string;
         };
+        CreateInternalAudit: {
+            areasCovered?: string | null;
+            /** Format: date */
+            auditDate?: string | null;
+            auditedControlIds?: string[];
+            auditorAffiliation?: string | null;
+            auditorMemberId?: string | null;
+            auditorName: string;
+            criteria: string;
+            evidenceReviewed?: string | null;
+            frameworkCodes?: string[];
+            independenceConflictReason?: string | null;
+            independenceNote: string;
+            memberId: string;
+            /** Format: date */
+            plannedDate: string;
+            requestId: string;
+            scope: string;
+            scopeEntryIds?: string[];
+            status?: null | components["schemas"]["InternalAuditStatus"];
+            summary?: string | null;
+            testingGuardrails?: string | null;
+            title: string;
+            workspaceId: string;
+        };
+        CreateManagementReview: {
+            attendees?: components["schemas"]["ReviewAttendee"][];
+            decisions?: components["schemas"]["ManagementReviewDecision"][];
+            inputs?: components["schemas"]["ReviewInputItem"][];
+            internalAuditIds?: string[];
+            memberId: string;
+            nonconformityIds?: string[];
+            requestId: string;
+            /** Format: date */
+            reviewDate: string;
+            summary?: string | null;
+            title: string;
+            workspaceId: string;
+        };
+        CreateManagementReviewAction: {
+            description?: string | null;
+            /** Format: date */
+            dueOn: string;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            title: string;
+            workspaceId: string;
+        };
         /** @description Request body to open a staged chunked upload session (`POST /api/migrations/uploads`). */
         CreateMigrationUploadRequest: {
             fileName?: string | null;
             sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+        };
+        CreateNonconformity: {
+            auditEngagementId?: string | null;
+            auditFeedbackId?: string | null;
+            checkId?: string | null;
+            controlId?: string | null;
+            correction?: string | null;
+            correctiveAction?: string | null;
+            description: string;
+            /** Format: date */
+            discoveredOn?: string | null;
+            /** Format: date */
+            dueOn?: string | null;
+            dueReason?: string | null;
+            internalAuditFindingId?: string | null;
+            internalAuditId?: string | null;
+            managementReviewId?: string | null;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            rootCause?: string | null;
+            severity: components["schemas"]["Severity"];
+            sourceKind: components["schemas"]["NonconformitySourceKind"];
+            title: string;
+            workspaceId: string;
         };
         CreatePolicy: {
             /** @description Plain text, up to 16,000 Unicode characters. */
@@ -9167,6 +9578,31 @@ export interface components {
          * @enum {string}
          */
         EditableVulnerabilityStatus: "open" | "in_progress";
+        EffectivenessEvidenceDocument: {
+            documentId: string;
+            title: string;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @enum {string} */
+        EffectivenessOutcome: "effective" | "not_effective";
+        EffectivenessReview: {
+            evidenceDocument: null | components["schemas"]["EffectivenessEvidenceDocument"];
+            id: string;
+            nonconformityId: string;
+            /** Format: int32 */
+            nonconformityRevision: number;
+            notes: string;
+            outcome: components["schemas"]["EffectivenessOutcome"];
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date */
+            reviewedOn: string;
+            reviewedOwner: components["schemas"]["PersonRef"];
+            reviewedOwnerMemberId: string;
+            reviewer: components["schemas"]["PersonRef"];
+            reviewerMemberId: string;
+        };
         EmailDomain: {
             /** Format: date-time */
             addedAt: string;
@@ -9246,6 +9682,27 @@ export interface components {
              * @description End of the period, or the database's current time while the period is under way.
              */
             until: string;
+        };
+        EngagementExceptionSource: {
+            auditor: components["schemas"]["PersonRef"];
+            engagementId: string;
+            engagementTitle: string;
+            feedbackId: string;
+            rationale: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            selection: null | components["schemas"]["EngagementItemSelection"];
+        };
+        EngagementItemSelection: {
+            checkId: string;
+            evidenceRevisionDigest: string;
+            /** @enum {string} */
+            kind: "check";
+        } | {
+            findingId: string;
+            /** @enum {string} */
+            kind: "report";
+            reportId: string;
         };
         /** @description A saved Article 30 export selected for an audit engagement. */
         EngagementProcessingExport: {
@@ -10823,6 +11280,23 @@ export interface components {
             schedule: null | components["schemas"]["GoogleWorkspaceSchedule"];
             unattended: components["schemas"]["GoogleUnattendedCollection"];
         };
+        GovernanceCadence: {
+            /** Format: date */
+            asOf: string;
+            /** Format: int32 */
+            dueSoonDays: number | null;
+            /** Format: int32 */
+            effectivenessCheckDays: number | null;
+            internalAudit: components["schemas"]["ScheduleCadence"];
+            managementReview: components["schemas"]["ScheduleCadence"];
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: null | components["schemas"]["PersonRef"];
+        };
+        GovernanceCadenceResponse: {
+            access: components["schemas"]["Member"];
+            cadence: components["schemas"]["GovernanceCadence"];
+        };
         /**
          * @description The date a record is judged by and what that date means.
          * @enum {string}
@@ -10846,7 +11320,13 @@ export interface components {
             formatVersion: number;
             githubRepositories?: null | components["schemas"]["GitHubRepositoryReport"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
+            /** @description Selected internal audits at their pinned revisions. */
+            internalAudits?: components["schemas"]["SelectedInternalAudit"][];
+            /** @description Selected management reviews at their pinned revisions. */
+            managementReviews?: components["schemas"]["SelectedManagementReview"][];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
+            /** @description Selected nonconformities and corrective actions at their pinned revisions. */
+            nonconformities?: components["schemas"]["SelectedNonconformity"][];
             /** @description Policy revisions in force on the as-of date or during the period, with their text. */
             policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
@@ -11278,6 +11758,136 @@ export interface components {
             /** @description Editable workspace severity tiers (4 tiers; project-written defaults when not customized). */
             severityTiers: components["schemas"]["SeverityTierSetting"][];
         };
+        IndependenceConflictError: {
+            conflictedControls: components["schemas"]["ConflictedControl"][];
+            error: string;
+        };
+        InternalAuditDetail: {
+            areasCovered: string | null;
+            /** Format: date */
+            auditDate: string | null;
+            auditedControls: components["schemas"]["AuditedControlRef"][];
+            auditor: null | components["schemas"]["PersonRef"];
+            auditorAffiliation: string | null;
+            auditorMemberId: string | null;
+            auditorName: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            criteria: string;
+            evidenceReviewed: string | null;
+            findings: components["schemas"]["InternalAuditFinding"][];
+            frameworkCodes: string[];
+            id: string;
+            /** Format: date-time */
+            independenceAcknowledgedAt: string | null;
+            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceConflictControlIds: string[];
+            independenceConflictReason: string | null;
+            independenceNote: string;
+            overdue: boolean;
+            /** Format: date */
+            plannedDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            /** Format: int64 */
+            revisionCount: number;
+            scope: string;
+            scopeEntries: components["schemas"]["AuditScopeEntryRef"][];
+            status: components["schemas"]["InternalAuditStatus"];
+            summary: string | null;
+            testingGuardrails: string | null;
+            title: string;
+        };
+        InternalAuditFinding: {
+            auditId: string;
+            /** Format: int32 */
+            auditRevision: number;
+            clauseRef: string | null;
+            controlId: string | null;
+            controlTitle: string | null;
+            description: string;
+            grade: components["schemas"]["AuditFindingGrade"];
+            id: string;
+            nonconformityIds: string[];
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
+            recordedByMemberId: string;
+            title: string;
+        };
+        InternalAuditPage: {
+            access: components["schemas"]["Member"];
+            audits: components["schemas"]["InternalAuditSummary"][];
+            nextBefore: string | null;
+            /** Format: int64 */
+            total: number;
+        };
+        InternalAuditResponse: {
+            access: components["schemas"]["Member"];
+            audit: components["schemas"]["InternalAuditDetail"];
+        };
+        InternalAuditRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["InternalAuditSummary"][];
+        };
+        InternalAuditSource: {
+            auditId: string;
+            auditTitle: string;
+            findingId: string | null;
+            findingTitle: string | null;
+        };
+        /** @enum {string} */
+        InternalAuditStatus: "planned" | "in_progress" | "completed";
+        InternalAuditSummary: {
+            areasCovered: string | null;
+            /** Format: date */
+            auditDate: string | null;
+            auditor: null | components["schemas"]["PersonRef"];
+            auditorAffiliation: string | null;
+            auditorMemberId: string | null;
+            auditorName: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            criteria: string;
+            evidenceReviewed: string | null;
+            /** Format: int64 */
+            findingsCount: number;
+            frameworkCodes: string[];
+            id: string;
+            /** Format: date-time */
+            independenceAcknowledgedAt: string | null;
+            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceConflictControlIds: string[];
+            independenceConflictReason: string | null;
+            independenceNote: string;
+            overdue: boolean;
+            /** Format: date */
+            plannedDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            scope: string;
+            status: components["schemas"]["InternalAuditStatus"];
+            summary: string | null;
+            testingGuardrails: string | null;
+            title: string;
+        };
         InvalidControlList: {
             error: string;
             /** @description Problems in file order; `line` is the CSV line or the 1-based control position in JSON. */
@@ -11396,6 +12006,15 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        LinkedAuditRef: {
+            /** Format: date */
+            auditDate: string | null;
+            id: string;
+            /** Format: date */
+            plannedDate: string;
+            status: components["schemas"]["InternalAuditStatus"];
+            title: string;
+        };
         LinkedControlPage: {
             access: components["schemas"]["Member"];
             links: components["schemas"]["LinkedControlRevision"][];
@@ -11430,6 +12049,14 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        LinkedNonconformityRef: {
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            severity: components["schemas"]["Severity"];
+            status: components["schemas"]["NonconformityStatus"];
+            title: string;
+        };
         /** @description A requirement of an active framework that a control is mapped to. */
         LinkedRequirement: {
             edition: string;
@@ -11454,6 +12081,126 @@ export interface components {
             country: string;
             id: string;
             name: string;
+        };
+        ManagementReviewAction: {
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            createdByMemberId: string;
+            description: string | null;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            reviewId: string;
+            status: components["schemas"]["ReviewActionStatus"];
+            title: string;
+        };
+        ManagementReviewDecision: {
+            category: components["schemas"]["ReviewDecisionCategory"];
+            summary: string;
+        };
+        ManagementReviewDetail: {
+            actions: components["schemas"]["ManagementReviewAction"][];
+            /** Format: int32 */
+            addressedCount: number;
+            attendees: components["schemas"]["ReviewAttendee"][];
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            decisions: components["schemas"]["ManagementReviewDecision"][];
+            id: string;
+            inputs: components["schemas"]["ReviewInputItem"][];
+            linkedAudits: components["schemas"]["LinkedAuditRef"][];
+            linkedNonconformities: components["schemas"]["LinkedNonconformityRef"][];
+            /** Format: int32 */
+            notApplicableCount: number;
+            overdue: boolean;
+            /** Format: int32 */
+            pendingCount: number;
+            /** Format: date */
+            reviewDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            /** Format: int64 */
+            revisionCount: number;
+            status: components["schemas"]["ManagementReviewStatus"];
+            summary: string | null;
+            title: string;
+        };
+        ManagementReviewIncompleteError: {
+            error: string;
+            missingInputKeys?: string[];
+        };
+        ManagementReviewPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            reviews: components["schemas"]["ManagementReviewSummary"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ManagementReviewResponse: {
+            access: components["schemas"]["Member"];
+            review: components["schemas"]["ManagementReviewDetail"];
+        };
+        ManagementReviewRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["ManagementReviewSummary"][];
+        };
+        ManagementReviewSource: {
+            /** Format: date */
+            reviewDate: string;
+            reviewId: string;
+            title: string;
+        };
+        /** @enum {string} */
+        ManagementReviewStatus: "draft" | "completed";
+        ManagementReviewSummary: {
+            /** Format: int64 */
+            actionsCount: number;
+            /** Format: int32 */
+            addressedCount: number;
+            attendees: components["schemas"]["ReviewAttendee"][];
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            decisions: components["schemas"]["ManagementReviewDecision"][];
+            id: string;
+            inputs: components["schemas"]["ReviewInputItem"][];
+            /** Format: int32 */
+            notApplicableCount: number;
+            /** Format: int64 */
+            openActionsCount: number;
+            overdue: boolean;
+            /** Format: int32 */
+            pendingCount: number;
+            /** Format: date */
+            reviewDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["ManagementReviewStatus"];
+            summary: string | null;
+            title: string;
         };
         ManualEvidence: components["schemas"]["EvidenceDates"] & {
             acceptance: null | components["schemas"]["EvidenceAcceptance"];
@@ -11854,6 +12601,111 @@ export interface components {
          * @enum {string}
          */
         NextStep: "fix_failed_probes" | "open_github_connection" | "enable_connector" | "open_evidence";
+        NonconformityCheckSource: {
+            checkId: string;
+            title: string;
+        };
+        NonconformityDetail: {
+            checkSource: null | components["schemas"]["NonconformityCheckSource"];
+            controlId: string | null;
+            controlTitle: string | null;
+            correction: string | null;
+            correctiveAction: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            /** Format: date */
+            defaultDueOn: string;
+            description: string;
+            /** Format: date */
+            discoveredOn: string;
+            /** Format: date */
+            dueOn: string;
+            dueReason: string | null;
+            effectivenessReviews: components["schemas"]["EffectivenessReview"][];
+            engagementSource: null | components["schemas"]["EngagementExceptionSource"];
+            id: string;
+            internalAuditSource: null | components["schemas"]["InternalAuditSource"];
+            managementReviewSource: null | components["schemas"]["ManagementReviewSource"];
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            remediationTaskId: string | null;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            /** Format: int64 */
+            revisionCount: number;
+            rootCause: string | null;
+            severity: components["schemas"]["Severity"];
+            sourceKind: components["schemas"]["NonconformitySourceKind"];
+            status: components["schemas"]["NonconformityStatus"];
+            title: string;
+        };
+        NonconformityPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            nonconformities: components["schemas"]["NonconformitySummary"][];
+            /** Format: int64 */
+            total: number;
+        };
+        NonconformityResponse: {
+            access: components["schemas"]["Member"];
+            nonconformity: components["schemas"]["NonconformityDetail"];
+        };
+        NonconformityRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["NonconformitySummary"][];
+        };
+        /** @enum {string} */
+        NonconformitySourceKind: "internal_audit" | "external_audit" | "incident" | "failed_check" | "review";
+        /** @enum {string} */
+        NonconformityStatus: "open" | "action_completed" | "closed";
+        NonconformitySummary: {
+            auditEngagementId: string | null;
+            auditFeedbackId: string | null;
+            checkId: string | null;
+            controlId: string | null;
+            controlTitle: string | null;
+            correction: string | null;
+            correctiveAction: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            /** Format: date */
+            defaultDueOn: string;
+            description: string;
+            /** Format: date */
+            discoveredOn: string;
+            /** Format: date */
+            dueOn: string;
+            dueReason: string | null;
+            /** Format: int64 */
+            effectivenessReviewsCount: number;
+            id: string;
+            internalAuditFindingId: string | null;
+            internalAuditId: string | null;
+            managementReviewId: string | null;
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            remediationTaskId: string | null;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            rootCause: string | null;
+            severity: components["schemas"]["Severity"];
+            sourceKind: components["schemas"]["NonconformitySourceKind"];
+            status: components["schemas"]["NonconformityStatus"];
+            title: string;
+        };
         NotAdoptedEntry: {
             entryId: string;
             title: string;
@@ -13365,6 +14217,16 @@ export interface components {
             reviewedOn?: string | null;
             workspaceId: string;
         };
+        RecordAuditFinding: {
+            clauseRef?: string | null;
+            controlId?: string | null;
+            description: string;
+            grade: components["schemas"]["AuditFindingGrade"];
+            memberId: string;
+            requestId: string;
+            title: string;
+            workspaceId: string;
+        };
         RecordAutomationChange: {
             /** Format: date-time */
             actualAt?: string | null;
@@ -13427,6 +14289,18 @@ export interface components {
             respondedOn: string;
             responseEvidenceRef?: string | null;
             thirdPartyRightsRedacted?: boolean | null;
+            workspaceId: string;
+        };
+        RecordEffectivenessReview: {
+            evidenceDocumentId?: string | null;
+            /** Format: int32 */
+            evidenceDocumentVersion?: number | null;
+            memberId: string;
+            notes: string;
+            outcome: components["schemas"]["EffectivenessOutcome"];
+            requestId: string;
+            /** Format: date */
+            reviewedOn: string;
             workspaceId: string;
         };
         RecordManualEvidence: components["schemas"]["EvidenceDates"] & {
@@ -14060,7 +14934,16 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
+        ReviewActionStatus: "open" | "completed";
+        ReviewAttendee: {
+            memberId: string | null;
+            name: string;
+            roleTitle: string;
+        };
+        /** @enum {string} */
         ReviewDecision: "accepted" | "follow_up_requested" | "returned" | "rejected";
+        /** @enum {string} */
+        ReviewDecisionCategory: "continual_improvement" | "isms_changes" | "resource_allocation" | "general";
         /** @enum {string} */
         ReviewDisposition: "pending_review" | "accepted" | "follow_up_requested" | "exception_noted";
         ReviewErrorBody: {
@@ -14114,6 +14997,14 @@ export interface components {
             kind: "rejected";
             reason: string;
         };
+        ReviewInputItem: {
+            key: string;
+            notApplicableReason: string | null;
+            status: components["schemas"]["ReviewInputStatus"];
+            summary: string | null;
+        };
+        /** @enum {string} */
+        ReviewInputStatus: "pending" | "addressed" | "not_applicable";
         /** @enum {string} */
         ReviewInterval: "monthly" | "quarterly" | "half_yearly" | "yearly";
         ReviewMutationResponse: components["schemas"]["ReviewResponse"] | components["schemas"]["ReplayAcknowledgement"];
@@ -14183,6 +15074,67 @@ export interface components {
             /** @description Required when the status is not applicable, and refused otherwise. */
             notApplicableReason?: string | null;
             status: components["schemas"]["EvidenceItemStatus"];
+        };
+        ReviseInternalAudit: {
+            areasCovered?: string | null;
+            /** Format: date */
+            auditDate?: string | null;
+            auditedControlIds?: string[];
+            auditorAffiliation?: string | null;
+            auditorMemberId?: string | null;
+            auditorName: string;
+            criteria: string;
+            evidenceReviewed?: string | null;
+            /** Format: int32 */
+            expectedRevision: number;
+            frameworkCodes?: string[];
+            independenceConflictReason?: string | null;
+            independenceNote: string;
+            memberId: string;
+            /** Format: date */
+            plannedDate: string;
+            requestId: string;
+            scope: string;
+            scopeEntryIds?: string[];
+            status: components["schemas"]["InternalAuditStatus"];
+            summary?: string | null;
+            testingGuardrails?: string | null;
+            title: string;
+            workspaceId: string;
+        };
+        ReviseManagementReview: {
+            attendees?: components["schemas"]["ReviewAttendee"][];
+            decisions?: components["schemas"]["ManagementReviewDecision"][];
+            /** Format: int32 */
+            expectedRevision: number;
+            inputs?: components["schemas"]["ReviewInputItem"][];
+            internalAuditIds?: string[];
+            memberId: string;
+            nonconformityIds?: string[];
+            requestId: string;
+            /** Format: date */
+            reviewDate: string;
+            summary?: string | null;
+            title: string;
+            workspaceId: string;
+        };
+        ReviseNonconformity: {
+            controlId?: string | null;
+            correction?: string | null;
+            correctiveAction?: string | null;
+            description: string;
+            /** Format: date */
+            dueOn: string;
+            dueReason?: string | null;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            rootCause?: string | null;
+            status: components["schemas"]["NonconformityStatus"];
+            title: string;
+            workspaceId: string;
         };
         RevisePolicy: {
             /** @description Material changes require re-acknowledgement; minor changes need a reason. */
@@ -14509,6 +15461,15 @@ export interface components {
         RunGitHubSettingsTestsRequest: {
             memberId: string;
             workspaceId: string;
+        };
+        ScheduleCadence: {
+            /** Format: int32 */
+            intervalMonths: number | null;
+            /** Format: date */
+            lastCompletedOn: string | null;
+            /** Format: date */
+            nextDueOn: string | null;
+            state: components["schemas"]["CadenceState"];
         };
         /** @description One calendar period of a control's evidence schedule inside an audit period. */
         SchedulePeriod: {
@@ -14854,9 +15815,99 @@ export interface components {
             withdrawnByMemberId: string | null;
             withdrawnByName: string | null;
         };
+        /** @description Pinned internal audit snapshot returned inside an audit engagement or handoff package. */
+        SelectedInternalAudit: {
+            areasCovered: string | null;
+            /** Format: date */
+            auditDate: string | null;
+            auditor: null | components["schemas"]["PersonRef"];
+            auditorAffiliation: string | null;
+            auditorMemberId: string | null;
+            auditorName: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            criteria: string;
+            evidenceReviewed: string | null;
+            findings: components["schemas"]["InternalAuditFinding"][];
+            frameworkCodes: string[];
+            id: string;
+            /** Format: date-time */
+            independenceAcknowledgedAt: string | null;
+            independenceAcknowledgedBy: null | components["schemas"]["PersonRef"];
+            independenceConflictControlIds: string[];
+            independenceConflictReason: string | null;
+            independenceNote: string;
+            /** Format: date */
+            plannedDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            revision: number;
+            scope: string;
+            status: components["schemas"]["InternalAuditStatus"];
+            summary: string | null;
+            testingGuardrails: string | null;
+            title: string;
+        };
+        /** @description Pinned management review snapshot returned inside an audit engagement or handoff package. */
+        SelectedManagementReview: {
+            actions: components["schemas"]["ManagementReviewAction"][];
+            attendees: components["schemas"]["ReviewAttendee"][];
+            /** Format: date-time */
+            completedAt: string | null;
+            completedBy: null | components["schemas"]["PersonRef"];
+            decisions: components["schemas"]["ManagementReviewDecision"][];
+            id: string;
+            inputs: components["schemas"]["ReviewInputItem"][];
+            linkedAudits: components["schemas"]["LinkedAuditRef"][];
+            linkedNonconformities: components["schemas"]["LinkedNonconformityRef"][];
+            /** Format: date */
+            reviewDate: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["ManagementReviewStatus"];
+            summary: string | null;
+            title: string;
+        };
         SelectedManualEvidence: {
             controlId: string;
             evidence: components["schemas"]["ManualEvidence"];
+        };
+        /** @description Pinned nonconformity snapshot returned inside an audit engagement or handoff package. */
+        SelectedNonconformity: {
+            checkSource: null | components["schemas"]["NonconformityCheckSource"];
+            controlId: string | null;
+            controlTitle: string | null;
+            correction: string | null;
+            correctiveAction: string | null;
+            description: string;
+            /** Format: date */
+            discoveredOn: string;
+            /** Format: date */
+            dueOn: string;
+            dueReason: string | null;
+            effectivenessReviews: components["schemas"]["EffectivenessReview"][];
+            engagementSource: null | components["schemas"]["EngagementExceptionSource"];
+            id: string;
+            internalAuditSource: null | components["schemas"]["InternalAuditSource"];
+            managementReviewSource: null | components["schemas"]["ManagementReviewSource"];
+            owner: components["schemas"]["PersonRef"];
+            ownerMemberId: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            revision: number;
+            rootCause: string | null;
+            severity: components["schemas"]["Severity"];
+            sourceKind: components["schemas"]["NonconformitySourceKind"];
+            status: components["schemas"]["NonconformityStatus"];
+            title: string;
         };
         /** @description A policy revision pinned to the engagement. The handoff also carries its text. */
         SelectedPolicy: {
@@ -15185,7 +16236,7 @@ export interface components {
          *     a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
          * @enum {string}
          */
-        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review";
+        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review" | "nonconformity";
         StartLogin: {
             /** @description Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen. */
             returnTo?: string | null;
@@ -15885,6 +16936,20 @@ export interface components {
         };
         /** @enum {string} */
         UpdateField: "title" | "objective" | "scope";
+        UpdateGovernanceCadence: {
+            /** Format: int32 */
+            effectivenessCheckDays?: number | null;
+            /** Format: int32 */
+            internalAuditIntervalMonths?: number | null;
+            /** Format: date */
+            internalAuditNextDueOn?: string | null;
+            /** Format: int32 */
+            managementReviewIntervalMonths?: number | null;
+            /** Format: date */
+            managementReviewNextDueOn?: string | null;
+            memberId: string;
+            workspaceId: string;
+        };
         UpdateIncident: {
             affectedSystemIds?: string[];
             csfFunction?: null | components["schemas"]["CsfFunction"];
@@ -16616,7 +17681,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "open_management_review" | "open_internal_audit" | "open_corrective_action";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -16685,7 +17750,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "management_review" | "internal_audit" | "corrective_action";
         /**
          * @description The groups of the queue, by the time state of their work.
          * @enum {string}
@@ -18515,6 +19580,98 @@ export interface operations {
             };
             /** @description Request ID conflict, follow-up already resolved, or the engagement is completed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    raiseNonconformityFromEngagementFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Feedback event ID whose disposition is exception_noted */
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFromEngagementFeedback"];
+            };
+        };
+        responses: {
+            /** @description Existing nonconformity for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Nonconformity raised and linked back to the engagement disposition */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement, feedback item or linked control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Feedback is not an exception_noted disposition, a nonconformity already exists for it, or request ID conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32875,6 +34032,122 @@ export interface operations {
             };
         };
     };
+    getGovernanceCadence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operator-configured governance review cadences and computed due states */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernanceCadenceResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management capability required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Governance cadence unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateGovernanceCadence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGovernanceCadence"];
+            };
+        };
+        responses: {
+            /** @description Governance cadences updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernanceCadenceResponse"];
+                };
+            };
+            /** @description Invalid cadence values or dates */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Governance cadence could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listHandoffSigningKeys: {
         parameters: {
             query?: {
@@ -34507,6 +35780,1126 @@ export interface operations {
             };
         };
     };
+    listInternalAudits: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Filter by audit status */
+                status?: components["schemas"]["InternalAuditStatus"];
+                /** @description Optional engagement ID filter for pinned records */
+                engagementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 internal audits, newest first; reviewers see only engagement-pinned audits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditPage"];
+                };
+            };
+            /** @description Invalid cursor or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal audits unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createInternalAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInternalAudit"];
+            };
+        };
+        responses: {
+            /** @description Original internal audit for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditResponse"];
+                };
+            };
+            /** @description Internal audit programme entry recorded at revision 1 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditResponse"];
+                };
+            };
+            /** @description Invalid audit fields or missing completion fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace, auditor member, control or scope entry unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Auditor owns an audited control without acknowledgement reason, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndependenceConflictError"];
+                };
+            };
+            /** @description Internal audit could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readInternalAudit: {
+        parameters: {
+            query?: {
+                /** @description Optional revision number to read */
+                revision?: number;
+                /** @description Optional audit engagement ID to read its pinned snapshot */
+                engagementId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Internal audit ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Internal audit detail with audited controls, scope entries and findings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditResponse"];
+                };
+            };
+            /** @description Invalid internal audit ID or query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal audit unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal audit could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordInternalAuditFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Internal audit ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAuditFinding"];
+            };
+        };
+        responses: {
+            /** @description Original finding for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditResponse"];
+                };
+            };
+            /** @description Finding recorded on the internal audit */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditResponse"];
+                };
+            };
+            /** @description Invalid finding fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal audit or control unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for another finding */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listInternalAuditRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding revision page */
+                before?: string;
+                /** @description Optional maximum revision number to include */
+                revision?: number;
+                /** @description Optional audit engagement ID to cap revisions at its pinned snapshot */
+                engagementId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Internal audit ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditRevisionPage"];
+                };
+            };
+            /** @description Invalid audit ID, revision cursor or scope parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal audit unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revisions unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendInternalAuditRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Internal audit ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseInternalAudit"];
+            };
+        };
+        responses: {
+            /** @description Original revision for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditResponse"];
+                };
+            };
+            /** @description New internal audit revision recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalAuditResponse"];
+                };
+            };
+            /** @description Invalid audit fields or missing completion fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal audit, auditor member, control or scope entry unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal audit already completed, stale revision, independence conflict without acknowledgement reason, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndependenceConflictError"];
+                };
+            };
+            /** @description Internal audit revision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listManagementReviews: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Filter by review status */
+                status?: components["schemas"]["ManagementReviewStatus"];
+                /** @description Optional engagement ID filter for pinned records */
+                engagementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 management reviews, newest first; reviewers see only engagement-pinned reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewPage"];
+                };
+            };
+            /** @description Invalid cursor or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management reviews unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createManagementReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateManagementReview"];
+            };
+        };
+        responses: {
+            /** @description Original management review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Draft management review created at revision 1 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Invalid fields or unknown/incomplete checklist input entry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace, attendee member, audit or nonconformity unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for another review */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readManagementReview: {
+        parameters: {
+            query?: {
+                /** @description Optional revision number to read */
+                revision?: number;
+                /** @description Optional audit engagement ID to read its pinned snapshot */
+                engagementId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Management review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Management review detail with 8 clause 9.3.2 checklist inputs, decisions, actions and linked records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Invalid management review ID or query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createManagementReviewAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Management review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateManagementReviewAction"];
+            };
+        };
+        responses: {
+            /** @description Original action for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Action recorded on the management review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Invalid action fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review or owner unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for another action */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Action could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeManagementReviewAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Management review ID */
+                id: string;
+                /** @description Management review action ID */
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteManagementReviewAction"];
+            };
+        };
+        responses: {
+            /** @description Action marked complete (idempotent) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Invalid IDs or request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review or action unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Action could not be completed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeManagementReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Management review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteManagementReview"];
+            };
+        };
+        responses: {
+            /** @description Completed management review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Management review marked complete after verifying all 8 clause 9.3.2 inputs */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Invalid completion request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Required clause 9.3.2 inputs incomplete, attendees missing, stale revision, already completed, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewIncompleteError"];
+                };
+            };
+            /** @description Management review could not be completed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listManagementReviewRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding revision page */
+                before?: string;
+                /** @description Optional maximum revision number to include */
+                revision?: number;
+                /** @description Optional audit engagement ID to cap revisions at its pinned snapshot */
+                engagementId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Management review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewRevisionPage"];
+                };
+            };
+            /** @description Invalid review ID, revision cursor or scope parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revisions unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendManagementReviewRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Management review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseManagementReview"];
+            };
+        };
+        responses: {
+            /** @description Original revision for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description New draft revision recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagementReviewResponse"];
+                };
+            };
+            /** @description Invalid fields or checklist inputs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review or linked record unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stale revision, review already completed, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Management review revision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listWorkspaceMembers: {
         parameters: {
             query?: {
@@ -35676,6 +38069,488 @@ export interface operations {
                 };
             };
             /** @description My work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listNonconformities: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Filter by status */
+                status?: components["schemas"]["NonconformityStatus"];
+                /** @description Filter by nonconformity source */
+                sourceKind?: components["schemas"]["NonconformitySourceKind"];
+                /** @description Optional engagement ID filter for pinned records */
+                engagementId?: string;
+                /** @description Optional source engagement ID filter for exception-derived nonconformities */
+                auditEngagementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 nonconformities, newest first; assigned owners see their own records and reviewers see only engagement-pinned records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityPage"];
+                };
+            };
+            /** @description Invalid cursor or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Assigned work capability or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformities unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createNonconformity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNonconformity"];
+            };
+        };
+        responses: {
+            /** @description Original nonconformity for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Nonconformity and backing remediation task created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Invalid fields or custom due date without reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace, owner, control or linked source unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement disposition is not exception_noted, nonconformity already exists, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity could not be created */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readNonconformity: {
+        parameters: {
+            query?: {
+                /** @description Optional revision number to read */
+                revision?: number;
+                /** @description Optional audit engagement ID to read its pinned snapshot */
+                engagementId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Nonconformity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nonconformity detail with source links and effectiveness reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Invalid nonconformity ID or query parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Assigned work capability or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordNonconformityEffectivenessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Nonconformity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordEffectivenessReview"];
+            };
+        };
+        responses: {
+            /** @description Original effectiveness review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Effectiveness review recorded; an effective outcome closes the corrective action and backing remediation task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Invalid fields or evidence document reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity or evidence document version unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewer is the corrective action owner, nonconformity already closed, corrective action missing for effective closure, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effectiveness review could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listNonconformityRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding revision page */
+                before?: string;
+                /** @description Optional maximum revision number to include */
+                revision?: number;
+                /** @description Optional audit engagement ID to cap revisions at its pinned snapshot */
+                engagementId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Nonconformity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityRevisionPage"];
+                };
+            };
+            /** @description Invalid nonconformity ID, cursor or scope parameter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Assigned work capability or reviewer role required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revisions unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendNonconformityRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Nonconformity ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseNonconformity"];
+            };
+        };
+        responses: {
+            /** @description Original revision for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description New nonconformity revision recorded and synced to remediation task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonconformityResponse"];
+                };
+            };
+            /** @description Invalid fields or custom due date without reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, assigned work capability or restricted field change refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity, owner or control unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stale revision, already closed, attempted closure without effectiveness review, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Nonconformity revision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

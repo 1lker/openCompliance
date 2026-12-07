@@ -21,6 +21,15 @@ pub(super) const EVIDENCE_REQUEST: &str = "example-evidence-request";
 pub(super) const DOCUMENT_REQUEST: &str = "example-access-review-register";
 pub(super) const DOCUMENT_PIN_REQUEST: &str = "example-access-review-register-pin";
 pub(super) const APPLICABILITY_REQUEST: &str = "example-applicability-statement";
+pub(super) const EXCEPTION_DISPOSITION_REQUEST: &str = "example-disposition-exception-noted";
+pub(super) const COMPLETED_AUDIT_REQUEST: &str = "example-internal-audit-completed";
+pub(super) const COMPLETED_AUDIT_FINDING_REQUEST: &str = "example-internal-audit-finding";
+pub(super) const PLANNED_AUDIT_REQUEST: &str = "example-internal-audit-planned";
+pub(super) const OVERDUE_NONCONFORMITY_REQUEST: &str = "example-nonconformity-overdue";
+pub(super) const COMPLETED_REVIEW_REQUEST: &str = "example-management-review-completed";
+pub(super) const COMPLETED_REVIEW_ACTION_REQUEST: &str = "example-management-review-action";
+pub(super) const COMPLETED_REVIEW_COMPLETE_REQUEST: &str = "example-management-review-complete";
+pub(super) const OVERDUE_REVIEW_DRAFT_REQUEST: &str = "example-management-review-overdue";
 
 /// The fields of a control definition that a revision repeats.
 pub(super) const DEFINITION_FIELDS: [&str; 6] = [

@@ -547,7 +547,7 @@ async fn mutation(
     Ok((tx, member))
 }
 
-fn valid_check(value: &str) -> bool {
+pub fn valid_check(value: &str) -> bool {
     (1..=256).contains(&value.len())
         && value
             .bytes()

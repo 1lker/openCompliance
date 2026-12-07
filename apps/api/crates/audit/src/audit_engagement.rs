@@ -68,6 +68,7 @@ pub mod continuity;
 pub mod document_versions;
 pub mod feedback;
 pub mod github_window_sample;
+pub mod governance_records;
 pub mod handoff;
 pub mod handoff_history;
 pub mod manual_evidence;
@@ -256,6 +257,16 @@ pub struct CreateAuditEngagement {
     /// period, and included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     policy_ids: Vec<String>,
+    /// Internal audits pinned at their current revision, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    internal_audit_ids: Vec<String>,
+    /// Management reviews pinned at their current revision, included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    management_review_ids: Vec<String>,
+    /// Nonconformities and corrective actions pinned at their current revision, included in the
+    /// shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    nonconformity_ids: Vec<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -424,6 +435,15 @@ pub struct AuditEngagementDetail {
     /// Risks at the revision pinned when each was added, with their acceptance, by risk ID.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     risks: Vec<risks::SelectedRisk>,
+    /// Internal audits pinned at the revision current when each was added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    internal_audits: Vec<governance_records::SelectedInternalAudit>,
+    /// Management reviews pinned at the revision current when each was added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    management_reviews: Vec<governance_records::SelectedManagementReview>,
+    /// Nonconformities and corrective actions pinned at the revision current when each was added.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    nonconformities: Vec<governance_records::SelectedNonconformity>,
     review_summary: ReviewSummary,
 }
 
@@ -702,6 +722,35 @@ pub async fn create(
     {
         return Err(selection_unavailable().into());
     }
+    let internal_audit_ids = input
+        .internal_audit_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !governance_records::attach_internal_audits(&mut tx, &engagement, &internal_audit_ids)
+        .await?
+    {
+        return Err(selection_unavailable().into());
+    }
+    let management_review_ids = input
+        .management_review_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !governance_records::attach_management_reviews(&mut tx, &engagement, &management_review_ids)
+        .await?
+    {
+        return Err(selection_unavailable().into());
+    }
+    let nonconformity_ids = input
+        .nonconformity_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids).await?
+    {
+        return Err(selection_unavailable().into());
+    }
     event(
         &mut tx,
         &member,
@@ -757,6 +806,12 @@ pub async fn read(
     let document_versions = document_versions::selections(&mut tx, &engagement).await?;
     let policies = policies::selected(&mut tx, &engagement, false).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
+    let mut internal_audits =
+        governance_records::selected_internal_audits(&mut tx, &engagement).await?;
+    let mut management_reviews =
+        governance_records::selected_management_reviews(&mut tx, &engagement).await?;
+    let mut nonconformities =
+        governance_records::selected_nonconformities(&mut tx, &engagement).await?;
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary = review_summary(&mut tx, &engagement).await?;
     if selections.len()
@@ -768,6 +823,9 @@ pub async fn read(
         + document_versions.len()
         + policies::count(&policies)
         + risks.len()
+        + internal_audits.len()
+        + management_reviews.len()
+        + nonconformities.len()
         + engagement.scope_entries.as_ref().map_or(0, Vec::len)
         > MAX_SELECTIONS
     {
@@ -785,6 +843,9 @@ pub async fn read(
     people::as_seen_by(member.role, &mut applicability_statement);
     people::as_seen_by(member.role, &mut prowler_evidence);
     people::as_seen_by(member.role, &mut risks);
+    people::as_seen_by(member.role, &mut internal_audits);
+    people::as_seen_by(member.role, &mut management_reviews);
+    people::as_seen_by(member.role, &mut nonconformities);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
@@ -798,6 +859,9 @@ pub async fn read(
         document_versions,
         policies,
         risks,
+        internal_audits,
+        management_reviews,
+        nonconformities,
         review_summary,
     }))
 }
@@ -1288,7 +1352,10 @@ async fn pinned_records(
               + (SELECT count(*) FROM audit_engagement_document_versions WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_policies WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_scope_entries WHERE workspace_id = $1 AND engagement_id = $2)
-              + (SELECT count(*) FROM audit_engagement_risks WHERE workspace_id = $1 AND engagement_id = $2)",
+              + (SELECT count(*) FROM audit_engagement_risks WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_internal_audits WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_management_reviews WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_nonconformities WHERE workspace_id = $1 AND engagement_id = $2)",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
@@ -1410,7 +1477,10 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         + usize::from(input.applicability_statement_id.is_some())
         + usize::from(input.github_window_sample.is_some())
         + input.vendor_ids.len()
-        + input.document_version_selections.len();
+        + input.document_version_selections.len()
+        + input.internal_audit_ids.len()
+        + input.management_review_ids.len()
+        + input.nonconformity_ids.len();
     if input.title.is_empty()
         || input.title.chars().count() > 160
         || input.title.chars().any(char::is_control)
@@ -1459,6 +1529,9 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         .collect::<Result<Vec<_>, _>>()?;
     policy_ids.sort_unstable();
     input.policy_ids = policy_ids.iter().map(i64::to_string).collect();
+    governance_records::normalize_ids(&mut input.internal_audit_ids)?;
+    governance_records::normalize_ids(&mut input.management_review_ids)?;
+    governance_records::normalize_ids(&mut input.nonconformity_ids)?;
     if input.selections.windows(2).any(|pair| pair[0] == pair[1])
         || policy_ids.windows(2).any(|pair| pair[0] == pair[1])
         || input.vendor_ids.windows(2).any(|pair| pair[0] == pair[1])

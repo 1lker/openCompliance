@@ -286,7 +286,13 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'vulnerability_false_positive_proposed', 'vulnerability_false_positive_confirmed',
     'vulnerability_false_positive_rejected', 'vulnerability_policy_updated',
     'vulnerability_imported', 'vulnerability_reviewer_selected',
-    'vulnerability_reviewer_unselected'));
+    'vulnerability_reviewer_unselected',
+    'audit_internal_audit_read', 'audit_management_review_read', 'audit_nonconformity_read',
+    'governance_cadence_updated', 'internal_audit_created',
+    'internal_audit_finding_recorded', 'internal_audit_revised',
+    'management_review_completed', 'management_review_created', 'management_review_revised',
+    'nonconformity_created', 'nonconformity_effectiveness_reviewed',
+    'nonconformity_revised'));
 
 ALTER TABLE access_events ADD CONSTRAINT access_events_vulnerability_target_check CHECK (
     (kind IN (

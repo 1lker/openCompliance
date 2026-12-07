@@ -392,6 +392,20 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/test-catalog\/custom-rules(?:\?|$)/, { rules: [], nextAfter: null, total: 0 }],
     [/\/api\/handoff-signing-keys(?:\?|$)/, { configured: true, keys: [], nextAfter: null }],
     [/\/api\/vendors(?:\?|$)/, { tiering, vendors: [], total: 0, nextBefore: null }],
+    [/\/api\/governance\/cadence(?:\?|$)/, {
+      cadence: {
+        internalAudit: { intervalMonths: null, nextDueOn: null, lastCompletedOn: null, state: "not_set" },
+        managementReview: { intervalMonths: null, nextDueOn: null, lastCompletedOn: null, state: "not_set" },
+        effectivenessCheckDays: null,
+        dueSoonDays: null,
+        asOf: "2026-12-03",
+        updatedAt: null,
+        updatedBy: null,
+      },
+    }],
+    [/\/api\/internal-audits(?:\?|$)/, { audits: [], total: 0, nextBefore: null }],
+    [/\/api\/management-reviews(?:\?|$)/, { reviews: [], total: 0, nextBefore: null }],
+    [/\/api\/nonconformities(?:\?|$)/, { nonconformities: [], total: 0, nextBefore: null }],
     [/\/api\/changes(?:\?|$)/, {
       changes: [], total: 0, nextAfter: null,
       settings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },

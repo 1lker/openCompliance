@@ -1,0 +1,571 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { setupChecklistKeys } from "../home/setupChecklist";
+import { myWorkKeys } from "../my-work/queries";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { withRequestTimeout } from "../requestTimeout";
+import { useActionToast } from "../ui/feedback";
+import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
+import { reachesSection } from "../workspace-session/capabilities";
+import CadenceDialog from "./CadenceDialog";
+import { INTERNAL_AUDITS_DESCRIPTION } from "./constants";
+import { InternalAuditFormDrawer, RecordFindingDrawer } from "./InternalAuditDrawers";
+import InternalAuditRecord from "./InternalAuditRecord";
+import InternalAuditsSection from "./InternalAuditsSection";
+import { AddReviewActionDrawer, ManagementReviewFormDrawer } from "./ManagementReviewDrawers";
+import ManagementReviewRecord from "./ManagementReviewRecord";
+import ManagementReviewsSection from "./ManagementReviewsSection";
+import NonconformitiesSection from "./NonconformitiesSection";
+import {
+  EffectivenessReviewDrawer,
+  NonconformityFormDrawer,
+  seedFromAuditFinding,
+  type NonconformitySeed,
+} from "./NonconformityDrawers";
+import NonconformityRecord from "./NonconformityRecord";
+import { cadenceQuery, governanceKeys } from "./queries";
+import {
+  buildGovernanceSearch,
+  internalAuditHref,
+  managementReviewHref,
+  nonconformityHref,
+  parseGovernanceRoute,
+  type GovernanceRoute,
+} from "./route";
+import { CadenceDueText, CadenceIntervalText } from "./StatusBadges";
+import { readInternalAudit, readManagementReview, readNonconformity } from "./transport";
+import type {
+  GovernanceSection,
+  InternalAuditDetail,
+  ManagementReviewDetail,
+  NonconformityDetail,
+  PinnedGovernanceRead,
+} from "./types";
+
+type ActiveDrawer =
+  | { kind: "cadence" }
+  | { kind: "plan-audit" }
+  | { kind: "revise-audit"; detail: InternalAuditDetail }
+  | { kind: "add-finding"; detail: InternalAuditDetail }
+  | { kind: "create-review" }
+  | { kind: "edit-review"; detail: ManagementReviewDetail }
+  | { kind: "add-review-action"; detail: ManagementReviewDetail }
+  | { kind: "create-nc"; seed?: NonconformitySeed | null }
+  | { kind: "edit-nc"; detail: NonconformityDetail }
+  | { kind: "effectiveness"; detail: NonconformityDetail };
+
+/**
+ * Internal audits, management reviews, and corrective actions workspace view.
+ * Follows DESIGN.md pattern 1 (register list + peek + full record page) and pattern 2 (FormDrawer).
+ * Control owners and contributors see only Corrective actions without reading program-management routes.
+ */
+export default function InternalAuditsView({
+  access,
+  search,
+  onNavigateSearch,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const narrow = useIsNarrow();
+  const route = useMemo(() => parseGovernanceRoute(search), [search]);
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const canReadProgramRecords = access.role === "reviewer" || reachesSection(access, "internalAuditsRegister");
+  const canManageProgram = reachesSection(access, "manageGovernance");
+  const canUpdateNonconformity = reachesSection(access, "updateNonconformity");
+  const canReadCadence = canReadProgramRecords && reachesSection(access, "governanceCadence");
+  const [drawer, setDrawer] = useState<ActiveDrawer | null>(null);
+
+  const navigate = (next: Partial<GovernanceRoute>, replace = false) => {
+    onNavigateSearch(buildGovernanceSearch({ ...route, ...next }), { replace });
+  };
+
+  const pinnedRead = useMemo<PinnedGovernanceRead | undefined>(
+    () => (route.revision !== null || route.engagementId !== null
+      ? {
+          ...(route.revision !== null ? { revision: route.revision } : {}),
+          ...(route.engagementId ? { engagementId: route.engagementId } : {}),
+        }
+      : undefined),
+    [route.revision, route.engagementId],
+  );
+
+  // Only program managers read GET /api/governance/cadence; reviewers and assigned-only contributors never call it.
+  const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;
+  const cadence = useQuery(cadenceQuery(access, canReadCadence && isListView));
+  useEffect(() => {
+    const err = cadence.error;
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
+  }, [cadence.error, onAccessChange]);
+
+  // Honor `?new=audit|review|nonconformity` links on arrival, then remove the parameter.
+  useEffect(() => {
+    if (!canManageProgram || !route.createKind) return;
+    if (route.createKind === "audit") setDrawer({ kind: "plan-audit" });
+    else if (route.createKind === "review") setDrawer({ kind: "create-review" });
+    else if (route.createKind === "nonconformity") setDrawer({ kind: "create-nc", seed: null });
+    onNavigateSearch(buildGovernanceSearch({ ...route, createKind: null }), { replace: true });
+  }, [canManageProgram, route, onNavigateSearch]);
+
+  function invalidateReadiness() {
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+  }
+
+  async function openReviseAuditById(id: string) {
+    try {
+      const detail = await queryClient.fetchQuery({
+        queryKey: governanceKeys.auditDetail(access, id),
+        queryFn: ({ signal }) => readInternalAudit(access, id, withRequestTimeout(signal)),
+      });
+      setDrawer({ kind: "revise-audit", detail });
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed("Could not load the internal audit to edit.");
+    }
+  }
+
+  async function openEditReviewById(id: string) {
+    try {
+      const detail = await queryClient.fetchQuery({
+        queryKey: governanceKeys.reviewDetail(access, id),
+        queryFn: ({ signal }) => readManagementReview(access, id, withRequestTimeout(signal)),
+      });
+      setDrawer({ kind: "edit-review", detail });
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed("Could not load the management review to edit.");
+    }
+  }
+
+  async function openEffectivenessById(id: string) {
+    try {
+      const detail = await queryClient.fetchQuery({
+        queryKey: governanceKeys.nonconformityDetail(access, id),
+        queryFn: ({ signal }) => readNonconformity(access, id, withRequestTimeout(signal)),
+      });
+      setDrawer({ kind: "effectiveness", detail });
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed("Could not load the corrective action.");
+    }
+  }
+
+  function onAuditSaved(detail: InternalAuditDetail, message: string) {
+    setDrawer(null);
+    queryClient.setQueryData(governanceKeys.auditDetail(access, detail.audit.id), detail);
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.auditRevisions(access, detail.audit.id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.cadence(access), exact: true });
+    invalidateReadiness();
+    toast.done(message, route.auditId ? undefined : { href: internalAuditHref(detail.audit.id) });
+  }
+
+  function onReviewSaved(detail: ManagementReviewDetail, message: string) {
+    setDrawer(null);
+    queryClient.setQueryData(governanceKeys.reviewDetail(access, detail.review.id), detail);
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, detail.review.id), exact: true });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.cadence(access), exact: true });
+    invalidateReadiness();
+    toast.done(message, route.reviewId ? undefined : { href: managementReviewHref(detail.review.id) });
+  }
+
+  function onNonconformitySaved(detail: NonconformityDetail, message: string) {
+    setDrawer(null);
+    queryClient.setQueryData(governanceKeys.nonconformityDetail(access, detail.nonconformity.id), detail);
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
+    void queryClient.invalidateQueries({
+      queryKey: governanceKeys.nonconformityRevisions(access, detail.nonconformity.id),
+      exact: true,
+    });
+    if (detail.internalAuditSource?.auditId) {
+      void queryClient.invalidateQueries({
+        queryKey: governanceKeys.auditDetail(access, detail.internalAuditSource.auditId),
+        exact: true,
+      });
+    }
+    if (detail.engagementSource?.engagementId) {
+      void queryClient.invalidateQueries({
+        queryKey: governanceKeys.engagementNonconformities(access, detail.engagementSource.engagementId),
+        exact: true,
+      });
+    }
+    invalidateReadiness();
+    toast.done(message, route.nonconformityId ? undefined : { href: nonconformityHref(detail.nonconformity.id) });
+  }
+
+  const effectiveSection: GovernanceSection = canReadProgramRecords ? route.section : "corrective-actions";
+
+  const primaryAction = canManageProgram ? (
+    effectiveSection === "reviews" ? (
+      <Button label="New management review" variant="primary" onClick={() => setDrawer({ kind: "create-review" })} />
+    ) : effectiveSection === "corrective-actions" ? (
+      <Button
+        label="Record nonconformity"
+        variant="primary"
+        onClick={() => setDrawer({ kind: "create-nc", seed: null })}
+      />
+    ) : (
+      <Button label="Plan internal audit" variant="primary" onClick={() => setDrawer({ kind: "plan-audit" })} />
+    )
+  ) : undefined;
+
+  const activeModal = drawer && (() => {
+    switch (drawer.kind) {
+      case "cadence":
+        return (
+          <CadenceDialog
+            access={access}
+            cadence={cadence.data}
+            onSaved={(updated) => {
+              setDrawer(null);
+              queryClient.setQueryData(governanceKeys.cadence(access), updated);
+              invalidateReadiness();
+              toast.done("Review cadences saved.");
+            }}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "plan-audit":
+        return (
+          <InternalAuditFormDrawer
+            access={access}
+            existing={null}
+            onSaved={onAuditSaved}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "revise-audit":
+        return (
+          <InternalAuditFormDrawer
+            access={access}
+            existing={drawer.detail}
+            onSaved={onAuditSaved}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "add-finding":
+        return (
+          <RecordFindingDrawer
+            access={access}
+            audit={drawer.detail}
+            onSaved={(updated) => {
+              const id = updated.audit.id;
+              setDrawer(null);
+              queryClient.setQueryData(governanceKeys.auditDetail(access, id), updated);
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.auditRevisions(access, id), exact: true });
+              invalidateReadiness();
+              toast.done("Audit finding recorded.");
+            }}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "create-review":
+        return (
+          <ManagementReviewFormDrawer
+            access={access}
+            existing={null}
+            onSaved={onReviewSaved}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "edit-review":
+        return (
+          <ManagementReviewFormDrawer
+            access={access}
+            existing={drawer.detail}
+            onSaved={onReviewSaved}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "add-review-action":
+        return (
+          <AddReviewActionDrawer
+            access={access}
+            review={drawer.detail}
+            onSaved={(updated) => {
+              const id = updated.review.id;
+              setDrawer(null);
+              queryClient.setQueryData(governanceKeys.reviewDetail(access, id), updated);
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
+              invalidateReadiness();
+              toast.done("Review action added.");
+            }}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "create-nc":
+        return (
+          <NonconformityFormDrawer
+            access={access}
+            existing={null}
+            seed={drawer.seed}
+            canManageProgram={canManageProgram}
+            onSaved={onNonconformitySaved}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "edit-nc":
+        return (
+          <NonconformityFormDrawer
+            access={access}
+            existing={drawer.detail}
+            canManageProgram={canManageProgram}
+            onSaved={onNonconformitySaved}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+      case "effectiveness":
+        return (
+          <EffectivenessReviewDrawer
+            access={access}
+            detail={drawer.detail}
+            onSaved={onNonconformitySaved}
+            onClose={() => setDrawer(null)}
+            onAccessChange={onAccessChange}
+          />
+        );
+    }
+  })();
+
+  if (route.auditId) {
+    if (!canReadProgramRecords) {
+      return (
+        <EmptyState
+          headingLevel={1}
+          title="Internal audits are not available"
+          description="You can view and update corrective actions assigned to you."
+          actions={
+            <Button
+              label="Go to corrective actions"
+              variant="secondary"
+              onClick={() => navigate({ auditId: null, revision: null, engagementId: null, tab: null, section: "corrective-actions" })}
+            />
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <InternalAuditRecord
+          access={access}
+          auditId={route.auditId}
+          pinned={pinnedRead}
+          rawTab={route.tab}
+          operator={canManageProgram}
+          onBack={() => navigate({ auditId: null, revision: null, engagementId: null, tab: null, section: "audits" })}
+          onTab={(tab) => navigate({ tab }, true)}
+          onRevise={(detail) => setDrawer({ kind: "revise-audit", detail })}
+          onAddFinding={(detail) => setDrawer({ kind: "add-finding", detail })}
+          onRaiseNonconformity={(detail, finding) =>
+            setDrawer({ kind: "create-nc", seed: seedFromAuditFinding(detail, finding) })}
+          onAccessChange={onAccessChange}
+        />
+        {activeModal}
+      </>
+    );
+  }
+
+  if (route.reviewId) {
+    if (!canReadProgramRecords) {
+      return (
+        <EmptyState
+          headingLevel={1}
+          title="Management reviews are not available"
+          description="You can view and update corrective actions assigned to you."
+          actions={
+            <Button
+              label="Go to corrective actions"
+              variant="secondary"
+              onClick={() => navigate({ reviewId: null, revision: null, engagementId: null, tab: null, section: "corrective-actions" })}
+            />
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <ManagementReviewRecord
+          access={access}
+          reviewId={route.reviewId}
+          pinned={pinnedRead}
+          rawTab={route.tab}
+          operator={canManageProgram}
+          onBack={() => navigate({ reviewId: null, revision: null, engagementId: null, tab: null, section: "reviews" })}
+          onTab={(tab) => navigate({ tab }, true)}
+          onEdit={(detail) => setDrawer({ kind: "edit-review", detail })}
+          onAddAction={(detail) => setDrawer({ kind: "add-review-action", detail })}
+          onChanged={(message) => {
+            const id = route.reviewId!;
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewDetail(access, id), exact: true });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.cadence(access), exact: true });
+            invalidateReadiness();
+            toast.done(message);
+          }}
+          onAccessChange={onAccessChange}
+        />
+        {activeModal}
+      </>
+    );
+  }
+
+  if (route.nonconformityId) {
+    return (
+      <>
+        <NonconformityRecord
+          access={access}
+          nonconformityId={route.nonconformityId}
+          pinned={pinnedRead}
+          rawTab={route.tab}
+          canReadProgramRecords={canReadProgramRecords}
+          canManageProgram={canManageProgram}
+          canUpdateNonconformity={canUpdateNonconformity}
+          onBack={() => navigate({
+            nonconformityId: null,
+            revision: null,
+            engagementId: null,
+            tab: null,
+            section: "corrective-actions",
+          })}
+          onTab={(tab) => navigate({ tab }, true)}
+          onEdit={(detail) => setDrawer({ kind: "edit-nc", detail })}
+          onReviewEffectiveness={(detail) => setDrawer({ kind: "effectiveness", detail })}
+          onAccessChange={onAccessChange}
+        />
+        {activeModal}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <VStack gap={6}>
+        <PageHeader
+          title={canReadProgramRecords ? "Internal audits" : "Corrective actions"}
+          description={canReadProgramRecords
+            ? INTERNAL_AUDITS_DESCRIPTION
+            : "Nonconformities and corrective actions assigned to you."}
+          primaryAction={primaryAction}
+          secondaryActions={canManageProgram ? (
+            <PageHeaderMenu
+              label="More internal audit actions"
+              items={[{ label: "Set review cadences", onClick: () => setDrawer({ kind: "cadence" }) }]}
+            />
+          ) : undefined}
+        />
+
+        {canReadCadence && (
+          cadence.isLoading && !cadence.data ? (
+            <Skeleton height="var(--spacing-12)" width="100%" />
+          ) : cadence.data ? (
+            <>
+              <MetadataList
+                orientation="vertical"
+                columns="multi"
+                label={{ position: "top" }}
+                aria-label="Governance review cadences"
+              >
+                <MetadataListItem label="Internal audit cadence">
+                  <CadenceIntervalText intervalMonths={cadence.data.internalAudit.intervalMonths} />
+                </MetadataListItem>
+                <MetadataListItem label="Next internal audit">
+                  <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
+                </MetadataListItem>
+                <MetadataListItem label="Management review cadence">
+                  <CadenceIntervalText intervalMonths={cadence.data.managementReview.intervalMonths} />
+                </MetadataListItem>
+                <MetadataListItem label="Next management review">
+                  <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
+                </MetadataListItem>
+              </MetadataList>
+              <Divider />
+            </>
+          ) : null
+        )}
+
+        {canReadProgramRecords && (
+          <TabList
+            value={effectiveSection}
+            onChange={(value) => {
+              const next = value as GovernanceSection;
+              navigate({ section: next, status: "", source: "", q: "", page: 1, before: null, peek: null }, true);
+            }}
+            hasDivider
+            aria-label="Internal audit sections"
+          >
+            <Tab value="audits" label={narrow ? "Audits" : "Internal audits"} />
+            <Tab value="reviews" label={narrow ? "Reviews" : "Management reviews"} />
+            <Tab value="corrective-actions" label={narrow ? "Actions" : "Corrective actions"} />
+          </TabList>
+        )}
+
+        {canReadProgramRecords && effectiveSection === "audits" && (
+          <InternalAuditsSection
+            access={access}
+            route={route}
+            operator={canManageProgram}
+            onNavigate={navigate}
+            onPlanAudit={() => setDrawer({ kind: "plan-audit" })}
+            onReviseAudit={(id) => void openReviseAuditById(id)}
+            onAccessChange={onAccessChange}
+          />
+        )}
+
+        {canReadProgramRecords && effectiveSection === "reviews" && (
+          <ManagementReviewsSection
+            access={access}
+            route={route}
+            operator={canManageProgram}
+            onNavigate={navigate}
+            onCreateReview={() => setDrawer({ kind: "create-review" })}
+            onEditReview={(id) => void openEditReviewById(id)}
+            onAccessChange={onAccessChange}
+          />
+        )}
+
+        {effectiveSection === "corrective-actions" && (
+          <NonconformitiesSection
+            access={access}
+            route={route}
+            canManageProgram={canManageProgram}
+            canReadProgramRecords={canReadProgramRecords}
+            onNavigate={navigate}
+            onRecordNonconformity={() => setDrawer({ kind: "create-nc", seed: null })}
+            onReviewEffectiveness={(id) => void openEffectivenessById(id)}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </VStack>
+      {activeModal}
+    </>
+  );
+}

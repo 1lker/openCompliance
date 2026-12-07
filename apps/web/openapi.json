@@ -2290,6 +2290,127 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
+    "/api/audit-engagements/{id}/feedback/{feedback_id}/nonconformity": {
+      "post": {
+        "tags": [
+          "audit_engagement::governance_records"
+        ],
+        "operationId": "raiseNonconformityFromEngagementFeedback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "feedback_id",
+            "in": "path",
+            "description": "Feedback event ID whose disposition is exception_noted",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFromEngagementFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Existing nonconformity for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Nonconformity raised and linked back to the engagement disposition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, feedback item or linked control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Feedback is not an exception_noted disposition, a nonconformity already exists for it, or request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Nonconformity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/feedback/{follow_up_id}": {
       "get": {
         "tags": [
@@ -20145,6 +20266,136 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/governance/cadence": {
+      "get": {
+        "tags": [
+          "governance::cadence"
+        ],
+        "operationId": "getGovernanceCadence",
+        "responses": {
+          "200": {
+            "description": "Operator-configured governance review cadences and computed due states",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernanceCadenceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Governance cadence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "governance::cadence"
+        ],
+        "operationId": "updateGovernanceCadence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGovernanceCadence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Governance cadences updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernanceCadenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cadence values or dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Governance cadence could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/handoff-signing-keys": {
       "get": {
         "tags": [
@@ -22211,6 +22462,1463 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/internal-audits": {
+      "get": {
+        "tags": [
+          "governance::internal_audits"
+        ],
+        "operationId": "listInternalAudits",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by audit status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/InternalAuditStatus"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional engagement ID filter for pinned records",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 internal audits, newest first; reviewers see only engagement-pinned audits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal audits unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "governance::internal_audits"
+        ],
+        "operationId": "createInternalAudit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInternalAudit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original internal audit for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Internal audit programme entry recorded at revision 1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid audit fields or missing completion fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace, auditor member, control or scope entry unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Auditor owns an audited control without acknowledgement reason, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndependenceConflictError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal audit could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/internal-audits/{id}": {
+      "get": {
+        "tags": [
+          "governance::internal_audits"
+        ],
+        "operationId": "readInternalAudit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Internal audit ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional revision number to read",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to read its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Internal audit detail with audited controls, scope entries and findings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid internal audit ID or query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Internal audit unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal audit could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/internal-audits/{id}/findings": {
+      "post": {
+        "tags": [
+          "governance::internal_audits"
+        ],
+        "operationId": "recordInternalAuditFinding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Internal audit ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAuditFinding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original finding for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Finding recorded on the internal audit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid finding fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Internal audit or control unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for another finding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Finding could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/internal-audits/{id}/revisions": {
+      "get": {
+        "tags": [
+          "governance::internal_audits"
+        ],
+        "operationId": "listInternalAuditRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Internal audit ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding revision page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional maximum revision number to include",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to cap revisions at its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid audit ID, revision cursor or scope parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Internal audit unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revisions unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "governance::internal_audits"
+        ],
+        "operationId": "appendInternalAuditRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Internal audit ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseInternalAudit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New internal audit revision recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid audit fields or missing completion fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Internal audit, auditor member, control or scope entry unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Internal audit already completed, stale revision, independence conflict without acknowledgement reason, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndependenceConflictError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal audit revision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/management-reviews": {
+      "get": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "listManagementReviews",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by review status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ManagementReviewStatus"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional engagement ID filter for pinned records",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 management reviews, newest first; reviewers see only engagement-pinned reviews",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Management reviews unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "createManagementReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManagementReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original management review for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Draft management review created at revision 1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or unknown/incomplete checklist input entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace, attendee member, audit or nonconformity unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for another review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Management review could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/management-reviews/{id}": {
+      "get": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "readManagementReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Management review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional revision number to read",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to read its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Management review detail with 8 clause 9.3.2 checklist inputs, decisions, actions and linked records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid management review ID or query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management review unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Management review could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/management-reviews/{id}/actions": {
+      "post": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "createManagementReviewAction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Management review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManagementReviewAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original action for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Action recorded on the management review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management review or owner unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for another action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Action could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/management-reviews/{id}/actions/{actionId}/complete": {
+      "post": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "completeManagementReviewAction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Management review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actionId",
+            "in": "path",
+            "description": "Management review action ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteManagementReviewAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Action marked complete (idempotent)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid IDs or request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management review or action unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Action could not be completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/management-reviews/{id}/complete": {
+      "post": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "completeManagementReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Management review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteManagementReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Completed management review for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Management review marked complete after verifying all 8 clause 9.3.2 inputs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid completion request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Required clause 9.3.2 inputs incomplete, attendees missing, stale revision, already completed, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewIncompleteError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Management review could not be completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/management-reviews/{id}/revisions": {
+      "get": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "listManagementReviewRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Management review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding revision page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional maximum revision number to include",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to cap revisions at its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid review ID, revision cursor or scope parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management review unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revisions unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "governance::management_reviews"
+        ],
+        "operationId": "appendManagementReviewRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Management review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseManagementReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New draft revision recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagementReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or checklist inputs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Management review or linked record unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, review already completed, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Management review revision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/members": {
       "get": {
         "tags": [
@@ -23831,6 +25539,646 @@
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/nonconformities": {
+      "get": {
+        "tags": [
+          "governance::nonconformities"
+        ],
+        "operationId": "listNonconformities",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NonconformityStatus"
+            }
+          },
+          {
+            "name": "sourceKind",
+            "in": "query",
+            "description": "Filter by nonconformity source",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/NonconformitySourceKind"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional engagement ID filter for pinned records",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "auditEngagementId",
+            "in": "query",
+            "description": "Optional source engagement ID filter for exception-derived nonconformities",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 nonconformities, newest first; assigned owners see their own records and reviewers see only engagement-pinned records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Assigned work capability or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Nonconformities unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work | reviewer"
+      },
+      "post": {
+        "tags": [
+          "governance::nonconformities"
+        ],
+        "operationId": "createNonconformity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNonconformity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original nonconformity for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Nonconformity and backing remediation task created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or custom due date without reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace, owner, control or linked source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement disposition is not exception_noted, nonconformity already exists, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Nonconformity could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/nonconformities/{id}": {
+      "get": {
+        "tags": [
+          "governance::nonconformities"
+        ],
+        "operationId": "readNonconformity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Nonconformity ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional revision number to read",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to read its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nonconformity detail with source links and effectiveness reviews",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid nonconformity ID or query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Assigned work capability or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nonconformity unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Nonconformity could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work | reviewer"
+      }
+    },
+    "/api/nonconformities/{id}/effectiveness-reviews": {
+      "post": {
+        "tags": [
+          "governance::nonconformities"
+        ],
+        "operationId": "recordNonconformityEffectivenessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Nonconformity ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordEffectivenessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original effectiveness review for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Effectiveness review recorded; an effective outcome closes the corrective action and backing remediation task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or evidence document reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or program management refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nonconformity or evidence document version unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Reviewer is the corrective action owner, nonconformity already closed, corrective action missing for effective closure, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Effectiveness review could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/nonconformities/{id}/revisions": {
+      "get": {
+        "tags": [
+          "governance::nonconformities"
+        ],
+        "operationId": "listNonconformityRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Nonconformity ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding revision page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "Optional maximum revision number to include",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Optional audit engagement ID to cap revisions at its pinned snapshot",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid nonconformity ID, cursor or scope parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Assigned work capability or reviewer role required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nonconformity unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revisions unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work | reviewer"
+      },
+      "post": {
+        "tags": [
+          "governance::nonconformities"
+        ],
+        "operationId": "appendNonconformityRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Nonconformity ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseNonconformity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original revision for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New nonconformity revision recorded and synced to remediation task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonconformityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or custom due date without reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, assigned work capability or restricted field change refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nonconformity, owner or control unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, already closed, attempted closure without effectiveness review, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Nonconformity revision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
       }
     },
     "/api/notifications": {
@@ -38980,6 +41328,27 @@
                 },
                 "description": "Document versions pinned to controls, dated inside the engagement's period."
               },
+              "internalAuditIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Internal audits pinned at their current revision."
+              },
+              "managementReviewIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Management reviews pinned at their current revision."
+              },
+              "nonconformityIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Nonconformities and corrective actions pinned at their current revision."
+              },
               "policyIds": {
                 "type": "array",
                 "items": {
@@ -40353,7 +42722,9 @@
           "vendorReviewsOverdue",
           "vendorReviewsDueSoon",
           "vendorCertificatesExpiring",
-          "vendorCertificatesExpired"
+          "vendorCertificatesExpired",
+          "overdueManagementReviews",
+          "overdueInternalAudits"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -40367,6 +42738,14 @@
           "missingOwners": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls and risks whose owner is not a current operator, open remediations without one, and\nevidence requests waiting on an assignee who may no longer be asked for evidence."
+          },
+          "overdueInternalAudits": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Overdue planned or in-progress internal audits, or the workspace's overdue internal audit cadence when no open audit exists."
+          },
+          "overdueManagementReviews": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists."
           },
           "overdueRemediations": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -40412,7 +42791,9 @@
           "policy",
           "follow_up",
           "vendor",
-          "evidence_request"
+          "evidence_request",
+          "management_review",
+          "internal_audit"
         ]
       },
       "AttentionRow": {
@@ -40456,6 +42837,13 @@
           },
           "label": {
             "type": "string"
+          },
+          "nonconformityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The nonconformity a remediation task was opened for."
           },
           "owner": {
             "oneOf": [
@@ -40866,11 +43254,32 @@
               }
             ]
           },
+          "internalAudits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedInternalAudit"
+            },
+            "description": "Internal audits pinned at the revision current when each was added."
+          },
+          "managementReviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedManagementReview"
+            },
+            "description": "Management reviews pinned at the revision current when each was added."
+          },
           "manualEvidenceSelections": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PinnedManualEvidence"
             }
+          },
+          "nonconformities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedNonconformity"
+            },
+            "description": "Nonconformities and corrective actions pinned at the revision current when each was added."
           },
           "policies": {
             "type": "array",
@@ -41166,6 +43575,15 @@
           }
         ]
       },
+      "AuditFindingGrade": {
+        "type": "string",
+        "enum": [
+          "major_nonconformity",
+          "minor_nonconformity",
+          "observation",
+          "opportunity"
+        ]
+      },
       "AuditManualEvidence": {
         "type": "object",
         "required": [
@@ -41228,6 +43646,21 @@
           }
         }
       },
+      "AuditScopeEntryRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "AuditSelection": {
         "oneOf": [
           {
@@ -41275,6 +43708,33 @@
             }
           }
         ]
+      },
+      "AuditedControlRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "ownerMemberId",
+          "owner",
+          "independenceConflict"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "independenceConflict": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "AuthOptions": {
         "type": "object",
@@ -42400,6 +44860,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "CadenceState": {
+        "type": "string",
+        "description": "Time state of a governance review schedule against the UTC calendar and deployment due-soon setting.",
+        "enum": [
+          "not_set",
+          "overdue",
+          "due_soon",
+          "upcoming"
+        ]
       },
       "Capability": {
         "type": "string",
@@ -44593,7 +47063,8 @@
         "enum": [
           "run",
           "evidence",
-          "decision"
+          "decision",
+          "effectiveness_review"
         ]
       },
       "ClosedTimeliness": {
@@ -44739,6 +47210,50 @@
         },
         "additionalProperties": false
       },
+      "CompleteManagementReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteManagementReviewAction": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConditionOperator": {
         "type": "string",
         "enum": [
@@ -44758,6 +47273,25 @@
             }
           }
         ]
+      },
+      "ConflictedControl": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "title",
+          "owner"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "ConnectionStatus": {
         "type": "object",
@@ -47045,12 +49579,33 @@
                   }
                 ]
               },
+              "internalAuditIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Internal audits pinned at their current revision, included in the shared 50-item limit."
+              },
+              "managementReviewIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Management reviews pinned at their current revision, included in the shared 50-item limit."
+              },
               "manualEvidenceSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ManualEvidenceSelection"
                 },
                 "description": "Manual metadata selections share the 50-item limit with selections."
+              },
+              "nonconformityIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 50-item limit."
               },
               "periodFrom": {
                 "type": [
@@ -47470,6 +50025,87 @@
           }
         ]
       },
+      "CreateFromEngagementFeedback": {
+        "type": "object",
+        "description": "Request body for turning an auditor's \"exception noted\" engagement disposition into a\nnonconformity (Acceptance 4).",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "severity",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correctiveAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "rootCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateIncident": {
         "type": "object",
         "required": [
@@ -47587,6 +50223,241 @@
         },
         "additionalProperties": false
       },
+      "CreateInternalAudit": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "scope",
+          "criteria",
+          "plannedDate",
+          "auditorName",
+          "independenceNote"
+        ],
+        "properties": {
+          "areasCovered": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "auditedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "auditorAffiliation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorName": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "evidenceReviewed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frameworkCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "independenceConflictReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independenceNote": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scopeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InternalAuditStatus"
+              }
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingGuardrails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateManagementReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "reviewDate"
+        ],
+        "properties": {
+          "attendees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewAttendee"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewDecision"
+            }
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewInputItem"
+            }
+          },
+          "internalAuditIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "nonconformityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "reviewDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateManagementReviewAction": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "ownerMemberId",
+          "dueOn"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateMigrationUploadRequest": {
         "type": "object",
         "description": "Request body to open a staged chunked upload session (`POST /api/migrations/uploads`).",
@@ -47602,6 +50473,129 @@
           },
           "sourcePlatform": {
             "$ref": "#/components/schemas/MigrationSourcePlatform"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateNonconformity": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "sourceKind",
+          "title",
+          "description",
+          "severity",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "auditEngagementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditFeedbackId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correctiveAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "discoveredOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "internalAuditFindingId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "internalAuditId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managementReviewId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "rootCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/NonconformitySourceKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -51125,6 +54119,98 @@
           "in_progress"
         ]
       },
+      "EffectivenessEvidenceDocument": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "version",
+          "title"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EffectivenessOutcome": {
+        "type": "string",
+        "enum": [
+          "effective",
+          "not_effective"
+        ]
+      },
+      "EffectivenessReview": {
+        "type": "object",
+        "required": [
+          "id",
+          "nonconformityId",
+          "nonconformityRevision",
+          "reviewedOwnerMemberId",
+          "reviewedOwner",
+          "reviewerMemberId",
+          "reviewer",
+          "reviewedOn",
+          "outcome",
+          "notes",
+          "evidenceDocument",
+          "recordedAt"
+        ],
+        "properties": {
+          "evidenceDocument": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EffectivenessEvidenceDocument"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "nonconformityId": {
+            "type": "string"
+          },
+          "nonconformityRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/EffectivenessOutcome"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reviewedOwner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reviewedOwnerMemberId": {
+            "type": "string"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reviewerMemberId": {
+            "type": "string"
+          }
+        }
+      },
       "EmailDomain": {
         "type": "object",
         "required": [
@@ -51399,6 +54485,100 @@
             "description": "End of the period, or the database's current time while the period is under way."
           }
         }
+      },
+      "EngagementExceptionSource": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "feedbackId",
+          "selection",
+          "auditor",
+          "recordedAt",
+          "rationale"
+        ],
+        "properties": {
+          "auditor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "feedbackId": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "selection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EngagementItemSelection"
+              }
+            ]
+          }
+        }
+      },
+      "EngagementItemSelection": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "evidenceRevisionDigest",
+              "kind"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "evidenceRevisionDigest": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingId",
+              "reportId",
+              "kind"
+            ],
+            "properties": {
+              "findingId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "report"
+                ]
+              },
+              "reportId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "EngagementProcessingExport": {
         "type": "object",
@@ -56754,6 +59934,76 @@
           }
         }
       },
+      "GovernanceCadence": {
+        "type": "object",
+        "required": [
+          "internalAudit",
+          "managementReview",
+          "effectivenessCheckDays",
+          "dueSoonDays",
+          "asOf",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "effectivenessCheckDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "internalAudit": {
+            "$ref": "#/components/schemas/ScheduleCadence"
+          },
+          "managementReview": {
+            "$ref": "#/components/schemas/ScheduleCadence"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
+      },
+      "GovernanceCadenceResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "cadence"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "cadence": {
+            "$ref": "#/components/schemas/GovernanceCadence"
+          }
+        }
+      },
       "GoverningDateKind": {
         "type": "string",
         "description": "The date a record is judged by and what that date means.",
@@ -56858,11 +60108,32 @@
               }
             ]
           },
+          "internalAudits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedInternalAudit"
+            },
+            "description": "Selected internal audits at their pinned revisions."
+          },
+          "managementReviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedManagementReview"
+            },
+            "description": "Selected management reviews at their pinned revisions."
+          },
           "manualEvidence": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SelectedManualEvidence"
             }
+          },
+          "nonconformities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedNonconformity"
+            },
+            "description": "Selected nonconformities and corrective actions at their pinned revisions."
           },
           "policies": {
             "type": "array",
@@ -58486,6 +61757,617 @@
           }
         }
       },
+      "IndependenceConflictError": {
+        "type": "object",
+        "required": [
+          "error",
+          "conflictedControls"
+        ],
+        "properties": {
+          "conflictedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflictedControl"
+            }
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "InternalAuditDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "revisionCount",
+          "title",
+          "scope",
+          "criteria",
+          "frameworkCodes",
+          "plannedDate",
+          "status",
+          "overdue",
+          "auditorMemberId",
+          "auditor",
+          "auditorName",
+          "auditorAffiliation",
+          "independenceNote",
+          "independenceConflictControlIds",
+          "independenceConflictReason",
+          "independenceAcknowledgedBy",
+          "independenceAcknowledgedAt",
+          "testingGuardrails",
+          "auditDate",
+          "areasCovered",
+          "evidenceReviewed",
+          "summary",
+          "completedBy",
+          "completedAt",
+          "revisedByMemberId",
+          "revisedBy",
+          "revisedAt",
+          "createdByMemberId",
+          "createdAt",
+          "auditedControls",
+          "scopeEntries",
+          "findings"
+        ],
+        "properties": {
+          "areasCovered": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "auditedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditedControlRef"
+            }
+          },
+          "auditor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "auditorAffiliation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorName": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "evidenceReviewed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InternalAuditFinding"
+            }
+          },
+          "frameworkCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "independenceAcknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "independenceAcknowledgedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "independenceConflictControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "independenceConflictReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independenceNote": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditScopeEntryRef"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/InternalAuditStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingGuardrails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "InternalAuditFinding": {
+        "type": "object",
+        "required": [
+          "id",
+          "auditId",
+          "auditRevision",
+          "grade",
+          "title",
+          "description",
+          "controlId",
+          "controlTitle",
+          "clauseRef",
+          "recordedByMemberId",
+          "recordedBy",
+          "recordedAt",
+          "nonconformityIds"
+        ],
+        "properties": {
+          "auditId": {
+            "type": "string"
+          },
+          "auditRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clauseRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "grade": {
+            "$ref": "#/components/schemas/AuditFindingGrade"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nonconformityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "InternalAuditPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "audits",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "audits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InternalAuditSummary"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InternalAuditResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "audit"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "audit": {
+            "$ref": "#/components/schemas/InternalAuditDetail"
+          }
+        }
+      },
+      "InternalAuditRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InternalAuditSummary"
+            }
+          }
+        }
+      },
+      "InternalAuditSource": {
+        "type": "object",
+        "required": [
+          "auditId",
+          "auditTitle",
+          "findingId",
+          "findingTitle"
+        ],
+        "properties": {
+          "auditId": {
+            "type": "string"
+          },
+          "auditTitle": {
+            "type": "string"
+          },
+          "findingId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "findingTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "InternalAuditStatus": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "in_progress",
+          "completed"
+        ]
+      },
+      "InternalAuditSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "scope",
+          "criteria",
+          "frameworkCodes",
+          "plannedDate",
+          "status",
+          "overdue",
+          "auditorMemberId",
+          "auditor",
+          "auditorName",
+          "auditorAffiliation",
+          "independenceNote",
+          "independenceConflictControlIds",
+          "independenceConflictReason",
+          "independenceAcknowledgedBy",
+          "independenceAcknowledgedAt",
+          "testingGuardrails",
+          "auditDate",
+          "areasCovered",
+          "evidenceReviewed",
+          "summary",
+          "completedBy",
+          "completedAt",
+          "revisedByMemberId",
+          "revisedBy",
+          "revisedAt",
+          "createdByMemberId",
+          "createdAt",
+          "findingsCount"
+        ],
+        "properties": {
+          "areasCovered": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "auditor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "auditorAffiliation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorName": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "evidenceReviewed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "findingsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "frameworkCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "independenceAcknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "independenceAcknowledgedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "independenceConflictControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "independenceConflictReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independenceNote": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InternalAuditStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingGuardrails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "InvalidControlList": {
         "type": "object",
         "required": [
@@ -58892,6 +62774,38 @@
         },
         "additionalProperties": false
       },
+      "LinkedAuditRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "plannedDate",
+          "auditDate"
+        ],
+        "properties": {
+          "auditDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InternalAuditStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "LinkedControlPage": {
         "type": "object",
         "required": [
@@ -58988,6 +62902,34 @@
           }
         }
       },
+      "LinkedNonconformityRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "severity",
+          "dueOn"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NonconformityStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "LinkedRequirement": {
         "type": "object",
         "description": "A requirement of an active framework that a control is mapped to.",
@@ -59068,6 +63010,485 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagementReviewAction": {
+        "type": "object",
+        "required": [
+          "id",
+          "reviewId",
+          "title",
+          "description",
+          "ownerMemberId",
+          "owner",
+          "dueOn",
+          "overdue",
+          "status",
+          "completedBy",
+          "completedAt",
+          "createdByMemberId",
+          "createdBy",
+          "createdAt"
+        ],
+        "properties": {
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReviewActionStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagementReviewDecision": {
+        "type": "object",
+        "required": [
+          "category",
+          "summary"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ReviewDecisionCategory"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManagementReviewDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "revisionCount",
+          "title",
+          "reviewDate",
+          "status",
+          "overdue",
+          "attendees",
+          "inputs",
+          "addressedCount",
+          "notApplicableCount",
+          "pendingCount",
+          "decisions",
+          "summary",
+          "completedBy",
+          "completedAt",
+          "revisedByMemberId",
+          "revisedBy",
+          "revisedAt",
+          "createdByMemberId",
+          "createdAt",
+          "actions",
+          "linkedAudits",
+          "linkedNonconformities"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewAction"
+            }
+          },
+          "addressedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewAttendee"
+            }
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewDecision"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewInputItem"
+            }
+          },
+          "linkedAudits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedAuditRef"
+            }
+          },
+          "linkedNonconformities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedNonconformityRef"
+            }
+          },
+          "notApplicableCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reviewDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ManagementReviewStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagementReviewIncompleteError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "missingInputKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ManagementReviewPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "reviews",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ManagementReviewResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "review"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ManagementReviewDetail"
+          }
+        }
+      },
+      "ManagementReviewRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewSummary"
+            }
+          }
+        }
+      },
+      "ManagementReviewSource": {
+        "type": "object",
+        "required": [
+          "reviewId",
+          "title",
+          "reviewDate"
+        ],
+        "properties": {
+          "reviewDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ManagementReviewStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "completed"
+        ]
+      },
+      "ManagementReviewSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "reviewDate",
+          "status",
+          "overdue",
+          "attendees",
+          "inputs",
+          "addressedCount",
+          "notApplicableCount",
+          "pendingCount",
+          "decisions",
+          "summary",
+          "completedBy",
+          "completedAt",
+          "revisedByMemberId",
+          "revisedBy",
+          "revisedAt",
+          "createdByMemberId",
+          "createdAt",
+          "actionsCount",
+          "openActionsCount"
+        ],
+        "properties": {
+          "actionsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "addressedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewAttendee"
+            }
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewDecision"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewInputItem"
+            }
+          },
+          "notApplicableCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openActionsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reviewDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ManagementReviewStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -60504,6 +64925,480 @@
           "enable_connector",
           "open_evidence"
         ]
+      },
+      "NonconformityCheckSource": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "title"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "NonconformityDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "revisionCount",
+          "remediationTaskId",
+          "sourceKind",
+          "discoveredOn",
+          "title",
+          "description",
+          "correction",
+          "rootCause",
+          "correctiveAction",
+          "severity",
+          "ownerMemberId",
+          "owner",
+          "defaultDueOn",
+          "dueOn",
+          "dueReason",
+          "overdue",
+          "status",
+          "controlId",
+          "controlTitle",
+          "internalAuditSource",
+          "engagementSource",
+          "checkSource",
+          "managementReviewSource",
+          "revisedByMemberId",
+          "revisedBy",
+          "revisedAt",
+          "createdByMemberId",
+          "createdAt",
+          "effectivenessReviews"
+        ],
+        "properties": {
+          "checkSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NonconformityCheckSource"
+              }
+            ]
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correctiveAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "defaultDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "discoveredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectivenessReviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectivenessReview"
+            }
+          },
+          "engagementSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EngagementExceptionSource"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "internalAuditSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InternalAuditSource"
+              }
+            ]
+          },
+          "managementReviewSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagementReviewSource"
+              }
+            ]
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "remediationTaskId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rootCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/NonconformitySourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NonconformityStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "NonconformityPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "nonconformities",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nonconformities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonconformitySummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "NonconformityResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "nonconformity"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nonconformity": {
+            "$ref": "#/components/schemas/NonconformityDetail"
+          }
+        }
+      },
+      "NonconformityRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NonconformitySummary"
+            }
+          }
+        }
+      },
+      "NonconformitySourceKind": {
+        "type": "string",
+        "enum": [
+          "internal_audit",
+          "external_audit",
+          "incident",
+          "failed_check",
+          "review"
+        ]
+      },
+      "NonconformityStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "action_completed",
+          "closed"
+        ]
+      },
+      "NonconformitySummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "remediationTaskId",
+          "sourceKind",
+          "discoveredOn",
+          "title",
+          "description",
+          "correction",
+          "rootCause",
+          "correctiveAction",
+          "severity",
+          "ownerMemberId",
+          "owner",
+          "defaultDueOn",
+          "dueOn",
+          "dueReason",
+          "overdue",
+          "status",
+          "controlId",
+          "controlTitle",
+          "internalAuditId",
+          "internalAuditFindingId",
+          "auditEngagementId",
+          "auditFeedbackId",
+          "checkId",
+          "managementReviewId",
+          "revisedByMemberId",
+          "revisedBy",
+          "revisedAt",
+          "createdByMemberId",
+          "createdAt",
+          "effectivenessReviewsCount"
+        ],
+        "properties": {
+          "auditEngagementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditFeedbackId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correctiveAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "defaultDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "discoveredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectivenessReviewsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "internalAuditFindingId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "internalAuditId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managementReviewId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "remediationTaskId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rootCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/NonconformitySourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NonconformityStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "NotAdoptedEntry": {
         "type": "object",
@@ -65707,6 +70602,53 @@
         },
         "additionalProperties": false
       },
+      "RecordAuditFinding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "grade",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "clauseRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "grade": {
+            "$ref": "#/components/schemas/AuditFindingGrade"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordAutomationChange": {
         "type": "object",
         "required": [
@@ -66024,6 +70966,55 @@
               "boolean",
               "null"
             ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordEffectivenessReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reviewedOn",
+          "outcome",
+          "notes"
+        ],
+        "properties": {
+          "evidenceDocumentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceDocumentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/EffectivenessOutcome"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "reviewedOn": {
+            "type": "string",
+            "format": "date"
           },
           "workspaceId": {
             "type": "string"
@@ -68137,6 +73128,36 @@
         },
         "additionalProperties": false
       },
+      "ReviewActionStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "completed"
+        ]
+      },
+      "ReviewAttendee": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "name",
+          "roleTitle"
+        ],
+        "properties": {
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "roleTitle": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReviewDecision": {
         "type": "string",
         "enum": [
@@ -68144,6 +73165,15 @@
           "follow_up_requested",
           "returned",
           "rejected"
+        ]
+      },
+      "ReviewDecisionCategory": {
+        "type": "string",
+        "enum": [
+          "continual_improvement",
+          "isms_changes",
+          "resource_allocation",
+          "general"
         ]
       },
       "ReviewDisposition": {
@@ -68364,6 +73394,44 @@
               }
             }
           }
+        ]
+      },
+      "ReviewInputItem": {
+        "type": "object",
+        "required": [
+          "key",
+          "status",
+          "summary",
+          "notApplicableReason"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "notApplicableReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReviewInputStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviewInputStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "addressed",
+          "not_applicable"
         ]
       },
       "ReviewInterval": {
@@ -68618,6 +73686,282 @@
             }
           }
         ]
+      },
+      "ReviseInternalAudit": {
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "scope",
+          "criteria",
+          "plannedDate",
+          "status",
+          "auditorName",
+          "independenceNote"
+        ],
+        "properties": {
+          "areasCovered": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "auditedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "auditorAffiliation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorName": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "evidenceReviewed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "frameworkCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "independenceConflictReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independenceNote": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scopeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/InternalAuditStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingGuardrails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviseManagementReview": {
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "reviewDate"
+        ],
+        "properties": {
+          "attendees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewAttendee"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewDecision"
+            }
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewInputItem"
+            }
+          },
+          "internalAuditIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "nonconformityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "reviewDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviseNonconformity": {
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "description",
+          "ownerMemberId",
+          "dueOn",
+          "status"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correctiveAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "rootCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/NonconformityStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RevisePolicy": {
         "type": "object",
@@ -69744,6 +75088,41 @@
         },
         "additionalProperties": false
       },
+      "ScheduleCadence": {
+        "type": "object",
+        "required": [
+          "intervalMonths",
+          "nextDueOn",
+          "lastCompletedOn",
+          "state"
+        ],
+        "properties": {
+          "intervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "lastCompletedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "nextDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CadenceState"
+          }
+        }
+      },
       "SchedulePeriod": {
         "type": "object",
         "description": "One calendar period of a control's evidence schedule inside an audit period.",
@@ -70787,6 +76166,295 @@
           }
         }
       },
+      "SelectedInternalAudit": {
+        "type": "object",
+        "description": "Pinned internal audit snapshot returned inside an audit engagement or handoff package.",
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "scope",
+          "criteria",
+          "frameworkCodes",
+          "plannedDate",
+          "status",
+          "auditorMemberId",
+          "auditor",
+          "auditorName",
+          "auditorAffiliation",
+          "independenceNote",
+          "independenceConflictControlIds",
+          "independenceConflictReason",
+          "independenceAcknowledgedBy",
+          "independenceAcknowledgedAt",
+          "testingGuardrails",
+          "auditDate",
+          "areasCovered",
+          "evidenceReviewed",
+          "summary",
+          "completedBy",
+          "completedAt",
+          "revisedBy",
+          "revisedAt",
+          "findings"
+        ],
+        "properties": {
+          "areasCovered": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "auditor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "auditorAffiliation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditorName": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "evidenceReviewed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InternalAuditFinding"
+            }
+          },
+          "frameworkCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "independenceAcknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "independenceAcknowledgedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "independenceConflictControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "independenceConflictReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "independenceNote": {
+            "type": "string"
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InternalAuditStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingGuardrails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SelectedManagementReview": {
+        "type": "object",
+        "description": "Pinned management review snapshot returned inside an audit engagement or handoff package.",
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "reviewDate",
+          "status",
+          "attendees",
+          "inputs",
+          "decisions",
+          "summary",
+          "completedBy",
+          "completedAt",
+          "revisedBy",
+          "revisedAt",
+          "actions",
+          "linkedAudits",
+          "linkedNonconformities"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewAction"
+            }
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewAttendee"
+            }
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManagementReviewDecision"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewInputItem"
+            }
+          },
+          "linkedAudits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedAuditRef"
+            }
+          },
+          "linkedNonconformities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedNonconformityRef"
+            }
+          },
+          "reviewDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ManagementReviewStatus"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "SelectedManualEvidence": {
         "type": "object",
         "required": [
@@ -70799,6 +76467,163 @@
           },
           "evidence": {
             "$ref": "#/components/schemas/ManualEvidence"
+          }
+        }
+      },
+      "SelectedNonconformity": {
+        "type": "object",
+        "description": "Pinned nonconformity snapshot returned inside an audit engagement or handoff package.",
+        "required": [
+          "id",
+          "revision",
+          "sourceKind",
+          "discoveredOn",
+          "title",
+          "description",
+          "correction",
+          "rootCause",
+          "correctiveAction",
+          "severity",
+          "ownerMemberId",
+          "owner",
+          "dueOn",
+          "dueReason",
+          "status",
+          "controlId",
+          "controlTitle",
+          "internalAuditSource",
+          "engagementSource",
+          "checkSource",
+          "managementReviewSource",
+          "revisedBy",
+          "revisedAt",
+          "effectivenessReviews"
+        ],
+        "properties": {
+          "checkSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NonconformityCheckSource"
+              }
+            ]
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correctiveAction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "discoveredOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "effectivenessReviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectivenessReview"
+            }
+          },
+          "engagementSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EngagementExceptionSource"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "internalAuditSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InternalAuditSource"
+              }
+            ]
+          },
+          "managementReviewSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ManagementReviewSource"
+              }
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rootCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/NonconformitySourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NonconformityStatus"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -71782,7 +77607,8 @@
           "review_disposition",
           "external_finding",
           "vendor_finding",
-          "control_review"
+          "control_review",
+          "nonconformity"
         ]
       },
       "StartLogin": {
@@ -74302,6 +80128,57 @@
           "objective",
           "scope"
         ]
+      },
+      "UpdateGovernanceCadence": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "effectivenessCheckDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "internalAuditIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "internalAuditNextDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "managementReviewIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "managementReviewNextDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateIncident": {
         "type": "object",
@@ -77118,7 +82995,10 @@
           "open_connection",
           "verify_fix",
           "decide_risk_acceptance",
-          "review_risk_acceptance"
+          "review_risk_acceptance",
+          "open_management_review",
+          "open_internal_audit",
+          "open_corrective_action"
         ]
       },
       "WorkGroup": {
@@ -77296,7 +83176,10 @@
           "risk_owner",
           "connector_attention",
           "risk_acceptance_decision",
-          "risk_acceptance_review"
+          "risk_acceptance_review",
+          "management_review",
+          "internal_audit",
+          "corrective_action"
         ]
       },
       "WorkState": {

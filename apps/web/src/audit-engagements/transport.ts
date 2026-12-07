@@ -5,6 +5,11 @@ import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
+import {
+  decodeSelectedInternalAudit,
+  decodeSelectedManagementReview,
+  decodeSelectedNonconformity,
+} from "../internal-audits/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { decodeSelectedRisks } from "./riskTransport";
 import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
@@ -60,6 +65,23 @@ function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVer
     && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
     && (value.uploadedThrough === undefined || (typeof value.uploadedThrough === "string" && value.uploadedThrough.trim() !== ""))
     && (value.withdrawnAt === null || typeof value.withdrawnAt === "string");
+}
+
+function decodeSelectedGovernanceList<T extends { id: string }>(
+  value: unknown,
+  decode: (item: unknown) => T,
+): T[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error("Invalid audit engagement detail");
+  try {
+    const items = value.map(decode);
+    if (new Set(items.map(({ id }) => id)).size !== items.length) {
+      throw new Error("Invalid audit engagement detail");
+    }
+    return items;
+  } catch {
+    throw new Error("Invalid audit engagement detail");
+  }
 }
 
 function isSelectedPolicy(value: unknown): value is SelectedPolicy {
@@ -227,6 +249,9 @@ export async function getAuditEngagement(
     throw new Error("Invalid audit engagement detail");
   }
   const risks = decodeSelectedRisks(payload.risks);
+  const internalAudits = decodeSelectedGovernanceList(payload.internalAudits, decodeSelectedInternalAudit);
+  const managementReviews = decodeSelectedGovernanceList(payload.managementReviews, decodeSelectedManagementReview);
+  const nonconformities = decodeSelectedGovernanceList(payload.nonconformities, decodeSelectedNonconformity);
   const reviewSummary = payload.reviewSummary;
   if (reviewSummary !== undefined && (!isRecord(reviewSummary)
     || ![reviewSummary.accepted, reviewSummary.flagged, reviewSummary.waitingForReview].every(isNonNegativeSafeInteger))) {
@@ -259,6 +284,9 @@ export async function getAuditEngagement(
     ...(policies?.length ? { policies } : {}),
     ...(vendorIds?.length ? { vendorIds } : {}),
     ...(risks.length ? { risks } : {}),
+    ...(internalAudits.length ? { internalAudits } : {}),
+    ...(managementReviews.length ? { managementReviews } : {}),
+    ...(nonconformities.length ? { nonconformities } : {}),
     ...(reviewSummary && { reviewSummary: reviewSummary as ReviewSummary }),
   };
 }
