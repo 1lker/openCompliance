@@ -2145,3 +2145,444 @@ async fn a_configured_aws_workspace_that_never_ran_reads_as_configured_with_the_
         assert_eq!(listed["cadence"], json!({"kind": "on_request"}), "{listed}");
     }
 }
+
+async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    put_raw(app, path, cookie, body.to_string()).await
+}
+
+async fn put_raw(app: &Router, path: &str, cookie: &str, raw_body: String) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(raw_body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[test]
+fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defaults_or_env_vars() {
+    const PARAMETERIZED_RULES: [&str; 27] = [
+        // AWS (9)
+        "aws-backup-vault-access-controls",
+        "aws-ssm-app-control-compliance",
+        "aws-ssm-os-version-and-eol",
+        "aws-backup-plan-coverage-and-jobs",
+        "aws-backup-vault-lock-immutability",
+        "aws-backup-restore-testing",
+        "aws-backup-vault-security-and-resilience",
+        "aws-cloudwatch-app-control-event-logging",
+        "aws-s3-object-lock-compliance",
+        // Google Cloud (10)
+        "google-cloud.backupdr-vault-iam-controls",
+        "google-cloud.osconfig-app-control-policies",
+        "google-cloud.vm-os-version-and-eol",
+        "google-cloud.backupdr-plan-coverage-and-jobs",
+        "google-cloud.backupdr-restore-operations",
+        "google-cloud.backupdr-vault-immutability-lock",
+        "google-cloud.backupdr-vault-security-and-resilience",
+        "google-cloud.cloud-logging-app-control-events",
+        "google-cloud.storage-bucket-lock-immutability",
+        "google-cloud.unsupported-online-service-runtimes",
+        // Azure (8)
+        "azure-backup-vault-rbac-controls",
+        "azure-machine-config-windows-hardening",
+        "azure-vm-os-version-and-eol",
+        "azure-backup-coverage-and-jobs",
+        "azure-backup-restore-jobs",
+        "azure-backup-vault-immutability-lock",
+        "azure-backup-vault-security-and-resilience",
+        "azure-unsupported-online-service-runtimes",
+    ];
+
+    let replayable_versions: BTreeSet<&'static str> = super::replayable_rules()
+        .map(|rule| rule.version)
+        .collect();
+    let judges = super::replay_judges();
+    let judge_versions: BTreeSet<(&'static str, &'static str)> = judges
+        .iter()
+        .map(|judge| (judge.rule_id, judge.rule_version))
+        .collect();
+
+    for rule_id in PARAMETERIZED_RULES {
+        let v1 = format!("{rule_id}@1");
+        let v2 = format!("{rule_id}@2");
+
+        let params = super::parameters(rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from test_catalog::parameters"));
+        assert!(
+            !params.parameters.is_empty(),
+            "{rule_id} must declare at least one parameter"
+        );
+        for parameter in params.parameters {
+            assert!(
+                parameter.default.is_none(),
+                "{rule_id}.{} must not declare a default value",
+                parameter.key
+            );
+            for text in [parameter.label, parameter.description, parameter.name_hint] {
+                assert!(
+                    !text.contains("OPEN_COMPLIANCE_"),
+                    "{rule_id}.{} metadata must not reference removed env vars: {text}",
+                    parameter.key
+                );
+            }
+        }
+
+        assert!(
+            replayable_versions.contains(v1.as_str()),
+            "{v1} must stay in replayable_rules for historical checks"
+        );
+        assert!(
+            replayable_versions.contains(v2.as_str()),
+            "{v2} must be registered in replayable_rules"
+        );
+        assert!(
+            judge_versions.contains(&(rule_id, v2.as_str())),
+            "{v2} must have a registered offline replay judge"
+        );
+
+        let catalog_rule = SHIPPED
+            .iter()
+            .find(|entry| entry.rule.id == rule_id)
+            .unwrap_or_else(|| panic!("{rule_id} missing from SHIPPED catalog"));
+        assert_eq!(catalog_rule.rule.version, v2);
+        assert!(
+            catalog_rule.versions.len() >= 2,
+            "{rule_id} must keep @1 alongside @2"
+        );
+        assert_eq!(catalog_rule.versions[0].version, v2);
+        assert_eq!(catalog_rule.versions[1].version, v1);
+
+        for text in [
+            catalog_rule.how_to_fix,
+            catalog_rule.versions[0].checks,
+            catalog_rule.versions[0].passes_when,
+            catalog_rule.versions[0].fails_when,
+            catalog_rule.versions[0].insufficient_when,
+        ] {
+            assert!(
+                !text.contains("OPEN_COMPLIANCE_"),
+                "{v2} catalog text must not reference removed env vars: {text}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_not_found() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    let other_operator = sign_in(&pool, &app, &other_workspace, "other", Role::Operator).await;
+
+    // Provider-documented out-of-range and invalid inputs across AWS, Google Cloud, and Azure
+    // (including out-of-u16 JsonDataError values -1 and 70000) return HTTP 400 naming the
+    // parameter in both `parameter` and `detail`.
+    let refused_cases: [(&str, &str, Value); 21] = [
+        // Out-of-u16 JsonDataError -> must still return invalid_test_setting naming the parameter.
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_max_job_age_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": -1}}),
+        ),
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_max_job_age_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 70000}}),
+        ),
+        // AWS provider bounds
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_max_job_age_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 0}}),
+        ),
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_max_job_age_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 31}}),
+        ),
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 0}}),
+        ),
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36501}}),
+        ),
+        (
+            "aws-s3-object-lock-compliance",
+            "s3_object_lock_min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 0}}),
+        ),
+        (
+            "aws-s3-object-lock-compliance",
+            "s3_object_lock_min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36501}}),
+        ),
+        (
+            "aws-backup-vault-security-and-resilience",
+            "backup_resilience_mode",
+            json!({"state": "operator", "value": {"kind": "label", "label": "cross_region"}}),
+        ),
+        (
+            "aws-backup-vault-security-and-resilience",
+            "backup_resilience_mode",
+            json!({"state": "operator", "value": {"kind": "label", "label": "invalid"}}),
+        ),
+        (
+            "aws-backup-vault-security-and-resilience",
+            "backup_require_cmk",
+            json!({"state": "operator", "value": {"kind": "label", "label": "maybe"}}),
+        ),
+        (
+            "aws-cloudwatch-app-control-event-logging",
+            "cw_app_control_event_window_hours",
+            json!({"state": "operator", "value": {"kind": "label", "label": "0"}}),
+        ),
+        (
+            "aws-ssm-app-control-compliance",
+            "app_control_association",
+            json!({
+                "state": "operator",
+                "value": {"kind": "label", "label": "arn:aws:ssm:us-east-1:111122223333:document/MyDoc"}
+            }),
+        ),
+        // Google Cloud provider bounds
+        (
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "min_backup_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 0}}),
+        ),
+        (
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "min_backup_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36136}}),
+        ),
+        (
+            "google-cloud.storage-bucket-lock-immutability",
+            "min_backup_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 0}}),
+        ),
+        (
+            "google-cloud.storage-bucket-lock-immutability",
+            "min_backup_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36526}}),
+        ),
+        // Azure provider bounds
+        (
+            "azure-backup-vault-security-and-resilience",
+            "backup_soft_delete_min_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 13}}),
+        ),
+        (
+            "azure-backup-vault-security-and-resilience",
+            "backup_soft_delete_min_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 181}}),
+        ),
+        (
+            "azure-backup-vault-security-and-resilience",
+            "backup_required_redundancy",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["LocallyRedundant"]}}),
+        ),
+        (
+            "azure-backup-vault-immutability-lock",
+            "require_backup_mua",
+            json!({"state": "operator", "value": {"kind": "label", "label": "yes"}}),
+        ),
+    ];
+
+    for (rule_id, key, payload) in refused_cases {
+        let path = format!("/api/test-catalog/{rule_id}/settings/{key}");
+        let (status, body) = put(&app, &path, &operator, payload.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{rule_id}.{key} {payload}: {body}");
+        assert_eq!(body["error"], "invalid_test_setting", "{rule_id}.{key}: {body}");
+        assert_eq!(body["parameter"], key, "{rule_id}.{key}: {body}");
+        let detail = body["detail"].as_str().unwrap_or("");
+        assert!(
+            detail.to_ascii_lowercase().contains(key),
+            "{rule_id}.{key} detail must name the parameter: {detail}"
+        );
+    }
+
+    // IAN-442 support_date_overrides rejects conflicting duplicate keys and invalid calendar dates.
+    for payload in [
+        json!({
+            "state": "operator",
+            "value": {
+                "kind": "names",
+                "names": ["ubuntu:22.04=2027-04-30", "Ubuntu:22.04=2030-04-30"]
+            }
+        }),
+        json!({
+            "state": "operator",
+            "value": {
+                "kind": "names",
+                "names": ["ubuntu:22.04=2026-02-30"]
+            }
+        }),
+    ] {
+        let path = "/api/test-catalog/aws-ssm-os-version-and-eol/settings/support_date_overrides";
+        let (status, body) = put(&app, path, &operator, payload.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}: {body}");
+        assert_eq!(body["error"], "invalid_test_setting", "{body}");
+        assert_eq!(body["parameter"], "support_date_overrides", "{body}");
+    }
+
+    // Malformed JSON syntax still returns 400 invalid_request.
+    let (status, body) = put_raw(
+        &app,
+        "/api/test-catalog/aws-backup-plan-coverage-and-jobs/settings/backup_max_job_age_days",
+        &operator,
+        "{not valid json".to_owned(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "invalid_request", "{body}");
+
+    // Boundary valid values succeed with HTTP 200 and normalize canonical forms.
+    let accepted_cases: [(&str, &str, Value, Value); 11] = [
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_max_job_age_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 1}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 1}}),
+        ),
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_max_job_age_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 30}}),
+        ),
+        (
+            "aws-backup-plan-coverage-and-jobs",
+            "backup_min_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36500}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 36500}}),
+        ),
+        (
+            "aws-backup-vault-security-and-resilience",
+            "backup_resilience_mode",
+            json!({"state": "operator", "value": {"kind": "label", "label": "Cross-Region"}}),
+            json!({"state": "operator", "value": {"kind": "label", "label": "cross-region"}}),
+        ),
+        (
+            "aws-backup-vault-security-and-resilience",
+            "backup_require_cmk",
+            json!({"state": "operator", "value": {"kind": "label", "label": "TRUE"}}),
+            json!({"state": "operator", "value": {"kind": "label", "label": "true"}}),
+        ),
+        (
+            "google-cloud.backupdr-plan-coverage-and-jobs",
+            "min_backup_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36135}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 36135}}),
+        ),
+        (
+            "google-cloud.storage-bucket-lock-immutability",
+            "min_backup_retention_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 36525}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 36525}}),
+        ),
+        (
+            "azure-backup-vault-security-and-resilience",
+            "backup_soft_delete_min_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+        ),
+        (
+            "azure-backup-vault-security-and-resilience",
+            "backup_soft_delete_min_days",
+            json!({"state": "operator", "value": {"kind": "days", "days": 180}}),
+            json!({"state": "operator", "value": {"kind": "days", "days": 180}}),
+        ),
+        (
+            "azure-backup-vault-immutability-lock",
+            "require_backup_mua",
+            json!({"state": "operator", "value": {"kind": "label", "label": "false"}}),
+            json!({"state": "operator", "value": {"kind": "label", "label": "false"}}),
+        ),
+        (
+            "aws-ssm-os-version-and-eol",
+            "support_date_overrides",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["Amazon Linux:2023=2031-06-30"]}}),
+            json!({"state": "operator", "value": {"kind": "names", "names": ["amazon linux:2023=2031-06-30"]}}),
+        ),
+    ];
+
+    for (rule_id, key, payload, expected_current) in accepted_cases {
+        let path = format!("/api/test-catalog/{rule_id}/settings/{key}");
+        let (status, body) = put(&app, &path, &operator, payload).await;
+        assert_eq!(status, StatusCode::OK, "{rule_id}.{key}: {body}");
+        let setting = body["settings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["key"] == key)
+            .unwrap_or_else(|| panic!("{rule_id}.{key} missing from response: {body}"));
+        assert_eq!(setting["current"], expected_current, "{rule_id}.{key}");
+    }
+
+    // Another workspace remains unaffected (still unset) while workspace A sees its saved value.
+    let (status, other_detail) = get(
+        &app,
+        "/api/test-catalog/aws-backup-plan-coverage-and-jobs",
+        &other_operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other_detail}");
+    let other_age = other_detail["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["key"] == "backup_max_job_age_days")
+        .unwrap();
+    assert_eq!(other_age["current"], json!({"state": "unset"}));
+
+    // Unauthorized roles are refused with 403 role_not_allowed.
+    for (role_label, cookie) in [("reviewer", &reviewer), ("participant", &participant)] {
+        let (status, body) = put(
+            &app,
+            "/api/test-catalog/aws-backup-plan-coverage-and-jobs/settings/backup_max_job_age_days",
+            cookie,
+            json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{role_label}: {body}");
+        assert_eq!(body["error"], "role_not_allowed", "{role_label}: {body}");
+    }
+
+    // Unknown rule and unknown parameter return 404.
+    for path in [
+        "/api/test-catalog/aws-does-not-exist/settings/backup_max_job_age_days",
+        "/api/test-catalog/aws-backup-plan-coverage-and-jobs/settings/no_such_parameter",
+    ] {
+        let (status, _) = put(
+            &app,
+            path,
+            &operator,
+            json!({"state": "cleared"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+}

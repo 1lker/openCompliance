@@ -5575,4 +5575,354 @@ mod lease {
             i64::try_from(crate::aws_connector::rules::ALL.len()).unwrap()
         );
     }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn essential_eight_workspace_settings_in_postgres_isolate_runs_and_keep_offline_replay_stable() {
+        use sha2::{Digest as _, Sha256};
+
+        use crate::{
+            aws_connector::{
+                essential_eight_settings::{
+                    self, BACKUP_MAX_JOB_AGE_DAYS, EssentialEightSettings,
+                    PLAN_BACKUP_MIN_RETENTION_DAYS, SUPPORT_DATE_OVERRIDES,
+                },
+                rules::{BACKUP_PLAN_COVERAGE_AND_JOBS, SSM_OS_VERSION_AND_EOL},
+            },
+            connector_contract::{Outcome, portable},
+            lifecycle_catalog,
+            test_settings::{self, Change, Value as SettingValue},
+        };
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        for ws in [&ws_a, &ws_b] {
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(ws)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        // Workspace A overrides Amazon Linux 2023 to an expired date and configures backup plan
+        // settings; workspace B stays completely unset.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            SSM_OS_VERSION_AND_EOL.id,
+            &SUPPORT_DATE_OVERRIDES,
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["Amazon Linux:2023=2025-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+            &PLAN_BACKUP_MIN_RETENTION_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 30 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+            &BACKUP_MAX_JOB_AGE_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 7 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        let resolved_a = EssentialEightSettings::resolve(&mut conn, &ws_a)
+            .await
+            .unwrap();
+        let resolved_b = EssentialEightSettings::resolve(&mut conn, &ws_b)
+            .await
+            .unwrap();
+        drop(conn);
+
+        let fake = healthy();
+        let started_at = fake.now_utc;
+        let regions = regions();
+        let (evals_a, finished_a) = collect::run_all(
+            &fake,
+            &regions,
+            &PasswordStandard::default(),
+            &resolved_a,
+            started_at,
+            lease(),
+        )
+        .await;
+        let (evals_b, finished_b) = collect::run_all(
+            &fake,
+            &regions,
+            &PasswordStandard::default(),
+            &resolved_b,
+            started_at,
+            lease(),
+        )
+        .await;
+
+        let find_recorded = |ws: &str,
+                             evals: Vec<(crate::connector_contract::RuleIdentity, collect::Evaluation)>,
+                             finished_at: DateTime<Utc>,
+                             rule_id: &str| {
+            let (rule, evaluation) = evals
+                .into_iter()
+                .find(|(rule, _)| rule.id == rule_id)
+                .unwrap();
+            collect::recorded(ws, ACCOUNT, &regions, rule, evaluation, started_at, finished_at)
+        };
+
+        let os_a = find_recorded(&ws_a, evals_a.clone(), finished_a, SSM_OS_VERSION_AND_EOL.id);
+        let plan_a = find_recorded(&ws_a, evals_a, finished_a, BACKUP_PLAN_COVERAGE_AND_JOBS.id);
+        let os_b = find_recorded(&ws_b, evals_b.clone(), finished_b, SSM_OS_VERSION_AND_EOL.id);
+        let plan_b = find_recorded(&ws_b, evals_b, finished_b, BACKUP_PLAN_COVERAGE_AND_JOBS.id);
+
+        assert_eq!(os_a.outcome(), Outcome::Failed);
+        assert!(
+            os_a.observations().iter().any(|obs| {
+                let lower = obs.detail.to_ascii_lowercase();
+                lower.contains("workspace override") && lower.contains("2025-01-01")
+            }),
+            "workspace A OS observations must record workspace override provenance"
+        );
+        assert_eq!(plan_a.outcome(), Outcome::Passed);
+
+        assert_eq!(os_b.outcome(), Outcome::Passed);
+        let shipped_version = &lifecycle_catalog::shipped().catalog_version;
+        assert!(
+            os_b.observations().iter().any(|obs| {
+                obs.detail.to_ascii_lowercase().contains("lifecycle catalog")
+                    && obs.detail.contains(shipped_version)
+            }),
+            "workspace B OS observations must record shipped lifecycle catalog version {shipped_version}"
+        );
+        assert_eq!(plan_b.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            plan_b.observations().iter().any(|obs| {
+                let lower = obs.detail.to_ascii_lowercase();
+                lower.contains("backup_min_retention_days") && lower.contains("settings")
+            }),
+            "workspace B unset backup plan observation must name parameter and Settings page"
+        );
+
+        let bundle_os_a = portable::export(&ws_a, &os_a).unwrap();
+        let bytes_os_a = serde_json::to_vec(&bundle_os_a).unwrap();
+        let digest_os_a = format!("sha256:{:x}", Sha256::digest(&bytes_os_a));
+
+        let bundle_plan_a = portable::export(&ws_a, &plan_a).unwrap();
+        let bytes_plan_a = serde_json::to_vec(&bundle_plan_a).unwrap();
+        let digest_plan_a = format!("sha256:{:x}", Sha256::digest(&bytes_plan_a));
+
+        // Mutate workspace A's settings in Postgres after the run: earlier exported records must
+        // replay identically via portable::verify_judged.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            SSM_OS_VERSION_AND_EOL.id,
+            &SUPPORT_DATE_OVERRIDES,
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["Amazon Linux:2023=2035-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_PLAN_COVERAGE_AND_JOBS.id,
+            &BACKUP_MAX_JOB_AGE_DAYS,
+            Change::Cleared,
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let replayed_os = portable::verify_judged(
+            &bytes_os_a[..],
+            &digest_os_a,
+            crate::aws_connector::rules::ALL,
+            &essential_eight_settings::JUDGES,
+        )
+        .unwrap();
+        assert_eq!(replayed_os.outcome, Outcome::Failed);
+
+        let replayed_plan = portable::verify_judged(
+            &bytes_plan_a[..],
+            &digest_plan_a,
+            crate::aws_connector::rules::ALL,
+            &essential_eight_settings::JUDGES,
+        )
+        .unwrap();
+        assert_eq!(replayed_plan.outcome, Outcome::Passed);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn aws_verify_probes_opt_in_cloudwatch_permissions_from_postgres_settings_only_for_configured_workspace() {
+        use std::sync::Mutex;
+
+        use crate::{
+            aws_connector::{
+                essential_eight_settings::{
+                    CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER,
+                    CW_APP_CONTROL_PARAMS,
+                },
+                routes::{PermissionProbe, verify_with},
+                rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+                source::CallError,
+            },
+            test_settings::{self, Change, Value as SettingValue},
+        };
+
+        struct RecordingProbe {
+            probed: Mutex<Vec<String>>,
+        }
+
+        impl PermissionProbe for RecordingProbe {
+            async fn probe(&self, action: &str) -> Option<CallError> {
+                self.probed.lock().unwrap().push(action.to_owned());
+                None
+            }
+        }
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let ws_configured = access::random_token().unwrap();
+        let ws_partial = access::random_token().unwrap();
+        let ws_unset = access::random_token().unwrap();
+        for ws in [&ws_configured, &ws_partial, &ws_unset] {
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(ws)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_configured,
+            CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+            &CW_APP_CONTROL_PARAMETER,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "/open-compliance/cw-agent".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_configured,
+            CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+            &CW_APP_CONTROL_EVENT_WINDOW_HOURS,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_partial,
+            CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id,
+            &CW_APP_CONTROL_PARAMETER,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "/open-compliance/cw-agent".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        let configured_settings =
+            test_settings::resolve(&mut conn, &ws_configured, &CW_APP_CONTROL_PARAMS)
+                .await
+                .unwrap();
+        let partial_settings =
+            test_settings::resolve(&mut conn, &ws_partial, &CW_APP_CONTROL_PARAMS)
+                .await
+                .unwrap();
+        let unset_settings = test_settings::resolve(&mut conn, &ws_unset, &CW_APP_CONTROL_PARAMS)
+            .await
+            .unwrap();
+        drop(conn);
+
+        let probe_configured = RecordingProbe {
+            probed: Mutex::new(Vec::new()),
+        };
+        verify_with(&probe_configured, &configured_settings).await;
+        let probed_configured = probe_configured.probed.lock().unwrap().clone();
+        assert!(probed_configured.iter().any(|a| a == "ssm:GetParameter"));
+        assert!(probed_configured.iter().any(|a| a == "logs:FilterLogEvents"));
+
+        let probe_partial = RecordingProbe {
+            probed: Mutex::new(Vec::new()),
+        };
+        verify_with(&probe_partial, &partial_settings).await;
+        let probed_partial = probe_partial.probed.lock().unwrap().clone();
+        assert!(probed_partial.iter().any(|a| a == "ssm:GetParameter"));
+        assert!(!probed_partial.iter().any(|a| a == "logs:FilterLogEvents"));
+
+        let probe_unset = RecordingProbe {
+            probed: Mutex::new(Vec::new()),
+        };
+        verify_with(&probe_unset, &unset_settings).await;
+        let probed_unset = probe_unset.probed.lock().unwrap().clone();
+        assert!(!probed_unset.iter().any(|a| a == "ssm:GetParameter"));
+        assert!(!probed_unset.iter().any(|a| a == "logs:FilterLogEvents"));
+    }
 }

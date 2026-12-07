@@ -6091,7 +6091,7 @@ mod routes {
                 .and_then(|rp| rp.parameters.iter().find(|p| p.key == key))
                 .expect("seeded Google Cloud Essential Eight parameter must exist");
             let changed = test_settings::change(
-                &mut *tx,
+                &mut tx,
                 workspace,
                 rule_id,
                 parameter,
@@ -7688,6 +7688,305 @@ mod routes {
                     "exported receipt for {rule_id} leaked {leaked}"
                 );
             }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn gcp_verify_probes_log_entries_list_only_when_workspace_setting_is_set_in_postgres() {
+        use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+        use crate::google_cloud::{
+            essential_eight::EssentialEightSettings, routes::verify_with_parameters, rules,
+            source::Request,
+        };
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        for ws in [&ws_a, &ws_b] {
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(ws)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
+        let param = crate::google_cloud::rule_parameters()
+            .iter()
+            .find(|rp| rp.rule_id == rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id)
+            .and_then(|rp| {
+                rp.parameters
+                    .iter()
+                    .find(|p| p.key == "app_control_log_window_hours")
+            })
+            .expect("app_control_log_window_hours parameter must exist");
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            rules::CLOUD_LOGGING_APP_CONTROL_EVENTS.id,
+            param,
+            Change::Operator {
+                value: SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        let e8_a = EssentialEightSettings::resolve_cloud_logging(&mut conn, &ws_a)
+            .await
+            .unwrap();
+        let e8_b = EssentialEightSettings::resolve_cloud_logging(&mut conn, &ws_b)
+            .await
+            .unwrap();
+        drop(conn);
+
+        let scope = Scope::Projects(vec![PROJECT.into()]);
+        assert!(
+            rules::permissions_for(&scope, &e8_a).contains(&"logging.logEntries.list"),
+            "workspace A with app_control_log_window_hours must require logging.logEntries.list"
+        );
+        assert!(
+            !rules::permissions_for(&scope, &e8_b).contains(&"logging.logEntries.list"),
+            "workspace B without app_control_log_window_hours must not require logging.logEntries.list"
+        );
+
+        let source_a = compliant_now();
+        verify_with_parameters(&source_a, &scope, &e8_a).await;
+        let probed_a = source_a.sent().iter().any(|req| match req {
+            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => body
+                ["permissions"]
+                .as_array()
+                .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list")),
+            _ => false,
+        });
+        assert!(
+            probed_a,
+            "workspace A verify must send logging.logEntries.list in testIamPermissions"
+        );
+
+        let source_b = compliant_now();
+        verify_with_parameters(&source_b, &scope, &e8_b).await;
+        let probed_b = source_b.sent().iter().any(|req| match req {
+            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => body
+                ["permissions"]
+                .as_array()
+                .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list")),
+            _ => false,
+        });
+        assert!(
+            !probed_b,
+            "workspace B verify must not probe logging.logEntries.list when setting is unset"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn gcp_workspace_support_date_overrides_isolate_workspaces_and_keep_offline_replay_stable() {
+        use open_compliance_connectors::{
+            lifecycle_catalog,
+            test_settings::{self, Change, Value as SettingValue},
+        };
+
+        use crate::{connector_contract::Outcome, google_cloud::rules};
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        let op_a = session(&pool, &ws_a, "priya", Role::Operator).await;
+        let op_b = session(&pool, &ws_b, "sam", Role::Operator).await;
+
+        let find_override_param = |rule_id: &str| {
+            crate::google_cloud::rule_parameters()
+                .iter()
+                .find(|rp| rp.rule_id == rule_id)
+                .and_then(|rp| {
+                    rp.parameters
+                        .iter()
+                        .find(|p| p.key == "support_date_overrides")
+                })
+                .unwrap_or_else(|| panic!("{rule_id} missing support_date_overrides parameter"))
+        };
+
+        // Workspace A overrides Debian 12 and Cloud Functions python312 to an expired date;
+        // workspace B leaves overrides unset so it evaluates from the shipped lifecycle catalog.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            rules::VM_OS_VERSION_AND_EOL.id,
+            find_override_param(rules::VM_OS_VERSION_AND_EOL.id),
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["debian:12=2025-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+            find_override_param(rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id),
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["cloud-functions:python312=2025-01-01".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        for ws in [&ws_a, &ws_b] {
+            let config = Arc::new(Config {
+                workspace: ws.clone(),
+                scope: Scope::Projects(vec![PROJECT.into()]),
+                credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+                parameters: Parameters::default(),
+            });
+            let summary = run::collect_and_record(&pool, &config, &compliant_now(), None)
+                .await
+                .unwrap();
+            assert!(summary.complete());
+        }
+
+        let export_rule = |ws: String, headers: HeaderMap, rule_id: &'static str| {
+            let state = state.clone();
+            let pool = pool.clone();
+            async move {
+                let check_id: String = sqlx::query_scalar(
+                    "SELECT check_id FROM connector_check_records
+                     WHERE workspace_id = $1 AND provider = 'google_cloud' AND rule_id = $2
+                     ORDER BY check_id LIMIT 1",
+                )
+                .bind(&ws)
+                .bind(rule_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                let payload: crate::checks::export::ExportRequest =
+                    serde_json::from_value(json!({ "workspaceId": ws })).unwrap();
+                let exported = crate::route_guard_app::serving(
+                    &state.access,
+                    axum::http::Method::POST,
+                    "/checks/{id}/connector-record",
+                    crate::connector_record::export(
+                        State(state.clone()),
+                        axum::extract::Path(check_id.clone()),
+                        headers,
+                        Ok(Json(payload)),
+                    ),
+                )
+                .await
+                .map_err(|err| err.status())
+                .unwrap();
+                assert_eq!(exported.status(), StatusCode::OK);
+                let digest = exported.headers()["x-content-sha256"]
+                    .to_str()
+                    .unwrap()
+                    .to_owned();
+                let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (check_id, digest, bytes)
+            }
+        };
+
+        let shipped_version = &lifecycle_catalog::shipped().catalog_version;
+        let mut workspace_a_exports = Vec::new();
+
+        for rule_id in [
+            rules::VM_OS_VERSION_AND_EOL.id,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        ] {
+            let (check_a, digest_a, bytes_a) = export_rule(ws_a.clone(), op_a.clone(), rule_id).await;
+            let raw_a = String::from_utf8_lossy(&bytes_a).to_ascii_lowercase();
+            assert!(
+                raw_a.contains("workspace override") && raw_a.contains("2025-01-01"),
+                "{rule_id} workspace A receipt must record workspace override provenance"
+            );
+            workspace_a_exports.push((rule_id, check_a, digest_a, bytes_a));
+
+            let (check_b, digest_b, bytes_b) = export_rule(ws_b.clone(), op_b.clone(), rule_id).await;
+            let raw_b = String::from_utf8_lossy(&bytes_b);
+            assert!(
+                raw_b.to_ascii_lowercase().contains("lifecycle catalog")
+                    && raw_b.contains(shipped_version),
+                "{rule_id} workspace B receipt must record shipped lifecycle catalog v{shipped_version}"
+            );
+            let replayed_b = crate::connector_contract::portable::verify_judged(
+                &bytes_b[..],
+                &digest_b,
+                crate::test_catalog::replayable_rules(),
+                &crate::test_catalog::replay_judges(),
+            )
+            .unwrap();
+            assert_eq!(replayed_b.check_id, check_b);
+            assert_eq!(replayed_b.outcome, Outcome::Passed, "{rule_id} workspace B");
+        }
+
+        // Clear workspace A's overrides in Postgres AFTER the run and prove earlier exported
+        // bundles still replay identically as Failed.
+        let mut tx = pool.begin().await.unwrap();
+        for rule_id in [
+            rules::VM_OS_VERSION_AND_EOL.id,
+            rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
+        ] {
+            test_settings::change(
+                &mut tx,
+                &ws_a,
+                rule_id,
+                find_override_param(rule_id),
+                Change::Cleared,
+                "priya",
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+
+        for (rule_id, check_a, digest_a, bytes_a) in workspace_a_exports {
+            let replayed_a = crate::connector_contract::portable::verify_judged(
+                &bytes_a[..],
+                &digest_a,
+                crate::test_catalog::replayable_rules(),
+                &crate::test_catalog::replay_judges(),
+            )
+            .unwrap();
+            assert_eq!(replayed_a.check_id, check_a);
+            assert_eq!(
+                replayed_a.outcome,
+                Outcome::Failed,
+                "{rule_id} workspace A earlier export must keep Failed after settings are cleared"
+            );
         }
     }
 }

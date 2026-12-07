@@ -4371,4 +4371,138 @@ mod routes {
         assert_eq!(count["result"], "passed");
         assert_eq!(count["coverage"], "complete");
     }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn azure_workspace_e8_settings_in_postgres_isolate_workspaces_and_keep_offline_replay_stable() {
+        use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+
+        use crate::azure::rules::essential_eight::{
+            BACKUP_REQUIRED_REDUNDANCY, BACKUP_SOFT_DELETE_MIN_DAYS,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        };
+
+        let (pool, state) = setup().await;
+        let ws_a = access::random_token().unwrap();
+        let ws_b = access::random_token().unwrap();
+        let op_a = session(&pool, &ws_a, "priya", Role::Operator).await;
+        let op_b = session(&pool, &ws_b, "sam", Role::Operator).await;
+        let settings_a = settings_for(&ws_a);
+        let settings_b = settings_for(&ws_b);
+
+        // Configure workspace A for azure-backup-vault-security-and-resilience; leave workspace B unset.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+            &BACKUP_SOFT_DELETE_MIN_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 14 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+            &BACKUP_REQUIRED_REDUNDANCY,
+            Change::Operator {
+                value: SettingValue::Names {
+                    names: vec!["GeoRedundant".to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        run_via_route(&state, settings_a.clone(), None, &op_a, compliant()).await;
+        run_via_route(&state, settings_b.clone(), None, &op_b, compliant()).await;
+
+        let seen_a = view(&state, &settings_a, &op_a).await;
+        let seen_b = view(&state, &settings_b, &op_b).await;
+
+        let resilience_a = test_result(&seen_a, BACKUP_VAULT_SECURITY_AND_RESILIENCE.id);
+        let resilience_b = test_result(&seen_b, BACKUP_VAULT_SECURITY_AND_RESILIENCE.id);
+        assert_eq!(resilience_a["result"], "passed");
+        assert_eq!(resilience_b["result"], "insufficient_evidence");
+
+        // Workspace B's receipt names the unset parameters and Settings page.
+        let (replayed_b, raw_b) = export_and_replay(
+            &state,
+            &ws_b,
+            &op_b,
+            resilience_b["checkId"].as_str().unwrap(),
+        )
+        .await;
+        assert_eq!(replayed_b.outcome, Outcome::InsufficientEvidence);
+        let lower_b = raw_b.to_ascii_lowercase();
+        assert!(
+            lower_b.contains("backup_soft_delete_min_days")
+                && lower_b.contains("backup_required_redundancy")
+                && lower_b.contains("settings"),
+            "unset Azure E8 receipt must name unset parameters and Settings page"
+        );
+
+        // Export workspace A's check bytes & digest BEFORE mutating Postgres settings.
+        let check_a = resilience_a["checkId"].as_str().unwrap().to_owned();
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(serde_json::json!({ "workspaceId": ws_a })).unwrap();
+        let exported = serving(
+            &state.access,
+            Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_a.clone()),
+                op_a.clone(),
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|err| err.status())
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest_a = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes_a = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+
+        // Tighten workspace A's soft delete minimum to 180 days AFTER the run (which would fail
+        // the 14-day vault on a new run) and prove offline replay of the earlier bundle still passes.
+        let mut tx = pool.begin().await.unwrap();
+        test_settings::change(
+            &mut tx,
+            &ws_a,
+            BACKUP_VAULT_SECURITY_AND_RESILIENCE.id,
+            &BACKUP_SOFT_DELETE_MIN_DAYS,
+            Change::Operator {
+                value: SettingValue::Days { days: 180 },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let replayed_a = portable::verify_judged(
+            &bytes_a[..],
+            &digest_a,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(replayed_a.check_id, check_a);
+        assert_eq!(replayed_a.outcome, Outcome::Passed);
+    }
 }
