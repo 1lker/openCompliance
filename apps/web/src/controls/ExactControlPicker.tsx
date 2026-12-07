@@ -1,18 +1,17 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import { listControlChoices } from "./controlChoices";
 import OlderControlRevisions from "./OlderControlRevisions";
 import type { Control } from "./transport";
-
-const plainText = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
 export default function ExactControlPicker({ access, disabled, onAccessError, actions }: {
   access: WorkspaceAccess;
@@ -34,7 +33,7 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
   const locked = disabled || controls.status === "loading";
 
   return (
-    <VStack gap={3}>
+    <ContentStack>
       {!!controls.page?.items.length && (
         <Selector label="Control" options={controls.page.items.map(({ id, title }) => ({
           value: id, label: title, description: `Control ${id}`,
@@ -42,33 +41,35 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
           setControlId(value);
           setHistorical(undefined);
           setShowOlder(false);
-        }} isRequired isDisabled={locked} width="100%" />
+        }} isRequired isDisabled={locked} />
       )}
       {controls.page?.items.length === 0 && <Text as="p" color="secondary">No controls available to link.</Text>}
       <ScopePageActions label="controls" status={controls.status} hasOlder={cursor !== null}
         disabled={disabled} load={() => void controls.load(cursor)} />
       {current && current.revision > 1 && (
-        <VStack hAlign="start">
+        <Actions>
           <Button type="button" label={showOlder ? "Hide older control revisions" : "View older control revisions"}
             variant="ghost" aria-expanded={showOlder} aria-controls={showOlder ? olderId : undefined}
             isDisabled={locked} onClick={() => setShowOlder((open) => !open)} />
-        </VStack>
+        </Actions>
       )}
       {current && selected && showOlder && (
         <OlderControlRevisions key={current.id} id={olderId} access={access} control={current} selected={selected}
           onSelect={setHistorical} onAccessError={onAccessError} disabled={locked} />
       )}
       {selected && (
-        <VStack as="section" aria-label="Control preview" gap={2}>
-          <Heading level={5} id={titleId}>{selected.title}</Heading>
-          <Text as="p" id={revisionId} type="supporting">Control {selected.id} · Control revision {selected.revision}</Text>
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Objective"><Text style={plainText}>{selected.objective}</Text></MetadataListItem>
-            <MetadataListItem label="Scope"><Text style={plainText}>{selected.scope}</Text></MetadataListItem>
-          </MetadataList>
-        </VStack>
+        <ContentStack as="section" aria-label="Control preview">
+          <TightStack>
+            <Heading level={5} id={titleId}>{selected.title}</Heading>
+            <Text as="p" id={revisionId} type="supporting">Control {selected.id} · Control revision {selected.revision}</Text>
+          </TightStack>
+          <Facts>
+            <MetadataListItem label="Objective"><WrittenText>{selected.objective}</WrittenText></MetadataListItem>
+            <MetadataListItem label="Scope"><WrittenText>{selected.scope}</WrittenText></MetadataListItem>
+          </Facts>
+        </ContentStack>
       )}
       {actions(selected, locked, selected ? `${titleId} ${revisionId}` : undefined)}
-    </VStack>
+    </ContentStack>
   );
 }

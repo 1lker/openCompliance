@@ -1,11 +1,7 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -18,9 +14,18 @@ import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import {
+  Actions,
+  DividerRows,
+  IndentedRow,
+  InlineRow,
+  Region,
+  RowWithAction,
+  TightStack,
+} from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
@@ -72,30 +77,32 @@ function ItemRow({ item, busy, canChange, onTask }: {
 }) {
   const applicable = item.status === "active";
   return (
-    <li>
-      <HStack gap={2} justify="between" vAlign="start">
-        <VStack gap={1}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+    <RowWithAction
+      summary={(
+        <TightStack>
+          <InlineRow>
             <Text as="span" weight="semibold" dir="auto">{item.name}</Text>
             <EvidenceItemStateText state={item.state} required={item.need === "required"}
               evidenceOn={item.latestDocument?.evidenceOn ?? null} dueOn={item.dueOn} />
-          </HStack>
+          </InlineRow>
           <Text type="supporting">
             {ITEM_TYPE_LABELS[item.type]} · {cadenceText(item)} · {item.providingRole} · {ITEM_NEED_LABELS[item.need]}
           </Text>
-          <VStack gap={1}>
+          <TightStack>
             <Text dir="auto">{item.description}</Text>
             {item.requiredWhen && <Text dir="auto">Required when {item.requiredWhen}</Text>}
             {item.status === "not_applicable" && <Text dir="auto">Reason: {item.notApplicableReason}</Text>}
-          </VStack>
+          </TightStack>
           {item.status === "not_applicable" && (
-            <HStack gap={0.5} vAlign="center" wrap="wrap" paddingInlineStart={2}>
-              <HStack paddingInlineEnd={2}><Person person={item.revisedBy} /></HStack>
-              <Text type="supporting">Marked not applicable <DateText value={item.revisedAt} /></Text>
-            </HStack>
+            <IndentedRow>
+              <InlineRow>
+                <Person person={item.revisedBy} />
+                <Text type="supporting">Marked not applicable <DateText value={item.revisedAt} /></Text>
+              </InlineRow>
+            </IndentedRow>
           )}
           {item.latestDocument && (
-            <HStack paddingInlineStart={2}>
+            <IndentedRow>
               <Text type="supporting" dir="auto">
                 {item.latestDocument.title}, version {item.latestDocument.version}
                 {item.latestDocument.uploadedThrough && (
@@ -103,9 +110,11 @@ function ItemRow({ item, busy, canChange, onTask }: {
                 )}
                 {item.documentCount > 1 ? ` · ${item.documentCount - 1} earlier` : ""}
               </Text>
-            </HStack>
+            </IndentedRow>
           )}
-        </VStack>
+        </TightStack>
+      )}
+      action={(
         <MoreMenu label={`More actions for ${item.name}`} isDisabled={busy} items={canChange ? [
           { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
           { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
@@ -117,8 +126,8 @@ function ItemRow({ item, busy, canChange, onTask }: {
         ] : [
           { label: "View history", onClick: () => onTask({ kind: "history", item }) },
         ]} />
-      </HStack>
-    </li>
+      )}
+    />
   );
 }
 
@@ -252,15 +261,7 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         </>
       ) : undefined}>
       {list.status === "loading" && !list.page && (
-        <Panel layout="rows" aria-busy>
-          {[0, 1, 2].map((row) => (
-            <VStack key={row} gap={1.5}>
-              <Skeleton height="var(--spacing-5)" width="55%" />
-              <Skeleton height="var(--spacing-4)" width="35%" />
-              <Skeleton height="var(--spacing-5)" width="85%" />
-            </VStack>
-          ))}
-        </Panel>
+        <RegionSkeleton label="Loading evidence items" rows={3} />
       )}
       {list.status === "error" && (
         <Banner status="error" role="alert" title="Could not load evidence items."
@@ -272,13 +273,15 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
         </Text>
       )}
       {items.length > 0 && (
-        <Panel as="ul" layout="rows" aria-label="Evidence items">
+        <DividerRows aria-label="Evidence items">
           {items.map((item) => <ItemRow key={item.id} item={item} busy={busy} canChange={canChange} onTask={open} />)}
-        </Panel>
+        </DividerRows>
       )}
       {list.page?.nextBefore && (
-        <Button label="Load more items" variant="secondary" isDisabled={busy}
-          onClick={() => list.load(list.page?.nextBefore ?? null)} />
+        <Actions>
+          <Button label="Load more items" variant="secondary" isDisabled={busy}
+            onClick={() => list.load(list.page?.nextBefore ?? null)} />
+        </Actions>
       )}
       {(task?.kind === "add" || task?.kind === "edit") && (
         <EvidenceItemFormDrawer
@@ -363,12 +366,15 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
           onClose={() => setTask(undefined)} onAccessError={onAccessError} />
       )}
       {task?.kind === "retire" && (
-        <AlertDialog isOpen
-          onOpenChange={(open) => { if (!open && !busy) setTask(undefined); }}
+        <ConfirmDialog
+          isOpen
+          onClose={() => setTask(undefined)}
           title={`Retire ${task.item.name}?`}
-          description={[error, "The item leaves this control. Its history and linked documents stay."].filter(Boolean).join(" ")}
-          actionLabel={error ? "Retry retirement" : "Retire"} isActionLoading={busy}
-          onAction={() => {
+          description="The item leaves this control. Its history and linked documents stay."
+          error={error || undefined}
+          actionLabel={error ? "Retry retirement" : "Retire"}
+          isBusy={busy}
+          onConfirm={() => {
             const item = task.item;
             void run({
               payload: { kind: "retire", item: item.id, revision: item.revision },
@@ -381,7 +387,8 @@ export default function ControlEvidenceItems({ access, controlId, canChange, onA
               revises: item.id,
               changesOffer: item.libraryItemId !== null,
             });
-          }} />
+          }}
+        />
       )}
     </Region>
   );

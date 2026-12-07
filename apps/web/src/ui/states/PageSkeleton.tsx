@@ -179,12 +179,26 @@ export function PeekSkeleton({ label }: { label: string }) {
 
 /** Inline skeleton for a region or section while its own query loads. */
 export function RegionSkeleton({
+  as = "div",
   label,
   rows = 3,
 }: {
+  as?: "div" | "ul" | "ol";
   label: string;
   rows?: number;
 }) {
+  if (as === "ul" || as === "ol") {
+    return (
+      <>
+        <VisuallyHidden role="status">{label}</VisuallyHidden>
+        <VStack as={as} gap={2} aria-busy="true" aria-label={label} className="oc-divider-rows">
+          {Array.from({ length: rows }, (_, index) => (
+            <li key={index}><Bar height={10} /></li>
+          ))}
+        </VStack>
+      </>
+    );
+  }
   return (
     <VStack gap={2} aria-busy="true" aria-label={label}>
       <VisuallyHidden role="status">{label}</VisuallyHidden>

@@ -1,31 +1,36 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { ListItem } from "@astryxdesign/core/List";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
 import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { testHref } from "../test-catalog/display";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import {
+  Facts,
+  InlineRow,
+  ItemLines,
+  MachineText,
+  Page,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+  Rows,
+  TightStack,
+  type FactItem,
+} from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -43,6 +48,7 @@ import {
 } from "./transport";
 
 const SCHEDULE_SUBTITLE = "Scheduled runs read the account at this interval, in UTC, until you turn the schedule off.";
+const AWS_MARK = { kind: "connector", id: "aws" } as const;
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 
@@ -87,7 +93,7 @@ function regionList(regions: readonly string[]): string {
 }
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
-function PageNotice({
+function pageNotice({
   refreshFailure,
   disconnected,
   verifyFailed,
@@ -99,7 +105,7 @@ function PageNotice({
   verifyFailed: VerifyFailure | null;
   verification: AwsVerification | null;
   unreadRegions: readonly string[];
-}) {
+}): ReactNode {
   if (refreshFailure) {
     return (
       <Banner
@@ -118,10 +124,10 @@ function PageNotice({
         role="status"
         title="AWS is disconnected"
         description={(
-          <span>
+          <>
             Scheduled runs are stopped and earlier results stay. Reconnect AWS on{" "}
             <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the tests again.
-          </span>
+          </>
         )}
       />
     );
@@ -149,99 +155,96 @@ function PageNotice({
       />
     );
   }
-  return null;
+  return undefined;
 }
 
 function TestsTable({
   tests,
   finishedAt,
-  narrow,
 }: {
   tests: readonly AwsTest[];
   finishedAt: string | null;
-  narrow: boolean;
 }) {
-  const columns: TableColumn<AwsTest>[] = narrow
-    ? [{
+  const narrowColumns: TableColumn<AwsTest>[] = [
+    {
       key: "test",
       header: "Test",
       width: proportional(1),
       renderCell: (test) => (
-        <VStack gap={1}>
-          <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>
-          <Text type="supporting" color="secondary">{test.statement}</Text>
+        <ItemLines
+          lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+          supporting={test.statement}
+        >
           {test.latest && test.latest.unreadRegions.length > 0 && (
             <Text type="supporting" color="secondary">Not read: {test.latest.unreadRegions.join(", ")}</Text>
           )}
-          <HStack gap={3} vAlign="center" wrap="wrap">
+          <InlineRow>
             <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />
             {test.latest && finishedAt && (
               <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
             )}
             {test.latest && <Link href={evidenceHref(test.latest.checkId)} hasUnderline>Open check</Link>}
-          </HStack>
-        </VStack>
+          </InlineRow>
+        </ItemLines>
       ),
-    }]
-    : [
-      {
-        key: "test",
-        header: "Test",
-        width: proportional(2.1, { minWidth: 0 }),
-        renderCell: (test) => (
-          <VStack gap={0.5}>
-            <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>
-            <Text type="supporting" color="secondary">{test.statement}</Text>
-            {test.latest && test.latest.unreadRegions.length > 0 && (
-              <Text type="supporting" color="secondary">Not read: {test.latest.unreadRegions.join(", ")}</Text>
-            )}
-          </VStack>
-        ),
-      },
-      {
-        key: "result",
-        header: "Result",
-        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-        renderCell: (test) => <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />,
-      },
-      {
-        key: "checked",
-        header: "Checked",
-        width: proportional(1.1, { minWidth: 0 }),
-        renderCell: (test) => (
-          test.latest ? (
-            <VStack gap={0.5}>
-              {finishedAt && <DateText value={finishedAt} withTime />}
-              <Link href={evidenceHref(test.latest.checkId)} hasUnderline>Open check</Link>
-            </VStack>
-          ) : (
-            <Text color="secondary">Not run yet</Text>
-          )
-        ),
-      },
-    ];
+    },
+  ];
+  const columns: TableColumn<AwsTest>[] = [
+    {
+      key: "test",
+      header: "Test",
+      width: proportional(2.1, { minWidth: 0 }),
+      renderCell: (test) => (
+        <ItemLines
+          lead={<Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>}
+          supporting={test.statement}
+        >
+          {test.latest && test.latest.unreadRegions.length > 0 && (
+            <Text type="supporting" color="secondary">Not read: {test.latest.unreadRegions.join(", ")}</Text>
+          )}
+        </ItemLines>
+      ),
+    },
+    {
+      key: "result",
+      header: "Result",
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      renderCell: (test) => <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />,
+    },
+    {
+      key: "checked",
+      header: "Checked",
+      width: proportional(1.1, { minWidth: 0 }),
+      renderCell: (test) => (
+        test.latest ? (
+          <TightStack>
+            {finishedAt && <DateText value={finishedAt} withTime />}
+            <Link href={evidenceHref(test.latest.checkId)} hasUnderline>Open check</Link>
+          </TightStack>
+        ) : (
+          <Text color="secondary">Not run yet</Text>
+        )
+      ),
+    },
+  ];
   return (
-    <Table
+    <RegisterTable
+      kind="log"
       aria-label="AWS tests"
-      data={[...tests]}
+      data={tests}
       idKey="ruleId"
-      density="compact"
-      dividers="rows"
-      hasHover
-      verticalAlign="middle"
       columns={columns}
+      narrowColumns={narrowColumns}
     />
   );
 }
 
 /** The AWS account this workspace reads through a read-only role, its schedule and the latest result of each test. */
-export default function AwsConnection({ access, onHeaderAction }: {
+export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
-  onHeaderAction: (action: ReactNode) => void;
 }) {
   const toast = useActionToast();
-  const headingId = usePageHeadingId();
-  const narrow = useIsNarrow();
+  const headingId = useId();
   const [verification, setVerification] = useState<AwsVerification | null>(null);
   const [verifyFailed, setVerifyFailed] = useState<VerifyFailure | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -345,77 +348,6 @@ export default function AwsConnection({ access, onHeaderAction }: {
     });
   }, [mutateConnection, toast]);
 
-  const configured = load.kind === "ready" && load.connection.configured;
-  const disconnected = load.kind === "ready" && load.connection.disconnected;
-  const running = load.kind === "ready" && load.connection.running;
-  const schedule = load.kind === "ready" ? load.connection.schedule : null;
-  const scheduleOn = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = load.kind === "ready" && load.connection.latestRun ? "Run again" : "Run now";
-
-  useEffect(() => {
-    if (!configured) {
-      onHeaderAction(null);
-      return;
-    }
-    onHeaderAction(
-      <>
-        {!scheduleOn && (
-          <Button
-            label="Enable schedule"
-            variant="secondary"
-            isDisabled={scheduleBusy || disconnected}
-            onClick={openSchedule}
-          />
-        )}
-        <Button
-          label={runLabel}
-          variant="secondary"
-          isLoading={starting || running}
-          isDisabled={starting || running || disconnected}
-          onClick={runNow}
-        />
-        <PageHeaderMenu
-          label="AWS connection actions"
-          items={[
-            ...(scheduleOn ? [
-              { label: "Edit schedule", isDisabled: scheduleBusy || disconnected, onClick: openSchedule },
-              {
-                label: "Disable schedule",
-                isDisabled: scheduleBusy,
-                onClick: () => saveSchedule(intervalHours, false, false),
-              },
-              { type: "divider" as const },
-            ] : []),
-            { label: "Open Setup check", href: views["setup-check"].href },
-            { label: "Manage connectors", href: views.connectors.href },
-            { type: "divider" as const },
-            ...(disconnected
-              ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
-              : [{ label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
-          ]}
-        />
-      </>,
-    );
-  }, [
-    configured,
-    scheduleOn,
-    scheduleBusy,
-    disconnected,
-    runLabel,
-    starting,
-    running,
-    intervalHours,
-    togglingConnection,
-    openSchedule,
-    openDisconnect,
-    reconnect,
-    runNow,
-    saveSchedule,
-    onHeaderAction,
-  ]);
-  useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
-
   function verify() {
     setVerifyFailed(null);
     mutateVerify(undefined, {
@@ -449,66 +381,166 @@ export default function AwsConnection({ access, onHeaderAction }: {
   if (load.kind === "loading") return <WorkspacePending view="aws" />;
   if (load.kind === "error") {
     return (
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load the AWS account</Heading>}
-        description="The connection and the latest results could not be read. Try again."
-        endContent={<Button label="Retry" onClick={() => refresh()} />}
-      />
+      <Page type="connection" mark={AWS_MARK} actions={null}>
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load the AWS account</Heading>}
+          description="The connection and the latest results could not be read. Try again."
+          endContent={<Button label="Retry" onClick={() => refresh()} />}
+        />
+      </Page>
     );
   }
 
   const { connection } = load;
   if (!connection.configured) {
     return (
-      <NotSetUp
-        capability="AWS"
-        labelledBy={headingId}
-        access={access}
-        consequence="AWS tests cannot run until the server administrator connects an account through a read-only role. The Prowler report import stays available meanwhile."
-      />
+      <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null}>
+        <NotSetUp
+          capability="AWS"
+          labelledBy={headingId}
+          access={access}
+          consequence="AWS tests cannot run until the server administrator connects an account through a read-only role. The Prowler report import stays available meanwhile."
+        />
+      </Page>
     );
   }
 
-  const latestRun = connection.latestRun;
-  return (
-    <VStack gap={6}>
-      <PageHeaderStatus>
-        <ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />
-      </PageHeaderStatus>
-      <PageNotice
-        refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null}
-        disconnected={disconnected}
-        verifyFailed={verifyFailed}
-        verification={verification}
-        unreadRegions={latestRun?.unreadRegions ?? []}
-      />
-      <Panel>
-        <ConnectionFacts>
-          <MetadataListItem label="Account">
-            {connection.accountId
-              ? <Text className="oc-machine-text">{connection.accountId}</Text>
-              : "Not available"}
-          </MetadataListItem>
-          <MetadataListItem label="Schedule">
-            {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
-          </MetadataListItem>
-          <MetadataListItem label="Latest run">
-            {running ? <LifecycleText kind="connector_run" state="running" />
-              : latestRun ? <DateText value={latestRun.finishedAt} withTime /> : "No run yet"}
-          </MetadataListItem>
-          <MetadataListItem label="Next run">
-            {disconnected
-              ? "Stopped"
-              : schedule?.enabled && schedule.nextRunAt
-                ? <DateText value={schedule.nextRunAt} withTime />
-                : "Not scheduled"}
-          </MetadataListItem>
-          <MetadataListItem label="Regions">{regionList(connection.regions)}</MetadataListItem>
-        </ConnectionFacts>
-      </Panel>
+  const { disconnected, running, schedule, latestRun } = connection;
+  const scheduleOn = schedule?.enabled ?? false;
+  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+  const runLabel = latestRun ? "Run again" : "Run now";
 
+  const headerActions = (
+    <>
+      {!scheduleOn && (
+        <Button
+          label="Enable schedule"
+          variant="secondary"
+          isDisabled={scheduleBusy || disconnected}
+          onClick={openSchedule}
+        />
+      )}
+      <Button
+        label={runLabel}
+        variant="secondary"
+        isLoading={starting || running}
+        isDisabled={starting || running || disconnected}
+        onClick={runNow}
+      />
+      <PageHeaderMenu
+        label="AWS connection actions"
+        items={[
+          ...(scheduleOn ? [
+            { label: "Edit schedule", isDisabled: scheduleBusy || disconnected, onClick: openSchedule },
+            {
+              label: "Disable schedule",
+              isDisabled: scheduleBusy,
+              onClick: () => saveSchedule(intervalHours, false, false),
+            },
+            { type: "divider" as const },
+          ] : []),
+          { label: "Open Setup check", href: views["setup-check"].href },
+          { label: "Manage connectors", href: views.connectors.href },
+          { type: "divider" as const },
+          ...(disconnected
+            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            : [{ label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
+        ]}
+      />
+    </>
+  );
+
+  const connectionFacts: FactItem[] = [
+    {
+      label: "Account",
+      value: connection.accountId
+        ? <MachineText>{connection.accountId}</MachineText>
+        : "Not available",
+    },
+    {
+      label: "Schedule",
+      value: schedule?.enabled ? intervalText(schedule.intervalHours) : "Off",
+    },
+    {
+      label: "Latest run",
+      value: running
+        ? <LifecycleText kind="connector_run" state="running" />
+        : latestRun ? <DateText value={latestRun.finishedAt} withTime /> : "No run yet",
+    },
+    {
+      label: "Next run",
+      value: disconnected
+        ? "Stopped"
+        : schedule?.enabled && schedule.nextRunAt
+          ? <DateText value={schedule.nextRunAt} withTime />
+          : "Not scheduled",
+    },
+    {
+      label: "Regions",
+      value: regionList(connection.regions),
+    },
+  ];
+
+  const accessFacts: FactItem[] = [
+    {
+      label: "Role",
+      value: connection.roleName ?? "The server's own credentials",
+    },
+    ...(verification && verification.missing.length === 0
+      ? [{
+        label: "Verified Regions",
+        value: `${verification.regions.length} Region${verification.regions.length === 1 ? "" : "s"}: ${verification.regions.join(", ")}`,
+      }]
+      : []),
+  ];
+
+  const notice = pageNotice({
+    refreshFailure: query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null,
+    disconnected,
+    verifyFailed,
+    verification,
+    unreadRegions: latestRun?.unreadRegions ?? [],
+  });
+
+  const overlays = (
+    <>
+      {scheduleOpen && (
+        <ScheduleDialog
+          enabled={scheduleOn}
+          intervalHours={intervalHours}
+          busy={scheduleBusy}
+          error={scheduleError}
+          subtitle={SCHEDULE_SUBTITLE}
+          onSave={(hours) => saveSchedule(hours, true, true)}
+          onClose={() => setScheduleOpen(false)}
+        />
+      )}
+      {confirmingDisconnect && (
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
+          title="Disconnect AWS?"
+          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later on Connectors."
+          actionLabel="Disconnect"
+          isBusy={togglingConnection}
+          error={disconnectError || undefined}
+          onConfirm={confirmDisconnect}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <Page
+      type="connection"
+      mark={AWS_MARK}
+      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+      actions={headerActions}
+      notice={notice}
+      facts={<Facts placement="page" items={connectionFacts} />}
+      overlays={overlays}
+    >
       <Region
         title="Tests"
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
@@ -517,11 +549,10 @@ export default function AwsConnection({ access, onHeaderAction }: {
         <TestsTable
           tests={connection.tests}
           finishedAt={latestRun?.finishedAt ?? null}
-          narrow={narrow}
         />
       </Region>
 
-      <ActionRegion
+      <Region
         title="Access"
         description="Open Compliance assumes a read-only role in this account for every run and refuses any other account."
         actions={(
@@ -534,61 +565,24 @@ export default function AwsConnection({ access, onHeaderAction }: {
           />
         )}
       >
-        <Panel>
-          <ConnectionFacts>
-            <MetadataListItem label="Role">
-              {connection.roleName ?? "The server's own credentials"}
-            </MetadataListItem>
-            {verification && verification.missing.length === 0 && (
-              <MetadataListItem label="Verified Regions">
-                {`${verification.regions.length} Region${verification.regions.length === 1 ? "" : "s"}: ${verification.regions.join(", ")}`}
-              </MetadataListItem>
-            )}
-          </ConnectionFacts>
-        </Panel>
+        <Facts placement="page" items={accessFacts} />
         {verification && verification.permissions.length > 0 && (
-          <Panel as="ul" layout="rows" aria-label="AWS permissions">
+          <Rows aria-label="AWS permissions">
             {verification.permissions.map((permission) => (
-              <li key={permission.action}>
-                <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
-                  <Text className="oc-machine-text">{permission.action}</Text>
+              <ListItem
+                key={permission.action}
+                label={<MachineText>{permission.action}</MachineText>}
+                endContent={(
                   <LifecycleText
                     kind="connector_scope"
                     state={permission.granted ? "granted" : "missing"}
                   />
-                </HStack>
-              </li>
+                )}
+              />
             ))}
-          </Panel>
+          </Rows>
         )}
-      </ActionRegion>
-
-      {scheduleOpen && (
-        <ScheduleDialog
-          enabled={scheduleOn}
-          intervalHours={intervalHours}
-          busy={scheduleBusy}
-          error={scheduleError}
-          subtitle={SCHEDULE_SUBTITLE}
-          onSave={(hours) => saveSchedule(hours, true, true)}
-          onClose={() => setScheduleOpen(false)}
-        />
-      )}
-
-      {confirmingDisconnect && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => { if (!open && !togglingConnection) setConfirmingDisconnect(false); }}
-          title="Disconnect AWS?"
-          description={[
-            disconnectError,
-            "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later on Connectors.",
-          ].filter(Boolean).join(" ")}
-          actionLabel="Disconnect"
-          isActionLoading={togglingConnection}
-          onAction={confirmDisconnect}
-        />
-      )}
-    </VStack>
+      </Region>
+    </Page>
   );
 }

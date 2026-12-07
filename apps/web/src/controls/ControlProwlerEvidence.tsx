@@ -2,21 +2,17 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
+import { Actions, DividerRows, FilterBar, InlineFacts, InlineRow, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import ProwlerEvidenceForm from "./ProwlerEvidenceForm";
 import { PROWLER_CHECK_ID, PROWLER_SCANNER_VERSION } from "./prowlerEvidenceTransport";
@@ -146,14 +142,7 @@ export default function ControlProwlerEvidence({
       ) : undefined}
     >
       {vm.listState.kind === "loading" && (
-        <Panel layout="rows" aria-busy>
-          {[0, 1].map((row) => (
-            <VStack key={row} gap={1.5}>
-              <Skeleton height="var(--spacing-5)" width="55%" />
-              <Skeleton height="var(--spacing-4)" width="75%" />
-            </VStack>
-          ))}
-        </Panel>
+        <RegionSkeleton label="Loading Prowler scanner results" rows={2} />
       )}
 
       {vm.listState.kind === "scope_unavailable" && (
@@ -269,22 +258,21 @@ export default function ControlProwlerEvidence({
       )}
 
       {showRevisionFilter && (
-        <VStack maxWidth="24rem">
+        <FilterBar>
           <Selector
             label="Filter retained revisions"
             options={filterOptions}
             value={serializeFilter(vm.revisionFilter)}
             onChange={(value) => vm.changeRevisionFilter(parseFilter(value))}
             isDisabled={listBusy || (vm.uploadState.kind === "open" && vm.uploadState.submitting)}
-            width="100%"
           />
-        </VStack>
+        </FilterBar>
       )}
 
       {vm.listState.kind === "ready" && (
         <>
           {vm.visibleEvidence.length > 0 ? (
-            <Panel as="ul" layout="rows" aria-label="Retained Prowler scanner results">
+            <DividerRows aria-label="Retained Prowler scanner results">
               {vm.visibleEvidence.map((item) => {
                 const revisionTag =
                   item.controlRevision === vm.effectiveCurrentRevision
@@ -293,44 +281,44 @@ export default function ControlProwlerEvidence({
                       ? "earlier revision"
                       : "newer revision";
                 return (
-                  <li key={item.id}>
-                    <VStack gap={1.5}>
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        <Text weight="semibold">
-                          Prowler {item.scannerVersion} · {item.checkId}
-                        </Text>
-                        <ScannerVerdictText verdict={item.reportedVerdict} />
-                        <ScannerCoverageText coverage={item.reportedCoverage} />
-                        <ImportFreshnessText freshness={item.freshnessAtImport} />
-                      </HStack>
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
-                        <Text type="supporting" color="secondary" className="oc-facts-line">
-                          <Fact>Control revision {item.controlRevision} ({revisionTag})</Fact>
-                          <Fact>Observed <DateText value={item.observedAt} withTime /></Fact>
-                          <Fact>Submitted <DateText value={item.recordedAt} withTime /></Fact>
-                        </Text>
-                      </HStack>
-                      <HStack gap={3} wrap="wrap" vAlign="center">
-                        <Text type="supporting">
-                          AWS account <Code size="inherit">{item.accountId}</Code>
-                        </Text>
-                        <Text type="supporting">
-                          Resource{" "}
-                          <Code size="inherit" className="oc-break-at-separators">
-                            <BreakAtSeparators value={item.resourceId} />
-                          </Code>
-                        </Text>
-                        <HStack gap={1} vAlign="center" wrap="wrap">
-                          <Text type="supporting">Source fingerprint</Text>
-                          <Identifier value={item.sourceDigest} label="source fingerprint" />
-                        </HStack>
-                      </HStack>
-                    </VStack>
-                  </li>
+                  <TightStack key={item.id}>
+                    <InlineRow>
+                      <Text weight="semibold">
+                        Prowler {item.scannerVersion} · {item.checkId}
+                      </Text>
+                      <ScannerVerdictText verdict={item.reportedVerdict} />
+                      <ScannerCoverageText coverage={item.reportedCoverage} />
+                      <ImportFreshnessText freshness={item.freshnessAtImport} />
+                    </InlineRow>
+                    <InlineRow>
+                      <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
+                      <InlineFacts
+                        items={[
+                          `Control revision ${item.controlRevision} (${revisionTag})`,
+                          <>Observed <DateText value={item.observedAt} withTime /></>,
+                          <>Submitted <DateText value={item.recordedAt} withTime /></>,
+                        ]}
+                      />
+                    </InlineRow>
+                    <InlineRow>
+                      <Text type="supporting">
+                        AWS account <Code size="inherit">{item.accountId}</Code>
+                      </Text>
+                      <Text type="supporting">
+                        Resource{" "}
+                        <Code size="inherit">
+                          <BreakAtSeparators value={item.resourceId} />
+                        </Code>
+                      </Text>
+                      <InlineRow>
+                        <Text type="supporting">Source fingerprint</Text>
+                        <Identifier value={item.sourceDigest} label="source fingerprint" />
+                      </InlineRow>
+                    </InlineRow>
+                  </TightStack>
                 );
               })}
-            </Panel>
+            </DividerRows>
           ) : (
             <EmptyState
               isCompact
@@ -367,7 +355,7 @@ export default function ControlProwlerEvidence({
           )}
 
           {nextBefore && vm.listState.pagingStatus !== "error" && (
-            <HStack>
+            <Actions>
               <Button
                 label="Load older Prowler results"
                 variant="secondary"
@@ -375,7 +363,7 @@ export default function ControlProwlerEvidence({
                 isDisabled={formOpen || vm.reloading}
                 onClick={() => void vm.load(nextBefore)}
               />
-            </HStack>
+            </Actions>
           )}
         </>
       )}

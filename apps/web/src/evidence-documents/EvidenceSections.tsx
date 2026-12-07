@@ -12,10 +12,16 @@ import { requestDocumentUpload, useDocumentUploadAvailable } from "./uploadReque
  * Tabs between check results, private documents and the evidence requests inside Evidence. The Requests tab shows only to a
  * member whose capabilities reach the register's read.
  */
-export function EvidenceSections({ current }: { current: "checks" | "documents" | "requests" }) {
+export function EvidenceSections({
+  current,
+  hasDivider = true,
+}: {
+  current: "checks" | "documents" | "requests";
+  hasDivider?: boolean;
+}) {
   const { access } = useWorkspaceRoute();
   return (
-    <TabList value={current} onChange={() => undefined} hasDivider>
+    <TabList value={current} onChange={() => undefined} hasDivider={hasDivider}>
       <Tab value="checks" label="Checks" href={views.evidence.href} />
       <Tab value="documents" label="Documents" href={hrefForViewSearch(documentsSearch)} />
       {access && reachesSection(access, "evidenceRegister") && (

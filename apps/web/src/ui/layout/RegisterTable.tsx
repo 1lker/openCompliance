@@ -7,7 +7,7 @@ import "../ui.css";
 
 export type RegisterTableKind = "records" | "log";
 
-export type RegisterTableProps<T extends object> = {
+export type RegisterTableProps<T extends Record<string, unknown>> = {
   /**
    * Density and in-row control size (LAYOUT-SPEC §3 and §5):
    * - `"records"` (default): `density="balanced"`, controls at default (md) size.
@@ -38,7 +38,7 @@ export type RegisterTableProps<T extends object> = {
  * Owns `dividers="rows"`, `hasHover`, `density` (by `kind`), and in-row control size via `SizeProvider`.
  * Bleeds to `LayoutContent padding={6}` and returns it to the first and last cells so text sits on the content line.
  */
-export function RegisterTable<T extends object>({
+export function RegisterTable<T extends Record<string, unknown>>({
   kind = "records",
   data,
   columns,

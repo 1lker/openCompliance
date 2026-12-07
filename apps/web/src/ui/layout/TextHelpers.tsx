@@ -1,8 +1,9 @@
+import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactNode, Ref } from "react";
 import "../ui.css";
 
 /** Monospace text at its line's type step with no chip (DESIGN 4.2: account IDs, permission actions, repo names). */
@@ -65,7 +66,7 @@ export function TightStack({
   "aria-label": ariaLabel,
   children,
 }: {
-  as?: "div" | "span";
+  as?: "div" | "span" | "header";
   "aria-label"?: string;
   children?: ReactNode;
 }) {
@@ -73,6 +74,41 @@ export function TightStack({
     <VStack as={as} gap={1} aria-label={ariaLabel}>
       {children}
     </VStack>
+  );
+}
+
+/**
+ * Full-width, start-aligned, multiline selectable trigger button inside a split-list table row
+ * (e.g. CheckTable row button): wraps cleanly without clipping two-line titles.
+ */
+export function TableRowButton({
+  label,
+  selected = false,
+  buttonRef,
+  "aria-controls": ariaControls,
+  onClick,
+  children,
+}: {
+  label: string;
+  selected?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+  "aria-controls"?: string;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Button
+      aria-current={selected || undefined}
+      aria-controls={ariaControls}
+      label={label}
+      variant={selected ? "secondary" : "ghost"}
+      width="100%"
+      className="oc-row-trigger"
+      ref={buttonRef}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
   );
 }
 

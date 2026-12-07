@@ -1,8 +1,7 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { List } from "@astryxdesign/core/List";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, Fragment, type ReactNode } from "react";
+import { Children, isValidElement, type ReactNode } from "react";
 import "../ui.css";
 
 export type RowsKind = "records" | "log" | "settings";
@@ -61,6 +60,26 @@ export function Rows({
 }
 
 /**
+ * Explicit list item for `DividerRows` when each `<li>` needs its own accessible name
+ * (`aria-label` or `aria-labelledby`).
+ */
+export function DividerRow({
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  children,
+}: {
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="oc-divider-row" aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}>
+      {children}
+    </li>
+  );
+}
+
+/**
  * A semantic list of rich multi-line entries separated by full-width `Divider`s with no outer border
  * (replaces `Panel as="ul" layout="rows"` per LAYOUT-SPEC §3 and Q2).
  */
@@ -77,7 +96,7 @@ export function DividerRows({
   "aria-labelledby"?: string;
   children?: ReactNode;
 }) {
-  const items = Children.toArray(children).filter((child) => child !== null && child !== undefined && child !== false);
+  const items = Children.toArray(children).filter((child) => child !== "");
   return (
     <SizeProvider value={kind === "log" ? "sm" : null}>
       <VStack
@@ -89,10 +108,9 @@ export function DividerRows({
         data-rows-kind={kind}
       >
         {items.map((child, index) => (
-          <Fragment key={index}>
-            {index > 0 && <Divider />}
-            <li className="oc-divider-row">{child}</li>
-          </Fragment>
+          isValidElement(child) && child.type === DividerRow
+            ? child
+            : <li key={index} className="oc-divider-row">{child}</li>
         ))}
       </VStack>
     </SizeProvider>

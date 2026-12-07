@@ -25,7 +25,7 @@ export function NextReview({ control }: { control: Control }) {
 /** Whether the control has current evidence, from the server's freshness calculation. */
 export function ControlEvidenceState({ control }: { control: Control }) {
   if (!control.freshness) {
-    return <Text type="body" color="secondary">Not available</Text>;
+    return <Text color="secondary">Not available</Text>;
   }
   return <FreshnessText state={control.freshness.state} date={control.freshness.date} />;
 }

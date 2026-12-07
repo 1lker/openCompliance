@@ -2,15 +2,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
 import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
@@ -18,11 +13,9 @@ import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import { decodeRollUp } from "./github-connection/repositories";
 import GitHubWindow from "./GitHubWindow";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
-import { useIsNarrow } from "./my-work/useIsNarrow";
 import { DateText } from "./ui/DateText";
-import { Fact } from "./ui/Fact";
-import { Panel } from "./ui/Panel";
-import { Region } from "./ui/Region";
+import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "./ui/layout";
+import { ConnectionSkeletonBody, PendingBox } from "./ui/states/PageSkeleton";
 import "./ui/icons";
 import { evidenceHref } from "./WorkspaceOverview";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
@@ -32,8 +25,6 @@ import { reachesSection } from "./workspace-session/capabilities";
 import { sameAccess } from "./workspace-session/selectors";
 
 const schedulePath = "/api/connectors/github/schedule";
-const SKELETON_FACTS = [0, 1, 2];
-const SKELETON_RUNS = [0, 1];
 
 type Schedule = components["schemas"]["ScheduleSettings"];
 type Run = components["schemas"]["ScheduleRun"];
@@ -129,93 +120,52 @@ function runCoverage(run: Run): Coverage {
   return run.checkIds.length > 0 ? "partial" : "not_covered";
 }
 
-/** First-load placeholder matching the schedule facts strip and run history list. */
-function ScheduleSkeleton({ narrow }: { narrow: boolean }) {
-  const facts = SKELETON_FACTS.map((item) => (
-    <VStack key={item} gap={1}>
-      <Skeleton width={narrow ? "35%" : "calc(var(--spacing-12) * 1.5)"} height="var(--spacing-3)" radius={1} />
-      <Skeleton width={narrow ? "70%" : "calc(var(--spacing-12) * 2.5)"} height="var(--spacing-4)" radius={1} />
-    </VStack>
-  ));
-
-  return (
-    <Panel aria-busy="true">
-      <VisuallyHidden role="status">Loading GitHub schedule</VisuallyHidden>
-      <VStack gap={4} aria-hidden="true">
-        {narrow ? <VStack gap={3}>{facts}</VStack> : <HStack gap={4} wrap="wrap">{facts}</HStack>}
-        <Divider />
-        <VStack gap={3}>
-          <Skeleton width={narrow ? "45%" : "calc(var(--spacing-12) * 2.5)"} height="var(--spacing-5)" radius={1} />
-          <VStack gap={2}>
-            {SKELETON_RUNS.map((row) => (
-              <VStack key={row} gap={1}>
-                <Skeleton width={row === 0 ? "65%" : "55%"} height="var(--spacing-4)" radius={1} />
-                <Skeleton width={row === 0 ? "80%" : "70%"} height="var(--spacing-3)" radius={1} />
-              </VStack>
-            ))}
-          </VStack>
-        </VStack>
-      </VStack>
-    </Panel>
-  );
-}
-
-function RunRow({ run, narrow, onBackfill }: { run: Run; narrow: boolean; onBackfill?: () => void }) {
+function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
   const explanation = run.reason ? RUN_REASONS.get(run.reason) : undefined;
-  const hasDetail = Boolean(explanation) || run.checkIds.length > 0;
-  const backfillButton = onBackfill ? (
-    <Button
-      label="Backfill a shorter window"
-      variant="secondary"
-      width={narrow ? "100%" : undefined}
-      onClick={onBackfill}
-    />
-  ) : undefined;
-  const summaryLines = (
-    <VStack gap={1}>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>Observed <DateText value={run.observedAt} withTime /></Fact>
-        <Fact>
-          Window <DateText value={run.windowFrom} withTime /> to <DateText value={run.windowUntil} withTime />
-        </Fact>
-        <Fact>Rule version {run.ruleVersion}</Fact>
-      </Text>
-      {hasDetail && (
-        <Text as="p" type="supporting" color="secondary" className="oc-facts-line">
-          {explanation && <Fact><span>{explanation}</span></Fact>}
-          {run.checkIds.map((id) => (
-            <Fact key={id}>
-              <Link href={evidenceHref(id)} hasUnderline>
-                Check {id}
-              </Link>
-            </Fact>
-          ))}
-        </Text>
-      )}
-    </VStack>
-  );
-  return (
-    <ListItem
-      label={
-        <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
+  const detailItems = [
+    explanation && <Text key="explanation" type="supporting" color="secondary">{explanation}</Text>,
+    ...run.checkIds.map((id) => (
+      <Link key={id} href={evidenceHref(id)} hasUnderline>
+        Check {id}
+      </Link>
+    )),
+  ];
+  const summary = (
+    <ItemLines
+      lead={(
+        <InlineRow>
           <Text weight="semibold">
             Due <DateText value={run.dueAt} withTime />
           </Text>
           <CheckResultBadge result={run.result} />
           <CoverageText coverage={runCoverage(run)} />
-        </HStack>
-      }
-      description={
-        narrow && backfillButton ? (
-          <VStack gap={2}>
-            {summaryLines}
-            {backfillButton}
-          </VStack>
-        ) : (
-          summaryLines
-        )
-      }
-      endContent={!narrow ? backfillButton : undefined}
+        </InlineRow>
+      )}
+      supporting={(
+        <InlineFacts
+          items={[
+            <Fragment key="observed">Observed <DateText value={run.observedAt} withTime /></Fragment>,
+            <Fragment key="window">
+              Window <DateText value={run.windowFrom} withTime /> to <DateText value={run.windowUntil} withTime />
+            </Fragment>,
+            <Fragment key="rule">Rule version {run.ruleVersion}</Fragment>,
+          ]}
+        />
+      )}
+    >
+      {detailItems.some(Boolean) && <InlineFacts items={detailItems} />}
+    </ItemLines>
+  );
+  return (
+    <RowWithAction
+      summary={summary}
+      action={onBackfill ? (
+        <Button
+          label="Backfill a shorter window"
+          variant="secondary"
+          onClick={onBackfill}
+        />
+      ) : undefined}
     />
   );
 }
@@ -227,7 +177,6 @@ export default function GitHubSchedule({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const { workspaceId, memberId } = access;
   // The session this schedule was opened with, presets included: a change of presets alone is a new session.
   const sessionRef = useRef(access);
@@ -370,7 +319,6 @@ export default function GitHubSchedule({
           ref={scheduleOpener}
           label={enabled ? "Edit schedule" : "Enable schedule"}
           variant="secondary"
-          width={narrow ? "100%" : undefined}
           isDisabled={busy !== undefined}
           onClick={() => {
             // WebKit does not focus a clicked button; the drawer returns focus to it on close.
@@ -384,7 +332,6 @@ export default function GitHubSchedule({
         <Button
           label="Disable schedule"
           variant="secondary"
-          width={narrow ? "100%" : undefined}
           isLoading={busy === "disable"}
           isDisabled={busy !== undefined}
           onClick={() => void run("disable")}
@@ -399,7 +346,6 @@ export default function GitHubSchedule({
         <Button
           label="Latest runs"
           variant="secondary"
-          width={narrow ? "100%" : undefined}
           isLoading={busy === "latest"}
           isDisabled={busy !== undefined}
           onClick={() => void run("latest")}
@@ -409,7 +355,6 @@ export default function GitHubSchedule({
         <Button
           label="Older runs"
           variant="secondary"
-          width={narrow ? "100%" : undefined}
           isLoading={busy === "older"}
           isDisabled={busy !== undefined}
           onClick={() => void run("older")}
@@ -435,7 +380,7 @@ export default function GitHubSchedule({
       )}
       {summary.repositories && (
         <MetadataListItem label="Repositories">
-          <Text type="body" hasTabularNumbers>
+          <Text hasTabularNumbers>
             {summary.repositories.complete} of {summary.repositories.selected} selected repositories complete
           </Text>
         </MetadataListItem>
@@ -449,11 +394,8 @@ export default function GitHubSchedule({
       mark={{ kind: "connector", id: "github" }}
       headingId="github-schedule-heading"
       isFocusTarget
-      className="workspace-overview overview-workflow-section"
-      actions={!narrow ? scheduleActions : undefined}
+      actions={scheduleActions}
     >
-      {narrow && scheduleActions && <VStack gap={2}>{scheduleActions}</VStack>}
-
       {!summary ? (
         initialError ? (
           <Banner
@@ -472,91 +414,83 @@ export default function GitHubSchedule({
             }
           />
         ) : (
-          <ScheduleSkeleton narrow={narrow} />
+          <PendingBox label="Loading GitHub schedule">
+            <ConnectionSkeletonBody />
+          </PendingBox>
         )
       ) : (
-        <Panel>
-          <VStack gap={4}>
-            {!summary.configured && (
-              <Banner
-                status="warning"
-                title={<Heading level={3}>GitHub connection unavailable</Heading>}
-                description="Configure a GitHub App connection to schedule checks."
+        <>
+          {!summary.configured && (
+            <Banner
+              status="warning"
+              title={<Heading level={3}>GitHub connection unavailable</Heading>}
+              description="Configure a GitHub App connection to schedule checks."
+            />
+          )}
+          {summary.requiresScopeRefresh && (
+            <Banner
+              status="warning"
+              title={<Heading level={3}>GitHub schedule connection changed</Heading>}
+              description="Save the schedule again to use the current GitHub App installation."
+            />
+          )}
+          {scheduleFacts && <Facts>{scheduleFacts}</Facts>}
+          {error && !editing && (
+            <Banner status="error" role="alert" title={<Heading level={3}>{error}</Heading>} />
+          )}
+          {canBackfill && backfill && backfillSignal && (
+            <ContentStack>
+              <GitHubWindow
+                key={backfill.id}
+                workspaceId={workspaceId}
+                memberId={memberId}
+                signal={backfillSignal}
+                backfill={{
+                  runId: backfill.id,
+                  from: backfill.windowFrom,
+                  until: backfill.windowUntil,
+                  repositoryId: backfill.sourceScope?.repositoryId,
+                }}
+                onAccessFailure={(failure) => {
+                  if (!isAccessError(failure)) return false;
+                  const signal = lifetime.current?.signal;
+                  if (!signal || signal.aborted) return true;
+                  return revalidateAccess(failure, signal, "action");
+                }}
               />
-            )}
-            {summary.requiresScopeRefresh && (
-              <Banner
-                status="warning"
-                title={<Heading level={3}>GitHub schedule connection changed</Heading>}
-                description="Save the schedule again to use the current GitHub App installation."
-              />
-            )}
-            {scheduleFacts && (
-              narrow ? (
-                <MetadataList label={{ position: "top" }}>{scheduleFacts}</MetadataList>
-              ) : (
-                <MetadataList orientation="horizontal" label={{ position: "top" }} columns="multi">
-                  {scheduleFacts}
-                </MetadataList>
-              )
-            )}
-            {error && !editing && (
-              <Banner status="error" role="alert" title={<Heading level={3}>{error}</Heading>} />
-            )}
-            {canBackfill && backfill && backfillSignal && (
-              <VStack gap={3} maxWidth="42rem" hAlign="start">
-                <GitHubWindow
-                  key={backfill.id}
-                  workspaceId={workspaceId}
-                  memberId={memberId}
-                  signal={backfillSignal}
-                  backfill={{
-                    runId: backfill.id,
-                    from: backfill.windowFrom,
-                    until: backfill.windowUntil,
-                    repositoryId: backfill.sourceScope?.repositoryId,
-                  }}
-                  onAccessFailure={(failure) => {
-                    if (!isAccessError(failure)) return false;
-                    const signal = lifetime.current?.signal;
-                    if (!signal || signal.aborted) return true;
-                    return revalidateAccess(failure, signal, "action");
-                  }}
-                />
+              <Actions>
                 <Button label="Close backfill" variant="ghost" onClick={() => setBackfill(undefined)} />
-              </VStack>
+              </Actions>
+            </ContentStack>
+          )}
+          {scheduleFacts && <Divider />}
+          <Region
+            level={3}
+            title="Run history"
+            headingId="github-runs-heading"
+            actions={runHistoryActions}
+          >
+            {summary.runs.length ? (
+              <DividerRows kind="log">
+                {summary.runs.map((run) => (
+                  <RunRow
+                    key={run.id}
+                    run={run}
+                    onBackfill={
+                      canBackfill && run.reason === "source_window_limit"
+                        ? () => setBackfill(run)
+                        : undefined
+                    }
+                  />
+                ))}
+              </DividerRows>
+            ) : (
+              <Text as="p" color="secondary">
+                Scheduled runs will appear here.
+              </Text>
             )}
-            {scheduleFacts && <Divider />}
-            <Region
-              level={3}
-              title="Run history"
-              headingId="github-runs-heading"
-              actions={!narrow ? runHistoryActions : undefined}
-            >
-              {narrow && runHistoryActions && <VStack gap={2}>{runHistoryActions}</VStack>}
-              {summary.runs.length ? (
-                <List hasDividers edge="flush">
-                  {summary.runs.map((run) => (
-                    <RunRow
-                      key={run.id}
-                      run={run}
-                      narrow={narrow}
-                      onBackfill={
-                        canBackfill && run.reason === "source_window_limit"
-                          ? () => setBackfill(run)
-                          : undefined
-                      }
-                    />
-                  ))}
-                </List>
-              ) : (
-                <Text as="p" color="secondary">
-                  Scheduled runs will appear here.
-                </Text>
-              )}
-            </Region>
-          </VStack>
-        </Panel>
+          </Region>
+        </>
       )}
       {summary?.configured && (
         <ScheduleDrawer

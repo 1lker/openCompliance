@@ -40,7 +40,7 @@ export function InlineFacts({
 }: InlineFactsProps) {
   const raw = items !== undefined
     ? items.filter((item): item is ReactNode => item !== null && item !== undefined && item !== false && item !== "")
-    : Children.toArray(children).filter((child) => child !== null && child !== undefined && child !== false && child !== "");
+    : Children.toArray(children).filter((child) => child !== "");
 
   if (raw.length === 0) return null;
 
@@ -83,7 +83,7 @@ export function InlineRow({
   children,
 }: {
   justify?: "start" | "between" | "end" | "center";
-  vAlign?: "start" | "center" | "end" | "baseline";
+  vAlign?: "start" | "center" | "end" | "stretch";
   "aria-label"?: string;
   children?: ReactNode;
 }) {

@@ -1,21 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
+import { FilterBar, InlineFacts, InlineRow, ItemLines, Page, RegisterTable } from "../ui/layout";
 import { personName } from "../ui/personName";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -47,9 +44,6 @@ import { useControlRegister, usePeekedControl } from "./useControlRegister";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
 export const NEW_CONTROL_BUTTON_ID = "new-control";
-
-/** Below 640 px a register row stacks into three layers (DESIGN.md 4.3, 4.8). */
-const NARROW_QUERY = "(width < 40rem)";
 
 function ownerSummary(control: Control): string {
   if (control.owner) return personName(control.owner);
@@ -93,9 +87,7 @@ export default function ControlRegister({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
   const requested = useMemo(() => parseControlsRegisterRoute(search), [search]);
-  // Filters, page, and peek follow the URL once its navigation is verified.
   const [verifiedRoute, setVerifiedRoute] = useState<ControlsRegisterRoute | null>(
     verifyingNavigation ? null : requested,
   );
@@ -198,18 +190,28 @@ export default function ControlRegister({
 
   if (!verifiedRoute || state.kind === "loading") return <WorkspacePending view="controls" />;
   if (state.kind === "unavailable") {
-    return <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />;
+    return (
+      <Page type="register">
+        <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />
+      </Page>
+    );
   }
   if (state.kind === "error") {
-    return <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />;
+    return (
+      <Page type="register">
+        <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+      </Page>
+    );
   }
   if (receiptRefresh) {
     return (
-      <SavedRevisionNotice
-        receipt={receiptRefresh.receipt}
-        failed={receiptRefresh.kind === "error"}
-        onRetry={() => loadSavedControl(receiptRefresh.receipt, receiptRefresh.receipt.revision === 1)}
-      />
+      <Page type="register">
+        <SavedRevisionNotice
+          receipt={receiptRefresh.receipt}
+          failed={receiptRefresh.kind === "error"}
+          onRetry={() => loadSavedControl(receiptRefresh.receipt, receiptRefresh.receipt.revision === 1)}
+        />
+      </Page>
     );
   }
   if (state.kind !== "ready") return null;
@@ -224,82 +226,155 @@ export default function ControlRegister({
     </Link>
   );
 
-  const columns: TableColumn<Control>[] = narrow
-    ? [
-      {
-        key: "title",
-        header: "Control",
-        width: proportional(1),
-        renderCell: (control) => (
-          <VStack gap={1}>
-            {titleLink(control)}
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{ownerSummary(control)}</Fact>
-              <Fact>{applicabilityLabel(control)}</Fact>
-              <Fact>{evidenceTypeLabel(control.evidenceCadence)}</Fact>
-            </Text>
-            <HStack gap={3} wrap="wrap" vAlign="center">
-              <ControlEvidenceState control={control} />
-              <NextReview control={control} />
-            </HStack>
-          </VStack>
-        ),
-      },
-    ]
-    : [
-      {
-        key: "title",
-        header: "Control",
-        width: proportional(2.5, { minWidth: 0 }),
-        renderCell: (control) => (
-          <VStack gap={0.5}>
-            {titleLink(control)}
-            <Text type="supporting" color="secondary">{evidenceTypeLabel(control.evidenceCadence)}</Text>
-          </VStack>
-        ),
-      },
-      {
-        key: "owner",
-        header: "Owner",
-        width: proportional(1.9, { minWidth: 0 }),
-        renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} />,
-      },
-      {
-        key: "applicability",
-        header: "Applicability",
-        width: proportional(1.5, { minWidth: 0 }),
-        renderCell: (control) => <Text type="body">{applicabilityLabel(control)}</Text>,
-      },
-      {
-        key: "evidence",
-        header: "Evidence",
-        width: proportional(2.1, { minWidth: 0 }),
-        renderCell: (control) => <ControlEvidenceState control={control} />,
-      },
-      {
-        key: "nextReview",
-        header: "Next review",
-        width: proportional(2, { minWidth: 0 }),
-        renderCell: (control) => <NextReview control={control} />,
-      },
-    ];
+  const narrowColumns: TableColumn<Control>[] = [
+    {
+      key: "title",
+      header: "Control",
+      width: proportional(1),
+      renderCell: (control) => (
+        <ItemLines
+          lead={titleLink(control)}
+          supporting={(
+            <InlineFacts
+              items={[
+                ownerSummary(control),
+                applicabilityLabel(control),
+                evidenceTypeLabel(control.evidenceCadence),
+              ]}
+            />
+          )}
+        >
+          <InlineRow>
+            <ControlEvidenceState control={control} />
+            <NextReview control={control} />
+          </InlineRow>
+        </ItemLines>
+      ),
+    },
+  ];
+
+  const columns: TableColumn<Control>[] = [
+    {
+      key: "title",
+      header: "Control",
+      width: proportional(2.5, { minWidth: 0 }),
+      renderCell: (control) => (
+        <ItemLines
+          lead={titleLink(control)}
+          supporting={evidenceTypeLabel(control.evidenceCadence)}
+        />
+      ),
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      width: proportional(1.9, { minWidth: 0 }),
+      renderCell: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} />,
+    },
+    {
+      key: "applicability",
+      header: "Applicability",
+      width: proportional(1.5, { minWidth: 0 }),
+      renderCell: (control) => <Text>{applicabilityLabel(control)}</Text>,
+    },
+    {
+      key: "evidence",
+      header: "Evidence",
+      width: proportional(2.1, { minWidth: 0 }),
+      renderCell: (control) => <ControlEvidenceState control={control} />,
+    },
+    {
+      key: "nextReview",
+      header: "Next review",
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (control) => <NextReview control={control} />,
+    },
+  ];
 
   const showToolbar = controls.length > 0 || filtered || route.page > 1 || Boolean(route.sort);
   const countLabel = filtering
     ? "Loading controls"
     : controlsCountText(controls.length, route.page, state.hasMore, route.sort);
 
-  return (
-    <VStack gap={4}>
-      {staleSince && (
-        <Banner
-          status="warning"
-          role="status"
-          title="The list could not be refreshed"
-          description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
-          endContent={<Button label="Retry" variant="secondary" isLoading={relisting} onClick={retryRelist} />}
-        />
-      )}
+  const toolbar = showToolbar ? (
+    <FilterBar label="Filter controls" count={countLabel}>
+      <TextInput
+        label="Search controls"
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder="Search controls"
+        hasClear
+        value={route.q}
+        onChange={(value) => updateFilters({ q: capSearchQuery(value) })}
+      />
+      <Selector
+        label="Owner"
+        isLabelHidden
+        options={ownerOptions}
+        value={route.owner ?? null}
+        placeholder="All owners"
+        hasClear
+        isOptional
+        onChange={(value) => updateFilters({ owner: value ?? undefined })}
+      />
+      <Selector
+        label="Review"
+        isLabelHidden
+        options={REVIEW_FILTER_OPTIONS}
+        value={route.review ?? null}
+        placeholder="Any review"
+        hasClear
+        isOptional
+        onChange={(value) => updateFilters({ review: isReviewState(value) ? value : undefined })}
+      />
+      <Selector
+        label="Applicability"
+        isLabelHidden
+        options={APPLICABILITY_OPTIONS}
+        value={route.applicability ?? null}
+        placeholder="All applicability"
+        hasClear
+        isOptional
+        onChange={(value) => updateFilters({ applicability: isControlApplicability(value) ? value : undefined })}
+      />
+      <Selector
+        label="Evidence type"
+        isLabelHidden
+        options={evidenceTypeFilterOptions}
+        value={route.evidence ?? null}
+        placeholder="All types"
+        hasClear
+        isOptional
+        onChange={(value) => updateFilters({ evidence: parseEvidenceTypeValue(value) })}
+      />
+      <Selector
+        label="Sort"
+        isLabelHidden
+        options={SORT_OPTIONS}
+        value={route.sort ?? null}
+        placeholder="Newest first"
+        hasClear
+        isOptional
+        onChange={(value) => updateFilters({ sort: parseControlSort(value) })}
+      />
+      {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+    </FilterBar>
+  ) : undefined;
+
+  const notice = staleSince ? (
+    <Banner
+      status="warning"
+      role="status"
+      title="The list could not be refreshed"
+      description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
+      endContent={<Button label="Retry" variant="secondary" isLoading={relisting} onClick={retryRelist} />}
+    />
+  ) : undefined;
+
+  const overlays = (
+    <>
       {form && (
         <ControlDefinitionForm
           key={editing ? `${editing.id}:${editing.revision}` : "new"}
@@ -341,90 +416,34 @@ export default function ControlRegister({
           onAccessError={handleHistoryError}
         />
       )}
-      {showToolbar && (
-        <HStack gap={3} wrap="wrap" vAlign="center" justify="between" role="search" aria-label="Filter controls">
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            <TextInput
-              label="Search controls"
-              isLabelHidden
-              type="search"
-              enterKeyHint="search"
-              startIcon="search"
-              placeholder="Search controls"
-              hasClear
-              width={narrow ? "100%" : undefined}
-              value={route.q}
-              onChange={(value) => updateFilters({ q: capSearchQuery(value) })}
-            />
-            <Selector
-              label="Owner"
-              isLabelHidden
-              options={ownerOptions}
-              value={route.owner ?? null}
-              placeholder="All owners"
-              hasClear
-              isOptional
-              onChange={(value) => updateFilters({ owner: value ?? undefined })}
-            />
-            <Selector
-              label="Review"
-              isLabelHidden
-              options={REVIEW_FILTER_OPTIONS}
-              value={route.review ?? null}
-              placeholder="Any review"
-              hasClear
-              isOptional
-              onChange={(value) => updateFilters({ review: isReviewState(value) ? value : undefined })}
-            />
-            <Selector
-              label="Applicability"
-              isLabelHidden
-              options={APPLICABILITY_OPTIONS}
-              value={route.applicability ?? null}
-              placeholder="All applicability"
-              hasClear
-              isOptional
-              onChange={(value) => updateFilters({ applicability: isControlApplicability(value) ? value : undefined })}
-            />
-            <Selector
-              label="Evidence type"
-              isLabelHidden
-              options={evidenceTypeFilterOptions}
-              value={route.evidence ?? null}
-              placeholder="All types"
-              hasClear
-              isOptional
-              onChange={(value) => updateFilters({ evidence: parseEvidenceTypeValue(value) })}
-            />
-            <Selector
-              label="Sort"
-              isLabelHidden
-              options={SORT_OPTIONS}
-              value={route.sort ?? null}
-              placeholder="Newest first"
-              hasClear
-              isOptional
-              onChange={(value) => updateFilters({ sort: parseControlSort(value) })}
-            />
-            {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
-          </HStack>
-          <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{countLabel}</Text>
-        </HStack>
+      {peekState.kind !== "closed" && !form && !requestingEvidence && (
+        <ControlPeek
+          access={access}
+          peek={peekState}
+          from={from}
+          previousControl={previousControl ? { id: previousControl.id, title: previousControl.title } : undefined}
+          nextControl={nextControl ? { id: nextControl.id, title: nextControl.title } : undefined}
+          onClose={closePeek}
+          onStep={(id) => openPeek(id, true)}
+          onEdit={(control) => setForm(control)}
+          onRequestEvidence={(control) => setRequestingEvidence(control)}
+        />
       )}
+    </>
+  );
+
+  return (
+    <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
       {controls.length > 0 ? (
-        <VStack as="section" aria-label="Control definitions" gap={3}>
-          <Table
-            aria-label="Control definitions"
-            aria-busy={filtering}
-            data={controls}
-            idKey="id"
-            density="compact"
-            dividers="rows"
-            hasHover
-            verticalAlign="middle"
-            columns={columns}
-          />
-          {(route.page > 1 || state.hasMore) && (
+        <RegisterTable
+          kind="records"
+          aria-label="Control definitions"
+          aria-busy={filtering}
+          data={controls}
+          idKey="id"
+          columns={columns}
+          narrowColumns={narrowColumns}
+          pagination={(route.page > 1 || state.hasMore) ? (
             <Pagination
               variant="none"
               label="Controls pages"
@@ -434,8 +453,8 @@ export default function ControlRegister({
               onChange={() => undefined}
               getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
             />
-          )}
-        </VStack>
+          ) : undefined}
+        />
       ) : route.page > 1 ? (
         <EmptyState
           title="No controls on this page"
@@ -450,7 +469,7 @@ export default function ControlRegister({
           description="Change or clear the search and filters to see more controls."
           actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
         />
-      ) : !form && (
+      ) : !form ? (
         <EmptyState
           title="No controls yet"
           headingLevel={2}
@@ -459,20 +478,7 @@ export default function ControlRegister({
             ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
             : undefined}
         />
-      )}
-      {peekState.kind !== "closed" && !form && !requestingEvidence && (
-        <ControlPeek
-          access={access}
-          peek={peekState}
-          from={from}
-          previousControl={previousControl ? { id: previousControl.id, title: previousControl.title } : undefined}
-          nextControl={nextControl ? { id: nextControl.id, title: nextControl.title } : undefined}
-          onClose={closePeek}
-          onStep={(id) => openPeek(id, true)}
-          onEdit={(control) => setForm(control)}
-          onRequestEvidence={(control) => setRequestingEvidence(control)}
-        />
-      )}
-    </VStack>
+      ) : null}
+    </Page>
   );
 }

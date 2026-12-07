@@ -1,7 +1,7 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { Facts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, type FilterBarProps } from "./FilterBar";
-export { CardGrid, GridCard, SecretCard, Tile, TileGrid } from "./Grids";
+export { CardGrid, GridCard, MetricTile, SecretCard, Tile, TileGrid } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { Page, type PageProps, type PageType } from "./Page";
@@ -14,7 +14,7 @@ export {
   type ShellPageContextValue,
 } from "./PageContext";
 export { RegisterTable, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
-export { DividerRows, Rows, type RowsKind, type RowsProps } from "./Rows";
+export { DividerRow, DividerRows, Rows, type RowsKind, type RowsProps } from "./Rows";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
@@ -26,6 +26,7 @@ export {
   MachineText,
   NavigationRoot,
   SelectionToolbarFrame,
+  TableRowButton,
   TightStack,
 } from "./TextHelpers";
 export { Region } from "../Region";

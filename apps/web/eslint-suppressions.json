@@ -1,14 +1,4 @@
 {
-  "src/controls/ExactControlPicker.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/evidence/FocusedCheckException.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/policy-acknowledgements/AssignedPolicies.tsx": {
     "no-restricted-syntax": {
       "count": 3

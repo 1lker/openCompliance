@@ -28,16 +28,13 @@ const moduleCss = {
   "src/google-workspace/google-workspace.css": ["src/google-workspace/GoogleWorkspaceConnector.tsx"],
   "src/members/members.css": ["src/members/MembersView.tsx"],
   "src/my-work/my-work.css": ["src/my-work/MyWork.tsx"],
-  "src/notifications/notifications.css": ["src/notifications/NotificationsView.tsx"],
   "src/policies/policies.css": ["src/policies/PolicyLibrary.tsx"],
   "src/remediation/remediation.css": [
     "src/remediation/EvidenceRemediationWorkflow.tsx",
-    "src/remediation/OverviewRemediationSection.tsx",
   ],
   "src/setup-check/setup-check.css": ["src/setup-check/SetupCheck.tsx"],
   "src/starter-controls/starter-controls.css": ["src/starter-controls/StarterControlsDrawer.tsx"],
   "src/test-catalog/test-catalog.css": ["src/test-catalog/TestCatalog.tsx"],
-  "src/workspace-overview.css": ["src/WorkspaceOverview.tsx"],
 };
 
 const stylesheetExtensions = ["css", "pcss", "postcss", "sss", "scss", "sass", "less", "styl", "stylus"];
