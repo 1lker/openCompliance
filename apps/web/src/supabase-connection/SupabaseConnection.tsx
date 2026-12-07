@@ -15,7 +15,7 @@ import { ControlApiError } from "../controls/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
-import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CoverageReason } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -32,14 +32,13 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import { supabaseConnectionKeys, supabaseConnectionQuery, supabaseTestsQuery } from "./queries";
+import { supabaseConnectionKeys, supabaseConnectionQuery } from "./queries";
 import {
   runSupabaseChecks,
   scheduleSupabaseChecks,
@@ -52,7 +51,6 @@ const SUPABASE_MARK = { kind: "connector", id: "supabase" } as const;
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
-type CatalogLoadState = "loading" | "error" | "ready";
 
 /** Canonical Supabase security checks in catalog order. */
 const SUPABASE_TESTS = [
@@ -105,21 +103,11 @@ const SUPABASE_TESTS = [
 type SupabaseTestRow = {
   ruleId: string;
   title: string;
-  status: "ready" | "loading" | "unavailable";
-  result: CheckResult | null;
+  result: CheckResult;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
   checkedAt: string | null;
   checkId: string | null;
-};
-
-type DataFailure = {
-  connectionRefetchFailed: boolean;
-  connectionLoadedAt: string | null;
-  testsLoadFailed: boolean;
-  testsRefetchFailed: boolean;
-  testsLoadedAt: string | null;
-  retry: () => void;
 };
 
 /** Why a run read nothing, in the words the setup guide uses. */
@@ -144,175 +132,75 @@ const COVERAGE_KINDS: Record<SupabaseCheckSummary["coverage"], Coverage> = {
 const COLLECTION_PAUSED_MESSAGE =
   "Collection is paused until an administrator confirms this restored installation.";
 
-function timestampMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
-  if (!entry || entry.scopes.length === 0) return undefined;
-  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
-}
-
-function buildTestRows(
-  connection: Connection,
-  entries: readonly TestCatalogEntry[] | undefined,
-  catalogState: CatalogLoadState,
-): SupabaseTestRow[] {
-  const catalogById = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
-  const latestRun = connection.latestRun;
-  const runChecksById = new Map((latestRun?.checks ?? []).map((check) => [check.ruleId, check]));
+function buildTestRows(run: SupabaseRun | null): SupabaseTestRow[] {
+  const byRule = new Map((run?.checks ?? []).map((check) => [check.ruleId, check]));
   const seen = new Set<string>();
   const rows: SupabaseTestRow[] = [];
 
-  const toRow = (ruleId: string, fallbackTitle: string): SupabaseTestRow => {
-    const entry = catalogById.get(ruleId);
-    const scope = latestScope(entry);
-    const runCheck = runChecksById.get(ruleId);
-    if (latestRun && runCheck && (!scope || timestampMs(latestRun.finishedAt) >= timestampMs(scope.checkedAt))) {
-      return {
-        ruleId,
-        title: entry?.title ?? (runCheck.title || fallbackTitle),
-        status: "ready",
-        result: runCheck.outcome,
-        coverage: COVERAGE_KINDS[runCheck.coverage],
-        coverageReasons: runCheck.coverageReasons,
-        checkedAt: latestRun.finishedAt,
-        checkId: runCheck.checkId || null,
-      };
-    }
-    if (scope) {
-      return {
-        ruleId,
-        title: entry?.title ?? fallbackTitle,
-        status: "ready",
-        result: scope.result,
-        coverage: COVERAGE_KINDS[scope.coverage],
-        coverageReasons: scope.coverageReasons,
-        checkedAt: scope.checkedAt,
-        checkId: scope.checkId,
-      };
-    }
-    if (catalogState !== "ready") {
-      return {
-        ruleId,
-        title: entry?.title ?? fallbackTitle,
-        status: catalogState === "loading" ? "loading" : "unavailable",
-        result: null,
+  const fromCheck = (check: SupabaseCheckSummary, finishedAt: string, fallbackTitle: string): SupabaseTestRow => ({
+    ruleId: check.ruleId,
+    title: check.title || fallbackTitle,
+    result: check.outcome,
+    coverage: COVERAGE_KINDS[check.coverage],
+    coverageReasons: check.coverageReasons,
+    checkedAt: finishedAt,
+    checkId: check.checkId || null,
+  });
+
+  for (const known of SUPABASE_TESTS) {
+    seen.add(known.ruleId);
+    const check = byRule.get(known.ruleId);
+    if (check && run) {
+      rows.push(fromCheck(check, run.finishedAt, known.title));
+    } else {
+      rows.push({
+        ruleId: known.ruleId,
+        title: known.title,
+        result: "not_run",
         coverage: null,
         coverageReasons: [],
         checkedAt: null,
         checkId: null,
-      };
-    }
-    return {
-      ruleId,
-      title: entry?.title ?? fallbackTitle,
-      status: "ready",
-      result: "not_run",
-      coverage: null,
-      coverageReasons: [],
-      checkedAt: null,
-      checkId: null,
-    };
-  };
-
-  for (const known of SUPABASE_TESTS) {
-    seen.add(known.ruleId);
-    rows.push(toRow(known.ruleId, known.title));
-  }
-  for (const check of latestRun?.checks ?? []) {
-    if (!seen.has(check.ruleId)) {
-      seen.add(check.ruleId);
-      rows.push(toRow(check.ruleId, check.title));
+      });
     }
   }
-  for (const entry of entries ?? []) {
-    if (entry.provider === "supabase" && !seen.has(entry.ruleId)) {
-      seen.add(entry.ruleId);
-      rows.push(toRow(entry.ruleId, entry.title));
+  if (run) {
+    for (const check of run.checks) {
+      if (!seen.has(check.ruleId)) {
+        seen.add(check.ruleId);
+        rows.push(fromCheck(check, run.finishedAt, check.ruleId));
+      }
     }
   }
   return rows;
 }
 
 /**
- * The one notice the page shows, the most pressing first: a refresh or catalog failure that left
- * earlier results on screen, a disconnected connection, a run that read nothing, then permissions
+ * The one notice the page shows, the most pressing first: a refresh failure that left earlier
+ * results on screen, a disconnected connection, a run that read nothing, then permissions
  * Supabase did not grant.
  */
-function PageNotice({ connection, dataFailure }: {
+function PageNotice({ connection, refreshFailure }: {
   connection: Connection;
-  dataFailure: DataFailure | null;
+  refreshFailure: { loadedAt: string | null; retry: () => void } | null;
 }) {
   const run = connection.latestRun;
   const missingPermissions = connection.permissions
     .filter((item) => item.granted === false)
     .map((item) => item.permission);
 
-  if (dataFailure) {
-    if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
-      return (
-        <Banner
-          status="error"
-          role="alert"
-          title="Supabase data could not be refreshed and the tests catalog could not be loaded"
-          description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
-        />
-      );
-    }
-    if (dataFailure.connectionRefetchFailed && dataFailure.testsRefetchFailed) {
-      const loadedAt = dataFailure.connectionLoadedAt ?? dataFailure.testsLoadedAt;
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title="Supabase data and the tests catalog could not be refreshed"
-          description={loadedAt ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</> : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
-        />
-      );
-    }
-    if (dataFailure.connectionRefetchFailed) {
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title="Supabase data could not be refreshed"
-          description={dataFailure.connectionLoadedAt
-            ? <>Showing results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
-        />
-      );
-    }
-    if (dataFailure.testsRefetchFailed) {
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title="The tests catalog could not be refreshed"
-          description={dataFailure.testsLoadedAt
-            ? <>Showing test results loaded at <DateText value={dataFailure.testsLoadedAt} withTime />.</>
-            : "Try again."}
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
-        />
-      );
-    }
-    if (dataFailure.testsLoadFailed) {
-      return (
-        <Banner
-          status="error"
-          role="alert"
-          title="The tests catalog could not be loaded"
-          description="Catalog metadata for Supabase tests could not be loaded. Try again."
-          endContent={<Button label="Retry" onClick={dataFailure.retry} />}
-        />
-      );
-    }
+  if (refreshFailure) {
+    return (
+      <Banner
+        status="warning"
+        role="status"
+        title="Supabase data could not be refreshed"
+        description={refreshFailure.loadedAt
+          ? <>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>
+          : "Try again."}
+        endContent={<Button label="Retry" onClick={refreshFailure.retry} />}
+      />
+    );
   }
   if (connection.disconnected) {
     return (
@@ -347,48 +235,32 @@ function PageNotice({ connection, dataFailure }: {
 }
 
 function SupabaseTestsTable({ rows, running }: { rows: readonly SupabaseTestRow[]; running: boolean }) {
-  const resultCell = (row: SupabaseTestRow) => {
-    if (row.status === "loading") {
-      return <EntryPendingSkeleton label="" />;
-    }
-    if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">Not available</Text>;
-    }
-    return (
-      <TightStack>
-        <CheckResultBadge result={row.result} />
-        {row.coverage && (
-          <CoverageText
-            coverage={row.coverage}
-            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
-          />
-        )}
-      </TightStack>
-    );
-  };
-  const checkedTime = (row: SupabaseTestRow) => (
-    row.status !== "ready"
-      ? null
-      : row.checkedAt
-        ? <DateText value={row.checkedAt} withTime />
-        : running
-          ? <LifecycleText kind="connector_run" state="running" />
-          : null
+  const resultCell = (row: SupabaseTestRow) => (
+    <TightStack>
+      <CheckResultBadge result={row.result} />
+      {row.coverage && (
+        <CoverageText
+          coverage={row.coverage}
+          detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons) : undefined}
+        />
+      )}
+    </TightStack>
   );
-  const checkedCell = (row: SupabaseTestRow) => {
-    if (row.status === "loading") {
-      return <EntryPendingSkeleton label="" />;
-    }
-    if (row.status === "unavailable") {
-      return <Text color="secondary">Not available</Text>;
-    }
-    return row.checkedAt ? (
+  const checkedTime = (row: SupabaseTestRow) => (
+    row.checkedAt
+      ? <DateText value={row.checkedAt} withTime />
+      : running
+        ? <LifecycleText kind="connector_run" state="running" />
+        : null
+  );
+  const checkedCell = (row: SupabaseTestRow) => (
+    row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
         {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
-  };
+    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+  );
   const narrowColumns: TableColumn<SupabaseTestRow>[] = [{
     key: "test",
     header: "Test",
@@ -445,30 +317,17 @@ export default function SupabaseConnection({ access }: {
   const load: Load = query.data
     ? { kind: "ready", connection: query.data }
     : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
-  const configured = load.kind === "ready" && load.connection.configured;
-  const testsQuery = useQuery(supabaseTestsQuery(access, configured));
-  const catalogState: CatalogLoadState = testsQuery.data
-    ? "ready"
-    : testsQuery.isError && !testsQuery.isFetching ? "error" : "loading";
-  const { isError: connectionErrored, refetch: refetchConnection } = query;
-  const { isError: testsErrored, refetch: refetchTests } = testsQuery;
-  const retryFailed = useCallback(() => {
-    if (connectionErrored) void refetchConnection();
-    if (testsErrored) void refetchTests();
-  }, [connectionErrored, refetchConnection, testsErrored, refetchTests]);
 
   /** A started run and a saved schedule return the connection; it replaces the cached one. */
   const setConnection = useCallback(
     (connection: Connection) => {
       queryClient.setQueryData(supabaseConnectionKeys.connection(access), connection);
-      void queryClient.invalidateQueries({ queryKey: supabaseConnectionKeys.tests(access), exact: true });
     },
     [access, queryClient],
   );
   const refresh = useCallback(
     () => {
       void queryClient.invalidateQueries({ queryKey: supabaseConnectionKeys.connection(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: supabaseConnectionKeys.tests(access), exact: true });
     },
     [access, queryClient],
   );
@@ -574,9 +433,9 @@ export default function SupabaseConnection({ access }: {
 
   const testRows = useMemo(
     () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
+      ? buildTestRows(load.connection.latestRun)
       : []),
-    [load, testsQuery.data, catalogState],
+    [load],
   );
 
   if (load.kind === "loading") return <WorkspacePending view="supabase" />;
@@ -660,17 +519,10 @@ export default function SupabaseConnection({ access }: {
   );
 
   const run = connection.latestRun;
-  const connectionRefetchFailed = query.isRefetchError;
-  const testsRefetchFailed = testsQuery.isRefetchError;
-  const testsLoadFailed = catalogState === "error";
-  const dataFailure: DataFailure | null = connectionRefetchFailed || testsRefetchFailed || testsLoadFailed
+  const refreshFailure = query.isRefetchError
     ? {
-      connectionRefetchFailed,
-      connectionLoadedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null,
-      testsLoadFailed,
-      testsRefetchFailed,
-      testsLoadedAt: testsQuery.dataUpdatedAt > 0 ? new Date(testsQuery.dataUpdatedAt).toISOString() : null,
-      retry: retryFailed,
+      loadedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null,
+      retry: refresh,
     }
     : null;
 
@@ -729,7 +581,7 @@ export default function SupabaseConnection({ access }: {
       mark={SUPABASE_MARK}
       status={<ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />}
       actions={headerActions}
-      notice={<PageNotice connection={connection} dataFailure={dataFailure} />}
+      notice={<PageNotice connection={connection} refreshFailure={refreshFailure} />}
       facts={facts}
       overlays={overlays}
     >

@@ -2,8 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { SupabaseCheckSummary, SupabaseConnection, SupabaseRun } from "../src/supabase-connection/transport";
+import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 type TestCatalog = components["schemas"]["TestCatalog"];
 type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
@@ -151,7 +152,7 @@ function connection(overrides: Partial<SupabaseConnection> = {}, missing: string
 
 function catalogEntry(
   check: SupabaseCheckSummary,
-  withScope: boolean,
+  targetId: string,
 ): TestCatalogEntry {
   return {
     ruleId: check.ruleId,
@@ -171,27 +172,27 @@ function catalogEntry(
       insufficientWhen: "Data could not be read in full.",
     }],
     connectorHealth: "verified",
-    state: withScope ? "run" : "never_run",
-    scopes: withScope ? [{
-      targetId: "northwind-org",
-      targetName: "northwind-org",
+    state: "run",
+    scopes: [{
+      targetId,
+      targetName: targetId,
       result: check.outcome,
       ruleVersion: `${check.ruleId}@1`,
       versionKnown: true,
-      checkId: check.checkId,
+      checkId: `old-${check.checkId}`,
       checkedAt: finishedAt,
       coverage: check.coverage,
       coverageReasons: check.coverageReasons,
       runReason: null,
       lastCompleteRunAt: check.coverage === "complete" ? finishedAt : null,
-    }] : [],
+    }],
   };
 }
 
-function defaultCatalog(access: WorkspaceAccess = operator, withScopes = true): TestCatalog {
+function defaultCatalog(access: WorkspaceAccess = operator, targetId = "northwind-org"): TestCatalog {
   return {
     access,
-    entries: defaultChecks.map((check) => catalogEntry(check, withScopes)),
+    entries: defaultChecks.map((check) => catalogEntry(check, targetId)),
     unknown: [],
   };
 }
@@ -222,19 +223,30 @@ function inventoryItem(collection: "connected" | "disconnected") {
   };
 }
 
-async function mockSession(page: Page, access: WorkspaceAccess, withCatalog = true) {
+async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
-  if (access.role === "operator" && withCatalog) {
-    await page.route(catalogPath, (route) => route.fulfill({ json: defaultCatalog(access) }));
-  }
+}
+
+async function expectAccessible(page: Page) {
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
+  expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const { content, viewport } = await page.evaluate(() => ({
+    content: document.documentElement.scrollWidth,
+    viewport: document.documentElement.clientWidth,
+  }));
+  expect(content).toBeLessThanOrEqual(viewport);
 }
 
 function testRow(page: Page, title: string) {
   return page.getByRole("table", { name: "Supabase tests" }).getByRole("row").filter({ hasText: title });
 }
 
-test("configured Supabase view shows org facts, all 11 test results with links, and read-only permissions", async ({ page }) => {
+test("configured Supabase view shows org facts, all 11 test results with links, and read-only permissions", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.goto("/supabase");
@@ -263,10 +275,13 @@ test("configured Supabase view shows org facts, all 11 test results with links, 
   const accessList = page.getByRole("list", { name: "Supabase access" });
   await expect(accessList.getByRole("listitem")).toHaveCount(permissions.length);
   await expect(accessList.getByRole("listitem").filter({ hasText: "organization_admin_read" })).toContainText("Granted");
+
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
 });
 
-test("unconfigured server renders NotSetUp without actions or catalog fetch", async ({ page }) => {
-  await mockSession(page, operator, false);
+test("unconfigured server renders NotSetUp without actions or catalog fetch", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, operator);
   let catalogReads = 0;
   await page.route(catalogPath, (route) => {
     catalogReads += 1;
@@ -292,11 +307,12 @@ test("unconfigured server renders NotSetUp without actions or catalog fetch", as
   await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   expect(catalogReads).toBe(0);
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
 });
 
 test("Run now posts the signed-in member and shows the run in progress", async ({ page }) => {
-  await mockSession(page, operator, false);
-  await page.route(catalogPath, (route) => route.fulfill({ json: defaultCatalog(operator, false) }));
+  await mockSession(page, operator);
   const posts: unknown[] = [];
   let current = connection({ latestRun: null, health: "configured" });
   await page.route(path, (route) => route.fulfill({ json: current }));
@@ -338,16 +354,23 @@ test("Run again handles 409 conflict codes and 404 without leaking API error cod
     const readsBefore = connectionReads;
     runResponse = { status: 409, code };
     await runButton.click();
-    await expect(notifications(page)).not.toBeEmpty();
-    await expect(page.getByText(code)).toHaveCount(0);
+    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" }), code).toHaveCount(1);
+    await expect.poll(async () => (await notifications(page).innerText()).trim(), { message: code }).not.toBe("");
+    await expect(page.getByText(code), code).toHaveCount(0);
     await expect.poll(() => connectionReads).toBeGreaterThan(readsBefore);
+    await dismissToasts(page);
   }
 
+  const readsBefore404 = connectionReads;
   runResponse = { status: 404, code: "not_found" };
   current = connection({ configured: false, target: null, health: "not_configured", schedule: null, nextRunAt: null, latestRun: null });
   await runButton.click();
-  await expect(page.getByText("not_found")).toHaveCount(0);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" }), "not_found").toHaveCount(1);
+  await expect.poll(async () => (await notifications(page).innerText()).trim(), { message: "not_found" }).not.toBe("");
+  await expect(page.getByText("not_found"), "not_found").toHaveCount(0);
+  await expect.poll(() => connectionReads).toBeGreaterThan(readsBefore404);
   await expectNotSetUp(page.getByRole("group", { name: "Supabase" }), { isOperator: true });
+  await dismissToasts(page);
 });
 
 test("schedule enables, edits, disables with expected payloads and surfaces 409 errors in dialog", async ({ page }) => {
@@ -501,7 +524,6 @@ test("reviewers are blocked before any Supabase request, and 401/403 on mutation
     session ? route.fulfill({ json: session }) : route.fulfill({ status: 401, json: { error: "unauthorized" } })
   ));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
-  await page.route(catalogPath, (route) => route.fulfill({ json: defaultCatalog(operator) }));
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route(`${path}/runs`, (route) => {
     session = null;
@@ -518,7 +540,6 @@ test("reviewers are blocked before any Supabase request, and 401/403 on mutation
   session = operator;
   await page.route("**/api/session", (route) => route.fulfill({ json: session ?? reviewer }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
-  await page.route(catalogPath, (route) => route.fulfill({ json: defaultCatalog(operator) }));
   await page.route(path, (route) => route.fulfill({ json: connection() }));
   await page.route(`${path}/runs`, (route) => {
     session = reviewer;
@@ -531,12 +552,14 @@ test("reviewers are blocked before any Supabase request, and 401/403 on mutation
   await expect(page.getByRole("region", { name: "Tests" })).toHaveCount(0);
 });
 
-test("load failures, malformed payloads, and catalog failures surface Retry and recover", async ({ page }) => {
+test("load failures, malformed payloads, and refresh failures surface Retry and recover", async ({ page }) => {
   await mockSession(page, operator);
   let failing = true;
-  await page.route(path, (route) => (
-    failing ? route.fulfill({ status: 500, json: { error: "internal" } }) : route.fulfill({ json: connection() })
-  ));
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return failing ? route.fulfill({ status: 500, json: { error: "internal" } }) : route.fulfill({ json: connection() });
+  });
   await page.goto("/supabase");
   const loadError = page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "Could not load the Supabase connection" }) });
   await expect(loadError).toBeVisible();
@@ -544,6 +567,18 @@ test("load failures, malformed payloads, and catalog failures surface Retry and 
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(loadError).toHaveCount(0);
+
+  // Refresh failure keeps loaded results visible and Retry reloads cleanly.
+  failing = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  const refreshWarning = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(refreshWarning).toBeVisible();
+  await expect(testRow(page, "Supabase organization Owners and Administrators have MFA enabled")).toBeVisible();
+  failing = false;
+  const beforeRetry = reads;
+  await refreshWarning.getByRole("button", { name: "Retry" }).click();
+  await expect(refreshWarning).toHaveCount(0);
+  expect(reads).toBeGreaterThan(beforeRetry);
 
   const latest = run();
   const malformed: [string, unknown][] = [
@@ -560,23 +595,49 @@ test("load failures, malformed payloads, and catalog failures surface Retry and 
     await page.goto("/supabase");
     await expect(loadError, label).toBeVisible();
   }
+});
 
-  // Catalog load failure while connection has no runs never flashes false Not run and recovers on Retry.
-  answer = connection({ latestRun: null, health: "configured" });
-  let failCatalog = true;
+test("repointed organization with no run shows Not run instead of another organization's catalog results, and catalog outages do not mask notices", async ({ page }) => {
+  await mockSession(page, operator);
   let catalogReads = 0;
-  await page.unroute(catalogPath);
+  let catalogFailure = false;
+  let current = connection({
+    target: "org-new",
+    health: "configured",
+    latestRun: null,
+    permissions: permissions.map(([permission, purpose]) => ({ permission, purpose, granted: null })),
+  });
+  await page.route(path, (route) => route.fulfill({ json: current }));
   await page.route(catalogPath, (route) => {
     catalogReads += 1;
-    return failCatalog
-      ? route.fulfill({ status: 500, json: { error: "internal" } })
-      : route.fulfill({ json: defaultCatalog(operator) });
+    if (catalogFailure) {
+      return route.fulfill({ status: 503, json: { error: "service_unavailable" } });
+    }
+    return route.fulfill({ json: defaultCatalog(operator, "org-old") });
+  });
+
+  await page.goto("/supabase");
+  const facts = page.getByRole("region", { name: "Connection" });
+  await expect(facts).toContainText("org-new");
+  await expect(facts).toContainText("No run yet");
+  await expect(page.getByRole("button", { name: "Run now" })).toBeVisible();
+  const firstRow = testRow(page, "Supabase organization Owners and Administrators have MFA enabled");
+  await expect(firstRow).toContainText("Not run");
+  await expect(firstRow).not.toContainText("Passed");
+  await expect(page.getByRole("table", { name: "Supabase tests" }).getByRole("link", { name: "Open check" })).toHaveCount(0);
+  expect(catalogReads).toBe(0);
+
+  catalogFailure = true;
+  current = connection({
+    target: "org-new",
+    disconnected: true,
+    nextRunAt: null,
+    latestRun: null,
+    permissions: permissions.map(([permission, purpose]) => ({ permission, purpose, granted: null })),
   });
   await page.goto("/supabase");
-  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
-  await expect(testRow(page, "Supabase organization Owners and Administrators have MFA enabled")).not.toContainText("Not run");
-  failCatalog = false;
-  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
-  await expect.poll(() => catalogReads).toBe(2);
-  await expect(testRow(page, "Supabase organization Owners and Administrators have MFA enabled")).toContainText("Passed");
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: /Supabase is disconnected/i })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(testRow(page, "Supabase organization Owners and Administrators have MFA enabled")).toContainText("Not run");
+  expect(catalogReads).toBe(0);
 });

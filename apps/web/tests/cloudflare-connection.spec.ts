@@ -107,8 +107,9 @@ function connection(
 function catalogEntry(
   ruleId: string,
   title: string,
-  scope?: { result: "passed" | "failed" | "insufficient_evidence" | "not_applicable"; checkId: string; checkedAt: string },
+  scope?: { targetId?: string; result: "passed" | "failed" | "insufficient_evidence" | "not_applicable"; checkId: string; checkedAt: string },
 ): TestCatalogEntry {
+  const scopeTarget = scope?.targetId ?? accountId;
   return {
     ruleId,
     title,
@@ -129,8 +130,8 @@ function catalogEntry(
     connectorHealth: "configured",
     state: scope ? "run" : "never_run",
     scopes: scope ? [{
-      targetId: accountId,
-      targetName: accountId,
+      targetId: scopeTarget,
+      targetName: scopeTarget,
       result: scope.result,
       ruleVersion: `${ruleId}@1`,
       versionKnown: true,
@@ -144,7 +145,7 @@ function catalogEntry(
   };
 }
 
-function defaultCatalog(access: WorkspaceAccess = operator, withScopes = true): TestCatalog {
+function defaultCatalog(access: WorkspaceAccess = operator, targetId = accountId): TestCatalog {
   const checks = new Map(defaultChecks().map((item) => [item.ruleId, item]));
   return {
     access,
@@ -153,7 +154,7 @@ function defaultCatalog(access: WorkspaceAccess = operator, withScopes = true): 
       return catalogEntry(
         ruleId,
         title,
-        withScopes ? { result: item.outcome, checkId: item.checkId, checkedAt: finishedAt } : undefined,
+        { targetId, result: item.outcome, checkId: `old-${item.checkId}`, checkedAt: finishedAt },
       );
     }),
     unknown: [],
@@ -186,12 +187,9 @@ function inventoryItem(collection: "connected" | "disconnected") {
   };
 }
 
-async function mockSession(page: Page, access: WorkspaceAccess, withCatalogScopes = true) {
+async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
-  if (access.role === "operator") {
-    await page.route(catalogPath, (route) => route.fulfill({ json: defaultCatalog(access, withCatalogScopes) }));
-  }
 }
 
 async function expectAccessible(page: Page) {
@@ -266,7 +264,7 @@ test("token failure shows an alert without exposing raw codes and leaves permiss
 });
 
 test("Run now posts the signed-in member and shows the run in progress", async ({ page }) => {
-  await mockSession(page, operator, false);
+  await mockSession(page, operator);
   const posts: unknown[] = [];
   let current = connection({ latestRun: null }, [], true);
   await page.route(path, (route) => route.fulfill({ json: current }));
@@ -461,71 +459,64 @@ test("load failure recovers on Retry and malformed payloads fail decoding cleanl
   }
 });
 
-test("test-catalog load and refresh failures surface without false Not run rows and recover on Retry", async ({ page }) => {
+test("repointed account with no run shows Not run instead of another account's catalog results, and catalog outages do not mask notices", async ({ page }) => {
   await mockSession(page, operator);
-  await page.route(path, (route) => route.fulfill({ json: connection({ latestRun: null }, [], true) }));
   let catalogReads = 0;
-  let releaseFirstRead: (() => void) | null = null;
-  let failCatalog = true;
-  await page.route(catalogPath, async (route) => {
+  let catalogFailure = false;
+  let current = connection({ target: "acc-new", latestRun: null }, [], true);
+  await page.route(path, (route) => route.fulfill({ json: current }));
+  await page.route(catalogPath, (route) => {
     catalogReads += 1;
-    if (catalogReads === 1) {
-      await new Promise<void>((resolve) => { releaseFirstRead = resolve; });
+    if (catalogFailure) {
+      return route.fulfill({ status: 503, json: { error: "service_unavailable" } });
     }
-    if (failCatalog) return route.fulfill({ status: 500, json: { error: "internal" } });
-    return route.fulfill({ json: defaultCatalog(operator) });
+    return route.fulfill({ json: defaultCatalog(operator, "acc-old") });
   });
 
   await page.goto("/cloudflare");
-  await expect(page.getByRole("region", { name: "Tests" })).toBeVisible();
-  await expect(testRow(page, "Cloudflare account enforces two-factor authentication")).not.toContainText("Not run");
+  const facts = page.getByRole("region", { name: "Connection" });
+  await expect(facts).toContainText("acc-new");
+  await expect(facts).toContainText("No run yet");
+  await expect(page.getByRole("button", { name: "Run now" })).toBeVisible();
+  const firstRow = testRow(page, "Cloudflare account enforces two-factor authentication");
+  await expect(firstRow).toContainText("Not run");
+  await expect(firstRow).not.toContainText("Passed");
+  await expect(page.getByRole("table", { name: "Cloudflare tests" }).getByRole("link", { name: "Open check" })).toHaveCount(0);
+  expect(catalogReads).toBe(0);
 
-  releaseFirstRead!();
-  const loadNotice = page.getByRole("main").getByRole("alert");
-  await expect(loadNotice).toBeVisible();
-  await expect(testRow(page, "Cloudflare account enforces two-factor authentication")).not.toContainText("Not run");
-
-  failCatalog = false;
-  await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
-  await expect.poll(() => catalogReads).toBe(2);
-  await expect(loadNotice).toHaveCount(0);
-  await expect(testRow(page, "Cloudflare account enforces two-factor authentication")).toContainText("Passed");
+  catalogFailure = true;
+  current = connection({ target: "acc-new", disconnected: true, nextRunAt: null, latestRun: null }, [], true);
+  await page.goto("/cloudflare");
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: /Cloudflare is disconnected/i })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(testRow(page, "Cloudflare account enforces two-factor authentication")).toContainText("Not run");
+  expect(catalogReads).toBe(0);
 });
 
-test("compares run and catalog timestamps numerically when choosing the latest check result", async ({ page }) => {
+test("refresh failure keeps loaded results visible and Retry reloads", async ({ page }) => {
   await mockSession(page, operator);
-  await page.route(path, (route) => route.fulfill({
-    json: connection({
-      latestRun: run({
-        finishedAt: "2026-12-07T09:00:00Z",
-        checks: [
-          checkSummary(
-            "cloudflare-account-2fa-enforced",
-            "Cloudflare account enforces two-factor authentication",
-            "failed",
-          ),
-        ],
-      }),
-    }),
-  }));
-  await page.route(catalogPath, (route) => route.fulfill({
-    json: {
-      access: operator,
-      entries: [
-        catalogEntry(
-          "cloudflare-account-2fa-enforced",
-          "Cloudflare account enforces two-factor authentication",
-          { result: "passed", checkId: "check-newer-fractional", checkedAt: "2026-12-07T09:00:00.500Z" },
-        ),
-      ],
-      unknown: [],
-    } satisfies TestCatalog,
-  }));
-
+  let failing = false;
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return failing
+      ? route.fulfill({ status: 500, json: { error: "internal" } })
+      : route.fulfill({ json: connection() });
+  });
   await page.goto("/cloudflare");
-  const row = testRow(page, "Cloudflare account enforces two-factor authentication");
-  await expect(row).toContainText("Passed");
-  await expect(row.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-newer-fractional/);
+  await expect(testRow(page, "Cloudflare account enforces two-factor authentication")).toBeVisible();
+
+  failing = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  const notice = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(notice).toBeVisible();
+  await expect(testRow(page, "Cloudflare account enforces two-factor authentication")).toBeVisible();
+
+  failing = false;
+  const before = reads;
+  await notice.getByRole("button", { name: "Retry" }).click();
+  await expect(notice).toHaveCount(0);
+  expect(reads).toBeGreaterThan(before);
 });
 
 test("unconfigured server shows Not set up, no actions, and skips catalog read", { tag: "@matrix" }, async ({ page }) => {
