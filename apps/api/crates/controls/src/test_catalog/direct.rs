@@ -737,7 +737,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 80);
+        assert_eq!(count, 86);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twenty AWS, Google Cloud,
         // Azure and Microsoft Entra ID backup checks meet the ART-32 backup, protection and
@@ -971,8 +971,10 @@ mod tests {
             rule_set(&[
                 "aws-cloudtrail-all-regions",
                 "azure-activitylog-diagnostic-setting",
+                "azure-sql-auditing-enabled",
                 "aws-cloudwatch-app-control-event-logging",
                 "azure-monitor-dcr-windows-event-logging",
+                "google-cloud.audit-logs-data-access",
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
@@ -987,6 +989,7 @@ mod tests {
             rule_set(&[
                 "aws-backup-plan-coverage-and-jobs",
                 "google-cloud.backupdr-plan-coverage-and-jobs",
+                "google-cloud.sql-automated-backups",
                 "aws-backup-vault-access-controls",
                 "google-cloud.backupdr-vault-iam-controls",
                 "aws-backup-vault-lock-immutability",
@@ -1234,6 +1237,7 @@ mod tests {
             rule_set(&[
                 "aws-backup-plan-coverage-and-jobs",
                 "google-cloud.backupdr-plan-coverage-and-jobs",
+                "google-cloud.sql-automated-backups",
                 "aws-backup-restore-testing",
                 "google-cloud.backupdr-restore-operations",
                 "aws-backup-vault-access-controls",
@@ -1267,7 +1271,11 @@ mod tests {
                 .contains("RTS-1774-ART-35")
         );
 
-        let key_mgmt = rule_set(&["aws-kms-keys-not-public", "azure-keyvault-recoverable"]);
+        let key_mgmt = rule_set(&[
+            "aws-kms-keys-not-public",
+            "azure-keyvault-recoverable",
+            "google-cloud.kms-key-not-public",
+        ]);
         assert_eq!(rules_with("eu-dora", "RTS-1774-ART-7"), key_mgmt);
         let data_encryption: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.24")
             .difference(&key_mgmt)

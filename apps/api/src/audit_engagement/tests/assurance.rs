@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use open_compliance_core::scratch_database::ScratchDatabase;
+
 use super::*;
 use crate::handoff_package::{
     format::{HANDOFF_FILE, MANIFEST_FILE},
@@ -330,75 +332,59 @@ impl Workspace {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn an_engagement_recorded_before_types_exports_the_same_handoff_after_the_migration() {
-    let base = PgPool::connect(&std::env::var(DATABASE).unwrap())
+    let url = std::env::var(DATABASE).unwrap();
+    ScratchDatabase::run(&url, "oc_types_migration", |pool| async move {
+        let full = &open_compliance_migrations::MIGRATOR;
+        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        earlier.migrations = Cow::Owned(
+            full.migrations
+                .iter()
+                .filter(|migration| migration.version < 91)
+                .cloned()
+                .collect(),
+        );
+        earlier.run(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO workspaces (id) VALUES ('legacy');
+             INSERT INTO workspace_members (workspace_id, member_id, role) VALUES
+                 ('legacy', 'operator', 'operator'), ('legacy', 'auditor', 'reviewer');
+             INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name) VALUES
+                 ('legacy', 'operator', 'Priya Shah'), ('legacy', 'auditor', 'Daniel Okafor');
+             INSERT INTO audit_engagements
+                 (workspace_id, id, title, period_from, period_until, reviewer_member_id, created_by_member_id,
+                  request_id, request_digest, created_at, released_at, released_by_member_id,
+                  access_starts_on, access_ends_on)
+             VALUES ('legacy', 'legacy-audit', 'Northwind SOC 2 fieldwork', '2025-01-01', '2025-07-01', 'auditor',
+                     'operator', 'one', decode(repeat('00', 32), 'hex'), '2025-07-02T09:00:00Z',
+                     '2025-07-02T09:30:00Z', 'operator', '2025-07-02', '2999-12-31');
+             INSERT INTO audit_engagement_reviewers
+                 (workspace_id, engagement_id, member_id, lead, invited_by_member_id, invited_at)
+             VALUES ('legacy', 'legacy-audit', 'auditor', true, 'operator', '2025-07-02T09:00:00Z');",
+        )
+        .execute(&pool)
         .await
         .unwrap();
-    let name: String = format!("oc_types_migration_{}", access::random_token().unwrap())
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-        .take(48)
-        .collect();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&base)
-        .await
-        .unwrap();
-    let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
-        .await
-        .unwrap();
-    let full = &open_compliance_migrations::MIGRATOR;
-    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
-    earlier.migrations = Cow::Owned(
-        full.migrations
-            .iter()
-            .filter(|migration| migration.version < 91)
-            .cloned()
-            .collect(),
-    );
-    earlier.run(&pool).await.unwrap();
-    sqlx::raw_sql(
-        "INSERT INTO workspaces (id) VALUES ('legacy');
-         INSERT INTO workspace_members (workspace_id, member_id, role) VALUES
-             ('legacy', 'operator', 'operator'), ('legacy', 'auditor', 'reviewer');
-         INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name) VALUES
-             ('legacy', 'operator', 'Priya Shah'), ('legacy', 'auditor', 'Daniel Okafor');
-         INSERT INTO audit_engagements
-             (workspace_id, id, title, period_from, period_until, reviewer_member_id, created_by_member_id,
-              request_id, request_digest, created_at, released_at, released_by_member_id,
-              access_starts_on, access_ends_on)
-         VALUES ('legacy', 'legacy-audit', 'Northwind SOC 2 fieldwork', '2025-01-01', '2025-07-01', 'auditor',
-                 'operator', 'one', decode(repeat('00', 32), 'hex'), '2025-07-02T09:00:00Z',
-                 '2025-07-02T09:30:00Z', 'operator', '2025-07-02', '2999-12-31');
-         INSERT INTO audit_engagement_reviewers
-             (workspace_id, engagement_id, member_id, lead, invited_by_member_id, invited_at)
-         VALUES ('legacy', 'legacy-audit', 'auditor', true, 'operator', '2025-07-02T09:00:00Z');",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    full.run(&pool).await.unwrap();
-    let app = signed_app(state(&pool), Path::new("unused"));
-    let operator = sign_in(&app, &pool, "legacy", "operator", Role::Operator, None).await;
-    let exported = handoff_bytes(&app, &operator, "legacy", "operator", "legacy-audit").await;
-    assert_eq!(
-        String::from_utf8(exported).unwrap(),
-        LEGACY_HANDOFF,
-        "the export of an engagement recorded before types changed"
-    );
-    let (status, detail) = call(
-        &app,
-        &format!("{ENGAGEMENTS}/legacy-audit"),
-        &operator,
-        None,
-    )
+        full.run(&pool).await.unwrap();
+        let app = signed_app(state(&pool), Path::new("unused"));
+        let operator = sign_in(&app, &pool, "legacy", "operator", Role::Operator, None).await;
+        let exported = handoff_bytes(&app, &operator, "legacy", "operator", "legacy-audit").await;
+        assert_eq!(
+            String::from_utf8(exported).unwrap(),
+            LEGACY_HANDOFF,
+            "the export of an engagement recorded before types changed"
+        );
+        let (status, detail) = call(
+            &app,
+            &format!("{ENGAGEMENTS}/legacy-audit"),
+            &operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["engagement"].get("assuranceType"), None);
+        assert_eq!(detail["engagement"]["lifecycle"], "fieldwork");
+    })
     .await;
-    assert_eq!(status, StatusCode::OK, "{detail}");
-    assert_eq!(detail["engagement"].get("assuranceType"), None);
-    assert_eq!(detail["engagement"]["lifecycle"], "fieldwork");
-    pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
-        .execute(&base)
-        .await
-        .unwrap();
 }
 
 /// handoff.json of the legacy engagement as the release before types exported it.

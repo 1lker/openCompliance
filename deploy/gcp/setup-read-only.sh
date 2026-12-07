@@ -30,6 +30,10 @@ PREDEFINED_ROLES=(
   roles/cloudfunctions.viewer
   roles/appengine.appViewer
   roles/container.clusterViewer
+  # Grants bigquery.datasets.get (not in roles/iam.securityReviewer) so
+  # google-cloud.bq-dataset-not-public can inspect BigQuery dataset metadata and ACLs
+  # without reading table data.
+  roles/bigquery.metadataViewer
 )
 
 # Exact remaining metadata list permissions where no non-data predefined viewer role fits:
@@ -52,10 +56,12 @@ CUSTOM_PERMISSIONS=(
 )
 
 TOKEN_ROLE="roles/iam.serviceAccountTokenCreator"
-# Base APIs the connector calls. Workload and paid APIs (Compute Engine, App Engine,
-# Cloud Functions, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner)
-# are left as they are: enabling Compute Engine creates the default network in a project that
-# has none, and enabling paid services can incur charges.
+# Base APIs the connector calls, including the four APIs required by the critical exposure tests
+# (Cloud Run Admin, Cloud Functions, Cloud KMS, and BigQuery) in every project read so those tests
+# do not report insufficient evidence. Workload and paid APIs (Compute Engine, App Engine, GKE,
+# OS Config, Backup and DR, Security Command Center, Web Security Scanner) are left as they are:
+# enabling Compute Engine creates the default network in a project that has none, and enabling
+# paid services can incur charges.
 APIS=(
   iamcredentials.googleapis.com
   iam.googleapis.com
@@ -64,12 +70,32 @@ APIS=(
   storage.googleapis.com
   sqladmin.googleapis.com
   logging.googleapis.com
+  # Cloud Run Admin API: needed by google-cloud.run-no-public-invoker and to inspect the backing
+  # Cloud Run services of 2nd gen Cloud Functions (google-cloud.functions-no-public-invoker).
+  run.googleapis.com
+  # Cloud Functions API: needed by google-cloud.functions-no-public-invoker (and
+  # google-cloud.unsupported-online-service-runtimes).
+  cloudfunctions.googleapis.com
+  # Cloud KMS API: needed by google-cloud.kms-key-not-public to inspect key ring and key IAM policies.
+  cloudkms.googleapis.com
+  # BigQuery API: needed by google-cloud.bq-dataset-not-public to list datasets and read dataset ACLs.
+  bigquery.googleapis.com
 )
 PROJECT_APIS=(
   serviceusage.googleapis.com
   storage.googleapis.com
   sqladmin.googleapis.com
   logging.googleapis.com
+  # Cloud Run Admin API: needed by google-cloud.run-no-public-invoker and to inspect the backing
+  # Cloud Run services of 2nd gen Cloud Functions (google-cloud.functions-no-public-invoker).
+  run.googleapis.com
+  # Cloud Functions API: needed by google-cloud.functions-no-public-invoker (and
+  # google-cloud.unsupported-online-service-runtimes).
+  cloudfunctions.googleapis.com
+  # Cloud KMS API: needed by google-cloud.kms-key-not-public to inspect key ring and key IAM policies.
+  cloudkms.googleapis.com
+  # BigQuery API: needed by google-cloud.bq-dataset-not-public to list datasets and read dataset ACLs.
+  bigquery.googleapis.com
 )
 
 projects=""

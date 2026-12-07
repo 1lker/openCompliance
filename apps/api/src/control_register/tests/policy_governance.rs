@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use open_compliance_core::scratch_database::ScratchDatabase;
+
 use super::*;
 
 const POLICIES: &str = "/api/program/policies";
@@ -527,84 +529,63 @@ async fn policies_become_due_the_day_after_their_review_date_and_reviews_add_no_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn published_policies_from_before_governance_become_in_force_without_approval_data() {
-    let base = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    let name = format!(
-        "oc_policy_migration_{}",
-        access::random_token().unwrap().to_lowercase()
-    );
-    let name: String = name
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-        .take(48)
-        .collect();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&base)
-        .await
-        .unwrap();
-    let options = base.connect_options().as_ref().clone().database(&name);
-    let pool = PgPool::connect_with(options).await.unwrap();
-    let full = &open_compliance_migrations::MIGRATOR;
-    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
-    earlier.migrations = Cow::Owned(
-        full.migrations
-            .iter()
-            .filter(|migration| migration.version < 55)
-            .cloned()
-            .collect(),
-    );
-    earlier.run(&pool).await.unwrap();
-    sqlx::raw_sql(
-        "INSERT INTO workspaces (id) VALUES ('legacy');
-         INSERT INTO workspace_members (workspace_id,member_id,role) VALUES ('legacy','staff','participant');
-         INSERT INTO program_policies (workspace_id,created_by_member_id,request_id) VALUES ('legacy','writer','legacy-policy');
-         INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id)
-             SELECT 'legacy',id,1,'Legacy policy','Legacy text','writer' FROM program_policies WHERE workspace_id='legacy';
-         INSERT INTO program_policy_reviews (workspace_id,policy_id,revision,decision,reason,reviewed_by_member_id,request_id,reviewed_at)
-             SELECT 'legacy',id,1,'approved','Approved','writer','review',statement_timestamp() - interval '40 days'
-             FROM program_policies WHERE workspace_id='legacy';
-         INSERT INTO program_policy_publications (workspace_id,policy_id,revision,published_by_member_id,request_id,published_at)
-             SELECT 'legacy',id,1,'writer','publish',statement_timestamp() - interval '40 days'
-             FROM program_policies WHERE workspace_id='legacy';
-         INSERT INTO policy_acknowledgement_assignments
-             (workspace_id,policy_id,revision,recipient_member_id,revision_digest,assigned_by_member_id,request_id)
-             SELECT 'legacy',id,1,'staff','sha256:' || repeat('0',64),'writer','grant' FROM program_policies WHERE workspace_id='legacy';",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    full.run(&pool).await.unwrap();
-    let row: (String, String, bool, bool, String, i64) = sqlx::query_as(
-        "SELECT lifecycle.state::text,policy.owner_member_id,publication.approval_recorded,
-                publication.effective_from=((statement_timestamp() - interval '40 days') AT TIME ZONE 'UTC')::date,
-                (SELECT in_force_revision::text FROM program_policy_review_schedule WHERE workspace_id='legacy'),
-                (SELECT count(*) FROM policy_acknowledgement_assignments WHERE workspace_id='legacy' AND revision=1)
-         FROM program_policy_revision_lifecycle lifecycle
-         JOIN program_policies policy ON (policy.workspace_id,policy.id)=(lifecycle.workspace_id,lifecycle.policy_id)
-         JOIN program_policy_publications publication
-             ON (publication.workspace_id,publication.policy_id,publication.revision)=(lifecycle.workspace_id,lifecycle.policy_id,lifecycle.revision)
-         WHERE lifecycle.workspace_id='legacy'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        row,
-        (
-            "in_force".to_owned(),
-            "writer".to_owned(),
-            false,
-            true,
-            "1".to_owned(),
-            1
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_policy_migration", |pool| async move {
+        let full = &open_compliance_migrations::MIGRATOR;
+        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        earlier.migrations = Cow::Owned(
+            full.migrations
+                .iter()
+                .filter(|migration| migration.version < 55)
+                .cloned()
+                .collect(),
+        );
+        earlier.run(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO workspaces (id) VALUES ('legacy');
+             INSERT INTO workspace_members (workspace_id,member_id,role) VALUES ('legacy','staff','participant');
+             INSERT INTO program_policies (workspace_id,created_by_member_id,request_id) VALUES ('legacy','writer','legacy-policy');
+             INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id)
+                 SELECT 'legacy',id,1,'Legacy policy','Legacy text','writer' FROM program_policies WHERE workspace_id='legacy';
+             INSERT INTO program_policy_reviews (workspace_id,policy_id,revision,decision,reason,reviewed_by_member_id,request_id,reviewed_at)
+                 SELECT 'legacy',id,1,'approved','Approved','writer','review',statement_timestamp() - interval '40 days'
+                 FROM program_policies WHERE workspace_id='legacy';
+             INSERT INTO program_policy_publications (workspace_id,policy_id,revision,published_by_member_id,request_id,published_at)
+                 SELECT 'legacy',id,1,'writer','publish',statement_timestamp() - interval '40 days'
+                 FROM program_policies WHERE workspace_id='legacy';
+             INSERT INTO policy_acknowledgement_assignments
+                 (workspace_id,policy_id,revision,recipient_member_id,revision_digest,assigned_by_member_id,request_id)
+                 SELECT 'legacy',id,1,'staff','sha256:' || repeat('0',64),'writer','grant' FROM program_policies WHERE workspace_id='legacy';",
         )
-    );
-    pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name}"))
-        .execute(&base)
+        .execute(&pool)
         .await
         .unwrap();
+        full.run(&pool).await.unwrap();
+        let row: (String, String, bool, bool, String, i64) = sqlx::query_as(
+            "SELECT lifecycle.state::text,policy.owner_member_id,publication.approval_recorded,
+                    publication.effective_from=((statement_timestamp() - interval '40 days') AT TIME ZONE 'UTC')::date,
+                    (SELECT in_force_revision::text FROM program_policy_review_schedule WHERE workspace_id='legacy'),
+                    (SELECT count(*) FROM policy_acknowledgement_assignments WHERE workspace_id='legacy' AND revision=1)
+             FROM program_policy_revision_lifecycle lifecycle
+             JOIN program_policies policy ON (policy.workspace_id,policy.id)=(lifecycle.workspace_id,lifecycle.policy_id)
+             JOIN program_policy_publications publication
+                 ON (publication.workspace_id,publication.policy_id,publication.revision)=(lifecycle.workspace_id,lifecycle.policy_id,lifecycle.revision)
+             WHERE lifecycle.workspace_id='legacy'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            row,
+            (
+                "in_force".to_owned(),
+                "writer".to_owned(),
+                false,
+                true,
+                "1".to_owned(),
+                1
+            )
+        );
+    })
+    .await;
 }
