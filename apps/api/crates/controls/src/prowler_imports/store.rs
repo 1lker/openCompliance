@@ -20,6 +20,7 @@ use super::{
         ProwlerScopeAssessmentView, ScopeItemKind, ScopeVerdict, SuggestionDecisionAction,
         SuggestionStatus, UpdateProwlerImportSettingsRequest,
     },
+    versions,
 };
 use crate::{
     AppError, ErrorCode,
@@ -251,7 +252,7 @@ pub async fn update_settings(
     let expected_regions = parser::normalize_scope_items(input.expected_regions);
     if !expected_regions
         .iter()
-        .all(|item| parser::valid_aws_region(item))
+        .all(|item| versions::is_documented_aws_region(item))
     {
         return Err(invalid());
     }
@@ -284,13 +285,17 @@ pub async fn update_settings(
     .map_err(errors::database_unavailable)?
     .flatten();
 
-    let has_scans = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM prowler_scan_imports WHERE workspace_id = $1)",
+    let locked_scan_account = sqlx::query_scalar::<_, String>(
+        "SELECT account_id FROM prowler_scan_imports
+         WHERE workspace_id = $1
+         ORDER BY id ASC
+         LIMIT 1",
     )
     .bind(&member.workspace_id)
-    .fetch_one(&mut *connection)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    let has_scans = locked_scan_account.is_some();
 
     let connector_account = aws_config
         .filter(|config| config.workspace() == member.workspace_id)
@@ -318,16 +323,19 @@ pub async fn update_settings(
             }
         }
     } else {
+        let locked_account = locked_scan_account
+            .as_deref()
+            .map(|scan_account| existing_declared.as_deref().unwrap_or(scan_account));
         match requested_account {
             None => existing_declared,
             Some(None) => {
-                if has_scans && existing_declared.is_some() {
+                if has_scans {
                     return Err(conflict(ErrorCode::ProwlerAccountLocked));
                 }
                 None
             }
             Some(Some(account)) => {
-                if has_scans && existing_declared.as_deref() != Some(account.as_str()) {
+                if locked_account.is_some_and(|locked| locked != account.as_str()) {
                     return Err(conflict(ErrorCode::ProwlerAccountLocked));
                 }
                 Some(account)
@@ -1755,22 +1763,28 @@ pub async fn read_control_prowler_findings(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let scope_assessments = if let Some(scan_id) = latest_scan_id {
-        load_scan_scope_assessments(
-            &mut *connection,
-            &member.workspace_id,
-            scan_id,
-            Some(&catalog_rule_ids),
-        )
-        .await?
-    } else {
-        synthesize_unscanned_control_scope(
-            &mut *connection,
-            &member.workspace_id,
-            &catalog_rule_ids,
-        )
-        .await?
-    };
+    let scope_assessments = load_control_live_scope_assessments(
+        &mut *connection,
+        &member.workspace_id,
+        &catalog_rule_ids,
+        latest_scan_id,
+    )
+    .await?;
+
+    let mut not_assessed_checks = Vec::new();
+    let mut not_assessed_check_regions = Vec::new();
+    let mut not_assessed_services = Vec::new();
+    for item in &scope_assessments {
+        if item.assessment_state != AssessmentState::NotAssessed {
+            continue;
+        }
+        match item.item_kind {
+            ScopeItemKind::Check => not_assessed_checks.push(item.item_key.clone()),
+            ScopeItemKind::CheckRegion => not_assessed_check_regions.push(item.item_key.clone()),
+            ScopeItemKind::Service => not_assessed_services.push(item.item_key.clone()),
+            ScopeItemKind::Region => {}
+        }
+    }
 
     let counts = sqlx::query_as::<_, ControlSummaryRow>(&format!(
         "WITH ranked AS (
@@ -1788,6 +1802,15 @@ pub async fn read_control_prowler_findings(
              FROM ranked f
              WHERE f.catalog_rule_id = ANY($2)
                AND f.scan_id = f.latest_scan_id
+               AND NOT (
+                   $3::bigint IS NOT NULL
+                   AND f.scan_id <> $3
+                   AND (
+                       f.prowler_check_id = ANY($4)
+                       OR (f.prowler_check_id || '@' || f.region) = ANY($5)
+                       OR f.service = ANY($6)
+                   )
+               )
          )
          SELECT count(*) FILTER (WHERE reported_verdict = 'pass') AS passing_count,
                 count(*) FILTER (WHERE reported_verdict = 'fail' AND NOT exception_active)
@@ -1800,6 +1823,10 @@ pub async fn read_control_prowler_findings(
     ))
     .bind(&member.workspace_id)
     .bind(&catalog_rule_ids)
+    .bind(latest_scan_id)
+    .bind(&not_assessed_checks)
+    .bind(&not_assessed_check_regions)
+    .bind(&not_assessed_services)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1835,6 +1862,19 @@ pub async fn read_control_prowler_findings(
                     ) AS latest_scan_id
              FROM prowler_scan_findings f
              WHERE f.workspace_id = $1
+         ),
+         effective AS (
+             SELECT f.*,
+                    (
+                        $4::bigint IS NOT NULL
+                        AND f.scan_id <> $4
+                        AND (
+                            f.prowler_check_id = ANY($5)
+                            OR (f.prowler_check_id || '@' || f.region) = ANY($6)
+                            OR f.service = ANY($7)
+                        )
+                    ) AS superseded_by_scope
+             FROM ranked f
          )
          SELECT f.id::text AS id,
                 f.scan_id::text AS scan_id,
@@ -1854,20 +1894,26 @@ pub async fn read_control_prowler_findings(
                 f.suppression_note,
                 f.reported_verdict,
                 {ACTIVE_EXCEPTION_SQL} AS exception_active,
-                (f.scan_id <> f.latest_scan_id) AS superseded,
-                CASE WHEN f.scan_id <> f.latest_scan_id THEN f.latest_scan_id::text END
-                    AS superseded_by_scan_id,
+                (f.scan_id <> f.latest_scan_id OR f.superseded_by_scope) AS superseded,
+                CASE
+                    WHEN f.superseded_by_scope THEN ($4::bigint)::text
+                    WHEN f.scan_id <> f.latest_scan_id THEN f.latest_scan_id::text
+                END AS superseded_by_scan_id,
                 f.check_id
-         FROM ranked f
+         FROM effective f
          WHERE f.catalog_rule_id = ANY($2)
-           AND ($3::boolean OR f.scan_id = f.latest_scan_id)
-           AND ($4::timestamptz IS NULL OR (f.observed_at, f.scan_id, f.id) < ($4, $5, $6))
+           AND ($3::boolean OR (f.scan_id = f.latest_scan_id AND NOT f.superseded_by_scope))
+           AND ($8::timestamptz IS NULL OR (f.observed_at, f.scan_id, f.id) < ($8, $9, $10))
          ORDER BY f.observed_at DESC, f.scan_id DESC, f.id DESC
-         LIMIT $7"
+         LIMIT $11"
     ))
     .bind(&member.workspace_id)
     .bind(&catalog_rule_ids)
     .bind(query.include_superseded)
+    .bind(latest_scan_id)
+    .bind(&not_assessed_checks)
+    .bind(&not_assessed_check_regions)
+    .bind(&not_assessed_services)
     .bind(cursor.map(|(observed_at, _, _)| observed_at))
     .bind(cursor.map(|(_, scan_id, _)| scan_id))
     .bind(cursor.map(|(_, _, id)| id))
@@ -1899,71 +1945,367 @@ pub async fn read_control_prowler_findings(
     })
 }
 
-async fn synthesize_unscanned_control_scope(
+const fn scope_kind_rank(kind: ScopeItemKind) -> u8 {
+    match kind {
+        ScopeItemKind::Check => 0,
+        ScopeItemKind::Region => 1,
+        ScopeItemKind::Service => 2,
+        ScopeItemKind::CheckRegion => 3,
+    }
+}
+
+fn not_assessed_view(
+    item_kind: ScopeItemKind,
+    item_key: String,
+    catalog_rule_id: Option<String>,
+) -> ProwlerScopeAssessmentView {
+    ProwlerScopeAssessmentView {
+        item_kind,
+        item_key,
+        catalog_rule_id,
+        assessment_state: AssessmentState::NotAssessed,
+        verdict: None,
+        effective_verdict: None,
+        finding_count: 0,
+        passed_count: 0,
+        failed_count: 0,
+        muted_count: 0,
+        excepted_count: 0,
+        insufficient_evidence_count: 0,
+    }
+}
+
+#[derive(FromRow)]
+struct LiveCheckRegionCountsRow {
+    prowler_check_id: String,
+    region: String,
+    finding_count: i32,
+    passed_count: i32,
+    failed_count: i32,
+    muted_count: i32,
+    insufficient_evidence_count: i32,
+    excepted_count: i32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct LiveScopeCounts {
+    finding_count: i32,
+    passed_count: i32,
+    failed_count: i32,
+    muted_count: i32,
+    insufficient_evidence_count: i32,
+    excepted_count: i32,
+}
+
+impl LiveScopeCounts {
+    fn add_row(&mut self, row: &LiveCheckRegionCountsRow) {
+        self.finding_count = self.finding_count.saturating_add(row.finding_count);
+        self.passed_count = self.passed_count.saturating_add(row.passed_count);
+        self.failed_count = self.failed_count.saturating_add(row.failed_count);
+        self.muted_count = self.muted_count.saturating_add(row.muted_count);
+        self.insufficient_evidence_count = self
+            .insufficient_evidence_count
+            .saturating_add(row.insufficient_evidence_count);
+        self.excepted_count = self.excepted_count.saturating_add(row.excepted_count);
+    }
+
+    fn into_view(
+        self,
+        item_kind: ScopeItemKind,
+        item_key: String,
+        catalog_rule_id: Option<String>,
+    ) -> ProwlerScopeAssessmentView {
+        if self.finding_count == 0 {
+            return not_assessed_view(item_kind, item_key, catalog_rule_id);
+        }
+        let verdict = if self.failed_count > 0 {
+            ScopeVerdict::Failed
+        } else if self.insufficient_evidence_count > 0 {
+            ScopeVerdict::InsufficientEvidence
+        } else {
+            ScopeVerdict::Passed
+        };
+        let unexcepted_failed = self.failed_count.saturating_sub(self.excepted_count);
+        let effective_verdict = if unexcepted_failed > 0 {
+            EffectiveVerdict::Failed
+        } else if self.insufficient_evidence_count > 0 {
+            EffectiveVerdict::InsufficientEvidence
+        } else if self.excepted_count > 0 {
+            EffectiveVerdict::Excepted
+        } else {
+            EffectiveVerdict::Passed
+        };
+        ProwlerScopeAssessmentView {
+            item_kind,
+            item_key,
+            catalog_rule_id,
+            assessment_state: AssessmentState::Assessed,
+            verdict: Some(verdict),
+            effective_verdict: Some(effective_verdict),
+            finding_count: self.finding_count,
+            passed_count: self.passed_count,
+            failed_count: self.failed_count,
+            muted_count: self.muted_count,
+            excepted_count: self.excepted_count,
+            insufficient_evidence_count: self.insufficient_evidence_count,
+        }
+    }
+}
+
+/// Evaluates a control's live expected-scope assessments by merging current
+/// `prowler_import_settings` against the latest scan's actual findings and stored assessments.
+async fn load_control_live_scope_assessments(
     connection: &mut PgConnection,
     workspace_id: &str,
     catalog_rule_ids: &[String],
+    latest_scan_id: Option<i64>,
 ) -> Result<Vec<ProwlerScopeAssessmentView>, AppError> {
-    let settings = sqlx::query_as::<_, (Vec<String>, Vec<String>)>(
-        "SELECT expected_checks, expected_regions
-         FROM prowler_import_settings
-         WHERE workspace_id = $1",
-    )
-    .bind(workspace_id)
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    let Some((expected_checks, expected_regions)) = settings else {
-        return Ok(Vec::new());
+    let mut mapped_checks: BTreeMap<&'static str, &'static catalog::ProwlerCatalogEntry> =
+        BTreeMap::new();
+    for rule_id in catalog_rule_ids {
+        for entry in catalog::checks_for_catalog_rule(rule_id) {
+            mapped_checks.insert(entry.prowler_check_id, entry);
+        }
+    }
+    let mapped_services: BTreeSet<&'static str> =
+        mapped_checks.values().map(|entry| entry.service).collect();
+
+    let (expected_checks, expected_regions, expected_services) =
+        sqlx::query_as::<_, (Vec<String>, Vec<String>, Vec<String>)>(
+            "SELECT expected_checks, expected_regions, expected_services
+             FROM prowler_import_settings
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .unwrap_or_default();
+
+    let mut items: BTreeMap<(u8, String), ProwlerScopeAssessmentView> = BTreeMap::new();
+
+    let Some(scan_id) = latest_scan_id else {
+        for check_id in &expected_checks {
+            if let Some(entry) = mapped_checks.get(check_id.as_str()) {
+                items
+                    .entry((scope_kind_rank(ScopeItemKind::Check), check_id.clone()))
+                    .or_insert_with(|| {
+                        not_assessed_view(
+                            ScopeItemKind::Check,
+                            check_id.clone(),
+                            Some(entry.catalog_rule_id.to_owned()),
+                        )
+                    });
+            }
+        }
+        if !expected_regions.is_empty() {
+            for entry in mapped_checks.values() {
+                if entry.scope_kind != ProwlerCheckScope::Regional {
+                    continue;
+                }
+                for region in &expected_regions {
+                    let key = format!("{}@{region}", entry.prowler_check_id);
+                    items
+                        .entry((scope_kind_rank(ScopeItemKind::CheckRegion), key.clone()))
+                        .or_insert_with(|| {
+                            not_assessed_view(
+                                ScopeItemKind::CheckRegion,
+                                key,
+                                Some(entry.catalog_rule_id.to_owned()),
+                            )
+                        });
+                }
+            }
+        }
+        for service in &expected_services {
+            if mapped_services.contains(service.as_str()) {
+                items
+                    .entry((scope_kind_rank(ScopeItemKind::Service), service.clone()))
+                    .or_insert_with(|| {
+                        not_assessed_view(ScopeItemKind::Service, service.clone(), None)
+                    });
+            }
+        }
+        return Ok(items.into_values().collect());
     };
 
-    let rule_set: BTreeSet<&str> = catalog_rule_ids.iter().map(String::as_str).collect();
-    let mut checks = Vec::new();
-    let mut check_regions = Vec::new();
+    let stored = load_scan_scope_assessments(
+        &mut *connection,
+        workspace_id,
+        scan_id,
+        Some(catalog_rule_ids),
+    )
+    .await?;
+    for row in stored {
+        items.insert((scope_kind_rank(row.item_kind), row.item_key.clone()), row);
+    }
+
+    let finding_counts = sqlx::query_as::<_, LiveCheckRegionCountsRow>(&format!(
+        "WITH scan_findings AS (
+             SELECT f.prowler_check_id,
+                    f.region,
+                    f.reported_verdict,
+                    f.scanner_suppressed,
+                    {ACTIVE_EXCEPTION_SQL} AS exception_active
+             FROM prowler_scan_findings f
+             WHERE f.workspace_id = $1
+               AND f.scan_id = $2
+               AND f.catalog_rule_id = ANY($3)
+         )
+         SELECT prowler_check_id,
+                region,
+                count(*)::integer AS finding_count,
+                count(*) FILTER (WHERE reported_verdict = 'pass')::integer AS passed_count,
+                count(*) FILTER (WHERE reported_verdict = 'fail')::integer AS failed_count,
+                count(*) FILTER (WHERE scanner_suppressed)::integer AS muted_count,
+                count(*) FILTER (WHERE reported_verdict = 'insufficient_evidence')::integer
+                    AS insufficient_evidence_count,
+                count(*) FILTER (WHERE exception_active)::integer AS excepted_count
+         FROM scan_findings
+         GROUP BY prowler_check_id, region"
+    ))
+    .bind(workspace_id)
+    .bind(scan_id)
+    .bind(catalog_rule_ids)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let mut by_check_region: HashMap<(&str, &str), LiveScopeCounts> = HashMap::new();
+    let mut by_check: HashMap<&str, LiveScopeCounts> = HashMap::new();
+    for row in &finding_counts {
+        by_check_region
+            .entry((row.prowler_check_id.as_str(), row.region.as_str()))
+            .or_default()
+            .add_row(row);
+        by_check
+            .entry(row.prowler_check_id.as_str())
+            .or_default()
+            .add_row(row);
+    }
 
     for check_id in &expected_checks {
-        let Some(entry) = catalog::find_check(check_id) else {
+        let Some(entry) = mapped_checks.get(check_id.as_str()) else {
             continue;
         };
-        if !rule_set.contains(entry.catalog_rule_id) {
-            continue;
-        }
-        checks.push(ProwlerScopeAssessmentView {
-            item_kind: ScopeItemKind::Check,
-            item_key: check_id.clone(),
-            catalog_rule_id: Some(entry.catalog_rule_id.to_owned()),
-            assessment_state: AssessmentState::NotAssessed,
-            verdict: None,
-            effective_verdict: None,
-            finding_count: 0,
-            passed_count: 0,
-            failed_count: 0,
-            muted_count: 0,
-            excepted_count: 0,
-            insufficient_evidence_count: 0,
-        });
+        let check_counts = by_check.get(check_id.as_str()).copied().unwrap_or_default();
+        items
+            .entry((scope_kind_rank(ScopeItemKind::Check), check_id.clone()))
+            .or_insert_with(|| {
+                check_counts.into_view(
+                    ScopeItemKind::Check,
+                    check_id.clone(),
+                    Some(entry.catalog_rule_id.to_owned()),
+                )
+            });
         if entry.scope_kind == ProwlerCheckScope::Regional && !expected_regions.is_empty() {
             for region in &expected_regions {
-                check_regions.push(ProwlerScopeAssessmentView {
-                    item_kind: ScopeItemKind::CheckRegion,
-                    item_key: format!("{check_id}@{region}"),
-                    catalog_rule_id: Some(entry.catalog_rule_id.to_owned()),
-                    assessment_state: AssessmentState::NotAssessed,
-                    verdict: None,
-                    effective_verdict: None,
-                    finding_count: 0,
-                    passed_count: 0,
-                    failed_count: 0,
-                    muted_count: 0,
-                    excepted_count: 0,
-                    insufficient_evidence_count: 0,
-                });
+                let key = format!("{check_id}@{region}");
+                let pair_counts = by_check_region
+                    .get(&(check_id.as_str(), region.as_str()))
+                    .copied()
+                    .unwrap_or_default();
+                items
+                    .entry((scope_kind_rank(ScopeItemKind::CheckRegion), key.clone()))
+                    .or_insert_with(|| {
+                        pair_counts.into_view(
+                            ScopeItemKind::CheckRegion,
+                            key,
+                            Some(entry.catalog_rule_id.to_owned()),
+                        )
+                    });
             }
         }
     }
 
-    checks.extend(check_regions);
-    Ok(checks)
+    if !expected_regions.is_empty() {
+        for entry in mapped_checks.values() {
+            if entry.scope_kind != ProwlerCheckScope::Regional {
+                continue;
+            }
+            for region in &expected_regions {
+                let pair_counts = by_check_region
+                    .get(&(entry.prowler_check_id, region.as_str()))
+                    .copied()
+                    .unwrap_or_default();
+                if pair_counts.finding_count == 0 {
+                    let key = format!("{}@{region}", entry.prowler_check_id);
+                    items
+                        .entry((scope_kind_rank(ScopeItemKind::CheckRegion), key.clone()))
+                        .or_insert_with(|| {
+                            not_assessed_view(
+                                ScopeItemKind::CheckRegion,
+                                key,
+                                Some(entry.catalog_rule_id.to_owned()),
+                            )
+                        });
+                }
+            }
+        }
+    }
+
+    let relevant_services: Vec<&str> = expected_services
+        .iter()
+        .map(String::as_str)
+        .filter(|service| mapped_services.contains(service))
+        .collect();
+    if !relevant_services.is_empty() {
+        let assessed_services: BTreeSet<String> = sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT service
+             FROM prowler_scan_findings
+             WHERE workspace_id = $1
+               AND scan_id = $2
+               AND service = ANY($3)",
+        )
+        .bind(workspace_id)
+        .bind(scan_id)
+        .bind(&relevant_services)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .collect();
+        for service in relevant_services {
+            if !assessed_services.contains(service) {
+                items
+                    .entry((scope_kind_rank(ScopeItemKind::Service), service.to_owned()))
+                    .or_insert_with(|| {
+                        not_assessed_view(ScopeItemKind::Service, service.to_owned(), None)
+                    });
+            }
+        }
+    }
+
+    let checks_missing_region: BTreeSet<String> = items
+        .values()
+        .filter(|item| {
+            item.item_kind == ScopeItemKind::CheckRegion
+                && item.assessment_state == AssessmentState::NotAssessed
+        })
+        .filter_map(|item| {
+            item.item_key
+                .split_once('@')
+                .map(|(check_id, _)| check_id.to_owned())
+        })
+        .collect();
+    for item in items.values_mut() {
+        if item.item_kind == ScopeItemKind::Check
+            && item.assessment_state == AssessmentState::Assessed
+            && checks_missing_region.contains(&item.item_key)
+        {
+            if item.verdict == Some(ScopeVerdict::Passed) {
+                item.verdict = Some(ScopeVerdict::InsufficientEvidence);
+            }
+            if matches!(
+                item.effective_verdict,
+                Some(EffectiveVerdict::Passed | EffectiveVerdict::Excepted)
+            ) {
+                item.effective_verdict = Some(EffectiveVerdict::InsufficientEvidence);
+            }
+        }
+    }
+
+    Ok(items.into_values().collect())
 }
 
 #[derive(FromRow)]
@@ -2168,12 +2510,18 @@ pub async fn decide_framework_suggestion(
                 .filter(|rev| *rev >= 1)
                 .ok_or_else(invalid)?;
             let pack_origin = input.pack_origin.unwrap_or(Origin::Shipped);
-            let pack_framework = trim_non_empty(input.pack_framework.as_deref())
-                .or(suggestion.suggested_pack_framework.as_deref());
-            let pack_edition = trim_non_empty(input.pack_edition.as_deref())
-                .or(suggestion.suggested_pack_edition.as_deref());
-            let requirement_identifier = trim_non_empty(input.requirement_identifier.as_deref())
-                .or(suggestion.suggested_requirement_identifier.as_deref());
+            let pack_framework = optional_non_empty_override(
+                input.pack_framework.as_deref(),
+                suggestion.suggested_pack_framework.as_deref(),
+            )?;
+            let pack_edition = optional_non_empty_override(
+                input.pack_edition.as_deref(),
+                suggestion.suggested_pack_edition.as_deref(),
+            )?;
+            let requirement_identifier = optional_non_empty_override(
+                input.requirement_identifier.as_deref(),
+                suggestion.suggested_requirement_identifier.as_deref(),
+            )?;
             let (Some(pack_framework), Some(pack_edition), Some(requirement_identifier)) =
                 (pack_framework, pack_edition, requirement_identifier)
             else {
@@ -2385,8 +2733,21 @@ pub async fn decide_framework_suggestion(
     updated.into_view()
 }
 
-fn trim_non_empty(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|text| !text.is_empty())
+fn optional_non_empty_override<'a>(
+    provided: Option<&'a str>,
+    default: Option<&'a str>,
+) -> Result<Option<&'a str>, AppError> {
+    match provided {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                Err(invalid())
+            } else {
+                Ok(Some(trimmed))
+            }
+        }
+        None => Ok(default),
+    }
 }
 
 #[cfg(test)]

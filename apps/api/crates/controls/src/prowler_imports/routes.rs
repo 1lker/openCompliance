@@ -492,6 +492,7 @@ pub async fn download_source(
     let scan_id = positive_id(&id)?;
     let (source_sha256, file_name) =
         store::read_scan_source_meta(&mut tx, &member.workspace_id, scan_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let evidence_store = state
         .evidence_store
         .as_ref()
@@ -503,7 +504,6 @@ pub async fn download_source(
         );
         AppError::internal(ErrorCode::ProwlerSourceUnavailable)
     })?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let mut response = attachment("application/json", &file_name, bytes);
     if let Ok(digest_header) = HeaderValue::from_str(&format!("sha256:{source_sha256}")) {

@@ -29,6 +29,65 @@ pub const OCSF_DETECTION_FINDING_SCHEMA_URL: &str =
 pub const PY_OCSF_MODELS_RELEASE_URL: &str =
     "https://github.com/prowler-cloud/py-ocsf-models/releases/tag/0.10.0";
 
+/// Authoritative AWS regional endpoints documentation referenced by [`DOCUMENTED_AWS_REGIONS`].
+pub const AWS_REGIONS_DOCS_URL: &str =
+    "https://docs.aws.amazon.com/general/latest/gr/rande.html#regional-endpoints";
+
+/// Documented AWS regional endpoints across commercial, GovCloud, China, ISO, and European
+/// Sovereign Cloud partitions, sorted alphabetically for binary search.
+pub const DOCUMENTED_AWS_REGIONS: &[&str] = &[
+    "af-south-1",
+    "ap-east-1",
+    "ap-east-2",
+    "ap-northeast-1",
+    "ap-northeast-2",
+    "ap-northeast-3",
+    "ap-south-1",
+    "ap-south-2",
+    "ap-southeast-1",
+    "ap-southeast-2",
+    "ap-southeast-3",
+    "ap-southeast-4",
+    "ap-southeast-5",
+    "ap-southeast-6",
+    "ap-southeast-7",
+    "ca-central-1",
+    "ca-west-1",
+    "cn-north-1",
+    "cn-northwest-1",
+    "eu-central-1",
+    "eu-central-2",
+    "eu-north-1",
+    "eu-south-1",
+    "eu-south-2",
+    "eu-west-1",
+    "eu-west-2",
+    "eu-west-3",
+    "eusc-de-east-1",
+    "il-central-1",
+    "me-central-1",
+    "me-south-1",
+    "mx-central-1",
+    "sa-east-1",
+    "us-east-1",
+    "us-east-2",
+    "us-gov-east-1",
+    "us-gov-west-1",
+    "us-iso-east-1",
+    "us-iso-west-1",
+    "us-isob-east-1",
+    "us-isof-east-1",
+    "us-isof-south-1",
+    "us-west-1",
+    "us-west-2",
+];
+
+/// Returns `true` when `region` is one of the documented AWS regional endpoints in
+/// [`DOCUMENTED_AWS_REGIONS`].
+pub fn is_documented_aws_region(region: &str) -> bool {
+    DOCUMENTED_AWS_REGIONS.binary_search(&region).is_ok()
+}
+
 /// A schema defect found while validating one JSON-OCSF finding against its Prowler release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SchemaViolation {
@@ -449,6 +508,8 @@ pub(crate) fn resolve_finding_region(element: &RawOcsfElement) -> Result<&str, S
 
     let resolved = match (resource_region, cloud_region) {
         (Some(res), Some(cld)) if res != cld => {
+            let res = bound_region_detail(res);
+            let cld = bound_region_detail(cld);
             return Err(SchemaViolation::new(
                 "resources[0].region",
                 format!("resources[0].region ({res}) does not match cloud.region ({cld})"),
@@ -464,10 +525,23 @@ pub(crate) fn resolve_finding_region(element: &RawOcsfElement) -> Result<&str, S
     };
 
     if !valid_aws_region(resolved) && resolved != "global" {
+        let bounded = bound_region_detail(resolved);
         return Err(SchemaViolation::new(
             "resources[0].region",
-            format!("invalid AWS region \"{resolved}\""),
+            format!("invalid AWS region \"{bounded}\""),
         ));
     }
     Ok(resolved)
+}
+
+const MAX_REGION_DETAIL_CHARS: usize = 64;
+
+fn bound_region_detail(value: &str) -> String {
+    if value.chars().count() <= MAX_REGION_DETAIL_CHARS {
+        value.to_owned()
+    } else {
+        let mut bounded: String = value.chars().take(MAX_REGION_DETAIL_CHARS - 1).collect();
+        bounded.push('…');
+        bounded
+    }
 }
