@@ -359,13 +359,19 @@ mod tests {
         let base_value = serde_json::to_value(&muted_receipt).expect("serialize muted receipt");
 
         let tampered_mutations = [
-            ("/finding/checkId", json!(format!("prowler-{}", "0".repeat(64)))),
+            (
+                "/finding/checkId",
+                json!(format!("prowler-{}", "0".repeat(64))),
+            ),
             ("/finding/reportedVerdict", json!("pass")),
             ("/finding/scannerSuppressed", json!(false)),
             ("/finding/findingIndex", json!(0)),
             ("/finding/findingIndex", json!(99)),
             ("/finding/findingIndex", json!(-1)),
-            ("/finding/sourceDigest", json!(format!("sha256:{}", "0".repeat(64)))),
+            (
+                "/finding/sourceDigest",
+                json!(format!("sha256:{}", "0".repeat(64))),
+            ),
             ("/finding/sourceDigest", json!("not-a-digest")),
             ("/finding/accountId", json!("999988887777")),
             ("/finding/accountId", json!("bad-account")),

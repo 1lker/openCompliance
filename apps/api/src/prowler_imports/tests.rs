@@ -647,7 +647,7 @@ async fn imports_300_finding_multi_region_report_opens_by_control_and_verifies_o
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn rejects_unsupported_version_oversized_truncated_malformed_and_non_aws_with_distinct_errors()
-{
+ {
     let f = Fixture::new(None).await;
     let now = f.db_now().await;
     let observed = now - TimeDelta::minutes(10);
@@ -1377,13 +1377,12 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    let evidence_links: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM control_evidence_links WHERE workspace_id = $1",
-    )
-    .bind(&f.workspace)
-    .fetch_one(&f.pool)
-    .await
-    .unwrap();
+    let evidence_links: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM control_evidence_links WHERE workspace_id = $1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
     assert_eq!(guardduty_passing_checks, 0);
     assert_eq!(evidence_links, 0);
 }
@@ -1393,7 +1392,15 @@ async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_cont
 async fn imports_muted_finding_as_failed_until_covered_by_approved_check_exception() {
     let f = Fixture::new(None).await;
     let now = f.db_now().await;
-    let approver = sign_in_as(&f.pool, &f.app, &f.workspace, "approver", Role::Operator, &[]).await;
+    let approver = sign_in_as(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "approver",
+        Role::Operator,
+        &[],
+    )
+    .await;
 
     let (status, _) = send_json(
         &f.app,
@@ -1744,10 +1751,9 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
     .await;
 
     // Link #2: Adopted starter control (`logging-and-monitoring` -> aws-cloudtrail-all-regions@1, aws-guardduty-enabled@1).
-    let library_version =
-        crate::control_register::starter_controls::library::require_valid()
-            .unwrap()
-            .version;
+    let library_version = crate::control_register::starter_controls::library::require_valid()
+        .unwrap()
+        .version;
     let (status, adopted) = send_json(
         &f.app,
         Method::POST,
@@ -1937,7 +1943,10 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{view}");
-        assert!(view["findings"].as_array().unwrap().len() >= expected_min, "{view}");
+        assert!(
+            view["findings"].as_array().unwrap().len() >= expected_min,
+            "{view}"
+        );
     }
 
     // Two findings on the same CloudTrail ARN produced two distinct check IDs, and long check rule_version <= 128.
@@ -1998,7 +2007,8 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
 
     // Stale expectedRevision returns 409 revision_changed.
     let soc2_id = soc2_sugg["id"].as_str().unwrap();
-    let soc2_decision_path = format!("{IMPORTS}/{scan_id}/framework-suggestions/{soc2_id}/decision");
+    let soc2_decision_path =
+        format!("{IMPORTS}/{scan_id}/framework-suggestions/{soc2_id}/decision");
     let (status, stale) = send_json(
         &f.app,
         Method::POST,
@@ -2181,7 +2191,7 @@ async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_co
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_time_preserving_history()
-{
+ {
     let f = Fixture::new(None).await;
     let now = f.db_now().await;
 
@@ -2299,8 +2309,7 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
     assert_eq!(dedup_t2["import"]["id"], scan_t2_id);
 
     // T2 supersedes T1 without deleting T1 history.
-    let (status, list_after_t2) =
-        send_json(&f.app, Method::GET, IMPORTS, &f.operator, None).await;
+    let (status, list_after_t2) = send_json(&f.app, Method::GET, IMPORTS, &f.operator, None).await;
     assert_eq!(status, StatusCode::OK, "{list_after_t2}");
     let scans = list_after_t2["imports"].as_array().unwrap();
     assert_eq!(scans.len(), 2);
@@ -2533,7 +2542,15 @@ async fn enforces_role_and_cross_workspace_boundaries() {
     let observed = f.db_now().await - TimeDelta::minutes(15);
 
     // Sign in a Reviewer, a ControlOwner, and an operator in a completely separate workspace.
-    let reviewer = sign_in_as(&f.pool, &f.app, &f.workspace, "reviewer", Role::Reviewer, &[]).await;
+    let reviewer = sign_in_as(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "reviewer",
+        Role::Reviewer,
+        &[],
+    )
+    .await;
     let control_owner = sign_in_as(
         &f.pool,
         &f.app,
@@ -2755,8 +2772,7 @@ async fn enforces_role_and_cross_workspace_boundaries() {
         } else {
             Some("application/json")
         };
-        let (status, _, bytes) =
-            send_raw(&f.app, method, &path, &foreign, ct, &[], body).await;
+        let (status, _, bytes) = send_raw(&f.app, method, &path, &foreign, ct, &[], body).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
         assert_eq!(
             bytes, missing_bytes,

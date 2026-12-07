@@ -181,9 +181,10 @@ pub fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResu
         observed_at: input.observed_at,
     }];
     if input.scanner_suppressed {
-        let note = input
-            .suppression_note
-            .map_or_else(|| suppression_note_for(input.raw_status_code), str::to_owned);
+        let note = input.suppression_note.map_or_else(
+            || suppression_note_for(input.raw_status_code),
+            str::to_owned,
+        );
         observations.push(Observation {
             key: "scanner-suppression".to_owned(),
             label: "Scanner suppression (muted)".to_owned(),
@@ -211,9 +212,7 @@ pub fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResu
 }
 
 /// Computes the deterministic `prowler-<64-hex>` check ID for one Prowler finding.
-pub fn check_id_for_finding(
-    input: &FindingIdentityInput<'_>,
-) -> Result<String, serde_json::Error> {
+pub fn check_id_for_finding(input: &FindingIdentityInput<'_>) -> Result<String, serde_json::Error> {
     build_check_result(input).check_id()
 }
 

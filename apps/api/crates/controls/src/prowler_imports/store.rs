@@ -716,7 +716,10 @@ pub(crate) fn compute_scope_assessments(
     }
 
     for service in expected_services {
-        let counts = by_service.get(service.as_str()).copied().unwrap_or_default();
+        let counts = by_service
+            .get(service.as_str())
+            .copied()
+            .unwrap_or_default();
         let (assessment_state, verdict) = counts.raw_state_and_verdict();
         rows.push(ComputedScopeAssessment {
             item_kind: ScopeItemKind::Service,
@@ -922,7 +925,12 @@ pub async fn insert_scan_import(
         .findings
         .iter()
         .enumerate()
-        .map(|(idx, finding)| (idx, check_identity::build_check_result_for_parsed(parsed, finding)))
+        .map(|(idx, finding)| {
+            (
+                idx,
+                check_identity::build_check_result_for_parsed(parsed, finding),
+            )
+        })
         .collect();
     prepared_checks.sort_by(|(idx_a, res_a), (idx_b, res_b)| {
         let col_a = res_a.collection();
@@ -1520,10 +1528,7 @@ pub async fn list_scan_findings(
         }
     };
 
-    if control_rule_ids
-        .as_ref()
-        .is_some_and(Vec::is_empty)
-    {
+    if control_rule_ids.as_ref().is_some_and(Vec::is_empty) {
         return Ok((Vec::new(), None));
     }
 
@@ -1591,7 +1596,10 @@ pub async fn list_scan_findings(
     } else {
         None
     };
-    Ok((rows.into_iter().map(ProwlerFindingView::from).collect(), next_after))
+    Ok((
+        rows.into_iter().map(ProwlerFindingView::from).collect(),
+        next_after,
+    ))
 }
 
 #[derive(FromRow)]
@@ -2249,8 +2257,7 @@ pub async fn decide_framework_suggestion(
         .map_err(errors::database_input)?,
         Some(target) => {
             require_control(&mut *connection, member, target.control_id, true).await?;
-            let current_rev =
-                current_revision(&mut *connection, member, target.control_id).await?;
+            let current_rev = current_revision(&mut *connection, member, target.control_id).await?;
             if current_rev != target.expected_revision {
                 return Err(conflict(ErrorCode::RevisionChanged));
             }
@@ -2457,10 +2464,7 @@ mod tests {
                 item.item_kind == ScopeItemKind::Check && item.item_key == "guardduty_is_enabled"
             })
             .unwrap();
-        assert_eq!(
-            guardduty_parent.assessment_state,
-            AssessmentState::Assessed
-        );
+        assert_eq!(guardduty_parent.assessment_state, AssessmentState::Assessed);
         assert_eq!(
             guardduty_parent.verdict,
             Some(ScopeVerdict::InsufficientEvidence)

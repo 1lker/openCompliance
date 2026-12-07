@@ -123,9 +123,11 @@ pub async fn list_catalog(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let version = match query.version.as_deref() {
-        Some(raw) => versions::find_release(raw.trim())
-            .ok_or_else(invalid)?
-            .version,
+        Some(raw) => {
+            versions::find_release(raw.trim())
+                .ok_or_else(invalid)?
+                .version
+        }
         None => versions::SUPPORTED_RELEASES
             .last()
             .map(|release| release.version)
@@ -293,7 +295,8 @@ pub async fn import_scan(
         .await?
     {
         PreparedScanImport::Duplicate(existing_id) => {
-            let detail = store::read_scan_detail(&mut tx, &member.workspace_id, existing_id).await?;
+            let detail =
+                store::read_scan_detail(&mut tx, &member.workspace_id, existing_id).await?;
             tx.commit().await.map_err(errors::database_unavailable)?;
             return Ok((
                 StatusCode::OK,
@@ -423,7 +426,8 @@ pub async fn list_findings(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let scan_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let (findings, next_after) = store::list_scan_findings(&mut tx, &member, scan_id, query).await?;
+    let (findings, next_after) =
+        store::list_scan_findings(&mut tx, &member, scan_id, query).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProwlerFindingsPage {
         access: member,

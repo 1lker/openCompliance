@@ -13,8 +13,8 @@ use crate::{
     evidence_store::{self, MAX_OBJECT_BYTES},
     prowler_imports::{
         catalog::{
-            self, FrameworkTagKind, PROWLER_AWS_CATALOG, ProwlerCheckScope, checks_for_catalog_rule,
-            checks_for_version, scope_kind_for, services_for_version,
+            self, FrameworkTagKind, PROWLER_AWS_CATALOG, ProwlerCheckScope,
+            checks_for_catalog_rule, checks_for_version, scope_kind_for, services_for_version,
         },
         check_identity::{
             self, FindingIdentityInput, MAX_TARGET_ID_CHARS, MAX_TARGET_NAME_CHARS,
@@ -475,8 +475,14 @@ fn classifies_oversized_truncated_malformed_empty_and_non_aws_distinctly() {
         ("trailing comma EOF", trailing_comma_eof.as_slice()),
         ("truncated utf8 at byte 0", &b"\xC3"[..]),
         ("truncated utf8 after bracket", &b"[\xC3"[..]),
-        ("truncated utf8 inside string", truncated_utf8_in_string.as_slice()),
-        ("truncated utf8 after array", truncated_utf8_after_array.as_slice()),
+        (
+            "truncated utf8 inside string",
+            truncated_utf8_in_string.as_slice(),
+        ),
+        (
+            "truncated utf8 after array",
+            truncated_utf8_after_array.as_slice(),
+        ),
     ] {
         assert_eq!(
             parse_stream(
@@ -578,8 +584,9 @@ fn rejects_wrong_and_mixed_aws_accounts_including_arn_account_segment() {
 
     // Matching cloud.account.uid, but mismatched 5th ARN segment in resources[0].uid.
     let mut wrong_arn = default_finding("5.54.0");
-    wrong_arn["resources"][0]["uid"] =
-        json!(format!("arn:aws:ec2:us-east-1:{OTHER_ACCOUNT}:instance/i-123"));
+    wrong_arn["resources"][0]["uid"] = json!(format!(
+        "arn:aws:ec2:us-east-1:{OTHER_ACCOUNT}:instance/i-123"
+    ));
     let bytes = encode_report(&[wrong_arn]);
     assert_eq!(
         parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
@@ -791,7 +798,10 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
 
     // SOC 2
     let soc2_cc61 = lookup(FrameworkTagKind::Soc2, "SOC2", "cc_6_1").expect("cc_6_1");
-    assert_eq!(soc2_cc61.suggested_pack_framework, Some("aicpa-soc2-security"));
+    assert_eq!(
+        soc2_cc61.suggested_pack_framework,
+        Some("aicpa-soc2-security")
+    );
     assert_eq!(soc2_cc61.suggested_pack_edition, Some("2017"));
     assert_eq!(
         soc2_cc61.suggested_requirement_identifier.as_deref(),
@@ -881,15 +891,10 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
     );
 
     // CIS, HIPAA, MITRE ignored.
-    assert!(
-        !parsed
-            .framework_suggestions
-            .iter()
-            .any(|item| matches!(
-                item.source_framework_key.as_str(),
-                "CIS-3.0" | "HIPAA" | "MITRE-ATTACK"
-            ))
-    );
+    assert!(!parsed.framework_suggestions.iter().any(|item| matches!(
+        item.source_framework_key.as_str(),
+        "CIS-3.0" | "HIPAA" | "MITRE-ATTACK"
+    )));
 }
 
 #[test]

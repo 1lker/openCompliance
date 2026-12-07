@@ -395,7 +395,10 @@ fn validate_ocsf_1_5_0(
     Ok(())
 }
 
-fn validate_bounded_text(value: Option<&Value>, field: &'static str) -> Result<(), SchemaViolation> {
+fn validate_bounded_text(
+    value: Option<&Value>,
+    field: &'static str,
+) -> Result<(), SchemaViolation> {
     let Some(text) = value.and_then(Value::as_str) else {
         return Err(SchemaViolation::new(field, "must be a non-empty string"));
     };

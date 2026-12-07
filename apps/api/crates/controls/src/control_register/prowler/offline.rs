@@ -60,10 +60,7 @@ pub fn verify(attachment: impl Read, source: impl Read) -> io::Result<&'static s
     })
 }
 
-pub fn verify_json(
-    attachment: impl Read,
-    mut source: impl Read,
-) -> io::Result<serde_json::Value> {
+pub fn verify_json(attachment: impl Read, mut source: impl Read) -> io::Result<serde_json::Value> {
     let bytes = bounded(attachment, crate::control_register::BODY_LIMIT)?;
     let value: serde_json::Value = serde_json::from_slice(&bytes)
         .map_err(|_| io::Error::other("Invalid Prowler verification receipt"))?;

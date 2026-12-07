@@ -156,7 +156,10 @@ impl fmt::Display for ParseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Oversized { max_bytes } => {
-                write!(formatter, "Prowler report exceeds maximum size of {max_bytes} bytes")
+                write!(
+                    formatter,
+                    "Prowler report exceeds maximum size of {max_bytes} bytes"
+                )
             }
             Self::Truncated => {
                 formatter.write_str("Prowler report ended unexpectedly before completion")
@@ -185,7 +188,10 @@ impl fmt::Display for ParseError {
                 "Prowler report AWS account {report_account} does not match expected AWS account {expected_account}"
             ),
             Self::SchemaMismatch { detail } => {
-                write!(formatter, "Prowler report failed OCSF schema validation: {detail}")
+                write!(
+                    formatter,
+                    "Prowler report failed OCSF schema validation: {detail}"
+                )
             }
         }
     }
@@ -402,8 +408,7 @@ impl<R: Read> Read for BoundedHashingReader<R> {
         }
         if self.staging_pos < self.staging_valid_len {
             let count = (self.staging_valid_len - self.staging_pos).min(out.len());
-            out[..count]
-                .copy_from_slice(&self.staging[self.staging_pos..self.staging_pos + count]);
+            out[..count].copy_from_slice(&self.staging[self.staging_pos..self.staging_pos + count]);
             self.staging_pos += count;
             if self.staging_pos == self.staging_valid_len {
                 self.staging_pos = 0;
