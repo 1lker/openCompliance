@@ -200,7 +200,7 @@ pub fn evaluate<'a, A: Account>(
     let mut holders: BTreeMap<&'a str, usize> = BTreeMap::new();
     for person in people {
         if let Some(key) = person.key(MatchKey::WorkEmail)
-            && let Some([&account]) = by_email.get(&key).map(Vec::as_slice)
+            && let Some(&[account]) = by_email.get(&key).map(Vec::as_slice)
         {
             *holders.entry(account.id()).or_default() += 1;
         }

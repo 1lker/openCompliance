@@ -542,10 +542,10 @@ pub(super) fn leavers_result(
     .into_iter()
     .filter_map(|(name, listing)| listing.and_then(|listing| listing.error.map(|e| (name, e))))
     .collect();
-    for &(_, error) in &admin_errors {
+    for (_, error) in &admin_errors {
         // `users.list` already succeeded and yielded human accounts (checked above), so a failing
         // Enterprise `admin.users.list` listing records partial coverage, never unknown.
-        coverage = coverage.and(true, reason(error));
+        coverage = coverage.and(true, reason(*error));
     }
     if active_without_email > 0 {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
