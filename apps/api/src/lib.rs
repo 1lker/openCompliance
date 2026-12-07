@@ -469,12 +469,14 @@ use open_compliance_core::{
 };
 #[cfg(test)]
 use open_compliance_core::{capabilities, server_secret};
+use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_github::{github_inventory, github_store, portable_bundle};
 #[cfg(test)]
 use open_compliance_github::{github_schedule_store, github_window_store};
 use open_compliance_github_client::{github_approval, github_transport};
 use open_compliance_google::google_schedule;
 use open_compliance_identity::oidc_routes;
+use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 #[cfg(test)]
 use open_compliance_views::test_catalog_view;
 use open_compliance_views::{
@@ -495,6 +497,7 @@ use route_guard::{
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
+pub use open_compliance_connectors::device_roster;
 pub use route_guard_app::app;
 
 const DEFAULT_BIND: &str = "127.0.0.1:3000";
@@ -801,6 +804,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        crowdstrike_falcon::routes::read,
+        crowdstrike_falcon::routes::run_now,
+        crowdstrike_falcon::routes::configure_schedule,
+        microsoft_defender_endpoint::routes::read,
+        microsoft_defender_endpoint::routes::run_now,
+        microsoft_defender_endpoint::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1289,6 +1298,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let falcon = crowdstrike_falcon::Config::load(&state.access, state.oidc.is_some())?;
+    let falcon_schedule = falcon
+        .clone()
+        .map(|config| tokio::spawn(crowdstrike_falcon::schedule(state.pool.clone(), config)));
+    let defender = microsoft_defender_endpoint::Config::load(&state.access, state.oidc.is_some())?;
+    let defender_schedule = defender.clone().map(|config| {
+        let pool = state.pool.clone();
+        tokio::spawn(microsoft_defender_endpoint::schedule(pool, config))
+    });
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1362,6 +1380,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = falcon {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = defender {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1412,6 +1436,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = falcon_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = defender_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1824,6 +1856,42 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/crowdstrike-falcon",
+            route_guard::get(Members(ADMINISTER), crowdstrike_falcon::routes::read),
+        )
+        .route(
+            "/connectors/crowdstrike-falcon/runs",
+            route_guard::post(Members(ADMINISTER), crowdstrike_falcon::routes::run_now),
+        )
+        .route(
+            "/connectors/crowdstrike-falcon/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                crowdstrike_falcon::routes::configure_schedule,
+            ),
+        )
+        .route(
+            "/connectors/microsoft-defender-endpoint",
+            route_guard::get(
+                Members(ADMINISTER),
+                microsoft_defender_endpoint::routes::read,
+            ),
+        )
+        .route(
+            "/connectors/microsoft-defender-endpoint/runs",
+            route_guard::post(
+                Members(ADMINISTER),
+                microsoft_defender_endpoint::routes::run_now,
+            ),
+        )
+        .route(
+            "/connectors/microsoft-defender-endpoint/schedule",
+            route_guard::post(
+                Members(ADMINISTER),
+                microsoft_defender_endpoint::routes::configure_schedule,
+            ),
         )
         .route(
             "/connectors/inventory",

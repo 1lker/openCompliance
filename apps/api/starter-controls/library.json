@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 24,
+  "version": 25,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2195,6 +2195,10 @@
       "scope": "Laptops, phones and other devices used for work.",
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "crowdstrike-falcon-sensor-coverage@1",
+        "microsoft-defender-endpoint-sensor-coverage@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

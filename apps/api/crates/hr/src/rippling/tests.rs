@@ -1446,7 +1446,8 @@ fn device_roster_is_incomplete_when_device_listing_errored_or_required_fields_ar
     assert!(roster.devices.is_empty());
     assert_eq!(roster.computers(), None);
 
-    let cases: [(&str, fn(&mut Device)); 4] = [
+    type DeviceMutation = fn(&mut Device);
+    let cases: [(&str, DeviceMutation); 4] = [
         ("unknown-management", |device| device.is_managed = None),
         ("missing-lifecycle", |device| device.lifecycle_state = None),
         ("blank-lifecycle", |device| {

@@ -4019,6 +4019,30 @@
       ]
     },
     {
+      "rule": "crowdstrike-falcon-sensor-coverage",
+      "source": {
+        "file": "tests-crowdstrike-falcon.json",
+        "test": "crowdstrike-falcon-sensor-coverage"
+      },
+      "review": "Evidences that every managed computer on the workspace's device roster matches a CrowdStrike Falcon endpoint sensor reporting within the operator's last-seen window. Directly evidences endpoint anti-malware deployment and central reporting under ISO/IEC 27001 A.8.7 and Bilgi ve İletişim Güvenliği Rehberi 3.1.5.1.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "email-domain-dkim-key-published",
       "source": {
         "file": "tests-email-domain.json",
@@ -6818,6 +6842,30 @@
           "requirements": [
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-defender-endpoint-sensor-coverage",
+      "source": {
+        "file": "tests-microsoft-defender-endpoint.json",
+        "test": "microsoft-defender-endpoint-sensor-coverage"
+      },
+      "review": "Evidences that every managed computer on the workspace's device roster matches an onboarded Microsoft Defender for Endpoint machine reporting within the configured last-seen window. Directly evidences endpoint anti-malware deployment and central reporting under ISO/IEC 27001 A.8.7 and Bilgi ve İletişim Güvenliği Rehberi 3.1.5.1.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.7"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.5.1"
           ]
         }
       ]

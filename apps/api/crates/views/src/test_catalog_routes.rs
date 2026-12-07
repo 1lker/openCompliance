@@ -20,7 +20,8 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::{not_found, starter_controls::library},
-    github_inventory as github, google_cloud, okta_connector,
+    crowdstrike_falcon, github_inventory as github, google_cloud, microsoft_defender_endpoint,
+    okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling,
     test_catalog::{SHIPPED, direct},
@@ -43,6 +44,9 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type CrowdstrikeFalconConfig = Option<Extension<Arc<crowdstrike_falcon::Config>>>;
+pub(crate) type MicrosoftDefenderEndpointConfig =
+    Option<Extension<Arc<microsoft_defender_endpoint::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -59,6 +63,8 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    crowdstrike_falcon: &CrowdstrikeFalconConfig,
+    microsoft_defender_endpoint: &MicrosoftDefenderEndpointConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -308,6 +314,84 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    // CrowdStrike Falcon is configured by the deployment for one workspace; before its first run
+    // it reads as configured.
+    let falcon_configured =
+        crowdstrike_falcon::routes::configured_for(crowdstrike_falcon, workspace).is_some();
+    let crowdstrike_falcon = if falcon_configured {
+        match connector_inventory::collection_state(
+            tx,
+            workspace,
+            Provider::CrowdstrikeFalcon,
+            true,
+        )
+        .await
+        .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::CrowdstrikeFalcon)
+                    .await
+                    .map_err(access::unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let crowdstrike_falcon_interval_hours = if crowdstrike_falcon != HealthState::NotConfigured {
+        crowdstrike_falcon::interval_hours(tx, workspace)
+            .await
+            .map_err(access::unavailable)?
+    } else {
+        None
+    };
+    // Microsoft Defender for Endpoint is configured by the deployment for one workspace; before
+    // its first run it reads as configured.
+    let defender_configured = microsoft_defender_endpoint::routes::configured_for(
+        microsoft_defender_endpoint,
+        workspace,
+    )
+    .is_some();
+    let microsoft_defender_endpoint = if defender_configured {
+        match connector_inventory::collection_state(
+            tx,
+            workspace,
+            Provider::MicrosoftDefenderEndpoint,
+            true,
+        )
+        .await
+        .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => {
+                match health::current(tx, workspace, Provider::MicrosoftDefenderEndpoint)
+                    .await
+                    .map_err(access::unavailable)?
+                {
+                    HealthState::NotConfigured => HealthState::Configured,
+                    recorded => recorded,
+                }
+            }
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let microsoft_defender_endpoint_interval_hours =
+        if microsoft_defender_endpoint != HealthState::NotConfigured {
+            microsoft_defender_endpoint::interval_hours(tx, workspace)
+                .await
+                .map_err(access::unavailable)?
+        } else {
+            None
+        };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -320,6 +404,11 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::CrowdstrikeFalcon, crowdstrike_falcon),
+            (
+                Provider::MicrosoftDefenderEndpoint,
+                microsoft_defender_endpoint,
+            ),
         ],
         github_installation,
         github_interval_hours,
@@ -330,6 +419,8 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        crowdstrike_falcon_interval_hours,
+        microsoft_defender_endpoint_interval_hours,
     })
 }
 
@@ -355,6 +446,8 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    crowdstrike_falcon: CrowdstrikeFalconConfig,
+    microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -367,6 +460,8 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &crowdstrike_falcon,
+        &microsoft_defender_endpoint,
         &mut tx,
         &member.workspace_id,
     )
@@ -406,6 +501,8 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    crowdstrike_falcon: CrowdstrikeFalconConfig,
+    microsoft_defender_endpoint: MicrosoftDefenderEndpointConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -423,6 +520,8 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &crowdstrike_falcon,
+        &microsoft_defender_endpoint,
         &mut tx,
         &member.workspace_id,
     )

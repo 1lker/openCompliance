@@ -24,11 +24,13 @@ use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, capabilities, config, evidence_store,
     limits, oidc_provider, page_cursor, people, route_guard, valid_id,
 };
+use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_email_domain::email_domain;
 use open_compliance_entra::entra;
 use open_compliance_github::{github_remediation_store, github_store, github_tests};
 use open_compliance_github_client::github_approval;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_hr::rippling;
+use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
 use open_compliance_okta::okta_connector;
 use open_compliance_slack::slack_connector;

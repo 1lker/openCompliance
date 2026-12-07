@@ -19,11 +19,12 @@ use crate::{
     azure::rules as azure,
     connector_contract::{RuleIdentity, github, google, google_directory, portable::Judge},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
+    crowdstrike_falcon,
     entra::rules as entra,
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
-    okta_connector, rippling,
+    microsoft_defender_endpoint, okta_connector, rippling,
     slack_connector::rules as slack,
     test_settings::RuleParameters,
 };
@@ -350,6 +351,8 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
+    crowdstrike_falcon::CATALOG,
+    microsoft_defender_endpoint::CATALOG,
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -378,6 +381,10 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::rippling::rules::RULE_V1,
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
+    .chain([
+        crate::crowdstrike_falcon::RULE,
+        crate::microsoft_defender_endpoint::RULE,
+    ])
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
@@ -390,6 +397,8 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain([
             google_directory::LEAVERS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
+            crate::crowdstrike_falcon::PARAMETERS,
+            crate::microsoft_defender_endpoint::PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
@@ -408,6 +417,8 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain([
             google_directory::LEAVERS_JUDGE,
             crate::rippling::rules::JUDGE,
+            crate::crowdstrike_falcon::JUDGE,
+            crate::microsoft_defender_endpoint::JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)

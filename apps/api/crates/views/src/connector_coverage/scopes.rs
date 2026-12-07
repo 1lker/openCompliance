@@ -13,12 +13,14 @@ use sqlx::PgConnection;
 use crate::{
     azure,
     connector_contract::Provider,
+    crowdstrike_falcon,
     github_tests::rules::ORGANIZATION_RULES,
     google_cloud::Scope,
-    google_routes, okta_connector, rippling,
+    google_routes, microsoft_defender_endpoint, okta_connector, rippling,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
+        AwsConfig, AzureConfig, CrowdstrikeFalconConfig, EntraConfig, GoogleCloudConfig,
+        MicrosoftDefenderEndpointConfig, OktaConfig, RipplingConfig,
     },
     test_settings,
 };
@@ -81,6 +83,8 @@ impl Configured {
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
         rippling: &RipplingConfig,
+        crowdstrike_falcon: &CrowdstrikeFalconConfig,
+        microsoft_defender_endpoint: &MicrosoftDefenderEndpointConfig,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -139,6 +143,60 @@ impl Configured {
             }
         }
         listed.push((Provider::Rippling, Listed::Only(rippling_scopes)));
+        // CrowdStrike Falcon reads the deployment's cloud base URL. With none set for this
+        // workspace, or while the latest run for that base URL did not reach a decided outcome
+        // under current settings, no result counts.
+        let mut crowdstrike_scopes = BTreeSet::new();
+        if let Some(config) =
+            crowdstrike_falcon::routes::configured_for(crowdstrike_falcon, workspace)
+        {
+            let settings =
+                test_settings::resolve(connection, workspace, &crowdstrike_falcon::PARAMETERS)
+                    .await?;
+            if crowdstrike_falcon::latest_run_decided(
+                connection,
+                workspace,
+                config.base_url(),
+                &settings,
+            )
+            .await?
+            {
+                crowdstrike_scopes.insert(config.base_url().to_owned());
+            }
+        }
+        listed.push((
+            Provider::CrowdstrikeFalcon,
+            Listed::Only(crowdstrike_scopes),
+        ));
+        // Microsoft Defender for Endpoint reads the deployment's tenant. With none set for this
+        // workspace, or while the latest run for that tenant did not reach a decided outcome under
+        // current settings, no result counts.
+        let mut defender_scopes = BTreeSet::new();
+        if let Some(config) = microsoft_defender_endpoint::routes::configured_for(
+            microsoft_defender_endpoint,
+            workspace,
+        ) {
+            let settings = test_settings::resolve(
+                connection,
+                workspace,
+                &microsoft_defender_endpoint::PARAMETERS,
+            )
+            .await?;
+            if microsoft_defender_endpoint::latest_run_decided(
+                connection,
+                workspace,
+                config.tenant_id(),
+                &settings,
+            )
+            .await?
+            {
+                defender_scopes.insert(config.tenant_id().to_owned());
+            }
+        }
+        listed.push((
+            Provider::MicrosoftDefenderEndpoint,
+            Listed::Only(defender_scopes),
+        ));
         if let Some(projects) = projects(connection, workspace, google_cloud).await? {
             listed.push((Provider::GoogleCloud, projects));
         }

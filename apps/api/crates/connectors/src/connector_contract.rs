@@ -34,6 +34,8 @@ pub enum Provider {
     Entra,
     Okta,
     Rippling,
+    CrowdstrikeFalcon,
+    MicrosoftDefenderEndpoint,
 }
 
 impl Provider {
@@ -49,6 +51,8 @@ impl Provider {
             Self::Entra => "entra",
             Self::Okta => "okta",
             Self::Rippling => "rippling",
+            Self::CrowdstrikeFalcon => "crowdstrike_falcon",
+            Self::MicrosoftDefenderEndpoint => "microsoft_defender_endpoint",
         }
     }
 

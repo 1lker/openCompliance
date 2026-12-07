@@ -1204,3 +1204,108 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 4. Run the connector on demand. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
 5. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
 6. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
+
+## CrowdStrike Falcon setup
+
+The CrowdStrike Falcon connector lists every host in one Falcon tenant through a read-only OAuth2 API client, joins those hosts against the workspace's latest recorded device roster, and runs the **CrowdStrike Falcon sensor coverage of managed computers** check (`crowdstrike-falcon-sensor-coverage@1`). It calls only read endpoints (`POST /oauth2/token` and `GET /devices/combined/devices/v1`) and writes nothing to CrowdStrike. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Create the API client
+
+1. In the CrowdStrike Falcon console, go to **Support and resources** > **API Clients & Keys** and choose **Create API client**.
+2. Give the client a name such as `open-compliance-read-only` and grant only the following read scope:
+
+   | Scope | What it lets the connector read |
+   | --- | --- |
+   | `Hosts: READ` | Lists every host in the Falcon tenant with its `device_id`, `serial_number`, `hostname`, `platform_name`, `os_version`, `agent_version`, `last_seen`, `status`, and `reduced_functionality_mode` (`GET /devices/combined/devices/v1`). |
+
+   Never grant any `WRITE` scope. Scopes for additional CrowdStrike checks are not requested by this connector.
+3. Copy the **Client ID**, the **Secret** (shown once), and the **Base URL** for your Falcon cloud.
+
+Each run exchanges the client ID and client secret for a short-lived OAuth2 bearer token (30-minute token lifetime). Tokens stay in memory for that run only. Neither the client secret nor the bearer token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
+
+### Connect the server
+
+Store only the client secret in a file on the server readable by the app container's UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run, so rotating the secret by replacing the file needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL` | One of the official CrowdStrike Falcon HTTPS cloud origins, with no path: `https://api.crowdstrike.com` (`us-1`), `https://api.us-2.crowdstrike.com` (`us-2`), `https://api.eu-1.crowdstrike.com` (`eu-1`), or `https://api.laggar.gcw.crowdstrike.com` (`us-gov-1`). |
+| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID` | The Falcon API client ID. |
+| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE` | The container path of the file holding the Falcon API client secret. |
+
+An operator starts a manual run with `POST /api/connectors/crowdstrike-falcon/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/crowdstrike-falcon/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `crowdstrike_falcon` in the connector inventory (`POST /api/connectors/inventory/crowdstrike_falcon/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/crowdstrike_falcon/reconnect` allows runs again.
+
+### Device roster prerequisite and test settings
+
+This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace by a device connector (such as Rippling; see [Rippling setup](#rippling-setup)). Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+
+Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Falcon hosts by normalized serial number first, falling back to exact normalized hostname when no serial match exists. Non-computer mobile and ChromeOS devices are out of scope; computers with an unknown platform or ambiguous matches stay undecided (`insufficient_evidence`).
+
+Configure the three parameters for `crowdstrike-falcon-sensor-coverage@1` on the test's **Settings** page under **Tests**. Because CrowdStrike states no default thresholds, all three start unset:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Falcon host's `last_seen` timestamp for its sensor to count as reporting. | None (unset until an operator sets it) |
+| Computers without a serial number allowed | `maxComputersWithoutSerial` (`max_computers_without_serial`) | Allowed range of managed computers lacking a serial number before the join stays undecided (set `min` to `0` and `max` to the limit; `0` to `0` allows none; `min > 0` fails closed as insufficient evidence). | None (unset until an operator sets it) |
+| Excluded serial numbers | `excludedSerialNumbers` (`excluded_serial_numbers`) | Serial numbers of managed computers approved as out of scope or exempt. | None (unset until an operator sets it or confirms none) |
+
+### Errors, health and replay
+
+- A missing `Hosts: READ` scope (HTTP `403`) records insufficient evidence naming `Hosts: READ` and marks connection health degraded (`missing_permission`).
+- Invalid, expired, or revoked client credentials (HTTP `401` or OAuth client refusal) mark connection health revoked and never report a missing permission.
+- HTTP `429` responses retry using `Retry-After` when present or exponential backoff within the run's retry budget; throttling beyond the budget, mid-pagination failures, repeated cursors, or truncated host totals (`items < total`) record insufficient evidence, never a pass.
+- Each run keeps a full receipt (including the device roster snapshot read when the run started) and records a portable connector check mapped to the **Malware protection** (`malware-protection`) starter control. Both replay offline to the same outcome (see [Replay a connector check](#replay-a-connector-check)).
+
+## Microsoft Defender for Endpoint setup
+
+The Microsoft Defender for Endpoint connector authenticates with its own Microsoft Entra app registration (independent of the Microsoft Entra ID connector), lists every machine in one tenant from `GET https://api.security.microsoft.com/api/machines`, joins them against the workspace's latest recorded device roster, and runs the **Every managed computer is onboarded to Defender for Endpoint and reporting** check (`microsoft-defender-endpoint-sensor-coverage@1`). It calls only read endpoints and writes nothing to Microsoft Entra or Microsoft Defender for Endpoint. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Create the app registration
+
+1. In the Microsoft Entra admin center, open **App registrations** and choose **New registration** for a dedicated Defender for Endpoint app (separate from any app registration used by the Microsoft Entra ID connector). Keep **Accounts in this organizational directory only** and copy the **Application (client) ID** and **Directory (tenant) ID**.
+2. Open **API permissions** > **Add a permission** > **APIs my organization uses**, search for **WindowsDefenderATP** (Microsoft Defender for Endpoint), choose **Application permissions**, and grant only the following permission:
+
+   | API / Permission | Token scope | What it lets the connector read |
+   | --- | --- | --- |
+   | `WindowsDefenderATP` · `Machine.Read.All` | `https://api.securitycenter.microsoft.com/.default` | Lists every machine in the tenant with its `id`, `computerDnsName`, `aadDeviceId`, `osPlatform`, `version`, `onboardingStatus`, `healthStatus`, and `lastSeen` timestamp (`GET https://api.security.microsoft.com/api/machines`). |
+
+   Write permissions and alert endpoints (`/api/alerts`) are never requested.
+3. Choose **Grant admin consent for** your tenant. Tenant-wide admin consent is required for application permissions; without consent, Entra either refuses token issuance (`AADSTS65001`) or issues a token with an empty `roles` claim that `/api/machines` refuses with HTTP `403`. In either case the run records insufficient evidence naming `Machine.Read.All` and admin consent.
+4. Open **Certificates & secrets** and create either a **client secret** or upload an **RSA X.509 certificate** (signed with `PS256` and `x5t#S256` thumbprint). Non-RSA private keys cannot sign Entra certificate assertions and fail closed.
+
+Each run requests a short-lived bearer token from `https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token` with `grant_type=client_credentials` and `scope=https://api.securitycenter.microsoft.com/.default`. That resource scope is required because Defender for Endpoint validates the WindowsDefenderATP audience rather than Microsoft Graph. Client secrets, RSA private keys, JWT client assertions, and bearer access tokens stay in memory only and are never stored in PostgreSQL, logged, returned in HTTP responses, or written to receipts or checks.
+
+### Connect the server
+
+Store either the client secret or a PEM file holding both the X.509 certificate and its RSA private key on the server, readable only by the app container's UID 10001 (mode `0400` or `0600`), and mount it read-only. The file is read fresh at the start of each run so credential rotation needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID` | The Microsoft Entra directory (tenant) ID, a GUID. |
+| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID` | The Defender app registration's application (client) ID, a GUID. |
+| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE` | Exactly one (setting both is refused at startup): the container path of the client secret file, or a PEM file containing the X.509 certificate and its RSA private key. |
+
+An operator starts a manual run with `POST /api/connectors/microsoft-defender-endpoint/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/microsoft-defender-endpoint/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `microsoft_defender_endpoint` in the connector inventory (`POST /api/connectors/inventory/microsoft_defender_endpoint/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/microsoft_defender_endpoint/reconnect` allows runs again.
+
+### Device roster prerequisite and test settings
+
+This connector reads no device management system directly. Each run reads the latest device roster recorded for the same workspace. Without a recorded roster, or when the latest roster is incomplete, the run records insufficient evidence naming why.
+
+Managed computers (`macos`, `windows`, `linux`) are matched against deduplicated Defender machines by Microsoft Entra device ID (`aadDeviceId`) first, falling back to exact normalized hostname (`computerDnsName`). Because Microsoft Defender for Endpoint's `/api/machines` API does not return hardware serial numbers, a roster that provides only serial numbers (with neither `entra_device_id` nor `hostname`) leaves managed computers undecided (`insufficient_evidence`) until a device roster source supplies Entra device IDs or hostnames.
+
+Configure parameters for `microsoft-defender-endpoint-sensor-coverage@1` on the test's **Settings** page under **Tests**:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Defender machine's `lastSeen` report for it to count as reporting. | **7 days**, from Microsoft's [Check the device health at Microsoft Defender for Endpoint](https://learn.microsoft.com/en-us/defender-endpoint/check-sensor-status) documentation (devices that stop reporting for more than 7 days are marked inactive) |
+| Excluded device names | `excludedDeviceNames` (`excluded_device_names`) | Device hostnames or serial numbers approved as out of scope or exempt. | None (unset until an operator sets it or confirms none) |
+
+### Pagination, rate limits, health and replay
+
+- Each run lists `GET /api/machines?$top=10000` and follows `@odata.nextLink` on the same API origin until exhausted. Cross-origin or repeated `@odata.nextLink` URLs, mid-pagination errors (including HTTP `404` on page 2+), and incomplete listings record insufficient evidence (`pagination_gap`), never a pass.
+- An HTTP `404` on the first `/api/machines` page (when no machines exist within retention) records insufficient evidence (`source_unavailable`), never a pass.
+- Microsoft documents API rate limits of **100 calls per minute** and **1,500 calls per hour** on `/api/machines`. On HTTP `429`, the connector honors `Retry-After` when present or exponential backoff within its retry budget, and records insufficient evidence (`rate_limit`) if throttling persists.
+- Missing `Machine.Read.All`, missing admin consent, or a wrong token audience marks connection health degraded (`missing_permission`) and names `Machine.Read.All` and `https://api.securitycenter.microsoft.com/.default`. Expired or invalid credentials mark connection health revoked without reporting a missing permission; transient `5xx` or `temporarily_unavailable` token errors mark health degraded rather than revoked.
+- Each run keeps a full receipt (including the device roster snapshot read when the run started) and records a portable connector check mapped to the **Malware protection** (`malware-protection`) starter control. Both replay offline to the same outcome (see [Replay a connector check](#replay-a-connector-check)).

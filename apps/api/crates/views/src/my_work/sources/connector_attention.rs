@@ -23,6 +23,11 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("entra", "Microsoft Entra ID"),
     ("okta", "Okta"),
     ("rippling", "Rippling"),
+    ("crowdstrike_falcon", "CrowdStrike Falcon"),
+    (
+        "microsoft_defender_endpoint",
+        "Microsoft Defender for Endpoint",
+    ),
 ];
 
 fn items() -> String {
