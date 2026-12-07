@@ -36015,11 +36015,11 @@
             }
           },
           "400": {
-            "description": "The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list",
+            "description": "The value does not fit the parameter (another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/TestSettingInvalidError"
                 }
               }
             }
@@ -80807,6 +80807,26 @@
             "$ref": "#/components/schemas/TestParameterValue"
           },
           "version": {
+            "type": "string"
+          }
+        }
+      },
+      "TestSettingInvalidError": {
+        "type": "object",
+        "description": "Structured refusal body when a setting value does not fit its parameter.",
+        "required": [
+          "error",
+          "parameter",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "parameter": {
             "type": "string"
           }
         }

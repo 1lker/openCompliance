@@ -17022,6 +17022,12 @@ export interface components {
             value: components["schemas"]["TestParameterValue"];
             version: string;
         };
+        /** @description Structured refusal body when a setting value does not fit its parameter. */
+        TestSettingInvalidError: {
+            detail: string;
+            error: components["schemas"]["ErrorCode"];
+            parameter: string;
+        };
         /** @description Where a parameter's value comes from, as a result records it and the test's page shows it. */
         TestSettingState: {
             /** @enum {string} */
@@ -46781,13 +46787,13 @@ export interface operations {
                     "application/json": components["schemas"]["TestSettings"];
                 };
             };
-            /** @description The value does not fit the parameter: another kind, a name that cannot be one, a range out of order, a blank label, or none for a parameter that is not a list */
+            /** @description The value does not fit the parameter (another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["TestSettingInvalidError"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
