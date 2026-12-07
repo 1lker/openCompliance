@@ -93,15 +93,7 @@ fn judged(
     settings: &Settings,
 ) -> CheckResult {
     let now = chrono::Utc::now();
-    code_security::result(
-        WORKSPACE,
-        org_target(),
-        facts,
-        selected,
-        settings,
-        now,
-        now,
-    )
+    code_security::result(WORKSPACE, org_target(), facts, selected, settings, now, now)
 }
 
 fn replayed(result: &CheckResult) -> Outcome {
@@ -225,7 +217,11 @@ fn all_default_and_split_defaults_pass_when_required_features_enabled_and_repos_
         "dependabot_alerts=enabled",
         "dependabot_security_updates=enabled",
     ] {
-        assert!(default_obs.detail.contains(token), "{token}: {}", default_obs.detail);
+        assert!(
+            default_obs.detail.contains(token),
+            "{token}: {}",
+            default_obs.detail
+        );
     }
     for (repo_id, status) in [
         (101u64, "attached"),
@@ -239,13 +235,9 @@ fn all_default_and_split_defaults_pass_when_required_features_enabled_and_repos_
             .expect("in-scope repository recorded");
         assert!(obs.detail.contains(status), "{obs:?}");
     }
-    assert!(
-        result
-            .observations()
-            .iter()
-            .any(|obs| obs.key == "setting-required_features"
-                && obs.detail.contains("secret_scanning"))
-    );
+    assert!(result.observations().iter().any(
+        |obs| obs.key == "setting-required_features" && obs.detail.contains("secret_scanning")
+    ));
 
     // Split defaults covering public and private_and_internal separately; non-required features
     // may be disabled or not_set.
@@ -277,9 +269,12 @@ fn all_default_and_split_defaults_pass_when_required_features_enabled_and_repos_
             default_cfg("private_and_internal", cfg_private.clone()),
         ]),
         configurations: Ok(vec![cfg_public, cfg_private]),
-        attachments: Ok(vec![
-            attachment(101, "northwind/payments-api", 11, "enforced"),
-        ]),
+        attachments: Ok(vec![attachment(
+            101,
+            "northwind/payments-api",
+            11,
+            "enforced",
+        )]),
     };
     let subset = settings(Some(&[
         "secret_scanning",
@@ -287,7 +282,11 @@ fn all_default_and_split_defaults_pass_when_required_features_enabled_and_repos_
         "dependabot_alerts",
     ]));
     assert_eq!(
-        decided(&facts_split, &[repo(101, "northwind/payments-api")], &subset),
+        decided(
+            &facts_split,
+            &[repo(101, "northwind/payments-api")],
+            &subset
+        ),
         Outcome::Passed
     );
 
@@ -494,7 +493,11 @@ fn transitional_attachment_status_is_insufficient_evidence_with_complete_coverag
         ]),
     };
     assert_eq!(
-        decided(&migrating, &[repo(101, "northwind/payments-api")], &required),
+        decided(
+            &migrating,
+            &[repo(101, "northwind/payments-api")],
+            &required
+        ),
         Outcome::InsufficientEvidence
     );
 }
@@ -519,7 +522,11 @@ fn missing_permission_refused_auth_and_incomplete_paging_are_insufficient_eviden
         &[CoverageReason::MissingPermission]
     );
     assert!(result.observations().iter().any(|obs| {
-        obs.key == format!("{}{ORGANIZATION_ADMINISTRATION}", run::MISSING_PERMISSION_KEY)
+        obs.key
+            == format!(
+                "{}{ORGANIZATION_ADMINISTRATION}",
+                run::MISSING_PERMISSION_KEY
+            )
             && obs.detail == ORGANIZATION_ADMINISTRATION
     }));
 
@@ -930,7 +937,10 @@ fn offline_replay_enforces_checked_arithmetic_and_rejects_tampered_inputs_or_set
         "defaults": [valid_default],
         "attachments": {"inScope": 1, "applied": 1, "transitional": 0, "failed": 0}
     });
-    assert_eq!(replay_with(valid_judged.clone(), Settings::new(Vec::new())), None);
+    assert_eq!(
+        replay_with(valid_judged.clone(), Settings::new(Vec::new())),
+        None
+    );
     let unnormalized = Settings::defaults(code_security::PARAMETERS.parameters).with(
         code_security::REQUIRED_FEATURES.key,
         SettingValue::Names {
@@ -1041,13 +1051,9 @@ async fn collect_reads_defaults_configurations_and_paged_repository_attachments(
 
     let (transport, credentials, server) = serve(&source).await;
     let installation = transport.installation(&credentials).await.unwrap();
-    let facts = collect::code_security_configurations(
-        &transport,
-        &credentials,
-        &installation,
-        UNLIMITED,
-    )
-    .await;
+    let facts =
+        collect::code_security_configurations(&transport, &credentials, &installation, UNLIMITED)
+            .await;
     server.abort();
 
     assert_eq!(facts.defaults.as_ref().unwrap().len(), 1);
@@ -1087,13 +1093,9 @@ async fn collect_skips_reads_without_organization_administration_and_classifies_
     let without_perm = Synthetic::new(&["metadata", "members"]);
     let (transport, credentials, server) = serve(&without_perm).await;
     let installation = transport.installation(&credentials).await.unwrap();
-    let facts = collect::code_security_configurations(
-        &transport,
-        &credentials,
-        &installation,
-        UNLIMITED,
-    )
-    .await;
+    let facts =
+        collect::code_security_configurations(&transport, &credentials, &installation, UNLIMITED)
+            .await;
     server.abort();
     assert_eq!(
         facts.defaults,
@@ -1112,7 +1114,11 @@ async fn collect_skips_reads_without_organization_administration_and_classifies_
     let result = judged(&facts, &selected, &required);
     assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
     assert!(result.observations().iter().any(|obs| {
-        obs.key == format!("{}{ORGANIZATION_ADMINISTRATION}", run::MISSING_PERMISSION_KEY)
+        obs.key
+            == format!(
+                "{}{ORGANIZATION_ADMINISTRATION}",
+                run::MISSING_PERMISSION_KEY
+            )
             && obs.detail == ORGANIZATION_ADMINISTRATION
     }));
 
@@ -1187,13 +1193,9 @@ async fn collect_skips_reads_without_organization_administration_and_classifies_
     });
     let (transport, credentials, server) = serve(&paging_source).await;
     let installation = transport.installation(&credentials).await.unwrap();
-    let facts = collect::code_security_configurations(
-        &transport,
-        &credentials,
-        &installation,
-        UNLIMITED,
-    )
-    .await;
+    let facts =
+        collect::code_security_configurations(&transport, &credentials, &installation, UNLIMITED)
+            .await;
     server.abort();
     assert!(facts.attachments.is_err());
     assert_eq!(

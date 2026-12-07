@@ -147,7 +147,12 @@ fn closed_and_open_issues_within_resolution_time_pass_and_replay_offline() {
     let configured = settings(Some("P0-Security"), Some(7), Some(30), None);
     let issues = vec![
         // Closed exactly on the 7-day boundary, carrying different casing of the label.
-        closed_issue(10, &["p0-security", "triage"], Duration::days(15), Duration::days(7)),
+        closed_issue(
+            10,
+            &["p0-security", "triage"],
+            Duration::days(15),
+            Duration::days(7),
+        ),
         // Open within the 7-day SLA.
         open_issue(11, &["P0-SECURITY"], Duration::days(3)),
         // Unrelated overdue issue without the security label is ignored.
@@ -159,7 +164,10 @@ fn closed_and_open_issues_within_resolution_time_pass_and_replay_offline() {
     let result = judged(Ok(&repo), &configured);
     assert_eq!(result.outcome(), Outcome::Passed);
     assert_eq!(replayed(&result), Outcome::Passed);
-    assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(
+        result.collection().coverage.state(),
+        CoverageState::Complete
+    );
     assert!(result.collection().run.window_from.is_some());
 
     // Evidence records issue metadata for matching in-period issues and excludes unrelated ones.
@@ -175,7 +183,11 @@ fn closed_and_open_issues_within_resolution_time_pass_and_replay_offline() {
         "completed",
         "https://github.com/northwind/payments-api/issues/10",
     ] {
-        assert!(issue_10.detail.contains(expected), "{expected}: {}", issue_10.detail);
+        assert!(
+            issue_10.detail.contains(expected),
+            "{expected}: {}",
+            issue_10.detail
+        );
     }
     assert!(
         result
@@ -230,7 +242,11 @@ fn overdue_open_and_late_closed_issues_fail_with_metadata_and_replay_offline() {
         "2026-11-24T11:59:59Z",
         "https://github.com/northwind/payments-api/issues/41",
     ] {
-        assert!(obs_41.detail.contains(expected), "{expected}: {}", obs_41.detail);
+        assert!(
+            obs_41.detail.contains(expected),
+            "{expected}: {}",
+            obs_41.detail
+        );
     }
 
     // Closed 1 second past the 7-day deadline during the audit period fails.
@@ -259,7 +275,11 @@ fn overdue_open_and_late_closed_issues_fail_with_metadata_and_replay_offline() {
         "2026-11-11T12:00:00Z",
         "2026-11-18T12:00:01Z",
     ] {
-        assert!(obs_42.detail.contains(expected), "{expected}: {}", obs_42.detail);
+        assert!(
+            obs_42.detail.contains(expected),
+            "{expected}: {}",
+            obs_42.detail
+        );
     }
 
     // Stale open issue created long before the 30-day lookback window is still judged and fails.
@@ -294,7 +314,11 @@ fn overdue_open_and_late_closed_issues_fail_with_metadata_and_replay_offline() {
 fn zero_matching_issues_require_repository_tracking_confirmation_to_pass() {
     let empty = with_issues(
         Some(true),
-        Some(Ok(vec![open_issue(5, &["enhancement"], Duration::days(10))])),
+        Some(Ok(vec![open_issue(
+            5,
+            &["enhancement"],
+            Duration::days(10),
+        )])),
     );
 
     // Unset confirmed list -> insufficient evidence naming the setting.
@@ -393,8 +417,7 @@ fn unset_required_settings_missing_permission_disabled_issues_and_gaps_are_insuf
             &[CoverageReason::MissingPermission]
         );
         assert!(result.observations().iter().any(|fact| {
-            fact.key == format!("{}{ISSUES}", run::MISSING_PERMISSION_KEY)
-                && fact.detail == ISSUES
+            fact.key == format!("{}{ISSUES}", run::MISSING_PERMISSION_KEY) && fact.detail == ISSUES
         }));
     }
 
@@ -561,21 +584,31 @@ fn parse_issue_skips_pull_requests_drops_bodies_and_rejects_malformed_records() 
         json!({"number": 1, "title": "x", "labels": [], "state": "open", "created_at": "2026-11-01T00:00:00Z", "state_reason": 42}),
         json!({"number": 1, "title": "x", "labels": [], "state": "open", "created_at": "2026-11-01T00:00:00Z", "html_url": 42}),
     ] {
-        assert!(security_issues::parse_issue(&invalid).is_none(), "{invalid}");
+        assert!(
+            security_issues::parse_issue(&invalid).is_none(),
+            "{invalid}"
+        );
     }
 
     // Catalog parameters have no defaults, repo validator enforces GitHub bounds, and judge is shipped.
     let params = test_catalog::parameters(SECURITY_ISSUES_RESOLVED.id).expect("parameters shipped");
     assert_eq!(params.parameters.len(), 4);
-    assert!(params.parameters.iter().all(|param| param.default.is_none()));
+    assert!(
+        params
+            .parameters
+            .iter()
+            .all(|param| param.default.is_none())
+    );
     assert!(
         test_catalog::replay_judges()
             .iter()
             .any(|judge| judge.rule_id == SECURITY_ISSUES_RESOLVED.id)
     );
-    assert!(CONFIRMED_TRACKING_REPOSITORIES.accepts(&SettingValue::Names {
-        names: vec!["northwind/payments-api".to_owned()]
-    }));
+    assert!(
+        CONFIRMED_TRACKING_REPOSITORIES.accepts(&SettingValue::Names {
+            names: vec!["northwind/payments-api".to_owned()]
+        })
+    );
     for bad_repo in ["payments-api", "northwind/..", "../payments-api", "a/b/c"] {
         assert!(
             !CONFIRMED_TRACKING_REPOSITORIES.accepts(&SettingValue::Names {
@@ -600,7 +633,10 @@ fn replay_uses_recorded_settings_and_refuses_impossible_or_tampered_inputs() {
         Ok(&repo),
         &settings(Some("security"), Some(30), Some(30), None),
     );
-    assert_eq!((strict.outcome(), replayed(&strict)), (Outcome::Failed, Outcome::Failed));
+    assert_eq!(
+        (strict.outcome(), replayed(&strict)),
+        (Outcome::Failed, Outcome::Failed)
+    );
     assert_eq!(
         (lenient.outcome(), replayed(&lenient)),
         (Outcome::Passed, Outcome::Passed)
@@ -799,10 +835,7 @@ fn replay_uses_recorded_settings_and_refuses_impossible_or_tampered_inputs() {
     );
     let mut wrong_label = valid_settings.into_vec();
     wrong_label[0].label = "Wrong label".to_owned();
-    assert_eq!(
-        replay_with(valid_inputs, Settings::new(wrong_label)),
-        None
-    );
+    assert_eq!(replay_with(valid_inputs, Settings::new(wrong_label)), None);
 
     // Checked arithmetic refuses timestamp overflow instead of panicking.
     let near_max = DateTime::<Utc>::MAX_UTC - Duration::days(1);
@@ -989,10 +1022,22 @@ async fn synthetic_github_reads_open_and_closed_pages_skips_prs_and_catches_unto
         .unwrap();
     let listed = facts.security_issues.as_ref().unwrap().as_ref().unwrap();
     let numbers: Vec<u64> = listed.iter().map(|issue| issue.number).collect();
-    assert!(numbers.contains(&1), "untouched open issue #1 must be caught: {numbers:?}");
-    assert!(numbers.contains(&3), "second page of open issues must be read: {numbers:?}");
-    assert!(numbers.contains(&7), "second page of closed issues must be read: {numbers:?}");
-    assert!(!numbers.contains(&4), "pull request #4 must be skipped: {numbers:?}");
+    assert!(
+        numbers.contains(&1),
+        "untouched open issue #1 must be caught: {numbers:?}"
+    );
+    assert!(
+        numbers.contains(&3),
+        "second page of open issues must be read: {numbers:?}"
+    );
+    assert!(
+        numbers.contains(&7),
+        "second page of closed issues must be read: {numbers:?}"
+    );
+    assert!(
+        !numbers.contains(&4),
+        "pull request #4 must be skipped: {numbers:?}"
+    );
 
     let cfg = settings(Some("security"), Some(7), Some(30), None);
     assert_eq!(decided(Ok(&facts), &cfg), Outcome::Failed);
@@ -1268,7 +1313,11 @@ async fn run_now_judges_security_issues_with_test_page_settings_and_replays_offl
 
     // Clearing settings later does not alter offline replay of earlier recorded checks.
     set(RESOLUTION_DAYS.key, json!({"state": "cleared"})).await;
-    set(CONFIRMED_TRACKING_REPOSITORIES.key, json!({"state": "cleared"})).await;
+    set(
+        CONFIRMED_TRACKING_REPOSITORIES.key,
+        json!({"state": "cleared"}),
+    )
+    .await;
     assert_eq!(
         replay_export(test, &failed_check).await.outcome,
         Outcome::Failed

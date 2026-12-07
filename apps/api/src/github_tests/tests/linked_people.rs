@@ -268,7 +268,8 @@ fn pass_when_every_member_collaborator_and_invitation_matches_current_person_or_
     // When every login is linked to a current person, approved_service_accounts and
     // leaver_grace_days may remain unset and the test still passes.
     let linked_only = org_accounts(vec![account(1, "priya-shah")], Vec::new(), Vec::new());
-    let minimal_settings = build_settings(Some(&["priya-shah:priya@northwind.example"]), None, None);
+    let minimal_settings =
+        build_settings(Some(&["priya-shah:priya@northwind.example"]), None, None);
     assert_eq!(
         decided(&linked_only, Some(&people), &minimal_settings),
         Outcome::Passed
@@ -362,7 +363,11 @@ fn fail_when_leaver_retains_access_past_grace_naming_membership_type_and_leaving
         (ago(1), Some(u16::MAX), Outcome::Passed),
     ] {
         let (acc, ros) = single_leaver(end);
-        let cfg = build_settings(Some(&["tomas-berg:tomas@northwind.example"]), Some(&[]), grace);
+        let cfg = build_settings(
+            Some(&["tomas-berg:tomas@northwind.example"]),
+            Some(&[]),
+            grace,
+        );
         assert_eq!(
             decided(&acc, Some(&ros), &cfg),
             expected,
@@ -589,7 +594,11 @@ fn insufficient_evidence_for_missing_members_permission_unreadable_listing_or_em
         ),
     ] {
         let result = judged(&malformed, Some(&people), &settings);
-        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{malformed:?}");
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{malformed:?}"
+        );
         assert_eq!(
             result.collection().coverage.reasons(),
             &[CoverageReason::SourceUnavailable],
@@ -601,7 +610,7 @@ fn insufficient_evidence_for_missing_members_permission_unreadable_listing_or_em
 
 #[test]
 fn insufficient_evidence_for_unset_settings_ambiguous_identities_and_conflicts_while_failures_stand()
-{
+ {
     let people = roster(
         true,
         vec![
@@ -634,7 +643,11 @@ fn insufficient_evidence_for_unset_settings_ambiguous_identities_and_conflicts_w
     let waiting_grace = judged(
         &leaver_acc,
         Some(&people),
-        &build_settings(Some(&["tomas-berg:tomas@northwind.example"]), Some(&[]), None),
+        &build_settings(
+            Some(&["tomas-berg:tomas@northwind.example"]),
+            Some(&[]),
+            None,
+        ),
     );
     assert_eq!(waiting_grace.outcome(), Outcome::InsufficientEvidence);
     assert!(waiting_grace.observations().iter().any(|fact| {
@@ -648,17 +661,29 @@ fn insufficient_evidence_for_unset_settings_ambiguous_identities_and_conflicts_w
         (
             "leaver without end date",
             org_accounts(vec![account(3, "noend-dev")], Vec::new(), Vec::new()),
-            build_settings(Some(&["noend-dev:noend@northwind.example"]), Some(&[]), Some(14)),
+            build_settings(
+                Some(&["noend-dev:noend@northwind.example"]),
+                Some(&[]),
+                Some(14),
+            ),
         ),
         (
             "unmapped HR status",
             org_accounts(vec![account(4, "leave-dev")], Vec::new(), Vec::new()),
-            build_settings(Some(&["leave-dev:leave@northwind.example"]), Some(&[]), Some(14)),
+            build_settings(
+                Some(&["leave-dev:leave@northwind.example"]),
+                Some(&[]),
+                Some(14),
+            ),
         ),
         (
             "duplicate roster work email",
             org_accounts(vec![account(5, "fen-dev")], Vec::new(), Vec::new()),
-            build_settings(Some(&["fen-dev:fen@northwind.example"]), Some(&[]), Some(14)),
+            build_settings(
+                Some(&["fen-dev:fen@northwind.example"]),
+                Some(&[]),
+                Some(14),
+            ),
         ),
         (
             "duplicate login in account_links",
@@ -1096,9 +1121,10 @@ async fn invitations_listing_pages_through_every_page_and_missing_members_permis
     });
     let (transport, credentials, server) = serve(&source).await;
     let installation = transport.installation(&credentials).await.unwrap();
-    let listed = collect::organization_invitations(&transport, &credentials, &installation, UNLIMITED)
-        .await
-        .unwrap();
+    let listed =
+        collect::organization_invitations(&transport, &credentials, &installation, UNLIMITED)
+            .await
+            .unwrap();
     assert_eq!(listed.len(), 3);
     assert!(source.with(|github| {
         github
@@ -1143,7 +1169,12 @@ async fn invitations_listing_pages_through_every_page_and_missing_members_permis
             .await
             .unwrap_err();
     assert_eq!(missing, Gap::missing(MEMBERS));
-    assert!(no_members.with(|github| !github.requests.iter().any(|path| path.starts_with("/orgs/"))));
+    assert!(no_members.with(|github| {
+        !github
+            .requests
+            .iter()
+            .any(|path| path.starts_with("/orgs/"))
+    }));
     server.abort();
 }
 
@@ -1161,7 +1192,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
             (3, "ci-bot", "enabled"),
         ];
         github.outside_collaborators = vec![(11, "lena-fischer", "enabled")];
-        github.invitations = vec![json!({"id": 101, "login": null, "email": "amara@northwind.example"})];
+        github.invitations =
+            vec![json!({"id": 101, "login": null, "email": "amara@northwind.example"})];
     });
     let test = &harness(&source).await;
 

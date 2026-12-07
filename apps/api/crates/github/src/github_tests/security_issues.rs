@@ -328,9 +328,7 @@ fn outcome(
     if inputs.issues_feature != IssuesFeature::Enabled || !inputs.listed {
         return Some(Outcome::InsufficientEvidence);
     }
-    if settings.label(SECURITY_LABEL.key).is_none()
-        || settings.days(LOOKBACK_DAYS.key).is_none()
-    {
+    if settings.label(SECURITY_LABEL.key).is_none() || settings.days(LOOKBACK_DAYS.key).is_none() {
         return Some(Outcome::InsufficientEvidence);
     }
     let Some(resolution_days) = settings.days(RESOLUTION_DAYS.key) else {
@@ -364,8 +362,7 @@ fn outcome(
 /// Refuses tampered, inconsistent, or overflowing counts and timestamps.
 fn judge(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs: SecurityIssuesInputs = serde_json::from_value(judged.judged.clone()).ok()?;
-    if !repository_full_name(&inputs.repository)
-        || !judged.settings.conforms(PARAMETERS.parameters)
+    if !repository_full_name(&inputs.repository) || !judged.settings.conforms(PARAMETERS.parameters)
     {
         return None;
     }
@@ -701,15 +698,16 @@ pub fn result(
                     continue;
                 }
                 let standing = match (issue.state.as_str(), issue.closed_at, resolution_days) {
-                    ("open", None, Some(days)) => match overdue_open(issue.created_at, finished_at, days)
-                    {
-                        Some(true) => IssueStanding::OverdueOpen,
-                        Some(false) => IssueStanding::OpenWithinSla,
-                        None => {
-                            listing_valid = false;
-                            break;
+                    ("open", None, Some(days)) => {
+                        match overdue_open(issue.created_at, finished_at, days) {
+                            Some(true) => IssueStanding::OverdueOpen,
+                            Some(false) => IssueStanding::OpenWithinSla,
+                            None => {
+                                listing_valid = false;
+                                break;
+                            }
                         }
-                    },
+                    }
                     ("open", None, None) => IssueStanding::WaitingForResolutionDays,
                     ("closed", Some(closed_at), Some(days)) => {
                         match overdue_closed(issue.created_at, closed_at, days) {

@@ -262,7 +262,9 @@ impl AttachmentStatus {
 fn optional_text(record: &Value, field: &str) -> Option<Option<String>> {
     match record.get(field) {
         None | Some(Value::Null) => Some(None),
-        Some(Value::String(value)) if !value.trim().is_empty() => Some(Some(value.trim().to_owned())),
+        Some(Value::String(value)) if !value.trim().is_empty() => {
+            Some(Some(value.trim().to_owned()))
+        }
         Some(_) => None,
     }
 }
@@ -284,7 +286,10 @@ pub fn parse_configuration(record: &Value) -> Option<Configuration> {
     if !record.is_object() {
         return None;
     }
-    let id = record.get("id").and_then(Value::as_u64).filter(|id| *id > 0)?;
+    let id = record
+        .get("id")
+        .and_then(Value::as_u64)
+        .filter(|id| *id > 0)?;
     let name = record
         .get("name")
         .and_then(Value::as_str)
@@ -470,8 +475,11 @@ fn valid_inputs(inputs: &CodeSecurityInputs) -> bool {
 
 fn valid_required_features(settings: &Settings) -> Option<Vec<String>> {
     let required = settings.names(REQUIRED_FEATURES.key)?;
-    (!required.is_empty() && required.iter().all(|name| FEATURES.contains(&name.as_str())))
-        .then_some(required)
+    (!required.is_empty()
+        && required
+            .iter()
+            .all(|name| FEATURES.contains(&name.as_str())))
+    .then_some(required)
 }
 
 /// Evaluates the rule purely from recorded inputs and recorded settings.
@@ -668,7 +676,10 @@ fn resolve_repositories(
 
     let mut per_repo: BTreeMap<u64, Vec<(u64, AttachmentStatus)>> = BTreeMap::new();
     for ((config_id, repo_id), status) in by_config_repo {
-        per_repo.entry(repo_id).or_default().push((config_id, status));
+        per_repo
+            .entry(repo_id)
+            .or_default()
+            .push((config_id, status));
     }
 
     let mut selected_by_id: BTreeMap<u64, String> = BTreeMap::new();
@@ -835,11 +846,9 @@ pub fn result(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let (Ok(raw_defaults), Ok(raw_configurations), Ok(raw_attachments)) = (
-        &facts.defaults,
-        &facts.configurations,
-        &facts.attachments,
-    ) else {
+    let (Ok(raw_defaults), Ok(raw_configurations), Ok(raw_attachments)) =
+        (&facts.defaults, &facts.configurations, &facts.attachments)
+    else {
         return unread_result(
             workspace,
             target,

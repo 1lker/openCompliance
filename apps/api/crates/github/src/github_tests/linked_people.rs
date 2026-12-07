@@ -81,9 +81,7 @@ pub fn valid_email(email: &str) -> bool {
         !label.is_empty()
             && !label.starts_with('-')
             && !label.ends_with('-')
-            && label
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
     })
 }
 
@@ -179,7 +177,10 @@ pub struct OrganizationAccountsFacts {
 /// numeric `id` and at least one non-empty `login` or `email`; a field of an unexpected JSON type
 /// makes the listing unreadable.
 pub fn parse_invitation(record: &Value) -> Option<Invitation> {
-    let id = record.get("id").and_then(Value::as_u64).filter(|&id| id > 0)?;
+    let id = record
+        .get("id")
+        .and_then(Value::as_u64)
+        .filter(|&id| id > 0)?;
     let optional_text = |field: &str| -> Option<Option<String>> {
         match record.get(field) {
             None | Some(Value::Null) => Some(None),
@@ -187,10 +188,7 @@ pub fn parse_invitation(record: &Value) -> Option<Invitation> {
                 let trimmed = text.trim();
                 if trimmed.is_empty() {
                     Some(None)
-                } else if trimmed
-                    .chars()
-                    .any(|c| c.is_whitespace() || c.is_control())
-                {
+                } else if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
                     None
                 } else {
                     Some(Some(trimmed.to_owned()))
@@ -602,7 +600,13 @@ fn decide_inputs(
         match linked {
             Some(emails) if is_service || emails.len() > 1 => undecided = true,
             Some(emails) if emails.len() == 1 && emails[0] == entry.email => {
-                apply_roster(entry.roster, parsed.grace, today, &mut failed, &mut undecided);
+                apply_roster(
+                    entry.roster,
+                    parsed.grace,
+                    today,
+                    &mut failed,
+                    &mut undecided,
+                );
             }
             Some(_) => return None,
             None => {
@@ -652,7 +656,13 @@ fn decide_inputs(
         } else if is_service {
             // Approved as a service account.
         } else if entry.roster != RosterMatch::NotOnRoster {
-            apply_roster(entry.roster, parsed.grace, today, &mut failed, &mut undecided);
+            apply_roster(
+                entry.roster,
+                parsed.grace,
+                today,
+                &mut failed,
+                &mut undecided,
+            );
         } else if linked.is_none() && parsed.service_accounts.is_none() {
             undecided = true;
         } else {
@@ -745,10 +755,7 @@ fn roster_gap_fact(roster: Option<&Recorded>) -> (String, String, String) {
 
 fn valid_raw_token(text: &str) -> bool {
     let trimmed = text.trim();
-    !trimmed.is_empty()
-        && !trimmed
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control())
+    !trimmed.is_empty() && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 fn valid_account_record(account: &Account) -> bool {
@@ -803,7 +810,12 @@ impl EvaluatedAccount<'_, '_> {
         }
     }
 
-    fn observation(&self, source: &str, grace: Option<u32>, today: NaiveDate) -> (String, String, String) {
+    fn observation(
+        &self,
+        source: &str,
+        grace: Option<u32>,
+        today: NaiveDate,
+    ) -> (String, String, String) {
         let identity = self.display_identity();
         let membership = self.kind.as_str();
         let id = self.id;
@@ -816,9 +828,10 @@ impl EvaluatedAccount<'_, '_> {
         let (label, detail) = match self.standing {
             Standing::LeaverAfterGrace => {
                 let person = self.person;
-                let left = person
-                    .and_then(|person| person.end_date)
-                    .map_or_else(|| "unknown date".to_owned(), |end| end.format("%Y-%m-%d").to_string());
+                let left = person.and_then(|person| person.end_date).map_or_else(
+                    || "unknown date".to_owned(),
+                    |end| end.format("%Y-%m-%d").to_string(),
+                );
                 let days_past = person
                     .and_then(|person| person.end_date)
                     .map_or(0, |end| today.signed_duration_since(end).num_days());
@@ -846,10 +859,10 @@ impl EvaluatedAccount<'_, '_> {
                 ),
             ),
             Standing::GraceNotSet => {
-                let left = self
-                    .person
-                    .and_then(|person| person.end_date)
-                    .map_or_else(|| "unknown date".to_owned(), |end| end.format("%Y-%m-%d").to_string());
+                let left = self.person.and_then(|person| person.end_date).map_or_else(
+                    || "unknown date".to_owned(),
+                    |end| end.format("%Y-%m-%d").to_string(),
+                );
                 let who = self
                     .person
                     .map_or_else(|| "a leaver".to_owned(), person_summary);
@@ -867,7 +880,10 @@ impl EvaluatedAccount<'_, '_> {
             } => {
                 let missing = match (needs_links, needs_service_accounts) {
                     (true, true) => {
-                        format!("{} and {}", ACCOUNT_LINKS.label, APPROVED_SERVICE_ACCOUNTS.label)
+                        format!(
+                            "{} and {}",
+                            ACCOUNT_LINKS.label, APPROVED_SERVICE_ACCOUNTS.label
+                        )
                     }
                     (true, false) => ACCOUNT_LINKS.label.to_owned(),
                     (false, true) => APPROVED_SERVICE_ACCOUNTS.label.to_owned(),
@@ -937,10 +953,10 @@ impl EvaluatedAccount<'_, '_> {
                 ),
             ),
             Standing::LeaverWithinGrace => {
-                let left = self
-                    .person
-                    .and_then(|person| person.end_date)
-                    .map_or_else(|| "unknown date".to_owned(), |end| end.format("%Y-%m-%d").to_string());
+                let left = self.person.and_then(|person| person.end_date).map_or_else(
+                    || "unknown date".to_owned(),
+                    |end| end.format("%Y-%m-%d").to_string(),
+                );
                 let who = self
                     .person
                     .map_or_else(|| "a leaver".to_owned(), person_summary);
@@ -952,7 +968,10 @@ impl EvaluatedAccount<'_, '_> {
                 )
             }
             Standing::ApprovedServiceAccount => (
-                format!("Approved service account ({})", membership.replace('_', " ")),
+                format!(
+                    "Approved service account ({})",
+                    membership.replace('_', " ")
+                ),
                 format!(
                     "{identity} (ID {id}, {membership}) is on {}.",
                     APPROVED_SERVICE_ACCOUNTS.label,
@@ -1052,9 +1071,8 @@ pub fn result(
         .filter_map(|(key, label, source)| source.err().map(|gap| (*key, *label, gap)))
         .collect();
 
-    let roster_ready = roster.filter(|recorded| {
-        recorded.roster.complete && !recorded.roster.people.is_empty()
-    });
+    let roster_ready =
+        roster.filter(|recorded| recorded.roster.complete && !recorded.roster.people.is_empty());
 
     // If any GitHub listing failed, return insufficient evidence naming the exact gap(s)
     // (including missing-permission-members when Members read is not accepted).
@@ -1065,7 +1083,10 @@ pub fn result(
                 gaps.push(*gap);
             }
         }
-        let mut facts = match (failed_listings.len() == listing_specs.len(), gaps.as_slice()) {
+        let mut facts = match (
+            failed_listings.len() == listing_specs.len(),
+            gaps.as_slice(),
+        ) {
             (true, [gap]) => vec![fact(
                 "accounts-listing".to_owned(),
                 "Organization accounts",
@@ -1108,7 +1129,10 @@ pub fn result(
     };
 
     let mut malformed = Vec::new();
-    if raw_members.iter().any(|account| !valid_account_record(account)) {
+    if raw_members
+        .iter()
+        .any(|account| !valid_account_record(account))
+    {
         malformed.push(("members", "Members read"));
     }
     if raw_collaborators
@@ -1458,9 +1482,8 @@ pub fn result(
     inputs.conflicting_logins = conflicting_set.into_iter().collect();
 
     // Sort observations so failures come first, then undecided, then passing.
-    evaluated.sort_by(|a, b| {
-        (a.standing.rank(), a.kind, a.id).cmp(&(b.standing.rank(), b.kind, b.id))
-    });
+    evaluated
+        .sort_by(|a, b| (a.standing.rank(), a.kind, a.id).cmp(&(b.standing.rank(), b.kind, b.id)));
 
     let count = |pred: fn(Standing) -> bool| {
         evaluated

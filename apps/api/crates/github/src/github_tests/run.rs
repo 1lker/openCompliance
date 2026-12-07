@@ -168,9 +168,14 @@ impl RunSettings {
     ) -> Result<Self, sqlx::Error> {
         Ok(Self {
             alerts: AlertSettings::resolve(&mut *connection, workspace).await?,
-            visibility: test_settings::resolve(&mut *connection, workspace, &visibility::PARAMETERS)
+            visibility: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &visibility::PARAMETERS,
+            )
+            .await?,
+            owners: test_settings::resolve(&mut *connection, workspace, &owners::PARAMETERS)
                 .await?,
-            owners: test_settings::resolve(&mut *connection, workspace, &owners::PARAMETERS).await?,
             linked_people: test_settings::resolve(
                 &mut *connection,
                 workspace,

@@ -1483,9 +1483,9 @@ async fn code_security_configurations(
         .get("page")
         .and_then(|page| page.parse().ok())
         .unwrap_or(1);
-    if let Some(status) =
-        source.answer(format!("/orgs/{org}/code-security/configurations?page={page}"))
-    {
+    if let Some(status) = source.answer(format!(
+        "/orgs/{org}/code-security/configurations?page={page}"
+    )) {
         return status.into_response();
     }
     assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
@@ -2991,7 +2991,13 @@ async fn selected_repository_targets_use_the_immutable_id() {
     let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
     let connection =
         Connection::fixture_without_bootstrap_key("northwind".to_owned(), transport, None);
-    let results = run::collect(&connection, &[selected], &run::RunSettings::defaults(), None).await;
+    let results = run::collect(
+        &connection,
+        &[selected],
+        &run::RunSettings::defaults(),
+        None,
+    )
+    .await;
     assert_eq!(
         results.len(),
         REPOSITORY_RULES.len() + rules::JUDGED_RULES.len()

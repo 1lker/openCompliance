@@ -115,7 +115,10 @@ fn approved_owners_pass_and_unapproved_owners_fail_naming_each() {
     // Explicitly confirming an empty approved list (`State::None`) fails when any owner exists.
     let none_approved = settings(Some(&[]));
     assert_eq!(
-        none_approved.get(owners::APPROVED_OWNERS.key).unwrap().state,
+        none_approved
+            .get(owners::APPROVED_OWNERS.key)
+            .unwrap()
+            .state,
         State::None
     );
     let failed_none = judged(&listed, &none_approved);
@@ -293,11 +296,7 @@ fn unset_setting_and_empty_or_invalid_owner_listings_are_insufficient_evidence()
         vec![account(1, "priya-shah"), account(2, "PRIYA-SHAH")],
     ] {
         let result = judged(&Ok(bad.clone()), &approved);
-        assert_eq!(
-            result.outcome(),
-            Outcome::InsufficientEvidence,
-            "{bad:?}"
-        );
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{bad:?}");
         assert_eq!(
             result.collection().coverage.reasons(),
             &[CoverageReason::SourceUnavailable],
@@ -347,7 +346,11 @@ fn missing_permission_auth_error_rate_limit_and_paging_gaps_are_classified_and_n
         CoverageReason::SourceUnavailable,
     ] {
         let result = judged(&Err(Gap::because(reason)), &approved);
-        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{reason:?}");
+        assert_eq!(
+            result.outcome(),
+            Outcome::InsufficientEvidence,
+            "{reason:?}"
+        );
         assert_eq!(result.collection().coverage.reasons(), &[reason]);
         assert!(
             !result
@@ -556,11 +559,7 @@ async fn read_owners_within(source: &Synthetic, limit: Duration) -> Result<Vec<A
 async fn synthetic_github_collects_paged_owners_and_classifies_permission_auth_and_paging_gaps() {
     let source = Synthetic::new(&ALL);
     source.with(|github| {
-        github.owners = vec![
-            (1, "Priya-Shah"),
-            (2, "tomas-berg"),
-            (3, "amara-okafor"),
-        ];
+        github.owners = vec![(1, "Priya-Shah"), (2, "tomas-berg"), (3, "amara-okafor")];
     });
     let listed = read_owners_within(&source, UNLIMITED).await;
     assert_eq!(

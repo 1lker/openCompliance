@@ -119,7 +119,15 @@ pub async fn repository(
     repository_id: NonZeroU64,
     limit: Duration,
 ) -> Result<RepositoryFacts, Gap> {
-    repository_with_issues(transport, credentials, installation, repository_id, None, limit).await
+    repository_with_issues(
+        transport,
+        credentials,
+        installation,
+        repository_id,
+        None,
+        limit,
+    )
+    .await
 }
 
 /// Reads one selected repository along with its security issues when `issue_query` is provided.
@@ -140,15 +148,8 @@ pub async fn repository_with_issues(
     .await
     .unwrap_or_else(|_| Err(gap(SourceError::Unavailable)))?;
     facts.alerts = open_alerts(transport, &token, installation, &facts, limit).await;
-    facts.security_issues = security_issues_of(
-        transport,
-        &token,
-        installation,
-        &facts,
-        issue_query,
-        limit,
-    )
-    .await;
+    facts.security_issues =
+        security_issues_of(transport, &token, installation, &facts, issue_query, limit).await;
     Ok(facts)
 }
 
@@ -327,7 +328,11 @@ async fn security_issues_of(
         vec![("state", "open")]
     };
     let closed_query: Vec<(&str, &str)> = if filter_on_server {
-        vec![("state", "closed"), ("since", &since_text), ("labels", label)]
+        vec![
+            ("state", "closed"),
+            ("since", &since_text),
+            ("labels", label),
+        ]
     } else {
         vec![("state", "closed"), ("since", &since_text)]
     };
@@ -696,7 +701,11 @@ pub async fn organization_owners(
     let login = installation.account_login.as_str();
     let (records, failure) = tokio::time::timeout(
         limit,
-        transport.read_setting_pages_where(&token, &["orgs", login, "members"], &[("role", "admin")]),
+        transport.read_setting_pages_where(
+            &token,
+            &["orgs", login, "members"],
+            &[("role", "admin")],
+        ),
     )
     .await
     .unwrap_or((Vec::new(), Some(SourceError::Unavailable)));
@@ -927,8 +936,7 @@ pub async fn code_security_configurations(
                             match code_security::parse_attachment(id, record) {
                                 Some(attachment) => collected.push(attachment),
                                 None => {
-                                    failure =
-                                        Some(Gap::because(CoverageReason::SourceUnavailable));
+                                    failure = Some(Gap::because(CoverageReason::SourceUnavailable));
                                     break;
                                 }
                             }
