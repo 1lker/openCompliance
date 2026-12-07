@@ -257,7 +257,7 @@ async fn review_disposition_on_not_applicable_custom_rule_opens_self_reported_ta
     .await;
     assert_eq!(status, StatusCode::CREATED, "{pushed}");
     assert_eq!(pushed["outcome"], "not_applicable", "{pushed}");
-    let na_check = pushed["checkId"].as_str().unwrap().to_owned();
+    let na_check = pushed["resultId"].as_str().unwrap().to_owned();
 
     note_exception(&f, &na_check, "reviewer", "note-custom-na").await;
 
@@ -322,7 +322,7 @@ async fn review_disposition_on_not_applicable_custom_rule_opens_self_reported_ta
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{pushed_failed}");
-    let failed_check = pushed_failed["checkId"].as_str().unwrap().to_owned();
+    let failed_check = pushed_failed["resultId"].as_str().unwrap().to_owned();
     note_exception(&f, &failed_check, "reviewer", "note-custom-fail").await;
 
     let (status, failed_task) = f
