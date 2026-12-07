@@ -324,7 +324,7 @@ function ControlLink({ id, title, supporting = false }: { id: string; title: str
   );
 }
 
-type Column<T> = {
+type Column<T extends Record<string, unknown>> = {
   key: string;
   header: string;
   width?: TableColumn<T>["width"];
@@ -341,7 +341,7 @@ type CheckRow = Keyed<FrameworkReadiness["checks"]["missing"][number]>;
 type PolicyRow = Keyed<FrameworkReadiness["policies"]["missing"][number]>;
 type DocumentRow = Keyed<FrameworkReadiness["evidenceDocuments"]["missing"][number]>;
 
-function wideColumns<T>(columns: Column<T>[]): TableColumn<T>[] {
+function wideColumns<T extends Record<string, unknown>>(columns: Column<T>[]): TableColumn<T>[] {
   return columns.map((column) => ({
     key: column.key,
     header: column.header,
@@ -354,7 +354,7 @@ function wideColumns<T>(columns: Column<T>[]): TableColumn<T>[] {
  * On a narrow screen a row is three layers at most (DESIGN.md 4.3): the first column as its title, the supporting
  * columns on one line, then its status with the requirements it touches. The list never scrolls sideways.
  */
-function narrowColumns<T>(columns: Column<T>[]): TableColumn<T>[] {
+function narrowColumns<T extends Record<string, unknown>>(columns: Column<T>[]): TableColumn<T>[] {
   const [first, ...rest] = columns;
   if (!first) return [];
   const supporting = rest.filter((column) => column.narrow === "supporting");
@@ -371,7 +371,7 @@ function narrowColumns<T>(columns: Column<T>[]): TableColumn<T>[] {
   }];
 }
 
-function pieces<T>(columns: Column<T>[], row: T): ReactNode[] {
+function pieces<T extends Record<string, unknown>>(columns: Column<T>[], row: T): ReactNode[] {
   return columns.flatMap((column) => column.renderPieces?.(row) ?? [column.renderCell(row, true)]).filter(Boolean);
 }
 

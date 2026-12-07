@@ -144,6 +144,7 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
         </Page>
       );
     }
+    if (panel.kind !== "ready") return null;
     return (
       <PolicyRecord
         key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`}
