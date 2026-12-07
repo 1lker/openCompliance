@@ -258,6 +258,13 @@ mod check_review {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_controls::prowler_imports`, with the full-scan import acceptance tests that
+/// drive the router, PostgreSQL, and `EvidenceStore`.
+mod prowler_imports {
+    pub(crate) use open_compliance_controls::prowler_imports::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_controls::check_drafts`, with the draft tests that hand the router a provider
 /// of their own.
 mod check_drafts {
@@ -467,7 +474,7 @@ use utoipa::OpenApi;
 use open_compliance_connectors::collection_catch_up;
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
-use open_compliance_controls::{connector_record, prowler_imports, restore_drills};
+use open_compliance_controls::{connector_record, restore_drills};
 use open_compliance_core::{
     access, api_core, api_tokens::Scope, config, evidence_store, installation_identity,
     oidc_provider, route_guard,

@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 46] {
+fn writers() -> [Writer; 49] {
     [
         Writer {
             name: "record a remediation fix",
@@ -454,6 +454,41 @@ fn writers() -> [Writer; 46] {
             method: Method::POST,
             path: "/api/controls/1/restore-drills",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "restoreDrillId": "1"}),
+            event: None,
+        },
+        Writer {
+            name: "update Prowler import settings",
+            method: Method::PUT,
+            path: "/api/prowler-imports/settings",
+            body: |_, _| {
+                json!({
+                    "awsAccountId": "111122223333",
+                    "expectedChecks": ["s3_account_level_public_access_blocks"],
+                    "expectedRegions": ["us-east-1"],
+                    "expectedServices": ["s3"],
+                })
+            },
+            event: Some("prowler_import_settings_updated"),
+        },
+        Writer {
+            name: "import a Prowler scan",
+            method: Method::POST,
+            path: "/api/prowler-imports",
+            body: |_, _| json!([]),
+            event: None,
+        },
+        Writer {
+            name: "decide a Prowler framework suggestion",
+            method: Method::POST,
+            path: "/api/prowler-imports/1/framework-suggestions/1/decision",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "prowler-suggestion-lock-1",
+                    "decision": "dismiss",
+                })
+            },
             event: None,
         },
     ]

@@ -1,0 +1,2640 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::Cursor,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    sync::Arc,
+};
+
+use axum::{
+    Extension, Router,
+    body::{Body, Bytes, to_bytes},
+    http::{HeaderMap, Method, Request, StatusCode, header},
+};
+use chrono::{DateTime, TimeDelta, Utc};
+use futures_util::stream;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use tempfile::TempDir;
+use tower::ServiceExt;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    aws_connector,
+    capabilities::Preset,
+    control_register::prowler::{ImportScope, offline as legacy_offline},
+    evidence_store::{EvidenceStore, MAX_OBJECT_BYTES},
+    prowler_imports::{offline::VERIFICATION_FORMAT_V1, versions},
+    route_guard_app::tests::sign_in_as,
+};
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const ACCOUNT_A: &str = "111122223333";
+const ACCOUNT_B: &str = "222233334444";
+const OTHER_ACCOUNT: &str = "999988887777";
+const SETTINGS: &str = "/api/prowler-imports/settings";
+const CATALOG: &str = "/api/prowler-imports/catalog";
+const IMPORTS: &str = "/api/prowler-imports";
+const CONTROLS: &str = "/api/controls";
+const SOC2_PACK: &str = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
+const ISO_PACK: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
+
+struct Fixture {
+    _root: TempDir,
+    pool: PgPool,
+    app: Router,
+    workspace: String,
+    operator: String,
+}
+
+impl Fixture {
+    async fn new(aws_account: Option<&str>) -> Self {
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let workspace = access::random_token().unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            evidence_store: Some(EvidenceStore::open(root.path().to_path_buf()).unwrap()),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        };
+        let mut app = crate::app(state, Path::new("unused"));
+        if let Some(account) = aws_account {
+            app = app.layer(Extension(aws_config(&workspace, account)));
+        }
+        let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+        Self {
+            _root: root,
+            pool,
+            app,
+            workspace,
+            operator,
+        }
+    }
+
+    async fn db_now(&self) -> DateTime<Utc> {
+        sqlx::query_scalar("SELECT statement_timestamp()")
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+fn aws_config(workspace: &str, account_id: &str) -> Arc<aws_connector::Config> {
+    let values = BTreeMap::from([
+        ("OPEN_COMPLIANCE_AWS_WORKSPACE", workspace.to_owned()),
+        ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", account_id.to_owned()),
+    ]);
+    aws_connector::Config::from_settings(|key| values.get(key).cloned(), false, true)
+        .unwrap()
+        .unwrap()
+}
+
+async fn send_json(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie);
+    let body = match body {
+        Some(value) => {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+            Body::from(value.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let parsed = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|err| panic!("expected JSON body on {path} ({status}): {err}"));
+    (status, parsed)
+}
+
+async fn send_raw(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    content_type: Option<&str>,
+    extra_headers: &[(&str, &str)],
+    bytes: Vec<u8>,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie);
+    if let Some(content_type) = content_type {
+        request = request.header(header::CONTENT_TYPE, content_type);
+    }
+    for (name, value) in extra_headers {
+        request = request.header(*name, *value);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(bytes)).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, headers, body.to_vec())
+}
+
+async fn upload_report(
+    app: &Router,
+    cookie: &str,
+    file_name: Option<&str>,
+    bytes: Vec<u8>,
+) -> (StatusCode, Value) {
+    let path = match file_name {
+        Some(name) => format!("{IMPORTS}?fileName={name}"),
+        None => IMPORTS.to_owned(),
+    };
+    let (status, headers, body) = send_raw(
+        app,
+        Method::POST,
+        &path,
+        cookie,
+        Some("application/json"),
+        &[],
+        bytes,
+    )
+    .await;
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let parsed = serde_json::from_slice(&body)
+        .unwrap_or_else(|err| panic!("expected JSON body on upload ({status}): {err}"));
+    (status, parsed)
+}
+
+async fn create_control(
+    app: &Router,
+    workspace: &str,
+    cookie: &str,
+    request_id: &str,
+    title: &str,
+    owner: &str,
+    automated_rule: Option<&str>,
+) -> String {
+    let mut body = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": request_id,
+        "title": title,
+        "objective": "Verify AWS security posture.",
+        "scope": "AWS production account",
+        "ownerMemberId": owner,
+        "applicability": "applicable",
+        "nextReviewOn": "2035-01-01",
+    });
+    if let Some(rule) = automated_rule {
+        body["evidenceCadence"] = json!("automated");
+        body["automatedRule"] = json!(rule);
+    }
+    let (status, created) = send_json(app, Method::POST, CONTROLS, cookie, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    created["control"]["id"].as_str().unwrap().to_owned()
+}
+
+async fn activate_pack(app: &Router, workspace: &str, cookie: &str, pack_path: &str, req_id: &str) {
+    let (status, body) = send_json(
+        app,
+        Method::POST,
+        &format!("{pack_path}/activation"),
+        cookie,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": req_id,
+            "active": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+struct FindingSpec<'a> {
+    version: &'a str,
+    account: &'a str,
+    provider: &'a str,
+    check_id: &'a str,
+    service: &'a str,
+    region: &'a str,
+    resource_uid: String,
+    finding_uid: String,
+    title: String,
+    observed_at: DateTime<Utc>,
+    muted: bool,
+    status_code: &'a str,
+    compliance: Option<Value>,
+    secret_canary: Option<&'a str>,
+}
+
+impl<'a> FindingSpec<'a> {
+    fn new(
+        account: &'a str,
+        check_id: &'a str,
+        service: &'a str,
+        region: &'a str,
+        observed_at: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            version: "5.53.0",
+            account,
+            provider: "aws",
+            check_id,
+            service,
+            region,
+            resource_uid: format!("arn:aws:{service}:{region}:{account}:resource/{check_id}"),
+            finding_uid: format!("prowler-aws-{check_id}-{account}-{region}"),
+            title: format!("Check {check_id}"),
+            observed_at,
+            muted: false,
+            status_code: "PASS",
+            compliance: None,
+            secret_canary: None,
+        }
+    }
+
+    fn to_ocsf_json(&self) -> Value {
+        let (status, status_id) = if self.muted {
+            ("Suppressed", 3)
+        } else {
+            ("New", 1)
+        };
+        let mut resource = json!({
+            "uid": self.resource_uid,
+            "region": self.region,
+            "type": "AwsResource",
+            "group": { "name": self.service },
+        });
+        let mut unmapped = serde_json::Map::new();
+        if let Some(compliance) = &self.compliance {
+            unmapped.insert("compliance".to_owned(), compliance.clone());
+        }
+        let mut row = json!({
+            "class_uid": 2004,
+            "type_uid": 200401,
+            "category_uid": 2,
+            "activity_id": 1,
+            "status": status,
+            "status_id": status_id,
+            "status_code": self.status_code,
+            "time": self.observed_at.timestamp(),
+            "cloud": {
+                "provider": self.provider,
+                "region": self.region,
+                "account": { "uid": self.account },
+            },
+            "metadata": {
+                "version": "1.5.0",
+                "profiles": ["cloud", "datetime"],
+                "event_code": self.check_id,
+                "product": {
+                    "uid": "prowler",
+                    "version": self.version,
+                },
+            },
+            "finding_info": {
+                "uid": self.finding_uid,
+                "title": self.title,
+            },
+        });
+        if let Some(canary) = self.secret_canary {
+            resource["data"] = json!({"secretAccessKey": canary});
+            unmapped.insert("secret".to_owned(), json!(canary));
+            row["message"] = json!(format!("raw message {canary}"));
+            row["status_detail"] = json!(format!("raw detail {canary}"));
+        }
+        row["resources"] = Value::Array(vec![resource]);
+        if !unmapped.is_empty() {
+            row["unmapped"] = Value::Object(unmapped);
+        }
+        row
+    }
+}
+
+fn encode_findings(specs: &[FindingSpec<'_>]) -> Vec<u8> {
+    let rows: Vec<Value> = specs.iter().map(FindingSpec::to_ocsf_json).collect();
+    serde_json::to_vec(&rows).unwrap()
+}
+
+fn synthetic_300_report(account: &str, base: DateTime<Utc>, canary: &str) -> Vec<u8> {
+    let regions = ["us-east-1", "eu-west-1", "ap-southeast-2"];
+    let checks = [
+        ("s3_account_level_public_access_blocks", "s3"),
+        ("ec2_ebs_default_encryption", "ec2"),
+        ("rds_instance_storage_encrypted", "rds"),
+        ("iam_root_mfa_enabled", "iam"),
+        ("kms_key_not_publicly_accessible", "kms"),
+        ("cloudtrail_multi_region_enabled", "cloudtrail"),
+        ("custom_org_unmapped_check", "ec2"),
+    ];
+    let mut specs = Vec::with_capacity(300);
+    for idx in 0..300_usize {
+        let region = regions[idx % regions.len()];
+        let (check_id, service) = checks[idx % checks.len()];
+        let muted = idx % 20 == 0;
+        let status_code = if muted {
+            "FAIL"
+        } else if idx % 7 == 0 {
+            "FAIL"
+        } else if idx % 13 == 0 {
+            "MANUAL"
+        } else {
+            "PASS"
+        };
+        let mut spec = FindingSpec::new(
+            account,
+            check_id,
+            service,
+            region,
+            base - TimeDelta::seconds(i64::try_from(300 - idx).unwrap()),
+        );
+        spec.resource_uid =
+            format!("arn:aws:{service}:{region}:{account}:resource/{check_id}-{idx}");
+        spec.finding_uid = format!("prowler-aws-{check_id}-{account}-{region}-{idx}");
+        spec.title = format!("Check {check_id} #{idx}");
+        spec.muted = muted;
+        spec.status_code = status_code;
+        if idx % 30 == 0 {
+            spec.secret_canary = Some(canary);
+        }
+        specs.push(spec);
+    }
+    encode_findings(&specs)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn imports_300_finding_multi_region_report_opens_by_control_and_verifies_offline() {
+    let f = Fixture::new(None).await;
+    let now = f.db_now().await;
+    let canary = "SYNTHETIC_SECRET_CANARY_IAN91_DO_NOT_STORE";
+
+    let s3_control = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-s3",
+        "S3 public access block",
+        "operator",
+        Some("aws-s3-account-public-access-block@1"),
+    )
+    .await;
+
+    let (status, saved_settings) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "catalogRuleIds": ["aws-s3-account-public-access-block", "aws-ec2-ebs-default-encryption"],
+            "expectedRegions": ["us-east-1", "eu-west-1", "ap-southeast-2"],
+            "expectedServices": ["s3", "ec2", "rds"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_settings}");
+    assert_eq!(saved_settings["settings"]["expectedAccountId"], ACCOUNT_A);
+    assert_eq!(
+        saved_settings["settings"]["accountSource"],
+        "prowler_settings"
+    );
+
+    let report_bytes = synthetic_300_report(ACCOUNT_A, now - TimeDelta::minutes(5), canary);
+    let expected_sha = format!("sha256:{:x}", Sha256::digest(&report_bytes));
+
+    let (status, imported) = upload_report(
+        &f.app,
+        &f.operator,
+        Some("multi-region-300.ocsf.json"),
+        report_bytes.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["deduplicated"], false);
+    assert_eq!(imported["import"]["findingCount"], 300);
+    assert_eq!(imported["import"]["sourceDigest"], expected_sha);
+    assert_eq!(imported["import"]["scannerVersion"], "5.53.0");
+    assert_eq!(imported["import"]["accountId"], ACCOUNT_A);
+    assert_eq!(imported["import"]["isLatestByObservationTime"], true);
+    let scan_id = imported["import"]["id"].as_str().unwrap().to_owned();
+
+    // Scan detail returns expected-scope assessments across checks, regions, services, and check_region.
+    let (status, detail) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["import"]["findingCount"], 300);
+    assert!(!detail.to_string().contains(canary));
+
+    // Paginate through all 300 findings and verify filters.
+    let mut collected = Vec::new();
+    let mut after: Option<String> = None;
+    loop {
+        let path = match &after {
+            Some(cursor) => format!("{IMPORTS}/{scan_id}/findings?after={cursor}"),
+            None => format!("{IMPORTS}/{scan_id}/findings"),
+        };
+        let (status, page) = send_json(&f.app, Method::GET, &path, &f.operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let items = page["findings"].as_array().unwrap();
+        collected.extend(items.iter().cloned());
+        after = page["nextAfter"].as_str().map(ToOwned::to_owned);
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(collected.len(), 300);
+    let seen_regions: BTreeSet<&str> = collected
+        .iter()
+        .map(|row| row["region"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        seen_regions,
+        BTreeSet::from(["us-east-1", "eu-west-1", "ap-southeast-2"])
+    );
+
+    let (status, muted_page) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/findings?suppressed=true&region=eu-west-1"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{muted_page}");
+    let muted_items = muted_page["findings"].as_array().unwrap();
+    assert!(!muted_items.is_empty());
+    assert!(
+        muted_items
+            .iter()
+            .all(|row| row["scannerSuppressed"] == true && row["region"] == "eu-west-1")
+    );
+
+    // Open findings by control.
+    let (status, by_control) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{s3_control}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_control}");
+    assert_eq!(
+        by_control["catalogRuleIds"],
+        json!(["aws-s3-account-public-access-block"])
+    );
+    let control_findings = by_control["findings"].as_array().unwrap();
+    assert!(!control_findings.is_empty());
+    assert!(
+        control_findings
+            .iter()
+            .all(|row| row["prowlerCheckId"] == "s3_account_level_public_access_blocks")
+    );
+    assert!(!by_control.to_string().contains(canary));
+
+    // Secret canary never landed in findings, observations, or checks tables.
+    let leaked_findings: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM prowler_scan_findings
+         WHERE workspace_id = $1 AND row_to_json(prowler_scan_findings)::text LIKE $2",
+    )
+    .bind(&f.workspace)
+    .bind(format!("%{canary}%"))
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let leaked_observations: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM observations
+         WHERE workspace_id = $1 AND row_to_json(observations)::text LIKE $2",
+    )
+    .bind(&f.workspace)
+    .bind(format!("%{canary}%"))
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(leaked_findings, 0);
+    assert_eq!(leaked_observations, 0);
+
+    // Fetch per-finding offline verification receipt AND exact stored original report bytes.
+    let target = muted_items[0].clone();
+    let finding_id = target["id"].as_str().unwrap();
+    let (status, receipt) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/findings/{finding_id}/verification"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{receipt}");
+    assert_eq!(receipt["format"], VERIFICATION_FORMAT_V1);
+    assert_eq!(receipt["finding"]["sourceDigest"], expected_sha);
+    assert_eq!(receipt["finding"]["checkId"], target["checkId"]);
+
+    let (status, source_headers, downloaded_source) = send_raw(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/source"),
+        &f.operator,
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(downloaded_source, report_bytes);
+    assert_eq!(source_headers["x-content-sha256"], expected_sha.as_str());
+    assert!(
+        source_headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment;")
+    );
+    assert_eq!(source_headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert_eq!(
+        source_headers[header::CONTENT_SECURITY_POLICY],
+        "sandbox; default-src 'none'"
+    );
+
+    // Offline verification succeeds directly against the fetched receipt and fetched /source bytes.
+    let receipt_bytes = serde_json::to_vec(&receipt).unwrap();
+    let verified = legacy_offline::verify_json(
+        Cursor::new(receipt_bytes.as_slice()),
+        Cursor::new(downloaded_source.as_slice()),
+    )
+    .unwrap();
+    assert_eq!(verified["sourceVerified"], true);
+    assert_eq!(verified["format"], VERIFICATION_FORMAT_V1);
+    assert_eq!(verified["checkId"], target["checkId"]);
+    assert_eq!(verified["findingIndex"], target["findingIndex"]);
+    assert_eq!(verified["scannerSuppressed"], true);
+    assert_eq!(verified["reportedVerdict"], "fail");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rejects_unsupported_version_oversized_truncated_malformed_and_non_aws_with_distinct_errors()
+{
+    let f = Fixture::new(None).await;
+    let now = f.db_now().await;
+    let observed = now - TimeDelta::minutes(10);
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 1. Unsupported versions (including legacy 4.2.4 with incompatible OCSF field shapes).
+    let legacy_424 = serde_json::to_vec(&[json!({
+        "class_uid": 2004,
+        "time": "2024-05-01T00:00:00Z",
+        "metadata": { "version": "1.1.0", "product": { "uid": "prowler", "version": "4.2.4" } },
+        "cloud": { "provider": "aws", "account": { "uid": ACCOUNT_A } },
+        "resources": "not-an-array",
+    })])
+    .unwrap();
+    let mut spec_550 = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    spec_550.version = "5.50.0";
+    let mut spec_555 = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    spec_555.version = "5.55.0";
+
+    let mut seen_error_codes = BTreeSet::new();
+    for (expected_ver, payload) in [
+        ("4.2.4", legacy_424),
+        ("5.50.0", encode_findings(&[spec_550])),
+        ("5.55.0", encode_findings(&[spec_555])),
+    ] {
+        let (status, body) = upload_report(&f.app, &f.operator, None, payload).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["error"], "unsupported_prowler_version", "{body}");
+        assert_eq!(body["reportVersion"], expected_ver, "{body}");
+        assert_eq!(
+            body["supportedRange"],
+            versions::SUPPORTED_VERSION_RANGE,
+            "{body}"
+        );
+        let versions_list: Vec<&str> = body["supportedVersions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item.as_str().unwrap())
+            .collect();
+        assert_eq!(versions_list, versions::supported_versions());
+        seen_error_codes.insert(body["error"].as_str().unwrap().to_owned());
+    }
+
+    // 2. Oversized via Content-Length header -> 413 prowler_report_too_large.
+    let too_big_len = (MAX_OBJECT_BYTES + 1).to_string();
+    let (status, _, body_bytes) = send_raw(
+        &f.app,
+        Method::POST,
+        IMPORTS,
+        &f.operator,
+        Some("application/json"),
+        &[("content-length", &too_big_len)],
+        b"[]".to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    let oversized_cl: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(oversized_cl["error"], "prowler_report_too_large");
+    assert_eq!(oversized_cl["maxBytes"], MAX_OBJECT_BYTES);
+    seen_error_codes.insert(oversized_cl["error"].as_str().unwrap().to_owned());
+
+    // 2b. Oversized streamed WITHOUT Content-Length and cut off mid-object -> STILL 413 prowler_report_too_large!
+    let chunk_size = 64 * 1024;
+    let full_chunks = MAX_OBJECT_BYTES / chunk_size;
+    let mut chunks: Vec<Result<Bytes, std::io::Error>> = Vec::with_capacity(full_chunks + 2);
+    chunks.push(Ok(Bytes::from_static(br#"[{"class_uid":2004,"pad":""#)));
+    let pad = Bytes::from(vec![b'a'; chunk_size]);
+    for _ in 0..full_chunks {
+        chunks.push(Ok(pad.clone()));
+    }
+    let streamed_oversized = Request::builder()
+        .method(Method::POST)
+        .uri(IMPORTS)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, &f.operator)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from_stream(stream::iter(chunks)))
+        .unwrap();
+    let response = f.app.clone().oneshot(streamed_oversized).await.unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let streamed_body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+    assert_eq!(streamed_body["error"], "prowler_report_too_large");
+    assert_eq!(streamed_body["maxBytes"], MAX_OBJECT_BYTES);
+
+    // 3. Truncated JSON (mid-object, empty body, truncated multi-byte UTF-8, mid-stream I/O error).
+    let valid_bytes = encode_findings(&[FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    )]);
+    for payload in [
+        valid_bytes[..valid_bytes.len() / 2].to_vec(),
+        Vec::new(),
+        b"[{\"title\":\"\xE2\x82".to_vec(),
+    ] {
+        let (status, body) = upload_report(&f.app, &f.operator, None, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"], "prowler_report_truncated", "{body}");
+        seen_error_codes.insert(body["error"].as_str().unwrap().to_owned());
+    }
+    let broken_stream = Request::builder()
+        .method(Method::POST)
+        .uri(IMPORTS)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, &f.operator)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from_stream(stream::iter(vec![
+            Ok(Bytes::from_static(b"[{\"class_uid\":2004")),
+            Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "connection dropped",
+            )),
+        ])))
+        .unwrap();
+    let broken_resp = f.app.clone().oneshot(broken_stream).await.unwrap();
+    assert_eq!(broken_resp.status(), StatusCode::BAD_REQUEST);
+    let broken_body: Value =
+        serde_json::from_slice(&to_bytes(broken_resp.into_body(), usize::MAX).await.unwrap())
+            .unwrap();
+    assert_eq!(broken_body["error"], "prowler_report_truncated");
+
+    // 4. Malformed JSON (object root, non-object array element, nested array, bad syntax, trailing garbage).
+    let mut with_trailing = valid_bytes.clone();
+    with_trailing.extend_from_slice(b" junk");
+    for payload in [
+        b"{}".to_vec(),
+        b"[123]".to_vec(),
+        b"[[]]".to_vec(),
+        b"{bad}".to_vec(),
+        with_trailing,
+    ] {
+        let (status, body) = upload_report(&f.app, &f.operator, None, payload).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"], "prowler_report_malformed", "{body}");
+        seen_error_codes.insert(body["error"].as_str().unwrap().to_owned());
+    }
+
+    // 5. Empty array `[]`.
+    let (status, empty_body) = upload_report(&f.app, &f.operator, None, b"[]".to_vec()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{empty_body}");
+    assert_eq!(empty_body["error"], "prowler_report_empty");
+    seen_error_codes.insert(empty_body["error"].as_str().unwrap().to_owned());
+
+    // 6. Non-AWS provider (`gcp`).
+    let mut gcp_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    gcp_spec.provider = "gcp";
+    let (status, gcp_body) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[gcp_spec])).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{gcp_body}");
+    assert_eq!(gcp_body["error"], "unsupported_prowler_provider");
+    assert_eq!(gcp_body["reportProvider"], "gcp");
+    seen_error_codes.insert(gcp_body["error"].as_str().unwrap().to_owned());
+
+    // 7. Non-JSON Content-Type -> 415 unsupported_media_type.
+    let (status, _, plain_bytes) = send_raw(
+        &f.app,
+        Method::POST,
+        IMPORTS,
+        &f.operator,
+        Some("text/plain"),
+        &[],
+        valid_bytes.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let plain_body: Value = serde_json::from_slice(&plain_bytes).unwrap();
+    assert_eq!(plain_body["error"], "unsupported_media_type");
+    seen_error_codes.insert(plain_body["error"].as_str().unwrap().to_owned());
+
+    // 8. Future observation timestamp -> 422 prowler_observation_in_future.
+    let future_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        now + TimeDelta::days(1),
+    );
+    let (status, future_body) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[future_spec])).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{future_body}");
+    assert_eq!(future_body["error"], "prowler_observation_in_future");
+    seen_error_codes.insert(future_body["error"].as_str().unwrap().to_owned());
+
+    // Every single error class returned a distinct error code.
+    assert_eq!(seen_error_codes.len(), 8, "{seen_error_codes:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn enforces_aws_connector_account_and_settings_fallback_refusing_other_accounts() {
+    // Part 1: Workspace WITHOUT AWS connector — requires declared Prowler settings account.
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(10);
+
+    let report_a = encode_findings(&[FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    )]);
+    let (status, unconfigured) = upload_report(&f.app, &f.operator, None, report_a.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{unconfigured}");
+    assert_eq!(unconfigured["error"], "prowler_account_not_configured");
+
+    // Declare fallback account ACCOUNT_A in settings.
+    let (status, declared) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "expectedRegions": ["us-east-1"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{declared}");
+    assert_eq!(declared["settings"]["expectedAccountId"], ACCOUNT_A);
+    assert_eq!(declared["settings"]["accountSource"], "prowler_settings");
+    assert_eq!(declared["settings"]["accountLocked"], false);
+
+    // Wrong cloud.account.uid refused naming BOTH report and expected accounts.
+    let report_other = encode_findings(&[FindingSpec::new(
+        OTHER_ACCOUNT,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    )]);
+    let (status, mismatch) = upload_report(&f.app, &f.operator, None, report_other).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{mismatch}");
+    assert_eq!(mismatch["error"], "prowler_account_mismatch");
+    assert_eq!(mismatch["reportAccountId"], OTHER_ACCOUNT);
+    assert_eq!(mismatch["expectedAccountId"], ACCOUNT_A);
+
+    // Mixed ARN account segment inside an ACCOUNT_A report also refused naming BOTH accounts.
+    let mut mixed_arn = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_default_encryption",
+        "ec2",
+        "us-east-1",
+        observed,
+    );
+    mixed_arn.resource_uid = format!("arn:aws:ec2:us-east-1:{OTHER_ACCOUNT}:volume/vol-1");
+    let (status, arn_mismatch) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[mixed_arn])).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{arn_mismatch}");
+    assert_eq!(arn_mismatch["error"], "prowler_account_mismatch");
+    assert_eq!(arn_mismatch["reportAccountId"], OTHER_ACCOUNT);
+    assert_eq!(arn_mismatch["expectedAccountId"], ACCOUNT_A);
+
+    // Report for ACCOUNT_A succeeds and locks the fallback account while still allowing scope edits.
+    let (status, ok_import) = upload_report(&f.app, &f.operator, None, report_a).await;
+    assert_eq!(status, StatusCode::CREATED, "{ok_import}");
+    assert_eq!(ok_import["import"]["accountSource"], "prowler_settings");
+
+    let (status, scope_omit) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "expectedRegions": ["us-east-1", "eu-west-1"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scope_omit}");
+    assert_eq!(scope_omit["settings"]["accountLocked"], true);
+    assert_eq!(scope_omit["settings"]["expectedAccountId"], ACCOUNT_A);
+
+    let (status, scope_same) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "expectedRegions": ["us-east-1"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scope_same}");
+
+    let (status, locked_change) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": OTHER_ACCOUNT })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{locked_change}");
+    assert_eq!(locked_change["error"], "prowler_account_locked");
+
+    let (status, locked_clear) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": null })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{locked_clear}");
+    assert_eq!(locked_clear["error"], "prowler_account_locked");
+
+    // Part 2: Workspace WITH configured AWS connector (ACCOUNT_B) — connector governs even if disconnected.
+    let f_aws = Fixture::new(Some(ACCOUNT_B)).await;
+    let observed_b = f_aws.db_now().await - TimeDelta::minutes(10);
+
+    // Seed an older different declared fallback account directly and mark AWS connector disconnected.
+    sqlx::query(
+        "INSERT INTO prowler_import_settings
+             (workspace_id, aws_account_id, updated_by_member_id)
+         VALUES ($1, $2, 'operator')",
+    )
+    .bind(&f_aws.workspace)
+    .bind(ACCOUNT_A)
+    .execute(&f_aws.pool)
+    .await
+    .unwrap();
+    let (status, disconnected) = send_json(
+        &f_aws.app,
+        Method::POST,
+        "/api/connectors/inventory/aws/disconnect",
+        &f_aws.operator,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+
+    let (status, aws_settings) =
+        send_json(&f_aws.app, Method::GET, SETTINGS, &f_aws.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{aws_settings}");
+    assert_eq!(aws_settings["settings"]["accountSource"], "aws_connector");
+    assert_eq!(aws_settings["settings"]["expectedAccountId"], ACCOUNT_B);
+    assert_eq!(
+        aws_settings["settings"]["configuredAwsConnectorAccountId"],
+        ACCOUNT_B
+    );
+
+    // Conflicting account in PUT settings refused; scope update without conflict succeeds.
+    let (status, managed_err) = send_json(
+        &f_aws.app,
+        Method::PUT,
+        SETTINGS,
+        &f_aws.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{managed_err}");
+    assert_eq!(
+        managed_err["error"],
+        "prowler_account_managed_by_aws_connector"
+    );
+
+    let (status, scope_ok) = send_json(
+        &f_aws.app,
+        Method::PUT,
+        SETTINGS,
+        &f_aws.operator,
+        Some(json!({ "expectedServices": ["s3"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scope_ok}");
+
+    // Report for ACCOUNT_A is refused naming both ACCOUNT_A and connector's ACCOUNT_B.
+    let report_wrong_for_aws = encode_findings(&[FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed_b,
+    )]);
+    let (status, aws_mismatch) =
+        upload_report(&f_aws.app, &f_aws.operator, None, report_wrong_for_aws).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{aws_mismatch}");
+    assert_eq!(aws_mismatch["error"], "prowler_account_mismatch");
+    assert_eq!(aws_mismatch["reportAccountId"], ACCOUNT_A);
+    assert_eq!(aws_mismatch["expectedAccountId"], ACCOUNT_B);
+
+    // Report for connector account ACCOUNT_B succeeds even though live AWS connector is disconnected!
+    let report_b = encode_findings(&[FindingSpec::new(
+        ACCOUNT_B,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed_b,
+    )]);
+    let (status, imported_b) = upload_report(&f_aws.app, &f_aws.operator, None, report_b).await;
+    assert_eq!(status, StatusCode::CREATED, "{imported_b}");
+    assert_eq!(imported_b["import"]["accountSource"], "aws_connector");
+    assert_eq!(imported_b["import"]["accountId"], ACCOUNT_B);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn marks_unscanned_expected_scope_not_assessed_without_adding_passing_control_evidence() {
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(15);
+
+    // Three controls:
+    // C1 -> global S3 check (will pass)
+    // C2 -> GuardDuty check (expected, ZERO findings in scan)
+    // C3 -> regional EBS default encryption check (expected in us-east-1 AND eu-west-1, only us-east-1 scanned)
+    let ctrl_c1 = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "c1",
+        "S3 block public access",
+        "operator",
+        Some("aws-s3-account-public-access-block@1"),
+    )
+    .await;
+    let ctrl_c2 = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "c2",
+        "GuardDuty threat detection",
+        "operator",
+        Some("aws-guardduty-enabled@1"),
+    )
+    .await;
+    let ctrl_c3 = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "c3",
+        "EBS default encryption",
+        "operator",
+        Some("aws-ec2-ebs-default-encryption@1"),
+    )
+    .await;
+
+    // Verify catalog version filtering and verified Prowler documentation links.
+    let (status, cat_551) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CATALOG}?version=5.51.0"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cat_551}");
+    assert!(
+        !cat_551["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["prowlerCheckId"] == "backup_vaults_lock_enabled")
+    );
+    let releases = cat_551["supportedReleases"].as_array().unwrap();
+    assert_eq!(releases.len(), 4);
+    for release in releases {
+        assert!(
+            release["releaseNotesUrl"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://github.com/prowler-cloud/prowler/releases/tag/")
+        );
+        assert!(
+            release["reportingDocsUrl"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://github.com/prowler-cloud/prowler/blob/")
+        );
+        assert!(
+            release["mutelistDocsUrl"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://github.com/prowler-cloud/prowler/blob/")
+        );
+    }
+
+    let (status, cat_552) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CATALOG}?version=5.52.0"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cat_552}");
+    assert!(
+        cat_552["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["prowlerCheckId"] == "backup_vaults_lock_enabled")
+    );
+    assert!(
+        cat_552["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|service| service == "backup")
+    );
+
+    // Save expected scope combining catalog rule IDs + regions (ap-southeast-2 unscanned) + services (kms unscanned).
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "catalogRuleIds": [
+                "aws-s3-account-public-access-block",
+                "aws-guardduty-enabled",
+                "aws-ec2-ebs-default-encryption",
+            ],
+            "expectedRegions": ["us-east-1", "eu-west-1", "ap-southeast-2"],
+            "expectedServices": ["s3", "ec2", "kms"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Before ANY scan is imported, control C2 shows synthesized `not_assessed` items and hasPassingEvidence == false.
+    let (status, pre_c2) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_c2}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pre_c2}");
+    assert_eq!(pre_c2["summary"]["passingCount"], 0);
+    assert!(pre_c2["summary"]["notAssessedCount"].as_i64().unwrap() >= 1);
+    assert_eq!(pre_c2["summary"]["hasPassingEvidence"], false);
+    assert!(
+        pre_c2["scopeAssessments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["assessmentState"] == "not_assessed" && item["verdict"].is_null())
+    );
+
+    // Import scan:
+    // - Global S3 check passes in us-east-1
+    // - Regional EBS encryption check passes ONLY in us-east-1 (NOT in eu-west-1 or ap-southeast-2)
+    // - Another unrelated check runs in eu-west-1 (so eu-west-1 region is assessed, yet EBS@eu-west-1 is NOT!)
+    // - GuardDuty has ZERO findings; ap-southeast-2 has ZERO findings; kms has ZERO findings.
+    let report = encode_findings(&[
+        FindingSpec::new(
+            ACCOUNT_A,
+            "s3_account_level_public_access_blocks",
+            "s3",
+            "us-east-1",
+            observed,
+        ),
+        FindingSpec::new(
+            ACCOUNT_A,
+            "ec2_ebs_default_encryption",
+            "ec2",
+            "us-east-1",
+            observed,
+        ),
+        FindingSpec::new(
+            ACCOUNT_A,
+            "rds_instance_storage_encrypted",
+            "rds",
+            "eu-west-1",
+            observed,
+        ),
+    ]);
+    let (status, imported) = upload_report(&f.app, &f.operator, None, report).await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+
+    let assessments = imported["scopeAssessments"].as_array().unwrap();
+    let find_scope = |kind: &str, key: &str| -> Value {
+        assessments
+            .iter()
+            .find(|item| item["itemKind"] == kind && item["itemKey"] == key)
+            .cloned()
+            .unwrap_or_else(|| panic!("missing scope assessment ({kind}, {key}): {assessments:?}"))
+    };
+
+    // Every expected item is either assessed with a verdict or not_assessed with null verdict.
+    for item in assessments {
+        let state = item["assessmentState"].as_str().unwrap();
+        if state == "assessed" {
+            assert!(item["verdict"].is_string(), "{item}");
+        } else {
+            assert_eq!(state, "not_assessed", "{item}");
+            assert!(item["verdict"].is_null(), "{item}");
+            assert_eq!(item["findingCount"], 0, "{item}");
+        }
+    }
+
+    assert_eq!(
+        find_scope("check", "s3_account_level_public_access_blocks")["assessmentState"],
+        "assessed"
+    );
+    assert_eq!(
+        find_scope("check", "s3_account_level_public_access_blocks")["verdict"],
+        "passed"
+    );
+    assert_eq!(
+        find_scope("check", "guardduty_is_enabled")["assessmentState"],
+        "not_assessed"
+    );
+    assert!(find_scope("check", "guardduty_is_enabled")["verdict"].is_null());
+
+    assert_eq!(
+        find_scope("region", "us-east-1")["assessmentState"],
+        "assessed"
+    );
+    assert_eq!(
+        find_scope("region", "eu-west-1")["assessmentState"],
+        "assessed"
+    );
+    assert_eq!(
+        find_scope("region", "ap-southeast-2")["assessmentState"],
+        "not_assessed"
+    );
+    assert!(find_scope("region", "ap-southeast-2")["verdict"].is_null());
+
+    assert_eq!(find_scope("service", "s3")["assessmentState"], "assessed");
+    assert_eq!(find_scope("service", "ec2")["assessmentState"], "assessed");
+    assert_eq!(
+        find_scope("service", "kms")["assessmentState"],
+        "not_assessed"
+    );
+    assert!(find_scope("service", "kms")["verdict"].is_null());
+
+    // Cross-dimension check_region: EBS passed in us-east-1, NOT assessed in eu-west-1 & ap-southeast-2.
+    assert_eq!(
+        find_scope("check_region", "ec2_ebs_default_encryption@us-east-1")["verdict"],
+        "passed"
+    );
+    assert_eq!(
+        find_scope("check_region", "ec2_ebs_default_encryption@eu-west-1")["assessmentState"],
+        "not_assessed"
+    );
+    assert_eq!(
+        find_scope("check_region", "ec2_ebs_default_encryption@ap-southeast-2")["assessmentState"],
+        "not_assessed"
+    );
+    // Parent regional check MUST NOT be `passed` when any expected region was not assessed!
+    assert_eq!(
+        find_scope("check", "ec2_ebs_default_encryption")["assessmentState"],
+        "assessed"
+    );
+    assert_eq!(
+        find_scope("check", "ec2_ebs_default_encryption")["verdict"],
+        "insufficient_evidence"
+    );
+
+    // Control C1 (global passing check) has passing evidence; C2 and C3 MUST NOT.
+    let (_, c1_view) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_c1}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(c1_view["summary"]["passingCount"], 1);
+    assert_eq!(c1_view["summary"]["notAssessedCount"], 0);
+    assert_eq!(c1_view["summary"]["hasPassingEvidence"], true);
+
+    let (_, c2_view) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_c2}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(c2_view["summary"]["passingCount"], 0);
+    assert!(c2_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1);
+    assert_eq!(c2_view["summary"]["hasPassingEvidence"], false);
+
+    let (_, c3_view) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_c3}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert!(c3_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 2);
+    assert_eq!(c3_view["summary"]["hasPassingEvidence"], false);
+
+    // Verify zero passing `checks` for GuardDuty and zero `control_evidence_links` created automatically.
+    let guardduty_passing_checks: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM checks c
+         JOIN connector_check_records r ON (r.workspace_id, r.check_id) = (c.workspace_id, c.id)
+         WHERE c.workspace_id = $1 AND r.rule_id = 'aws-guardduty-enabled' AND c.status = 'passed'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let evidence_links: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_evidence_links WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(guardduty_passing_checks, 0);
+    assert_eq!(evidence_links, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn imports_muted_finding_as_failed_until_covered_by_approved_check_exception() {
+    let f = Fixture::new(None).await;
+    let now = f.db_now().await;
+    let approver = sign_in_as(&f.pool, &f.app, &f.workspace, "approver", Role::Operator, &[]).await;
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Scan T1 with a muted failing finding.
+    let mut muted_t1 = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_default_encryption",
+        "ec2",
+        "eu-west-1",
+        now - TimeDelta::hours(2),
+    );
+    muted_t1.muted = true;
+    muted_t1.status_code = "FAIL";
+    let (status, scan1) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[muted_t1])).await;
+    assert_eq!(status, StatusCode::CREATED, "{scan1}");
+    assert_eq!(scan1["import"]["failedCount"], 1);
+    assert_eq!(scan1["import"]["mutedCount"], 1);
+    let scan1_id = scan1["import"]["id"].as_str().unwrap().to_owned();
+
+    let read_first_finding = |scan_id: String| {
+        let app = f.app.clone();
+        let cookie = f.operator.clone();
+        async move {
+            let (status, page) = send_json(
+                &app,
+                Method::GET,
+                &format!("{IMPORTS}/{scan_id}/findings"),
+                &cookie,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            page["findings"][0].clone()
+        }
+    };
+
+    let f1 = read_first_finding(scan1_id.clone()).await;
+    let check1 = f1["checkId"].as_str().unwrap().to_owned();
+    assert_eq!(f1["reportedVerdict"], "fail");
+    assert_eq!(f1["scannerSuppressed"], true);
+    assert!(
+        f1["suppressionNote"]
+            .as_str()
+            .is_some_and(|note| !note.is_empty())
+    );
+    assert_eq!(f1["exceptionActive"], false);
+    assert_eq!(f1["effectiveVerdict"], "failed");
+    assert_eq!(f1["countsAsFailure"], true);
+
+    // Verify IAN-82 check detail shows failed status + both `finding` and `scanner-suppression` observations.
+    let (status, check_detail) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("/api/checks/{check1}"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{check_detail}");
+    assert_eq!(check_detail["check"]["status"], "failed");
+    let obs_keys: BTreeSet<&str> = check_detail["check"]["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|obs| obs["key"].as_str().unwrap())
+        .collect();
+    assert!(obs_keys.contains("finding"), "{obs_keys:?}");
+    assert!(obs_keys.contains("scanner-suppression"), "{obs_keys:?}");
+
+    // Read review digest to propose IAN-101 exceptions.
+    let (status, review) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("/api/checks/{check1}/review"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+
+    // Pending exception MUST NOT stop muted finding from counting as failure.
+    let (status, proposed_1) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/checks/{check1}/exceptions"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "exc-reject-1",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "operator",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Temporary exception pending review.",
+            "expiresAt": (now + TimeDelta::days(30)).to_rfc3339(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed_1}");
+    let exc1_id = proposed_1["exception"]["id"].as_str().unwrap().to_owned();
+
+    let f1_pending = read_first_finding(scan1_id.clone()).await;
+    assert_eq!(f1_pending["exceptionActive"], false);
+    assert_eq!(f1_pending["effectiveVerdict"], "failed");
+    assert_eq!(f1_pending["countsAsFailure"], true);
+
+    // Rejected exception MUST NOT stop muted finding from counting as failure.
+    let (status, rejected) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/checks/{check1}/exceptions/{exc1_id}/decision"),
+        &approver,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "approver",
+            "requestId": "dec-reject-1",
+            "evidenceRevisionDigest": digest,
+            "decision": "rejected",
+            "reason": "Missing compensating control details.",
+            "singleOperator": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rejected}");
+    let f1_rejected = read_first_finding(scan1_id.clone()).await;
+    assert_eq!(f1_rejected["exceptionActive"], false);
+    assert_eq!(f1_rejected["effectiveVerdict"], "failed");
+    assert_eq!(f1_rejected["countsAsFailure"], true);
+
+    // Approved unexpired exception stops muted finding from counting as failure.
+    let (status, proposed_2) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/checks/{check1}/exceptions"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "exc-approve-2",
+            "evidenceRevisionDigest": digest,
+            "ownerMemberId": "operator",
+            "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
+            "reason": "Volume encryption enforced via KMS policy during migration.",
+            "expiresAt": (now + TimeDelta::days(30)).to_rfc3339(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{proposed_2}");
+    let exc2_id = proposed_2["exception"]["id"].as_str().unwrap().to_owned();
+    let (status, approved) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/checks/{check1}/exceptions/{exc2_id}/decision"),
+        &approver,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "approver",
+            "requestId": "dec-approve-2",
+            "evidenceRevisionDigest": digest,
+            "decision": "approved",
+            "reason": "Approved for migration window.",
+            "singleOperator": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+
+    let f1_approved = read_first_finding(scan1_id.clone()).await;
+    assert_eq!(f1_approved["exceptionActive"], true);
+    assert_eq!(f1_approved["effectiveVerdict"], "excepted");
+    assert_eq!(f1_approved["countsAsFailure"], false);
+
+    // Newer scan T2 with the SAME recurring muted failure is automatically covered via check_exception_coverage!
+    let mut muted_t2 = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_default_encryption",
+        "ec2",
+        "eu-west-1",
+        now - TimeDelta::minutes(15),
+    );
+    muted_t2.muted = true;
+    muted_t2.status_code = "FAIL";
+    let (status, scan2) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[muted_t2])).await;
+    assert_eq!(status, StatusCode::CREATED, "{scan2}");
+    let scan2_id = scan2["import"]["id"].as_str().unwrap().to_owned();
+    let f2_covered = read_first_finding(scan2_id.clone()).await;
+    assert_ne!(f2_covered["checkId"], f1_approved["checkId"]);
+    assert_eq!(f2_covered["scannerSuppressed"], true);
+    assert_eq!(f2_covered["exceptionActive"], true);
+    assert_eq!(f2_covered["effectiveVerdict"], "excepted");
+    assert_eq!(f2_covered["countsAsFailure"], false);
+
+    // Once the approved exception expires, BOTH T1 and T2 revert to counting as failure!
+    sqlx::query(
+        "UPDATE check_exception_proposals
+         SET expires_at = statement_timestamp() - interval '1 hour'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(exc2_id.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    for id in [scan1_id, scan2_id] {
+        let expired = read_first_finding(id).await;
+        assert_eq!(expired["exceptionActive"], false);
+        assert_eq!(expired["effectiveVerdict"], "failed");
+        assert_eq!(expired["countsAsFailure"], true);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn records_ian82_checks_maps_controls_via_catalog_and_requires_operator_confirmation_for_framework_tags()
+ {
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(20);
+
+    // Activate SOC 2 and ISO 27001 (leave EU GDPR inactive to test 409 framework_pack_not_active).
+    activate_pack(&f.app, &f.workspace, &f.operator, SOC2_PACK, "act-soc2").await;
+    activate_pack(&f.app, &f.workspace, &f.operator, ISO_PACK, "act-iso").await;
+
+    // Link #1: Control with `automatedRule` (aws-s3-account-public-access-block@1).
+    let ctrl_auto = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-auto",
+        "S3 automated rule control",
+        "operator",
+        Some("aws-s3-account-public-access-block@1"),
+    )
+    .await;
+
+    // Link #2: Adopted starter control (`logging-and-monitoring` -> aws-cloudtrail-all-regions@1, aws-guardduty-enabled@1).
+    let library_version =
+        crate::control_register::starter_controls::library::require_valid()
+            .unwrap()
+            .version;
+    let (status, adopted) = send_json(
+        &f.app,
+        Method::POST,
+        "/api/starter-controls/adoptions",
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "adopt-logging",
+            "libraryVersion": library_version,
+            "packs": [{ "framework": "aicpa-soc2-security", "edition": "2017" }],
+            "entryIds": ["logging-and-monitoring"],
+            "shownEntryIds": ["logging-and-monitoring"],
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    let ctrl_adopted = adopted["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Link #3: Control with active `control_evidence_items` (`rule: aws-kms-keys-not-public@1`).
+    let ctrl_item = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-item",
+        "KMS evidence item control",
+        "operator",
+        None,
+    )
+    .await;
+    let (status, item_resp) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{CONTROLS}/{ctrl_item}/evidence-items"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "item-kms",
+            "name": "KMS key policy automated test",
+            "description": "Verifies KMS keys are not publicly accessible.",
+            "type": "automated",
+            "cadence": "continuous",
+            "interval": null,
+            "providingRole": "Security",
+            "need": "suggested",
+            "requiredWhen": null,
+            "rule": "aws-kms-keys-not-public@1",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{item_resp}");
+
+    // Separate target control with zero mappings for testing explicit framework tag confirmation.
+    let ctrl_target = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-target",
+        "Framework tag target control",
+        "operator",
+        None,
+    )
+    .await;
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Build findings:
+    // - S3 finding with SOC2, ISO27001-2022, ISO27001-2013 (legacy code -> null suggestion), GDPR, and CIS-3.0 (ignored)
+    // - TWO findings on the SAME CloudTrail ARN in one scan -> must produce TWO distinct IAN-82 check IDs
+    // - KMS finding (maps to ctrl_item)
+    // - Unmapped >120-char custom Prowler check ID -> rule_id <= 126, rule_version <= 128
+    let mut s3_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    s3_spec.compliance = Some(json!({
+        "SOC2": ["cc_6_1"],
+        "ISO27001-2022": ["A.8.24"],
+        "ISO27001-2013": ["A.10.1.A"],
+        "GDPR": ["article_32"],
+        "CIS-3.0": ["2.1.4"],
+    }));
+
+    let mut ct_one = FindingSpec::new(
+        ACCOUNT_A,
+        "cloudtrail_multi_region_enabled",
+        "cloudtrail",
+        "us-east-1",
+        observed,
+    );
+    ct_one.resource_uid = format!("arn:aws:cloudtrail:us-east-1:{ACCOUNT_A}:trail/main");
+    ct_one.finding_uid = "prowler-ct-finding-1".to_owned();
+
+    let mut ct_two = FindingSpec::new(
+        ACCOUNT_A,
+        "cloudtrail_multi_region_enabled",
+        "cloudtrail",
+        "us-east-1",
+        observed,
+    );
+    ct_two.resource_uid = format!("arn:aws:cloudtrail:us-east-1:{ACCOUNT_A}:trail/main");
+    ct_two.finding_uid = "prowler-ct-finding-2".to_owned();
+    ct_two.status_code = "FAIL";
+
+    let kms_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "kms_key_not_publicly_accessible",
+        "kms",
+        "eu-west-1",
+        observed,
+    );
+
+    let long_check_id = format!("custom_{}", "a".repeat(121));
+    assert_eq!(long_check_id.len(), 128);
+    let long_spec = FindingSpec::new(ACCOUNT_A, &long_check_id, "ec2", "us-east-1", observed);
+
+    let mappings_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM framework_requirement_mappings WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let refs_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_framework_references WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+
+    let (status, imported) = upload_report(
+        &f.app,
+        &f.operator,
+        None,
+        encode_findings(&[s3_spec, ct_one, ct_two, kms_spec, long_spec]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let scan_id = imported["import"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(imported["import"]["findingCount"], 5);
+    assert_eq!(imported["frameworkSuggestions"]["total"], 4);
+    assert_eq!(imported["frameworkSuggestions"]["pending"], 4);
+
+    // Importing MUST create ZERO framework requirement mappings or legacy references on its own!
+    let mappings_after_import: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM framework_requirement_mappings WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let refs_after_import: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_framework_references WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(mappings_after_import, mappings_before);
+    assert_eq!(refs_after_import, refs_before);
+
+    // All 3 live control mapping links resolve their Prowler findings.
+    for (ctrl_id, expected_min) in [(&ctrl_auto, 1_usize), (&ctrl_adopted, 2), (&ctrl_item, 1)] {
+        let (status, view) = send_json(
+            &f.app,
+            Method::GET,
+            &format!("{CONTROLS}/{ctrl_id}/prowler-findings"),
+            &f.operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{view}");
+        assert!(view["findings"].as_array().unwrap().len() >= expected_min, "{view}");
+    }
+
+    // Two findings on the same CloudTrail ARN produced two distinct check IDs, and long check rule_version <= 128.
+    let (_, scan_findings) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let finding_rows = scan_findings["findings"].as_array().unwrap();
+    let check_ids: BTreeSet<&str> = finding_rows
+        .iter()
+        .map(|row| row["checkId"].as_str().unwrap())
+        .collect();
+    assert_eq!(check_ids.len(), 5);
+    let max_rule_version_len: i32 = sqlx::query_scalar(
+        "SELECT max(length(rule_version)) FROM connector_check_records WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(max_rule_version_len <= 128);
+
+    // List framework suggestions: SOC2, ISO27001 (x2), GDPR present; CIS-3.0 absent.
+    let (status, sugg_page) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/framework-suggestions"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sugg_page}");
+    let suggestions = sugg_page["suggestions"].as_array().unwrap();
+    assert_eq!(suggestions.len(), 4, "{suggestions:?}");
+    assert!(
+        !suggestions
+            .iter()
+            .any(|row| row["sourceFrameworkKey"] == "CIS-3.0")
+    );
+
+    let find_suggestion = |key: &str| -> Value {
+        suggestions
+            .iter()
+            .find(|row| row["sourceFrameworkKey"] == key)
+            .cloned()
+            .unwrap_or_else(|| panic!("missing suggestion for {key}: {suggestions:?}"))
+    };
+    let soc2_sugg = find_suggestion("SOC2");
+    let iso2013_sugg = find_suggestion("ISO27001-2013");
+    let gdpr_sugg = find_suggestion("GDPR");
+    assert_eq!(soc2_sugg["suggestedRequirementIdentifier"], "CC6.1");
+    assert!(iso2013_sugg["suggestedRequirementIdentifier"].is_null());
+    assert_eq!(gdpr_sugg["suggestedRequirementIdentifier"], "ART-32");
+
+    // Stale expectedRevision returns 409 revision_changed.
+    let soc2_id = soc2_sugg["id"].as_str().unwrap();
+    let soc2_decision_path = format!("{IMPORTS}/{scan_id}/framework-suggestions/{soc2_id}/decision");
+    let (status, stale) = send_json(
+        &f.app,
+        Method::POST,
+        &soc2_decision_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "stale-rev",
+            "decision": "confirm",
+            "controlId": ctrl_target,
+            "expectedRevision": 99,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(stale["error"], "revision_changed");
+
+    // Confirm SOC2 suggestion -> creates mapping AND legacy reference; exact retry returns 200; conflict returns 409.
+    let confirm_soc2 = json!({
+        "workspaceId": f.workspace,
+        "memberId": "operator",
+        "requestId": "confirm-soc2",
+        "decision": "confirm",
+        "controlId": ctrl_target,
+        "expectedRevision": 1,
+    });
+    let (status, confirmed) = send_json(
+        &f.app,
+        Method::POST,
+        &soc2_decision_path,
+        &f.operator,
+        Some(confirm_soc2.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{confirmed}");
+    assert_eq!(confirmed["suggestion"]["status"], "confirmed");
+    assert_eq!(confirmed["suggestion"]["confirmedControlId"], ctrl_target);
+
+    let (status, retry_confirmed) = send_json(
+        &f.app,
+        Method::POST,
+        &soc2_decision_path,
+        &f.operator,
+        Some(confirm_soc2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{retry_confirmed}");
+
+    let (status, conflicting) = send_json(
+        &f.app,
+        Method::POST,
+        &soc2_decision_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "dismiss-after-confirm",
+            "decision": "dismiss",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflicting}");
+    assert_eq!(conflicting["error"], "suggestion_already_decided");
+
+    let target_control_i64 = ctrl_target.parse::<i64>().unwrap();
+    let target_mappings: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM framework_requirement_mappings
+         WHERE workspace_id = $1 AND control_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(target_control_i64)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let target_refs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_framework_references
+         WHERE workspace_id = $1 AND control_id = $2 AND reference_code = 'CC6.1'",
+    )
+    .bind(&f.workspace)
+    .bind(target_control_i64)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(target_mappings, 1);
+    assert_eq!(target_refs, 1);
+
+    // ISO27001-2013 suggestion: without override -> 422 suggestion_target_required; with explicit ISO 2022 target -> 200 OK.
+    let iso2013_id = iso2013_sugg["id"].as_str().unwrap();
+    let iso2013_path = format!("{IMPORTS}/{scan_id}/framework-suggestions/{iso2013_id}/decision");
+    let (status, missing_target) = send_json(
+        &f.app,
+        Method::POST,
+        &iso2013_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "iso-no-override",
+            "decision": "confirm",
+            "controlId": ctrl_target,
+            "expectedRevision": 1,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{missing_target}");
+    assert_eq!(missing_target["error"], "suggestion_target_required");
+
+    let (status, iso_confirmed) = send_json(
+        &f.app,
+        Method::POST,
+        &iso2013_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "iso-with-override",
+            "decision": "confirm",
+            "controlId": ctrl_target,
+            "expectedRevision": 1,
+            "packOrigin": "shipped",
+            "packFramework": "iso-iec-27001",
+            "packEdition": "2022",
+            "requirementIdentifier": "A.8.24",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{iso_confirmed}");
+    assert_eq!(iso_confirmed["suggestion"]["status"], "confirmed");
+
+    // GDPR suggestion against inactive EU GDPR pack -> 409 framework_pack_not_active; dismissing succeeds with 0 new mappings.
+    let gdpr_id = gdpr_sugg["id"].as_str().unwrap();
+    let gdpr_path = format!("{IMPORTS}/{scan_id}/framework-suggestions/{gdpr_id}/decision");
+    let (status, inactive) = send_json(
+        &f.app,
+        Method::POST,
+        &gdpr_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "gdpr-inactive",
+            "decision": "confirm",
+            "controlId": ctrl_target,
+            "expectedRevision": 1,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{inactive}");
+    assert_eq!(inactive["error"], "framework_pack_not_active");
+
+    let (status, dismissed) = send_json(
+        &f.app,
+        Method::POST,
+        &gdpr_path,
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "gdpr-dismiss",
+            "decision": "dismiss",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{dismissed}");
+    assert_eq!(dismissed["suggestion"]["status"], "dismissed");
+
+    let final_target_mappings: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM framework_requirement_mappings
+         WHERE workspace_id = $1 AND control_id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(target_control_i64)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(final_target_mappings, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_time_preserving_history()
+{
+    let f = Fixture::new(None).await;
+    let now = f.db_now().await;
+
+    let s3_control = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-s3-history",
+        "S3 history control",
+        "operator",
+        Some("aws-s3-account-public-access-block@1"),
+    )
+    .await;
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({
+            "awsAccountId": ACCOUNT_A,
+            "expectedChecks": ["s3_account_level_public_access_blocks"],
+            "expectedRegions": ["us-east-1"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let snapshot_counts = || {
+        let pool = f.pool.clone();
+        let workspace = f.workspace.clone();
+        async move {
+            let mut counts = BTreeMap::new();
+            for table in [
+                "prowler_scan_imports",
+                "prowler_scan_findings",
+                "prowler_scan_scope_assessments",
+                "prowler_framework_tag_suggestions",
+                "checks",
+                "observations",
+                "connector_check_records",
+                "access_events",
+            ] {
+                let sql = format!("SELECT count(*) FROM {table} WHERE workspace_id = $1");
+                let n: i64 = sqlx::query_scalar(&sql)
+                    .bind(&workspace)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+                counts.insert(table, n);
+            }
+            counts
+        }
+    };
+
+    // Scan T1 (FAIL at now - 2h).
+    let mut t1_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        now - TimeDelta::hours(2),
+    );
+    t1_spec.status_code = "FAIL";
+    t1_spec.compliance = Some(json!({ "SOC2": ["cc_6_1"] }));
+    let bytes_t1 = encode_findings(&[t1_spec]);
+
+    let (status, first) = upload_report(&f.app, &f.operator, None, bytes_t1.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["deduplicated"], false);
+    let scan_t1_id = first["import"]["id"].as_str().unwrap().to_owned();
+
+    let counts_after_t1 = snapshot_counts().await;
+
+    // Byte-identical re-import returns 200 OK deduplicated=true and creates ZERO rows in ANY table!
+    let (status, second) = upload_report(&f.app, &f.operator, None, bytes_t1).await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["deduplicated"], true);
+    assert_eq!(second["import"]["id"], scan_t1_id);
+    assert_eq!(snapshot_counts().await, counts_after_t1);
+
+    // Concurrent duplicate upload of newer scan T2 (PASS at now - 30m): exactly one 201 and one 200 deduplicated.
+    let t2_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        now - TimeDelta::minutes(30),
+    );
+    let bytes_t2 = encode_findings(&[t2_spec]);
+    let (left, right) = tokio::join!(
+        upload_report(&f.app, &f.operator, None, bytes_t2.clone()),
+        upload_report(&f.app, &f.operator, None, bytes_t2),
+    );
+    assert!(
+        matches!(
+            (left.0, right.0),
+            (StatusCode::CREATED, StatusCode::OK) | (StatusCode::OK, StatusCode::CREATED)
+        ),
+        "{left:?} {right:?}"
+    );
+    let created_t2 = if left.0 == StatusCode::CREATED {
+        &left.1
+    } else {
+        &right.1
+    };
+    let dedup_t2 = if left.0 == StatusCode::OK {
+        &left.1
+    } else {
+        &right.1
+    };
+    assert_eq!(created_t2["deduplicated"], false);
+    assert_eq!(dedup_t2["deduplicated"], true);
+    let scan_t2_id = created_t2["import"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(dedup_t2["import"]["id"], scan_t2_id);
+
+    // T2 supersedes T1 without deleting T1 history.
+    let (status, list_after_t2) =
+        send_json(&f.app, Method::GET, IMPORTS, &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{list_after_t2}");
+    let scans = list_after_t2["imports"].as_array().unwrap();
+    assert_eq!(scans.len(), 2);
+    assert_eq!(scans[0]["id"], scan_t2_id);
+    assert_eq!(scans[0]["isLatestByObservationTime"], true);
+    assert!(scans[0]["supersededByScanId"].is_null());
+    assert_eq!(scans[1]["id"], scan_t1_id);
+    assert_eq!(scans[1]["isLatestByObservationTime"], false);
+    assert_eq!(scans[1]["supersededByScanId"], scan_t2_id);
+
+    // Control view defaults to current non-superseded finding (T2 PASS); includeSuperseded=true keeps T1 FAIL.
+    let (_, current_ctrl) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{s3_control}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(current_ctrl["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(current_ctrl["findings"][0]["scanId"], scan_t2_id);
+    assert_eq!(current_ctrl["findings"][0]["reportedVerdict"], "pass");
+    assert_eq!(current_ctrl["findings"][0]["superseded"], false);
+    assert_eq!(current_ctrl["summary"]["hasPassingEvidence"], true);
+
+    let (_, history_ctrl) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{s3_control}/prowler-findings?includeSuperseded=true"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let history_rows = history_ctrl["findings"].as_array().unwrap();
+    assert_eq!(history_rows.len(), 2);
+    assert_eq!(history_rows[0]["scanId"], scan_t2_id);
+    assert_eq!(history_rows[1]["scanId"], scan_t1_id);
+    assert_eq!(history_rows[1]["superseded"], true);
+    assert_eq!(history_rows[1]["supersededByScanId"], scan_t2_id);
+
+    // Older backfill scan T0 (FAIL at now - 5h) is preserved in history and does NOT supersede T2 or T1!
+    let mut t0_spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        now - TimeDelta::hours(5),
+    );
+    t0_spec.status_code = "FAIL";
+    let (status, backfill) =
+        upload_report(&f.app, &f.operator, None, encode_findings(&[t0_spec])).await;
+    assert_eq!(status, StatusCode::CREATED, "{backfill}");
+    let scan_t0_id = backfill["import"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(backfill["import"]["isLatestByObservationTime"], false);
+    assert_eq!(backfill["import"]["supersededByScanId"], scan_t2_id);
+
+    let (_, ctrl_after_backfill) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{s3_control}/prowler-findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(ctrl_after_backfill["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(ctrl_after_backfill["findings"][0]["scanId"], scan_t2_id);
+    assert_eq!(ctrl_after_backfill["summary"]["hasPassingEvidence"], true);
+
+    let (_, list_all) = send_json(&f.app, Method::GET, IMPORTS, &f.operator, None).await;
+    let ordered_ids: Vec<&str> = list_all["imports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ordered_ids, vec![scan_t2_id, scan_t1_id, scan_t0_id]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn keeps_native_aws_test_catalog_overview_and_remediation_disconnect_isolated() {
+    let f = Fixture::new(Some(ACCOUNT_A)).await;
+    let observed = f.db_now().await - TimeDelta::minutes(15);
+
+    // Import multiple Prowler findings mapped to native AWS rules (including a failed S3 finding).
+    let mut failed_s3 = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    failed_s3.status_code = "FAIL";
+    let pass_ebs = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_default_encryption",
+        "ec2",
+        "eu-west-1",
+        observed,
+    );
+    let pass_rds = FindingSpec::new(
+        ACCOUNT_A,
+        "rds_instance_storage_encrypted",
+        "rds",
+        "ap-southeast-2",
+        observed,
+    );
+    let (status, imported) = upload_report(
+        &f.app,
+        &f.operator,
+        None,
+        encode_findings(&[failed_s3, pass_ebs, pass_rds]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let scan_id = imported["import"]["id"].as_str().unwrap().to_owned();
+
+    // 1. Native AWS test_catalog stays unrun (`never_run`) and shows zero `prowler:` targets.
+    let (status, catalog_list) =
+        send_json(&f.app, Method::GET, "/api/test-catalog", &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{catalog_list}");
+    let s3_rule = catalog_list["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == "aws-s3-account-public-access-block")
+        .unwrap();
+    assert_eq!(s3_rule["state"], "never_run", "{s3_rule}");
+    assert!(
+        !catalog_list.to_string().contains("prowler:"),
+        "native catalog must not leak prowler targets"
+    );
+
+    let (status, rule_detail) = send_json(
+        &f.app,
+        Method::GET,
+        "/api/test-catalog/aws-s3-account-public-access-block",
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rule_detail}");
+    assert_eq!(rule_detail["entry"]["state"], "never_run", "{rule_detail}");
+    assert_eq!(rule_detail["runs"].as_array().unwrap().len(), 0);
+
+    // 2. Workspace overview counts Prowler checks in total/passed/failed, but repositoryCount stays 0!
+    let (status, overview) =
+        send_json(&f.app, Method::GET, "/api/overview", &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    assert_eq!(overview["total"], 3);
+    assert_eq!(overview["passed"], 2);
+    assert_eq!(overview["failed"], 1);
+    assert_eq!(overview["repositoryCount"], 0);
+
+    // 3. Open a remediation task on the failed Prowler check, disconnect live AWS connector,
+    //    and confirm the Prowler remediation task is NOT marked disconnected and CANNOT close without proof.
+    let (_, findings_page) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/findings?verdict=fail"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let failed_check_id = findings_page["findings"][0]["checkId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, task) = send_json(
+        &f.app,
+        Method::POST,
+        "/api/remediations",
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "requestId": "rem-prowler-1",
+            "sourceKind": "connector_check",
+            "sourceId": failed_check_id,
+            "ownerMemberId": "operator",
+            "severity": "high",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let task_id = task["id"].as_str().unwrap().to_owned();
+
+    let (status, _) = send_json(
+        &f.app,
+        Method::POST,
+        "/api/connectors/inventory/aws/disconnect",
+        &f.operator,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, read_task) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("/api/remediations/{task_id}"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read_task}");
+    assert_eq!(read_task["connectorDisconnected"], false);
+    assert!(read_task["connectorDisconnectedAt"].is_null());
+
+    let (status, close_refused) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("/api/remediations/{task_id}/close"),
+        &f.operator,
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "operator",
+            "note": "Attempting close without proof after live AWS disconnect.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{close_refused}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn enforces_role_and_cross_workspace_boundaries() {
+    let f = Fixture::new(None).await;
+    let observed = f.db_now().await - TimeDelta::minutes(15);
+
+    // Sign in a Reviewer, a ControlOwner, and an operator in a completely separate workspace.
+    let reviewer = sign_in_as(&f.pool, &f.app, &f.workspace, "reviewer", Role::Reviewer, &[]).await;
+    let control_owner = sign_in_as(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    let other_workspace = access::random_token().unwrap();
+    let foreign = sign_in_as(
+        &f.pool,
+        &f.app,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        &[],
+    )
+    .await;
+
+    // Seed workspace A with settings, a control owned by `owner`, and an imported scan with a suggestion.
+    let ctrl_id = create_control(
+        &f.app,
+        &f.workspace,
+        &f.operator,
+        "ctrl-role",
+        "Role test control",
+        "owner",
+        Some("aws-s3-account-public-access-block@1"),
+    )
+    .await;
+    let (status, _) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &f.operator,
+        Some(json!({ "awsAccountId": ACCOUNT_A })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut spec = FindingSpec::new(
+        ACCOUNT_A,
+        "s3_account_level_public_access_blocks",
+        "s3",
+        "us-east-1",
+        observed,
+    );
+    spec.compliance = Some(json!({ "SOC2": ["cc_6_1"] }));
+    let report = encode_findings(&[spec]);
+    let (status, imported) = upload_report(&f.app, &f.operator, None, report.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let scan_id = imported["import"]["id"].as_str().unwrap().to_owned();
+
+    let (_, findings) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/findings"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let finding_id = findings["findings"][0]["id"].as_str().unwrap().to_owned();
+    let (_, suggestions) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/framework-suggestions"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let suggestion_id = suggestions["suggestions"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 1. Reviewer is refused (403 role_not_allowed) on import, settings, decision, and reads.
+    let (status, rev_upload) = upload_report(&f.app, &reviewer, None, report.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{rev_upload}");
+    assert_eq!(rev_upload["error"], "role_not_allowed");
+    for (method, path, body) in [
+        (Method::GET, SETTINGS.to_owned(), None),
+        (
+            Method::PUT,
+            SETTINGS.to_owned(),
+            Some(json!({ "awsAccountId": ACCOUNT_A })),
+        ),
+        (Method::GET, IMPORTS.to_owned(), None),
+        (Method::GET, format!("{IMPORTS}/{scan_id}"), None),
+        (Method::GET, format!("{IMPORTS}/{scan_id}/findings"), None),
+        (
+            Method::POST,
+            format!("{IMPORTS}/{scan_id}/framework-suggestions/{suggestion_id}/decision"),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "reviewer",
+                "requestId": "rev-dec",
+                "decision": "dismiss",
+            })),
+        ),
+        (
+            Method::GET,
+            format!("{CONTROLS}/{ctrl_id}/prowler-findings"),
+            None,
+        ),
+    ] {
+        let (status, body) = send_json(&f.app, method, &path, &reviewer, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {body}");
+        assert_eq!(body["error"], "role_not_allowed", "{path}: {body}");
+    }
+
+    // 2. ControlOwner cannot import or change settings (403), CAN read control findings, receipt, and source (200).
+    let (status, owner_upload) = upload_report(&f.app, &control_owner, None, report.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{owner_upload}");
+    assert_eq!(owner_upload["error"], "role_not_allowed");
+    let (status, owner_put) = send_json(
+        &f.app,
+        Method::PUT,
+        SETTINGS,
+        &control_owner,
+        Some(json!({ "expectedRegions": ["us-east-1"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{owner_put}");
+    assert_eq!(owner_put["error"], "role_not_allowed");
+
+    let (status, owner_ctrl) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_id}/prowler-findings"),
+        &control_owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owner_ctrl}");
+    assert_eq!(owner_ctrl["findings"].as_array().unwrap().len(), 1);
+
+    let (status, owner_receipt) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/findings/{finding_id}/verification"),
+        &control_owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owner_receipt}");
+
+    let (status, _, owner_source) = send_raw(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/{scan_id}/source"),
+        &control_owner,
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(owner_source, report);
+
+    // 3. Cross-workspace operator sees nothing on list and byte-identical 404 on every direct read/write.
+    let (status, foreign_list) = send_json(&f.app, Method::GET, IMPORTS, &foreign, None).await;
+    assert_eq!(status, StatusCode::OK, "{foreign_list}");
+    assert_eq!(foreign_list["imports"], json!([]));
+
+    let (missing_status, _, missing_bytes) = send_raw(
+        &f.app,
+        Method::GET,
+        &format!("{IMPORTS}/999999999"),
+        &foreign,
+        None,
+        &[],
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+
+    for (method, path, body) in [
+        (Method::GET, format!("{IMPORTS}/{scan_id}"), Vec::new()),
+        (
+            Method::GET,
+            format!("{IMPORTS}/{scan_id}/findings"),
+            Vec::new(),
+        ),
+        (
+            Method::GET,
+            format!("{IMPORTS}/{scan_id}/findings/{finding_id}/verification"),
+            Vec::new(),
+        ),
+        (
+            Method::GET,
+            format!("{IMPORTS}/{scan_id}/source"),
+            Vec::new(),
+        ),
+        (
+            Method::GET,
+            format!("{IMPORTS}/{scan_id}/framework-suggestions"),
+            Vec::new(),
+        ),
+        (
+            Method::POST,
+            format!("{IMPORTS}/{scan_id}/framework-suggestions/{suggestion_id}/decision"),
+            serde_json::to_vec(&json!({
+                "workspaceId": other_workspace,
+                "memberId": "operator",
+                "requestId": "foreign-dec",
+                "decision": "dismiss",
+            }))
+            .unwrap(),
+        ),
+        (
+            Method::GET,
+            format!("{CONTROLS}/{ctrl_id}/prowler-findings"),
+            Vec::new(),
+        ),
+    ] {
+        let ct = if body.is_empty() {
+            None
+        } else {
+            Some("application/json")
+        };
+        let (status, _, bytes) =
+            send_raw(&f.app, method, &path, &foreign, ct, &[], body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(
+            bytes, missing_bytes,
+            "{path} must return byte-identical 404 body to missing record"
+        );
+    }
+
+    // 4. Legacy IAN-53 control prowler-evidence endpoint remains unaffected.
+    let legacy_app = f.app.clone().layer(Extension(ImportScope {
+        workspace: f.workspace.clone(),
+        account_id: ACCOUNT_A.into(),
+    }));
+    let (status, legacy_list) = send_json(
+        &legacy_app,
+        Method::GET,
+        &format!("{CONTROLS}/{ctrl_id}/prowler-evidence"),
+        &f.operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{legacy_list}");
+    assert_eq!(legacy_list["configuredAccountId"], ACCOUNT_A);
+    assert_eq!(legacy_list["evidence"], json!([]));
+}
