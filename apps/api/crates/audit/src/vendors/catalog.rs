@@ -2205,13 +2205,13 @@ mod tests {
             }
         }
 
-        let cert_kinds = |vendor: &CatalogVendor| -> BTreeSet<&str> {
+        fn cert_kinds(vendor: &CatalogVendor) -> BTreeSet<&str> {
             vendor
                 .certifications
                 .iter()
                 .map(|cert| cert.kind.as_str())
                 .collect()
-        };
+        }
 
         // Supabase (IAN-392)
         let supabase = shipped_vendor(&catalog, "supabase");
