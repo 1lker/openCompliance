@@ -2428,10 +2428,8 @@ async fn collect_mr_window(
         }
     }
     let hold_checkpoint = has_unset_emergency_settings;
-    let cache_window = mr_api_complete
-        && !hold_checkpoint
-        && open_emergency_mrs.is_empty()
-        && !used_carried;
+    let cache_window =
+        mr_api_complete && !hold_checkpoint && open_emergency_mrs.is_empty() && !used_carried;
     // Advance checkpoint on complete MR windows unless emergency settings are unset; open
     // emergency MRs are persisted in `gitlab_open_emergency_mrs` and carried forward (325-47, 325-64).
     let advance_checkpoint = mr_api_complete && !hold_checkpoint;
