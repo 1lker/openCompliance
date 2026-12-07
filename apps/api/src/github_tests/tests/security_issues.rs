@@ -1116,6 +1116,24 @@ async fn synthetic_github_reads_open_and_closed_pages_skips_prs_and_catches_unto
                 None,
                 "2026-11-29T12:00:00Z",
             ),
+            // Two more recent open issues so open paging spans 3 pages even after removing #1:
+            // page 1 -> dual `after=c2&page=2` -> cursor-only `after=c4`.
+            issue_record(
+                9,
+                &["security"],
+                "open",
+                "2026-11-29T12:00:00Z",
+                None,
+                "2026-11-29T12:00:00Z",
+            ),
+            issue_record(
+                10,
+                &["security"],
+                "open",
+                "2026-11-29T12:00:00Z",
+                None,
+                "2026-11-29T12:00:00Z",
+            ),
             // Overdue pull request with the security label (must be skipped!).
             json!({
                 "number": 4,
@@ -1182,6 +1200,10 @@ async fn synthetic_github_reads_open_and_closed_pages_skips_prs_and_catches_unto
         "second page of open issues must be read: {numbers:?}"
     );
     assert!(
+        numbers.contains(&10),
+        "third cursor-only page of open issues must be read: {numbers:?}"
+    );
+    assert!(
         numbers.contains(&7),
         "second page of closed issues must be read: {numbers:?}"
     );
@@ -1216,7 +1238,7 @@ async fn synthetic_github_reads_open_and_closed_pages_skips_prs_and_catches_unto
             github
                 .requests
                 .iter()
-                .any(|path| path.contains("/issues?labels=security&state=open&page=2")),
+                .any(|path| path.contains("/issues?labels=security&state=open&after=c2&page=2")),
             "{:?}",
             github.requests
         );
@@ -1224,7 +1246,15 @@ async fn synthetic_github_reads_open_and_closed_pages_skips_prs_and_catches_unto
             github
                 .requests
                 .iter()
-                .any(|path| path.contains("/issues?labels=security&state=closed&page=2")),
+                .any(|path| path.ends_with("/issues?labels=security&state=open&after=c4")),
+            "{:?}",
+            github.requests
+        );
+        assert!(
+            github
+                .requests
+                .iter()
+                .any(|path| path.contains("/issues?labels=security&state=closed&after=c2&page=2")),
             "{:?}",
             github.requests
         );

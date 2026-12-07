@@ -370,6 +370,10 @@ async fn security_issues_of(
     )
 }
 
+/// Lists one state slice of repository issues, following GitHub's `Link` header `rel="next"` URLs
+/// as sent (page 1 may carry both `after` and `page`, followed by cursor-only pages):
+/// https://docs.github.com/en/rest/issues/issues#list-repository-issues
+/// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
 async fn read_issue_listing(
     transport: &GitHubTransport,
     token: &str,
@@ -858,6 +862,7 @@ pub async fn code_security_configurations(
         Err(error) => return unread(gap(error)),
     };
     let login = installation.account_login.as_str();
+    // https://docs.github.com/en/rest/code-security/configurations#get-default-code-security-configurations
     let defaults = match tokio::time::timeout(
         limit,
         transport.read_alert_pages(
@@ -879,13 +884,15 @@ pub async fn code_security_configurations(
             .collect::<Source<Vec<_>>>(),
         Err(unlisted) => Err(code_security_gap(unlisted)),
     };
+    // Cursor-only pagination (`per_page`, `before`, `after` via `Link`; no `page` parameter):
+    // https://docs.github.com/en/rest/code-security/configurations#get-code-security-configurations-for-an-organization
     let configurations = match tokio::time::timeout(
         limit,
         transport.read_alert_pages(
             &token,
             &["orgs", login, "code-security", "configurations"],
             &[],
-            Paging::CursorOrPage,
+            Paging::Cursor,
         ),
     )
     .await
@@ -919,13 +926,16 @@ pub async fn code_security_configurations(
                     id_str.as_str(),
                     "repositories",
                 ];
+                // Cursor-only pagination (`per_page`, `before`, `after` via `Link`; no `page`
+                // parameter) with `status=all` to include every attachment state:
+                // https://docs.github.com/en/rest/code-security/configurations#get-repositories-associated-with-a-code-security-configuration
                 match tokio::time::timeout(
                     limit,
                     transport.read_alert_pages(
                         &token,
                         &path,
                         &[("status", "all")],
-                        Paging::CursorOrPage,
+                        Paging::Cursor,
                     ),
                 )
                 .await

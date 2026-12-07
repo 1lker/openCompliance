@@ -917,14 +917,27 @@ impl Synthetic {
                 get(dependabot_alerts),
             )
             .route(
+                "/repositories/{id}/dependabot/alerts",
+                get(dependabot_alerts),
+            )
+            .route(
                 "/repos/{owner}/{name}/code-scanning/alerts",
+                get(code_scanning_alerts),
+            )
+            .route(
+                "/repositories/{id}/code-scanning/alerts",
                 get(code_scanning_alerts),
             )
             .route(
                 "/repos/{owner}/{name}/secret-scanning/alerts",
                 get(secret_scanning_alerts),
             )
+            .route(
+                "/repositories/{id}/secret-scanning/alerts",
+                get(secret_scanning_alerts),
+            )
             .route("/repos/{owner}/{name}/issues", get(repository_issues))
+            .route("/repositories/{id}/issues", get(repository_issues_by_id))
             .route("/orgs/{org}", get(organization))
             .route("/orgs/{org}/{listing}", get(organization_accounts))
             .route(
@@ -1203,7 +1216,7 @@ async fn dependabot_alerts(
             format!("after=c{}", start + 2)
         };
         let link = format!(
-            "<http://{host}/repositories/{REPOSITORY}/dependabot/alerts?per_page=100&{next}>; rel=\"next\""
+            "<http://{host}/repositories/{REPOSITORY}/dependabot/alerts?state={state}&per_page=100&{next}>; rel=\"next\""
         );
         response
             .headers_mut()
@@ -1233,12 +1246,19 @@ fn alert_page(
     let mut response = Json(items).into_response();
     if start + 2 < alerts.len() {
         let host = headers[header::HOST].to_str().unwrap().to_owned();
-        let next = if by_cursor {
-            format!("after=c{}", start + 2)
+        let mut params: Vec<(&str, String)> = query
+            .iter()
+            .filter(|(key, _)| !matches!(key.as_str(), "after" | "page" | "per_page"))
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        params.push(("per_page", "100".to_owned()));
+        if by_cursor {
+            params.push(("after", format!("c{}", start + 2)));
         } else {
-            format!("page={}", start / 2 + 2)
-        };
-        let link = format!("<http://{host}{path}?per_page=100&{next}>; rel=\"next\"");
+            params.push(("page", (start / 2 + 2).to_string()));
+        }
+        let next = Url::parse_with_params(&format!("http://{host}{path}"), &params).unwrap();
+        let link = format!("<{next}>; rel=\"next\"");
         response
             .headers_mut()
             .insert(header::LINK, link.parse().unwrap());
@@ -1479,12 +1499,13 @@ async fn code_security_configurations(
     headers: HeaderMap,
 ) -> Response {
     source.stall("code-security-configurations").await;
-    let page: usize = query
-        .get("page")
-        .and_then(|page| page.parse().ok())
-        .unwrap_or(1);
+    assert!(
+        !query.contains_key("page"),
+        "code security configurations endpoint documents cursor-only pagination: {query:?}"
+    );
+    let after = query.get("after").cloned().unwrap_or_default();
     if let Some(status) = source.answer(format!(
-        "/orgs/{org}/code-security/configurations?page={page}"
+        "/orgs/{org}/code-security/configurations?after={after}"
     )) {
         return status.into_response();
     }
@@ -1498,7 +1519,7 @@ async fn code_security_configurations(
         &query,
         &headers,
         &format!("/orgs/{org}/code-security/configurations"),
-        false,
+        true,
     )
 }
 
@@ -1509,12 +1530,19 @@ async fn code_security_repositories(
     headers: HeaderMap,
 ) -> Response {
     source.stall("code-security-repositories").await;
-    let page: usize = query
-        .get("page")
-        .and_then(|page| page.parse().ok())
-        .unwrap_or(1);
+    assert_eq!(
+        query.get("status").map(String::as_str),
+        Some("all"),
+        "code security repositories listing must request status=all: {query:?}"
+    );
+    assert!(
+        !query.contains_key("page"),
+        "code security repositories endpoint documents cursor-only pagination: {query:?}"
+    );
+    let status_param = query.get("status").cloned().unwrap_or_default();
+    let after = query.get("after").cloned().unwrap_or_default();
     if let Some(status) = source.answer(format!(
-        "/orgs/{org}/code-security/configurations/{id}/repositories?page={page}"
+        "/orgs/{org}/code-security/configurations/{id}/repositories?status={status_param}&after={after}"
     )) {
         return status.into_response();
     }
@@ -1534,8 +1562,19 @@ async fn code_security_repositories(
         &query,
         &headers,
         &format!("/orgs/{org}/code-security/configurations/{id}/repositories"),
-        false,
+        true,
     )
+}
+
+async fn repository_issues_by_id(
+    State(source): State<Synthetic>,
+    Path(id): Path<u64>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    assert_eq!(id, REPOSITORY);
+    let name = source.with(|github| github.renamed.unwrap_or("payments-api").to_owned());
+    repository_issues_inner(source, "northwind".to_owned(), name, query, headers).await
 }
 
 async fn repository_issues(
@@ -1544,17 +1583,59 @@ async fn repository_issues(
     Query(query): Query<BTreeMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    repository_issues_inner(source, owner, name, query, headers).await
+}
+
+async fn repository_issues_inner(
+    source: Synthetic,
+    owner: String,
+    name: String,
+    query: BTreeMap<String, String>,
+    headers: HeaderMap,
+) -> Response {
     source.stall("issues").await;
     let labels = query.get("labels").cloned().unwrap_or_default();
     let state = query
         .get("state")
         .cloned()
         .unwrap_or_else(|| "open".to_owned());
-    let page: usize = query
-        .get("page")
-        .and_then(|page| page.parse().ok())
-        .unwrap_or(1);
-    let path = format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&page={page}");
+    let (start, path) = match (query.get("after"), query.get("page")) {
+        (None, None) => (
+            0usize,
+            format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&page=1"),
+        ),
+        (Some(after), Some(page)) => {
+            let start = after
+                .strip_prefix('c')
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap();
+            (
+                start,
+                format!(
+                    "/repos/{owner}/{name}/issues?labels={labels}&state={state}&after={after}&page={page}"
+                ),
+            )
+        }
+        (Some(after), None) => {
+            let start = after
+                .strip_prefix('c')
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap();
+            (
+                start,
+                format!(
+                    "/repos/{owner}/{name}/issues?labels={labels}&state={state}&after={after}"
+                ),
+            )
+        }
+        (None, Some(page)) => {
+            let page_num = page.parse::<usize>().unwrap();
+            (
+                (page_num - 1) * 2,
+                format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&page={page}"),
+            )
+        }
+    };
     if let Some(status) = source.answer(path) {
         return status.into_response();
     }
@@ -1627,7 +1708,6 @@ async fn repository_issues(
             true
         })
         .collect();
-    let start = (page - 1) * 2;
     let items: Vec<Value> = filtered.iter().skip(start).take(2).cloned().collect();
     let mut response = Json(items).into_response();
     if start + 2 < filtered.len() {
@@ -1635,8 +1715,15 @@ async fn repository_issues(
         let mut params: Vec<(&str, String)> = vec![
             ("state", state),
             ("per_page", "100".to_owned()),
-            ("page", (page + 1).to_string()),
         ];
+        if start == 0 {
+            // Live api.github.com emits both `after` and `page=2` on page 1 of `/issues`,
+            // then cursor-only links on page 2+.
+            params.push(("after", "c2".to_owned()));
+            params.push(("page", "2".to_owned()));
+        } else {
+            params.push(("after", format!("c{}", start + 2)));
+        }
         if !labels.is_empty() {
             params.push(("labels", labels));
         }
@@ -1644,7 +1731,7 @@ async fn repository_issues(
             params.push(("since", raw_since.clone()));
         }
         let next = Url::parse_with_params(
-            &format!("http://{host}/repos/{owner}/{name}/issues"),
+            &format!("http://{host}/repositories/{REPOSITORY}/issues"),
             &params,
         )
         .unwrap();
