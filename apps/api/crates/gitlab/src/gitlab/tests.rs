@@ -4885,10 +4885,7 @@ async fn db_open_emergency_mr_avoids_rescan_livelock_and_no_prior_checkpoint_gap
         1,
         "Run 4 must issue exactly 1 MR listing call for [T0+3h, T0+4h) (O(1) per run)"
     );
-    assert_eq!(
-        fake.hits("/api/v4/projects/101/merge_requests/41/approvals"),
-        0
-    );
+    assert_eq!(fake.hits("/api/v4/projects/101/merge_requests/41/approvals"), 0);
     let cp4: Option<DateTime<Utc>> = sqlx::query_scalar(
         "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
     )
