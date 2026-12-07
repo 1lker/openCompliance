@@ -817,6 +817,7 @@ mod tests {
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-4.3"),
             rule_set(&[
+                "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
                 "slack.leavers-deactivated",
             ])
@@ -1036,6 +1037,7 @@ mod tests {
         assert_eq!(
             rules_with("eu-nis2", "CIR-11.5.4"),
             rule_set(&[
+                "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
                 "slack.leavers-deactivated",
             ])
@@ -1220,6 +1222,7 @@ mod tests {
             .union(&rule_set(&[
                 "aws-securityhub-enabled",
                 "rippling.device-disk-encryption",
+                "github.default-code-security-configuration",
                 "github.secret-alerts-resolved",
                 "aws-ssm-app-control-compliance",
                 "google-cloud.osconfig-app-control-policies",
@@ -1263,6 +1266,7 @@ mod tests {
         assert_eq!(
             rules_with("eu-dora", "RTS-1774-ART-20"),
             rule_set(&[
+                "github.accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
                 "slack.leavers-deactivated",
             ])

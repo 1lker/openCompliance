@@ -11,13 +11,14 @@ use crate::test_settings::{self, Settings};
 
 use super::{
     alerts::{self, AlertSettings},
-    collect,
+    code_security, collect,
     evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
+    linked_people, owners,
     rules::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
     },
-    visibility,
+    security_issues, visibility,
 };
 use crate::{
     connector_contract::{
@@ -29,6 +30,7 @@ use crate::{
     github_routes::Connection,
     github_schedule::PREPARE_TIMEOUT,
     github_transport::{Installation, SourceError},
+    hr_roster,
 };
 
 const COLLECTOR_VERSION: &str = "github-settings-collector@1";
@@ -139,6 +141,10 @@ pub fn fitting(
 pub struct RunSettings {
     pub alerts: AlertSettings,
     pub visibility: Settings,
+    pub owners: Settings,
+    pub linked_people: Settings,
+    pub code_security: Settings,
+    pub security_issues: Settings,
 }
 
 impl RunSettings {
@@ -147,6 +153,10 @@ impl RunSettings {
         Self {
             alerts: AlertSettings::defaults(),
             visibility: Settings::defaults(visibility::PARAMETERS.parameters),
+            owners: Settings::defaults(owners::PARAMETERS.parameters),
+            linked_people: Settings::defaults(linked_people::PARAMETERS.parameters),
+            code_security: Settings::defaults(code_security::PARAMETERS.parameters),
+            security_issues: Settings::defaults(security_issues::PARAMETERS.parameters),
         }
     }
 
@@ -158,8 +168,32 @@ impl RunSettings {
     ) -> Result<Self, sqlx::Error> {
         Ok(Self {
             alerts: AlertSettings::resolve(&mut *connection, workspace).await?,
-            visibility: test_settings::resolve(connection, workspace, &visibility::PARAMETERS)
+            visibility: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &visibility::PARAMETERS,
+            )
+            .await?,
+            owners: test_settings::resolve(&mut *connection, workspace, &owners::PARAMETERS)
                 .await?,
+            linked_people: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &linked_people::PARAMETERS,
+            )
+            .await?,
+            code_security: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &code_security::PARAMETERS,
+            )
+            .await?,
+            security_issues: test_settings::resolve(
+                connection,
+                workspace,
+                &security_issues::PARAMETERS,
+            )
+            .await?,
         })
     }
 }
@@ -211,6 +245,7 @@ impl RunHealth {
                 self.note_optional(facts.alerts.dependabot.as_ref());
                 self.note_optional(facts.alerts.code_scanning.as_ref());
                 self.note_optional(facts.alerts.secret_scanning.as_ref());
+                self.note_optional(facts.security_issues.as_ref());
             }
         }
     }
@@ -228,6 +263,7 @@ pub(crate) async fn collect_with_status(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
 ) -> (RunHealth, Vec<CheckResult>) {
     let started_at = Utc::now();
     let transport = connection.transport();
@@ -246,15 +282,20 @@ pub(crate) async fn collect_with_status(
         reached: false,
     };
     let workspace = connection.workspace();
+    let issue_query = security_issues::query_params(&settings.security_issues, started_at);
     let mut results = Vec::new();
+    let mut current_repositories = Vec::with_capacity(repositories.len());
     for repository in repositories {
         let facts = match &described {
             Ok((credentials, installation)) => {
-                let facts = collect::repository(
+                let facts = collect::repository_with_issues(
                     transport,
                     credentials,
                     installation,
                     repository.id,
+                    issue_query
+                        .as_ref()
+                        .map(|(label, since)| (label.as_str(), *since)),
                     PREPARE_TIMEOUT,
                 )
                 .await;
@@ -265,12 +306,17 @@ pub(crate) async fn collect_with_status(
         };
         // The name GitHub shows now, once the repository was read; a rename or a transfer leaves
         // the name stored at selection behind.
+        let current_name = facts.as_ref().map_or_else(
+            |_| repository.full_name.clone(),
+            |facts| facts.full_name.clone(),
+        );
+        current_repositories.push(SelectedRepository {
+            id: repository.id,
+            full_name: current_name.clone(),
+        });
         let target = Target {
             id: repository.id.to_string(),
-            name: facts.as_ref().map_or_else(
-                |_| repository.full_name.clone(),
-                |facts| facts.full_name.clone(),
-            ),
+            name: current_name,
         };
         let evaluations = match &facts {
             Ok(facts) => evaluate::repository(facts).to_vec(),
@@ -304,6 +350,14 @@ pub(crate) async fn collect_with_status(
             started_at,
             finished_at,
         ));
+        results.push(security_issues::result(
+            workspace,
+            target,
+            read,
+            &settings.security_issues,
+            started_at,
+            finished_at,
+        ));
     }
     if let Ok((credentials, installation)) = &described
         && installation.organization
@@ -313,6 +367,9 @@ pub(crate) async fn collect_with_status(
             transport,
             credentials,
             installation,
+            &current_repositories,
+            settings,
+            roster,
             started_at,
             PREPARE_TIMEOUT,
         )
@@ -329,8 +386,9 @@ pub async fn collect(
     connection: &Connection,
     repositories: &[SelectedRepository],
     settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
 ) -> Vec<CheckResult> {
-    collect_with_status(connection, repositories, settings)
+    collect_with_status(connection, repositories, settings, roster)
         .await
         .1
 }
@@ -339,11 +397,15 @@ pub async fn collect(
 /// [`ORGANIZATION_RULES`] order. The organization and each kind of account have `limit` to be
 /// read: one that runs out of time is recorded as insufficient evidence and leaves the others
 /// read.
+#[allow(clippy::too_many_arguments)]
 pub async fn organization(
     workspace: &str,
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
+    selected_repositories: &[SelectedRepository],
+    settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> Vec<CheckResult> {
@@ -352,6 +414,9 @@ pub async fn organization(
         transport,
         credentials,
         installation,
+        selected_repositories,
+        settings,
+        roster,
         started_at,
         limit,
     )
@@ -359,11 +424,15 @@ pub async fn organization(
     .1
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn organization_with_health(
     workspace: &str,
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
+    selected_repositories: &[SelectedRepository],
+    settings: &RunSettings,
+    roster: Option<&hr_roster::Recorded>,
     started_at: DateTime<Utc>,
     limit: Duration,
 ) -> (RunHealth, Vec<CheckResult>) {
@@ -391,6 +460,30 @@ async fn organization_with_health(
         health.note_source(&accounts.disabled);
         health.note_source(&accounts.insecure);
     }
+    let org_owners =
+        collect::organization_owners(transport, credentials, installation, limit).await;
+    health.note_source(&org_owners);
+    let invitations =
+        collect::organization_invitations(transport, credentials, installation, limit).await;
+    health.note_source(&invitations);
+    let org_accounts = linked_people::OrganizationAccountsFacts {
+        members: account_lists
+            .iter()
+            .find(|accounts| accounts.kind == AccountKind::Members)
+            .map(|accounts| accounts.all.clone())
+            .unwrap_or_else(|| Err(Gap::because(CoverageReason::SourceUnavailable))),
+        outside_collaborators: account_lists
+            .iter()
+            .find(|accounts| accounts.kind == AccountKind::OutsideCollaborators)
+            .map(|accounts| accounts.all.clone())
+            .unwrap_or_else(|| Err(Gap::because(CoverageReason::SourceUnavailable))),
+        invitations,
+    };
+    let code_sec =
+        collect::code_security_configurations(transport, credentials, installation, limit).await;
+    health.note_source(&code_sec.defaults);
+    health.note_source(&code_sec.configurations);
+    health.note_source(&code_sec.attachments);
     let accounts = account_lists.iter().map(|accounts| {
         (
             account_rule(accounts.kind),
@@ -402,7 +495,7 @@ async fn organization_with_health(
         name: installation.account_login.clone(),
     };
     let finished_at = Utc::now();
-    let results = [(ORGANIZATION_TWO_FACTOR, two_factor)]
+    let mut results: Vec<CheckResult> = [(ORGANIZATION_TWO_FACTOR, two_factor)]
         .into_iter()
         .chain(accounts)
         .map(|(rule, evaluation)| {
@@ -416,6 +509,32 @@ async fn organization_with_health(
             )
         })
         .collect();
+    results.push(owners::result(
+        workspace,
+        target.clone(),
+        &org_owners,
+        &settings.owners,
+        started_at,
+        finished_at,
+    ));
+    results.push(linked_people::result(
+        workspace,
+        target.clone(),
+        &org_accounts,
+        roster,
+        &settings.linked_people,
+        started_at,
+        finished_at,
+    ));
+    results.push(code_security::result(
+        workspace,
+        target,
+        &code_sec,
+        selected_repositories,
+        &settings.code_security,
+        started_at,
+        finished_at,
+    ));
     (health, results)
 }
 

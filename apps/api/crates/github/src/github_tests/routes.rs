@@ -128,7 +128,7 @@ pub async fn run_now(
     }
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
     let installation = connection.installation_id();
-    let (selected, settings) = {
+    let (selected, settings, roster) = {
         let mut tx = state
             .pool
             .begin()
@@ -142,13 +142,17 @@ pub async fn run_now(
         let settings = run::RunSettings::resolve(&mut tx, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?;
+        let roster = crate::hr_roster::latest(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        (selected, settings)
+        (selected, settings, roster)
     };
     if selected.is_empty() {
         return Err(errors::conflict(ErrorCode::ConnectorRepositoryNotSelected));
     }
-    let (health, results) = run::collect_with_status(connection, &selected, &settings).await;
+    let (health, results) =
+        run::collect_with_status(connection, &selected, &settings, roster.as_ref()).await;
 
     // Recheck the operator and the connection, then record in the same transaction, so a sign-in
     // mode change or a disconnect waits for the write, and one made while GitHub was read refuses
