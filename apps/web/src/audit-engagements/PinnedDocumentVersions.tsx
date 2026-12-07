@@ -1,18 +1,16 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { Identifier } from "../ui/Identifier";
 import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { ContentStack, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -22,19 +20,21 @@ import type { SelectedDocumentVersion } from "./types";
 
 function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
   return (
-    <VStack gap={1}>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>Version {item.version}</Fact>
-        <Fact>{item.fileName}</Fact>
-        <Fact>Evidence date <DateText value={item.evidenceOn} /></Fact>
-        <Fact>Uploaded <DateText value={item.uploadedAt} withTime /><ThroughApiToken name={item.uploadedThrough} /></Fact>
-      </Text>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+    <TightStack>
+      <InlineFacts
+        items={[
+          `Version ${item.version}`,
+          item.fileName,
+          <>Evidence date <DateText value={item.evidenceOn} /></>,
+          <>Uploaded <DateText value={item.uploadedAt} withTime /><ThroughApiToken name={item.uploadedThrough} /></>,
+        ]}
+      />
+      <InlineRow>
         <Text type="supporting" color="secondary">SHA-256</Text>
         <Identifier value={item.digest} label="SHA-256 hash" />
-      </HStack>
+      </InlineRow>
       {item.withdrawnAt && item.withdrawnByMemberId && (
-        <HStack gap={2} vAlign="center" wrap="wrap">
+        <InlineRow>
           <LifecycleText kind="record" state="withdrawn" />
           <Person
             person={{ id: item.withdrawnByMemberId, displayName: item.withdrawnByName ?? "", active: true }}
@@ -43,9 +43,9 @@ function SelectedVersionFacts({ item }: { item: SelectedDocumentVersion }) {
           <Text type="supporting" color="secondary">
             <DateText value={item.withdrawnAt} withTime />
           </Text>
-        </HStack>
+        </InlineRow>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -93,9 +93,9 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
 
   return (
     <Region title="Documents" headingId="engagement-documents-heading" level={headingLevel}>
-      <VStack gap={3}>
+      <ContentStack>
         {error && <Banner status="error" role="alert" title={error} />}
-        <List hasDividers edge="flush" aria-label="Selected document versions">
+        <Rows aria-label="Selected document versions">
           {items.map((item) => (
             <ListItem
               key={`${item.documentId}:${item.version}`}
@@ -103,7 +103,7 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
               label={item.documentTitle}
               description={<SelectedVersionFacts item={item} />}
               endContent={item.withdrawnAt ? undefined : (
-                <HStack gap={2} vAlign="center">
+                <InlineRow>
                   <Link href={auditDocumentDownloadHref(engagementId, item)} download aria-label={`Download version ${item.version}`}>
                     Download
                   </Link>
@@ -112,24 +112,23 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
                       { label: "Withdraw access", variant: "destructive", onClick: () => setConfirming(item) },
                     ]} />
                   )}
-                </HStack>
+                </InlineRow>
               )}
             />
           ))}
-        </List>
-        <AlertDialog
+        </Rows>
+        <ConfirmDialog
           isOpen={confirming !== undefined}
-          onOpenChange={(open) => { if (!open && !busy) setConfirming(undefined); }}
+          onClose={() => setConfirming(undefined)}
           title="Withdraw access?"
           description={confirming
             ? `The reviewer can no longer download ${confirming.documentTitle}, version ${confirming.version}. The engagement keeps its digest and shows it as withdrawn.`
             : ""}
           actionLabel="Withdraw access"
-          actionVariant="destructive"
-          isActionLoading={busy}
-          onAction={() => { if (confirming) void withdraw(confirming); }}
+          isBusy={busy}
+          onConfirm={() => { if (confirming) void withdraw(confirming); }}
         />
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }

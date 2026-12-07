@@ -1,13 +1,11 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { hasDisplayName, memberLabel } from "../people/personRecord";
-import { Fact } from "../ui/Fact";
+import { InlineFacts, InlineRow, ItemLines, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
@@ -41,28 +39,32 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
 }) {
   const name = memberLabel(member);
   return (
-    <HStack gap={2} vAlign="start">
-      <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />
-      <VStack gap={0.5} className="oc-person">
-        <Text weight="semibold" className="oc-person-text">
+    <ItemLines>
+      <InlineRow vAlign="center">
+        <Avatar name={member.displayName?.trim() || undefined} size="sm" tooltip={false} />
+        <Text weight="semibold">
           <bdi>{name}</bdi>{isSelf && "\u00a0·\u00a0You"}
           {isNarrow && <Text weight="normal">{"\u00a0·\u00a0"}{narrowRole(member)}</Text>}
         </Text>
-        {(member.contactEmail || showId) && (
-          <Text type="supporting" className="oc-facts-line">
-            {member.contactEmail && <Fact>{member.contactEmail}</Fact>}
-            {showId && <Fact><bdi>{member.memberId}</bdi></Fact>}
+      </InlineRow>
+      {(member.contactEmail || showId) && (
+        <InlineFacts
+          items={[
+            member.contactEmail || false,
+            showId ? <bdi>{member.memberId}</bdi> : false,
+          ]}
+        />
+      )}
+      {isNarrow && <MemberStatus member={member} detail={narrowDetail(member)} />}
+      {member.exampleRoster && (
+        <InlineRow>
+          <Icon icon="info" size="xsm" color="secondary" />
+          <Text type="supporting">
+            <bdi data-example-roster={member.memberId}>Part of the example, can't be changed</bdi>
           </Text>
-        )}
-        {isNarrow && <MemberStatus member={member} detail={narrowDetail(member)} />}
-        {member.exampleRoster && (
-          <HStack as="span" gap={1} vAlign="center" data-example-roster={member.memberId}>
-            <Icon icon="info" size="xsm" color="secondary" />
-            <Text type="supporting">Part of the example, can't be changed</Text>
-          </HStack>
-        )}
-      </VStack>
-    </HStack>
+        </InlineRow>
+      )}
+    </ItemLines>
   );
 }
 
@@ -96,37 +98,28 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
     return <Text>{member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked"}</Text>;
   }
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Text>Sign-in code</Text>
       {member.codeExpiresAt && (
         <Text type="supporting">Unused code until <CheckTimestamp value={member.codeExpiresAt} /></Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
-export default function MemberTable({ members, method, selfId, isNarrow, isFetching = false, onAction }: {
+export default function MemberTable({ members, method, selfId, isFetching = false, pagination, onAction }: {
   members: MemberRow[];
   method: SignInMethod;
   selfId: string;
-  isNarrow: boolean;
   isFetching?: boolean;
+  pagination?: ReactNode;
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
   const sharedNames = sharedMemberNames(members);
-  const identity: TableColumn<MemberRow> = {
-    key: "member",
-    header: "Member",
-    width: proportional(1),
-    renderCell: (member) => (
-      <MemberIdentity member={member} isSelf={member.memberId === selfId}
-        showId={sharedNames.has(memberLabel(member))} isNarrow={isNarrow} />
-    ),
-  };
   const actions: TableColumn<MemberRow> = {
     key: "actions",
     header: "Actions",
-    width: pixel(72),
+    width: pixel(96),
     renderCell: (member) => member.role && !member.exampleRoster && (
       <MoreMenu
         data-member-actions={member.memberId}
@@ -147,17 +140,29 @@ export default function MemberTable({ members, method, selfId, isNarrow, isFetch
       />
     ),
   };
-  const columns: TableColumn<MemberRow>[] = isNarrow ? [identity, actions] : [
-    identity,
+  const columns: TableColumn<MemberRow>[] = [
+    {
+      key: "member",
+      header: "Member",
+      width: proportional(1),
+      renderCell: (member) => (
+        <MemberIdentity
+          member={member}
+          isSelf={member.memberId === selfId}
+          showId={sharedNames.has(memberLabel(member))}
+          isNarrow={false}
+        />
+      ),
+    },
     {
       key: "role",
       header: "Role",
       width: proportional(1),
       renderCell: (member) => (
-        <VStack gap={0}>
+        <TightStack>
           <Text>{member.role ? memberRoles[member.role] : "None"}</Text>
           {member.role === "operator" && member.presets?.length ? <Text type="supporting">{presetLabels(member.presets)}</Text> : null}
-        </VStack>
+        </TightStack>
       ),
     },
     {
@@ -165,10 +170,10 @@ export default function MemberTable({ members, method, selfId, isNarrow, isFetch
       header: "Status",
       width: pixel(120),
       renderCell: (member) => (
-        <VStack gap={0.5}>
+        <TightStack>
           <MemberStatus member={member} />
           {member.deactivatedAt && <Text type="supporting"><CheckTimestamp value={member.deactivatedAt} /></Text>}
-        </VStack>
+        </TightStack>
       ),
     },
     {
@@ -187,10 +192,33 @@ export default function MemberTable({ members, method, selfId, isNarrow, isFetch
     },
     actions,
   ];
+  const narrowColumns: TableColumn<MemberRow>[] = [
+    {
+      key: "member",
+      header: "Member",
+      width: proportional(1),
+      renderCell: (member) => (
+        <MemberIdentity
+          member={member}
+          isSelf={member.memberId === selfId}
+          showId={sharedNames.has(memberLabel(member))}
+          isNarrow
+        />
+      ),
+    },
+    actions,
+  ];
   return (
-    <VStack className="members-table-frame oc-whole-times">
-      <Table aria-label="Workspace members" aria-busy={isFetching} data={members} idKey="memberId" density="compact"
-        dividers="rows" hasHover verticalAlign="top" columns={columns} />
-    </VStack>
+    <RegisterTable
+      kind="records"
+      aria-label="Workspace members"
+      aria-busy={isFetching}
+      data={members}
+      idKey="memberId"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
   );
 }

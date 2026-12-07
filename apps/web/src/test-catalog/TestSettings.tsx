@@ -1,24 +1,18 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { pixel, Table } from "@astryxdesign/core/Table";
+import { pixel, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { withRequestTimeout } from "../requestTimeout";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Actions, ContentStack, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
 import {
   changeSetting, MAX_WHOLE_NUMBER, originText, stateValueText,
@@ -98,58 +92,44 @@ function SettingDialog({ setting, busy, error, onSave, onClose }: {
   const close = () => { if (!busy) onClose(); };
   const edit = (field: keyof typeof form) => (text: string) => setForm((previous) => ({ ...previous, [field]: text }));
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (value !== null && typeof value !== "string" && !busy) onSave(value);
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open) close(); }} purpose="form">
-      <form noValidate onSubmit={submit}>
-        <Layout
-          header={<DialogHeader title={`Change ${setting.label.toLowerCase()}`} subtitle={setting.description}
-            onOpenChange={(open) => { if (!open) close(); }} />}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
-                {setting.kind === "days" && (
-                  <TextInput label="Days" type="text" inputMode="numeric" description={DAYS_RULE}
-                    value={form.days} onChange={edit("days")} isDisabled={busy} width="100%" />
-                )}
-                {setting.kind === "names" && (
-                  <TextArea label={setting.label} description={namesRule(setting)}
-                    value={form.names} onChange={edit("names")} isDisabled={busy} />
-                )}
-                {setting.kind === "range" && (
-                  <>
-                    <TextInput label="Fewest" type="text" inputMode="numeric" value={form.min} onChange={edit("min")}
-                      isDisabled={busy} width="100%" />
-                    <TextInput label="Most" type="text" inputMode="numeric" description={RANGE_RULE} value={form.max}
-                      onChange={edit("max")} isDisabled={busy} width="100%" />
-                  </>
-                )}
-                {setting.kind === "label" && (
-                  <TextInput label="Label" type="text" value={form.label} onChange={edit("label")} isDisabled={busy} width="100%" />
-                )}
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <VStack gap={2}>
-                {typeof value === "string" && <Text type="supporting" role="status">{value}</Text>}
-                <Text type="supporting" color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
-                <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                  <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-                  <Button type="submit" label="Save setting" variant="primary" isLoading={busy} isDisabled={!valid || busy} />
-                </HStack>
-              </VStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      isOpen
+      onClose={close}
+      title={`Change ${setting.label.toLowerCase()}`}
+      subtitle={setting.description}
+      onSubmit={submit}
+      submitLabel="Save setting"
+      isSubmitting={busy}
+      isSubmitDisabled={!valid}
+      disabledReason={typeof value === "string" ? value : undefined}
+      error={error || undefined}
+    >
+      {setting.kind === "days" && (
+        <TextInput label="Days" type="text" inputMode="numeric" description={DAYS_RULE}
+          value={form.days} onChange={edit("days")} isDisabled={busy} />
+      )}
+      {setting.kind === "names" && (
+        <TextArea label={setting.label} description={namesRule(setting)}
+          value={form.names} onChange={edit("names")} isDisabled={busy} />
+      )}
+      {setting.kind === "range" && (
+        <>
+          <TextInput label="Fewest" type="text" inputMode="numeric" value={form.min} onChange={edit("min")}
+            isDisabled={busy} />
+          <TextInput label="Most" type="text" inputMode="numeric" description={RANGE_RULE} value={form.max}
+            onChange={edit("max")} isDisabled={busy} />
+        </>
+      )}
+      {setting.kind === "label" && (
+        <TextInput label="Label" type="text" value={form.label} onChange={edit("label")} isDisabled={busy} />
+      )}
+      <Text type="supporting" color="secondary">The next run judges with the new value; earlier results keep theirs.</Text>
+    </FormDialog>
   );
 }
 
@@ -161,10 +141,10 @@ function Origin({ setting }: { setting: TestSetting }) {
     return <Text type="supporting" color="secondary">{origin}</Text>;
   }
   return (
-    <HStack gap={1} vAlign="center" wrap="wrap">
+    <InlineRow>
       <Text type="supporting" color="secondary">{origin} ·</Text>
       <Person person={setBy} inline secondary={setAt ? <DateText value={setAt} /> : undefined} />
-    </HStack>
+    </InlineRow>
   );
 }
 
@@ -173,11 +153,10 @@ function Origin({ setting }: { setting: TestSetting }) {
  * the value comes from. A member holding `test_settings` changes one through the row's menu; every
  * other member reads them.
  */
-export function TestSettingsSection({ access, ruleId, settings, narrow, onChanged, onAccessChange }: {
+export function TestSettingsSection({ access, ruleId, settings, onChanged, onAccessChange }: {
   access: WorkspaceAccess;
   ruleId: string;
   settings: TestSetting[];
-  narrow: boolean;
   onChanged: (settings: TestSetting[]) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -253,49 +232,57 @@ export function TestSettingsSection({ access, ruleId, settings, narrow, onChange
   }
 
   const valueCell = (setting: TestSetting) => (
-    <VStack gap={1}>
-      <Text type="body">{stateValueText(setting.current)}</Text>
+    <TightStack>
+      <Text>{stateValueText(setting.current)}</Text>
       <Origin setting={setting} />
-    </VStack>
+    </TightStack>
   );
   const about = (setting: TestSetting) => (
-    <VStack gap={1}>
-      <Text type="body">{setting.label}</Text>
+    <TightStack>
+      <Text>{setting.label}</Text>
       <Text type="supporting" color="secondary">{setting.description}</Text>
-    </VStack>
+    </TightStack>
   );
   const menu = (setting: TestSetting) => (
     <MoreMenu label={`More actions for ${setting.label.toLowerCase()}`} items={items(setting)} />
   );
   // On a narrow screen the menu ends the label's line, so the value and who set it keep the row's whole width.
-  const settingCell = (setting: TestSetting) => narrow
-    ? (
-      <VStack gap={3}>
-        {changes ? <HStack gap={2} justify="between" vAlign="start">{about(setting)}{menu(setting)}</HStack> : about(setting)}
-        {valueCell(setting)}
-      </VStack>
-    )
-    : about(setting);
-  const actionsCell = (setting: TestSetting) => <HStack justify="end">{menu(setting)}</HStack>;
+  const narrowColumns: TableColumn<TestSetting>[] = [
+    {
+      key: "label",
+      header: "Setting",
+      renderCell: (setting) => (
+        <ContentStack>
+          {changes ? <InlineRow justify="between" vAlign="start">{about(setting)}{menu(setting)}</InlineRow> : about(setting)}
+          {valueCell(setting)}
+        </ContentStack>
+      ),
+    },
+  ];
+  const columns: TableColumn<TestSetting>[] = [
+    { key: "label", header: "Setting", renderCell: about },
+    { key: "value", header: "Value", renderCell: valueCell },
+    ...(changes ? [{
+      key: "actions",
+      header: "Actions",
+      width: pixel(72),
+      renderCell: (setting: TestSetting) => <Actions align="end">{menu(setting)}</Actions>,
+    }] : []),
+  ];
 
   return (
     <Region level={2} headingId="test-settings-heading" title="Settings"
       description={changes
         ? "The values this test judges with. A change applies from the next run, and Activity records it."
         : "The values this test judges with. Only an administrator or a compliance manager changes them."}>
-      <Table
+      <RegisterTable
+        kind="records"
         data={settings}
         idKey="key"
         aria-labelledby="test-settings-heading"
-        density="compact"
-        dividers="rows"
-        hasHover
         verticalAlign="top"
-        columns={[
-          { key: "label", header: "Setting", renderCell: settingCell },
-          ...(narrow ? [] : [{ key: "value", header: "Value", renderCell: valueCell }]),
-          ...(changes && !narrow ? [{ key: "actions", header: "Actions", width: pixel(72), renderCell: actionsCell }] : []),
-        ]}
+        columns={columns}
+        narrowColumns={narrowColumns}
       />
       {editing && (
         <SettingDialog setting={editing} busy={busy} error={error}

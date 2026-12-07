@@ -128,7 +128,6 @@ export default function CadenceDialog({
         onChange={setAuditMonths}
         isOptional
         isDisabled={busy}
-        width="100%"
         status={!parsedAuditMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />
       <DateField
@@ -138,7 +137,6 @@ export default function CadenceDialog({
         onChange={(value) => setAuditNextDue(value ?? "")}
         isOptional
         isDisabled={busy}
-        width="100%"
       />
       <TextInput
         label="Management review interval (months)"
@@ -149,7 +147,6 @@ export default function CadenceDialog({
         onChange={setReviewMonths}
         isOptional
         isDisabled={busy}
-        width="100%"
         status={!parsedReviewMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />
       <DateField
@@ -159,7 +156,6 @@ export default function CadenceDialog({
         onChange={(value) => setReviewNextDue(value ?? "")}
         isOptional
         isDisabled={busy}
-        width="100%"
       />
       <TextInput
         label="Effectiveness check target (days)"
@@ -170,7 +166,6 @@ export default function CadenceDialog({
         onChange={setEffectDays}
         isOptional
         isDisabled={busy}
-        width="100%"
         status={!parsedEffectDays.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
       />
     </FormDrawer>

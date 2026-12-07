@@ -2,14 +2,12 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
-import { Region } from "./ui/Region";
+import { Actions, ContentStack, Region, TightStack } from "./ui/layout";
 
 /** Same limit as `POST /api/oidc/start` (`DefaultBodyLimit::max(1024)` in `apps/api/src/lib.rs`). */
 const OIDC_START_BODY_LIMIT = 1024;
@@ -43,7 +41,7 @@ export function EvidenceSignIn({
 
   const sectionLevel = showHeading ? 3 : 2;
   return (
-    <VStack as={showHeading ? "section" : "div"} className="evidence-sign-in" gap={4}>
+    <ContentStack as={showHeading ? "section" : "div"}>
       {showHeading && <Heading level={2}>Sign in to view evidence</Heading>}
       {method === "loading" && <Spinner label="Loading sign-in options" />}
       {method === "unavailable" && (
@@ -61,7 +59,7 @@ export function EvidenceSignIn({
       )}
       {method === "oidc" && <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} />}
       {method === "code" && <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} />}
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -86,7 +84,7 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
     <Region title="Single sign-on" level={headingLevel}>
       <form method="post" action="/api/oidc/start">
         {encodedReturnTo && <input type="hidden" name="returnTo" value={encodedReturnTo} />}
-        <VStack gap={4}>
+        <ContentStack>
           <Text as="p" color="secondary">
             This workspace signs in through your organization&apos;s identity provider. Enter the workspace ID your
             operator gave you, then sign in there with your work account.
@@ -104,12 +102,14 @@ function OidcSignIn({ headingLevel, returnTo }: { headingLevel: 2 | 3; returnTo?
               onChange={setWorkspaceId}
             />
           </FormLayout>
-          <VStack gap={2}>
+          <TightStack>
             {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
-            <Button type="submit" variant="primary" label="Continue with SSO" isDisabled={blocked}
-              aria-describedby={blocked ? blockedId : undefined} />
-          </VStack>
-        </VStack>
+            <Actions>
+              <Button type="submit" variant="primary" label="Continue with SSO" isDisabled={blocked}
+                aria-describedby={blocked ? blockedId : undefined} />
+            </Actions>
+          </TightStack>
+        </ContentStack>
       </form>
     </Region>
   );
@@ -147,7 +147,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
   return (
     <Region title="Sign in with a code" level={headingLevel}>
       <form onSubmit={(event) => void submit(event)}>
-        <VStack gap={4}>
+        <ContentStack>
           <Text as="p" color="secondary">
             Operators of your workspace issue one-time access codes. Ask one of them for a code, then enter it here.
           </Text>
@@ -163,12 +163,14 @@ function AccessCodeSignIn({ headingLevel, onSuccess }: { headingLevel: 2 | 3; on
             />
           </FormLayout>
           {error && <Banner status="error" role="alert" title={error} />}
-          <VStack gap={2}>
+          <TightStack>
             {blocked && <SignInBlocked id={blockedId}>Enter your access code to sign in.</SignInBlocked>}
-            <Button type="submit" variant="primary" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
-              aria-describedby={blocked ? blockedId : undefined} />
-          </VStack>
-        </VStack>
+            <Actions>
+              <Button type="submit" variant="primary" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
+                aria-describedby={blocked ? blockedId : undefined} />
+            </Actions>
+          </TightStack>
+        </ContentStack>
       </form>
     </Region>
   );
@@ -228,8 +230,8 @@ export function EvidenceExportAction({
   }
 
   return (
-    <VStack gap={2} className="evidence-export-action">
-      <HStack gap={2} wrap="wrap" vAlign="center" className="evidence-export-buttons">
+    <TightStack>
+      <Actions stretchBelow="narrow">
         <Button
           label="Download evidence"
           variant="secondary"
@@ -246,9 +248,9 @@ export function EvidenceExportAction({
             onClick={() => void download("bundle")}
           />
         )}
-      </HStack>
+      </Actions>
       {error && <Banner status="error" role="alert" title={error} />}
-    </VStack>
+    </TightStack>
   );
 }
 

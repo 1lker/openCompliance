@@ -1,14 +1,10 @@
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { InlineFacts, ItemLines, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Panel } from "../ui/Panel";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
@@ -29,22 +25,6 @@ import type {
   MigrationUnresolvedItem,
   SourcePlatform,
 } from "./transport";
-
-/** DESIGN.md 4.8: stacked rows below 640 px, full columns at 1024 px and up. */
-export const STACKED_QUERY = "(width < 40rem)";
-export const WIDE_QUERY = "(width >= 64rem)";
-
-/** Framed horizontal facts strip (<= 5 items) that stacks cleanly below 640 px. */
-export function MigrationFacts({ children }: { children: ReactNode }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
-  return (
-    <Panel layout="padded">
-      {stacked
-        ? <MetadataList label={{ position: "top" }}>{children}</MetadataList>
-        : <MetadataList orientation="horizontal">{children}</MetadataList>}
-    </Panel>
-  );
-}
 
 function MarkedTitle({
   entityType,
@@ -93,15 +73,14 @@ export function FindingsTable({
   ariaLabel: string;
   showCategory?: boolean;
 }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
-  const wide = useMediaQuery(WIDE_QUERY);
+  const wide = !useIsCompact();
   const showSourceIdColumn = !showCategory || wide;
   const rows: FindingRow[] = items.map((item, index) => ({
     ...item,
     rowKey: "id" in item ? item.id : `${item.category}:${item.sourceEntityType}:${item.sourceId}:${item.reasonCode}:${index}`,
   }));
 
-  const columns: TableColumn<FindingRow>[] = stacked ? [
+  const narrowColumns: TableColumn<FindingRow>[] = [
     {
       key: "finding",
       header: "Item",
@@ -109,7 +88,7 @@ export function FindingsTable({
       renderCell: (item) => {
         const title = item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType);
         return (
-          <VStack gap={1}>
+          <ItemLines>
             <MarkedTitle entityType={item.sourceEntityType} frameworkKey={item.frameworkKey} label={title} />
             {showCategory ? (
               <LifecycleText
@@ -120,19 +99,23 @@ export function FindingsTable({
                   : entityTypeLabel(item.sourceEntityType)}
               />
             ) : (
-              <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact>{entityTypeLabel(item.sourceEntityType)}</Fact>
-                {item.governingDate
-                  ? <Fact><DateText value={item.governingDate} /></Fact>
-                  : <Fact><span className="oc-machine-text">{truncateMiddle(item.sourceId)}</span></Fact>}
-              </Text>
+              <InlineFacts
+                items={[
+                  entityTypeLabel(item.sourceEntityType),
+                  item.governingDate
+                    ? <DateText key="date" value={item.governingDate} />
+                    : <MachineText key="id" type="supporting" color="secondary">{truncateMiddle(item.sourceId)}</MachineText>,
+                ]}
+              />
             )}
             <WrittenText type="supporting" color="secondary">{findingReasonText(item)}</WrittenText>
-          </VStack>
+          </ItemLines>
         );
       },
     },
-  ] : [
+  ];
+
+  const columns: TableColumn<FindingRow>[] = [
     {
       key: "item",
       header: "Item",
@@ -140,16 +123,18 @@ export function FindingsTable({
       renderCell: (item) => {
         const title = item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType);
         return (
-          <VStack gap={0.5}>
+          <ItemLines>
             <MarkedTitle entityType={item.sourceEntityType} frameworkKey={item.frameworkKey} label={title} />
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{entityTypeLabel(item.sourceEntityType)}</Fact>
-              {item.governingDate && <Fact><DateText value={item.governingDate} /></Fact>}
-              {!showSourceIdColumn && (
-                <Fact><span className="oc-machine-text">{truncateMiddle(item.sourceId)}</span></Fact>
-              )}
-            </Text>
-          </VStack>
+            <InlineFacts
+              items={[
+                entityTypeLabel(item.sourceEntityType),
+                item.governingDate && <DateText key="date" value={item.governingDate} />,
+                !showSourceIdColumn && (
+                  <MachineText key="id" type="supporting" color="secondary">{truncateMiddle(item.sourceId)}</MachineText>
+                ),
+              ]}
+            />
+          </ItemLines>
         );
       },
     },
@@ -163,7 +148,7 @@ export function FindingsTable({
       key: "sourceId",
       header: "Source ID",
       width: pixel(156),
-      renderCell: (item: FindingRow) => <Text className="oc-machine-text">{truncateMiddle(item.sourceId)}</Text>,
+      renderCell: (item: FindingRow) => <MachineText>{truncateMiddle(item.sourceId)}</MachineText>,
     }] : []),
     {
       key: "reason",
@@ -174,18 +159,15 @@ export function FindingsTable({
   ];
 
   return (
-    <VStack className="oc-whole-times">
-      <Table
-        aria-label={ariaLabel}
-        data={rows}
-        idKey="rowKey"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="top"
-        columns={columns}
-      />
-    </VStack>
+    <RegisterTable
+      kind="records"
+      aria-label={ariaLabel}
+      data={rows}
+      idKey="rowKey"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -193,50 +175,55 @@ type PreservedRow = MigrationPreviewPreservedItem & { rowKey: string };
 
 /** Responsive table of records that survive migration during rehearsal preview (<= 3 layers stacked, zero copy buttons). */
 export function PreservedRecordsTable({ items }: { items: readonly MigrationPreviewPreservedItem[] }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
   const rows: PreservedRow[] = items.map((item, index) => ({
     ...item,
     rowKey: `${item.sourceEntityType}:${item.sourceId}:${item.sourceVersion ?? ""}:${item.targetEntityType}:${index}`,
   }));
 
-  const columns: TableColumn<PreservedRow>[] = stacked ? [
+  const narrowColumns: TableColumn<PreservedRow>[] = [
     {
       key: "record",
       header: "Record",
       width: proportional(1),
       renderCell: (item) => (
-        <VStack gap={1}>
+        <ItemLines>
           <MarkedTitle entityType={item.targetEntityType} frameworkKey={item.frameworkKey} label={item.label} />
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{entityTypeLabel(item.targetEntityType)}</Fact>
-            {item.sourceCode && <Fact><span className="oc-machine-text">{item.sourceCode}</span></Fact>}
-            {item.governingDate && <Fact><DateText value={item.governingDate} /></Fact>}
-            {!item.sourceCode && !item.governingDate && (
-              <Fact><span className="oc-machine-text">{truncateMiddle(item.sourceId)}</span></Fact>
-            )}
-          </Text>
+          <InlineFacts
+            items={[
+              entityTypeLabel(item.targetEntityType),
+              item.sourceCode && <MachineText key="code" type="supporting" color="secondary">{item.sourceCode}</MachineText>,
+              item.governingDate && <DateText key="date" value={item.governingDate} />,
+              !item.sourceCode && !item.governingDate && (
+                <MachineText key="id" type="supporting" color="secondary">{truncateMiddle(item.sourceId)}</MachineText>
+              ),
+            ]}
+          />
           <LifecycleText
             kind="migration_action"
             state={item.action}
             detail={item.detail ? formatDetailText(item.detail) : undefined}
           />
-        </VStack>
+        </ItemLines>
       ),
     },
-  ] : [
+  ];
+
+  const columns: TableColumn<PreservedRow>[] = [
     {
       key: "record",
       header: "Record",
       width: proportional(2),
       renderCell: (item) => (
-        <VStack gap={0.5}>
+        <ItemLines>
           <MarkedTitle entityType={item.targetEntityType} frameworkKey={item.frameworkKey} label={item.label} />
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{entityTypeLabel(item.targetEntityType)}</Fact>
-            {item.sourceCode && <Fact><span className="oc-machine-text">{item.sourceCode}</span></Fact>}
-            {item.governingDate && <Fact><DateText value={item.governingDate} /></Fact>}
-          </Text>
-        </VStack>
+          <InlineFacts
+            items={[
+              entityTypeLabel(item.targetEntityType),
+              item.sourceCode && <MachineText key="code" type="supporting" color="secondary">{item.sourceCode}</MachineText>,
+              item.governingDate && <DateText key="date" value={item.governingDate} />,
+            ]}
+          />
+        </ItemLines>
       ),
     },
     {
@@ -244,10 +231,10 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
       header: "Source ID",
       width: pixel(156),
       renderCell: (item) => (
-        <VStack gap={0.5}>
-          <Text className="oc-machine-text">{truncateMiddle(item.sourceId)}</Text>
+        <TightStack>
+          <MachineText>{truncateMiddle(item.sourceId)}</MachineText>
           {item.sourceVersion && <Text type="supporting" color="secondary">Source v{item.sourceVersion}</Text>}
-        </VStack>
+        </TightStack>
       ),
     },
     {
@@ -269,18 +256,15 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
   ];
 
   return (
-    <VStack className="oc-whole-times">
-      <Table
-        aria-label="Preserved records"
-        data={rows}
-        idKey="rowKey"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="top"
-        columns={columns}
-      />
-    </VStack>
+    <RegisterTable
+      kind="records"
+      aria-label="Preserved records"
+      data={rows}
+      idKey="rowKey"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -292,8 +276,7 @@ export function SourceLinksTable({
   links: readonly MigrationSourceLink[];
   sourcePlatform: SourcePlatform;
 }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
-  const wide = useMediaQuery(WIDE_QUERY);
+  const wide = !useIsCompact();
 
   function renderRecordTitle(link: MigrationSourceLink) {
     const label = link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`;
@@ -303,41 +286,45 @@ export function SourceLinksTable({
 
   function renderRecordFacts(link: MigrationSourceLink) {
     return (
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>{entityTypeLabel(link.targetEntityType)}</Fact>
-        {link.sourceCode && <Fact><span className="oc-machine-text">{link.sourceCode}</span></Fact>}
-        {link.targetVersionOrRevision && <Fact>Version {link.targetVersionOrRevision}</Fact>}
-      </Text>
+      <InlineFacts
+        items={[
+          entityTypeLabel(link.targetEntityType),
+          link.sourceCode && <MachineText key="code" type="supporting" color="secondary">{link.sourceCode}</MachineText>,
+          link.targetVersionOrRevision && `Version ${link.targetVersionOrRevision}`,
+        ]}
+      />
     );
   }
 
-  const columns: TableColumn<MigrationSourceLink>[] = stacked ? [
+  const narrowColumns: TableColumn<MigrationSourceLink>[] = [
     {
       key: "record",
       header: "Migrated record",
       width: proportional(1),
       renderCell: (link) => (
-        <VStack gap={1}>
+        <ItemLines>
           {renderRecordTitle(link)}
           {renderRecordFacts(link)}
           <LifecycleText
             kind="migration_disposition"
             state={link.disposition}
-            detail={<span className="oc-machine-text">{truncateMiddle(link.sourceId)}</span>}
+            detail={<MachineText color="secondary">{truncateMiddle(link.sourceId)}</MachineText>}
           />
-        </VStack>
+        </ItemLines>
       ),
     },
-  ] : [
+  ];
+
+  const columns: TableColumn<MigrationSourceLink>[] = [
     {
       key: "record",
       header: "Migrated record",
       width: proportional(2),
       renderCell: (link) => (
-        <VStack gap={0.5}>
+        <ItemLines>
           {renderRecordTitle(link)}
           {renderRecordFacts(link)}
-        </VStack>
+        </ItemLines>
       ),
     },
     {
@@ -345,13 +332,15 @@ export function SourceLinksTable({
       header: `${sourcePlatformLabels[sourcePlatform]} source ID`,
       width: pixel(192),
       renderCell: (link) => (
-        <VStack gap={0.5}>
-          <Text className="oc-machine-text">{truncateMiddle(link.sourceId)}</Text>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{entityTypeLabel(link.sourceEntityType)}</Fact>
-            {link.sourceVersion && <Fact>v{link.sourceVersion}</Fact>}
-          </Text>
-        </VStack>
+        <TightStack>
+          <MachineText>{truncateMiddle(link.sourceId)}</MachineText>
+          <InlineFacts
+            items={[
+              entityTypeLabel(link.sourceEntityType),
+              link.sourceVersion && `v${link.sourceVersion}`,
+            ]}
+          />
+        </TightStack>
       ),
     },
     {
@@ -366,14 +355,14 @@ export function SourceLinksTable({
       width: pixel(196),
       renderCell: (link: MigrationSourceLink) => (
         link.contentDigest ? (
-          <VStack gap={0.5}>
-            <Text className="oc-machine-text">{truncateMiddle(link.contentDigest)}</Text>
+          <TightStack>
+            <MachineText>{truncateMiddle(link.contentDigest)}</MachineText>
             <Text type="supporting" color="secondary">
               {isFileContentLink(link.targetEntityType, link.sourceEntityType)
                 ? "File fingerprint"
                 : "Content fingerprint"}
             </Text>
-          </VStack>
+          </TightStack>
         ) : (
           <Text color="secondary">Not applicable</Text>
         )
@@ -382,17 +371,14 @@ export function SourceLinksTable({
   ];
 
   return (
-    <VStack className="oc-whole-times">
-      <Table
-        aria-label="Migrated records"
-        data={[...links]}
-        idKey="id"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="top"
-        columns={columns}
-      />
-    </VStack>
+    <RegisterTable
+      kind="records"
+      aria-label="Migrated records"
+      data={links}
+      idKey="id"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }

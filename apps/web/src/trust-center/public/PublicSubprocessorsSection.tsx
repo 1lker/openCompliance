@@ -1,14 +1,11 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo } from "react";
+import { ItemLines, RegisterTable } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import { publicProcessingRoleLabels, type PublicSubprocessor } from "./types";
-
-const NARROW_QUERY = "(width < 40rem)";
 
 type SubprocessorRow = PublicSubprocessor & { rowKey: string };
 
@@ -28,46 +25,49 @@ export function PublicSubprocessorsSection({
   enabled: boolean;
   subprocessors: readonly PublicSubprocessor[];
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
   const rows = useMemo<SubprocessorRow[]>(
     () => subprocessors.map((item, index) => ({ ...item, rowKey: `${index}:${item.name}` })),
     [subprocessors],
   );
   const columns = useMemo<TableColumn<SubprocessorRow>[]>(
-    () => (narrow
-      ? [{
+    () => [
+      {
+        key: "name",
+        header: "Vendor",
+        width: proportional(2),
+        renderCell: (row) => <Text>{row.name}</Text>,
+      },
+      {
+        key: "processingRole",
+        header: "Processing role",
+        width: proportional(1),
+        renderCell: (row) => <Text>{publicProcessingRoleLabels[row.processingRole]}</Text>,
+      },
+      {
+        key: "status",
+        header: "Status",
+        width: proportional(1),
+        renderCell: (row) => <LifecycleText kind="vendor" state={row.status} />,
+      },
+    ],
+    [],
+  );
+  const narrowColumns = useMemo<TableColumn<SubprocessorRow>[]>(
+    () => [
+      {
         key: "subprocessor",
         header: "Subprocessor",
         width: proportional(1),
         renderCell: (row) => (
-          <VStack gap={1}>
-            <Text weight="semibold">{row.name}</Text>
-            <Text type="supporting" color="secondary">{publicProcessingRoleLabels[row.processingRole]}</Text>
-            <LifecycleText kind="vendor" state={row.status} />
-          </VStack>
+          <ItemLines
+            lead={<Text weight="semibold">{row.name}</Text>}
+            supporting={<Text type="supporting" color="secondary">{publicProcessingRoleLabels[row.processingRole]}</Text>}
+            body={<LifecycleText kind="vendor" state={row.status} />}
+          />
         ),
-      }]
-      : [
-        {
-          key: "name",
-          header: "Vendor",
-          width: proportional(2),
-          renderCell: (row) => <Text>{row.name}</Text>,
-        },
-        {
-          key: "processingRole",
-          header: "Processing role",
-          width: proportional(1),
-          renderCell: (row) => <Text>{publicProcessingRoleLabels[row.processingRole]}</Text>,
-        },
-        {
-          key: "status",
-          header: "Status",
-          width: proportional(1),
-          renderCell: (row) => <LifecycleText kind="vendor" state={row.status} />,
-        },
-      ]),
-    [narrow],
+      },
+    ],
+    [],
   );
 
   if (!enabled) return null;
@@ -87,14 +87,14 @@ export function PublicSubprocessorsSection({
           description="No vendors are currently listed as subprocessors."
         />
       ) : (
-        <Table
+        <RegisterTable
+          kind="records"
           aria-label="Subprocessors"
           data={rows}
           idKey="rowKey"
-          density="compact"
-          dividers="rows"
-          verticalAlign="middle"
           columns={columns}
+          narrowColumns={narrowColumns}
+          verticalAlign="middle"
         />
       )}
     </Region>

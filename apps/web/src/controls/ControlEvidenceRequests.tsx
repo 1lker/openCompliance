@@ -2,10 +2,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -13,12 +11,18 @@ import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords
 import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { formatDateTime } from "../ui/format";
-import { Panel } from "../ui/Panel";
+import {
+  Actions,
+  ContentStack,
+  DividerRows,
+  InlineFacts,
+  InlineRow,
+  Region,
+  RowWithAction,
+  TightStack,
+} from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
-import { RowWithAction } from "../ui/RowWithAction";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -365,46 +369,44 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
     const reviewHeadingId = `evidence-request-review-${request.id}`;
 
     return (
-      <VStack gap={2}>
+      <ContentStack key={request.id}>
         <RowWithAction
           summary={(
-            <VStack gap={1}>
-              <HStack gap={2} wrap="wrap" vAlign="center">
+            <TightStack>
+              <InlineRow>
                 <WrittenText id={caption} as="span" weight="semibold">{request.prompt}</WrittenText>
                 {request.status === "submitted"
                   ? <LifecycleText kind="evidence_request" state="submitted" detail={<>due <DateText value={request.dueOn} /></>} />
                   : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
                 {request.status === "returned" && <LifecycleText kind="evidence_request" state="returned" />}
                 {waiting && !request.assigneeActive && <LifecycleText kind="evidence_request" state="assignee_inactive" />}
-              </HStack>
-              <Text color="secondary" className="oc-facts-line">
-                <Fact>
-                  <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
-                </Fact>
-                <Fact>
-                  {request.requestedBy ? (
-                    <Person person={request.requestedBy} secondary={`Requested ${formatDateTime(request.requestedAt)}`} inline />
+              </InlineRow>
+              <InlineFacts
+                tone="body"
+                items={[
+                  <MemberPerson key="assignee" person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />,
+                  request.requestedBy ? (
+                    <Person key="requester" person={request.requestedBy} secondary={`Requested ${formatDateTime(request.requestedAt)}`} inline />
                   ) : (
-                    <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
-                  )}
-                </Fact>
-              </Text>
-              <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact>{request.controlTitle}</Fact>
-                <Fact>Revision {request.controlRevision}</Fact>
-                {request.period && (
-                  <Fact>
-                    Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
-                  </Fact>
-                )}
-                {request.period?.reassignedFromMemberId && (
-                  <Fact>Asked of the control owner because the named assignee is no longer an active operator</Fact>
-                )}
-              </Text>
-            </VStack>
+                    <ScopeRecordTime key="requester" label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
+                  ),
+                ]}
+              />
+              <InlineFacts
+                items={[
+                  request.controlTitle,
+                  `Revision ${request.controlRevision}`,
+                  request.period && (
+                    <>Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} /></>
+                  ),
+                  request.period?.reassignedFromMemberId
+                    && "Asked of the control owner because the named assignee is no longer an active operator",
+                ]}
+              />
+            </TightStack>
           )}
           action={hasActions ? (
-            <HStack gap={1} wrap="wrap">
+            <>
               {canSubmit && <Button label="Submit evidence" variant="ghost" aria-describedby={caption} ref={buttonRef(`submit:${request.id}`)}
                 isDisabled={!canAct || Boolean(action) || busy} onClick={() => open({ kind: "submit", id: request.id })} />}
               {showReviewTrigger && <Button label="Review submission" variant="ghost" aria-describedby={caption} ref={buttonRef(`review:${request.id}`)}
@@ -417,11 +419,11 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
               {request.followsUpOn && <Button label="Open parent request" aria-describedby={caption}
                 ref={buttonRef(`parent:${request.id}`)} variant="ghost" isDisabled={!canAct || Boolean(action) || busy}
                 onClick={() => openLinked(request, "parent")} />}
-            </HStack>
+            </>
           ) : undefined}
         />
         {request.submission && (
-          <VStack gap={1}>
+          <TightStack>
             {request.submission.submittedBy ? (
               <Person person={request.submission.submittedBy} secondary={`Submitted ${formatDateTime(request.submission.submittedAt)}`} inline />
             ) : (
@@ -430,22 +432,24 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
             <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
             <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
               canDownload={access.role === "operator"} />
-          </VStack>
+          </TightStack>
         )}
         {request.review && (
-          <VStack as="section" aria-labelledby={reviewHeadingId} gap={1}>
-            <Heading level={subsectionLevel} id={reviewHeadingId}>Internal review</Heading>
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              {renderReviewDecision(request.review)}
-              {request.review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
-            </HStack>
-            <WrittenText as="p" type="supporting">{request.review.reason}</WrittenText>
-            {request.review.reviewedBy ? (
-              <Person person={request.review.reviewedBy} secondary={`Reviewed ${formatDateTime(request.review.reviewedAt)}`} inline />
-            ) : (
-              <ScopeRecordTime label="Reviewed by" member={request.review.reviewedByMemberId} timestamp={request.review.reviewedAt} />
-            )}
-          </VStack>
+          <ContentStack as="section" aria-labelledby={reviewHeadingId}>
+            <TightStack>
+              <Heading level={subsectionLevel} id={reviewHeadingId}>Internal review</Heading>
+              <InlineRow>
+                {renderReviewDecision(request.review)}
+                {request.review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
+              </InlineRow>
+              <WrittenText as="p" type="supporting">{request.review.reason}</WrittenText>
+              {request.review.reviewedBy ? (
+                <Person person={request.review.reviewedBy} secondary={`Reviewed ${formatDateTime(request.review.reviewedAt)}`} inline />
+              ) : (
+                <ScopeRecordTime label="Reviewed by" member={request.review.reviewedByMemberId} timestamp={request.review.reviewedAt} />
+              )}
+            </TightStack>
+          </ContentStack>
         )}
         <RequestHistory request={request} canDownload={access.role === "operator"} />
         {canSubmit && selected?.kind === "submit" && (
@@ -461,15 +465,17 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
             <EvidenceRequestReviewForm access={access} request={subject} busy={busy} error={error} onCancel={close}
               onConfirm={saveReview} onAuthFailure={onAuthFailure} />
           ) : (
-            <VStack gap={2} hAlign="start">
+            <TightStack>
               {busy && <Spinner label="Loading submitted evidence" />}
               {!busy && error && <Banner status="error" role="alert" title={error}
                 endContent={<Button label="Retry" variant="secondary" onClick={() => loadReview(selected.source, reviewNeedsRefresh)} />} />}
-              <Button label="Cancel review" variant="ghost" isDisabled={busy} onClick={close} />
-            </VStack>
+              <Actions>
+                <Button label="Cancel review" variant="ghost" isDisabled={busy} onClick={close} />
+              </Actions>
+            </TightStack>
           )
         )}
-      </VStack>
+      </ContentStack>
     );
   }
 
@@ -497,27 +503,23 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
           onCancel={close} onSend={save} onAuthFailure={(failure) => void records.rejectScope(failure ?? new ControlScopeError())} />
       )}
       {linked ? (
-        <VStack as="section" aria-labelledby="linked-evidence-request-heading" gap={3}>
-          <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
+        <ContentStack as="section" aria-labelledby="linked-evidence-request-heading">
+          <InlineRow justify="between">
             <Heading id="linked-evidence-request-heading" level={3} accessibilityLevel={subsectionLevel} ref={linkedHeading} tabIndex={-1}>Linked evidence request</Heading>
             <Button label="Back to evidence requests" variant="ghost"
               isDisabled={Boolean(action)} onClick={backToRequests} />
-          </HStack>
+          </InlineRow>
           {linked.kind === "loading" && <Spinner label="Loading linked evidence request" />}
           {linked.kind === "error" && <Banner status="error" role="alert" title="Could not load the linked request."
             endContent={<Button label="Retry" variant="secondary" onClick={() => loadLinked(linked.target)} />} />}
           {linked.kind === "ready" && renderRequest(linked.request)}
-        </VStack>
+        </ContentStack>
       ) : (
         <>
           {records.page?.items.length ? (
-            <Panel as="ul" layout="rows" aria-label="Requests for this control">
-              {records.page.items.map((request) => (
-                <li key={request.id}>
-                  {renderRequest(request)}
-                </li>
-              ))}
-            </Panel>
+            <DividerRows aria-label="Requests for this control">
+              {records.page.items.map((request) => renderRequest(request))}
+            </DividerRows>
           ) : records.page && (
             <EmptyState
               isCompact

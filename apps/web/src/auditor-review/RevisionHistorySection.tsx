@@ -3,21 +3,21 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import { Identifier } from "../ui/Identifier";
-import { CheckTimestamp } from "../WorkspaceOverview";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { observationDetail } from "../evidence/observationDetail";
 import { ObservationIdentifiers } from "../evidence/observationIdentifiers";
-import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
+import { WrittenText } from "../ui/WrittenText";
+import { CheckTimestamp } from "../WorkspaceOverview";
 import type { DispositionRevision, SnapshotState } from "./types";
 
 export function HistoricalSnapshotPanel({
@@ -32,105 +32,103 @@ export function HistoricalSnapshotPanel({
   onRetry: (digest: string) => void;
 }) {
   return (
-    <section aria-labelledby="historical-snapshot-heading" className="auditor-snapshot-panel">
-      <VStack gap={3}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <VStack gap={0.5}>
-            <Text as="span" className="auditor-review-eyebrow">Retained receipt</Text>
-            <Heading level={4} id="historical-snapshot-heading">Historical evidence snapshot</Heading>
-          </VStack>
-          {onClose && <Button label="Close snapshot" variant="ghost" size="sm" onClick={onClose} />}
-        </HStack>
+    <ContentStack as="section" aria-labelledby="historical-snapshot-heading">
+      <InlineRow justify="between">
+        <TightStack>
+          <Text as="span" type="supporting" color="secondary" weight="semibold">Retained receipt</Text>
+          <Heading level={4} id="historical-snapshot-heading">Historical evidence snapshot</Heading>
+        </TightStack>
+        {onClose && <Button label="Close snapshot" variant="ghost" size="sm" onClick={onClose} />}
+      </InlineRow>
 
-        {snapshot.kind === "loading" && (
-          <Spinner label="Loading historical evidence snapshot" />
-        )}
+      {snapshot.kind === "loading" && (
+        <Spinner label="Loading historical evidence snapshot" />
+      )}
 
-        {snapshot.kind === "error" && (
-          <Banner
-            status="error"
-            role="alert"
-            title="Could not load historical evidence snapshot"
-            description={snapshot.message}
-            endContent={
-              <Button
-                label="Retry"
-                variant="secondary"
-                size="sm"
-                onClick={() => onRetry(snapshot.digest)}
-              />
-            }
-          />
-        )}
-
-        {snapshot.kind === "ready" && (
-          <VStack gap={3}>
-            <MetadataList label={{ position: "top" }} orientation="horizontal">
-              <MetadataListItem label="Revision fingerprint">
-                <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
-              </MetadataListItem>
-              <MetadataListItem label="Recorded outcome">
-                <CheckResultBadge result={snapshot.receipt.evidence.status} />
-              </MetadataListItem>
-              {snapshot.receipt.evidence.selfReported ? (
-                <SelfReportedSubject subject={snapshot.receipt.evidence.repository} source={snapshot.receipt.evidence.selfReported} />
-              ) : (
-                <MetadataListItem label="Repository">
-                  <Code size="inherit">{snapshot.receipt.evidence.repository}</Code>
-                </MetadataListItem>
-              )}
-              <MetadataListItem label="Checked">
-                <CheckTimestamp value={snapshot.receipt.evidence.checkedAt} />
-              </MetadataListItem>
-              {snapshot.receipt.captureDigest && (
-                <MetadataListItem label="Capture fingerprint">
-                  <Identifier value={snapshot.receipt.captureDigest} label="capture fingerprint" />
-                </MetadataListItem>
-              )}
-            </MetadataList>
-
-            <VStack gap={1}>
-              <Text as="span" type="supporting" color="secondary" weight="semibold">Rule at review time</Text>
-              <Text as="p">{snapshot.receipt.evidence.rule}</Text>
-            </VStack>
-
-            <VStack gap={1.5}>
-              <Text as="span" type="supporting" color="secondary" weight="semibold">
-                Observations in snapshot ({snapshot.receipt.evidence.observations.length})
-              </Text>
-              {snapshot.receipt.evidence.observations.length > 0 ? (
-                <List density="compact" hasDividers edge="flush" listStyle="decimal">
-                  {snapshot.receipt.evidence.observations.map((observation) => (
-                    <ListItem
-                      key={observation.id}
-                      align="start"
-                      label={<Text as="span" type="label" weight="semibold">{observation.label}</Text>}
-                      description={
-                        <VStack as="span" gap={1}>
-                          <Text as="span" color="secondary" className="auditor-prose">
-                            {observationDetail(observation.detail)}
-                          </Text>
-                          <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                            <CheckTimestamp value={observation.recordedAt} /> · Source <bdi>{observation.source}</bdi>
-                          </Text>
-                        </VStack>
-                      }
-                    />
-                  ))}
-                </List>
-              ) : (
-                <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
-              )}
-            </VStack>
-            <ObservationIdentifiers
-              observations={snapshot.receipt.evidence.observations}
-              title={<Text as="span" type="supporting" color="secondary" weight="semibold">Details</Text>}
+      {snapshot.kind === "error" && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load historical evidence snapshot"
+          description={snapshot.message}
+          endContent={
+            <Button
+              label="Retry"
+              variant="secondary"
+              size="sm"
+              onClick={() => onRetry(snapshot.digest)}
             />
-            {supplement}
-          </VStack>
-        )}
-      </VStack>
-    </section>
+          }
+        />
+      )}
+
+      {snapshot.kind === "ready" && (
+        <ContentStack>
+          <Facts placement="page">
+            <MetadataListItem label="Revision fingerprint">
+              <Identifier value={snapshot.receipt.evidenceRevisionDigest} label="revision fingerprint" />
+            </MetadataListItem>
+            <MetadataListItem label="Recorded outcome">
+              <CheckResultBadge result={snapshot.receipt.evidence.status} />
+            </MetadataListItem>
+            {snapshot.receipt.evidence.selfReported ? (
+              <SelfReportedSubject subject={snapshot.receipt.evidence.repository} source={snapshot.receipt.evidence.selfReported} />
+            ) : (
+              <MetadataListItem label="Repository">
+                <Code size="inherit">{snapshot.receipt.evidence.repository}</Code>
+              </MetadataListItem>
+            )}
+            <MetadataListItem label="Checked">
+              <CheckTimestamp value={snapshot.receipt.evidence.checkedAt} />
+            </MetadataListItem>
+            {snapshot.receipt.captureDigest && (
+              <MetadataListItem label="Capture fingerprint">
+                <Identifier value={snapshot.receipt.captureDigest} label="capture fingerprint" />
+              </MetadataListItem>
+            )}
+          </Facts>
+
+          <TightStack>
+            <Text as="span" type="supporting" color="secondary" weight="semibold">Rule at review time</Text>
+            <Text as="p">{snapshot.receipt.evidence.rule}</Text>
+          </TightStack>
+
+          <TightStack>
+            <Text as="span" type="supporting" color="secondary" weight="semibold">
+              Observations in snapshot ({snapshot.receipt.evidence.observations.length})
+            </Text>
+            {snapshot.receipt.evidence.observations.length > 0 ? (
+              <Rows kind="log" listStyle="decimal">
+                {snapshot.receipt.evidence.observations.map((observation) => (
+                  <ListItem
+                    key={observation.id}
+                    align="start"
+                    label={<Text as="span" type="label" weight="semibold">{observation.label}</Text>}
+                    description={
+                      <TightStack as="span">
+                        <WrittenText as="span" color="secondary">
+                          {observationDetail(observation.detail)}
+                        </WrittenText>
+                        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+                          <CheckTimestamp value={observation.recordedAt} /> · Source <bdi>{observation.source}</bdi>
+                        </Text>
+                      </TightStack>
+                    }
+                  />
+                ))}
+              </Rows>
+            ) : (
+              <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
+            )}
+          </TightStack>
+          <ObservationIdentifiers
+            observations={snapshot.receipt.evidence.observations}
+            title={<Text as="span" type="supporting" color="secondary" weight="semibold">Details</Text>}
+          />
+          {supplement}
+        </ContentStack>
+      )}
+    </ContentStack>
   );
 }
 
@@ -157,66 +155,64 @@ export function RevisionHistorySection({
   return (
     <>
       {history.length > 0 && (
-        <div className="auditor-history-collapsible">
-          <Collapsible
-            defaultIsOpen={false}
-            trigger={
-              <Text as="span" type="label" weight="semibold">
-                Disposition history ({history.length}{" "}
-                {history.length === 1 ? "revision" : "revisions"})
-              </Text>
-            }
-          >
-            <List density="compact" hasDividers edge="flush">
-              {history.map((revision) => (
-                <ListItem
-                  key={revision.id}
-                  align="start"
-                  label={
-                    <HStack as="span" gap={2} wrap="wrap" vAlign="center" className="auditor-history-meta">
-                      <Text as="span" type="label" weight="semibold" hasTabularNumbers>
-                        Revision {revision.revisionNumber}
-                      </Text>
-                      <DispositionText disposition={revision.disposition} />
-                      <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                        <CheckTimestamp value={revision.recordedAt} />
-                      </Text>
-                    </HStack>
-                  }
-                  endContent={
-                    <Button
-                      label={
-                        inspectedDigest === revision.evidenceRevisionDigest
-                          ? "Hide snapshot"
-                          : "Inspect snapshot"
-                      }
-                      aria-expanded={inspectedDigest === revision.evidenceRevisionDigest}
-                      variant="ghost"
-                      size="sm"
-                      onClick={(event) =>
-                        onToggleSnapshot(
-                          revision.evidenceRevisionDigest,
-                          event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null,
-                        )
-                      }
-                    />
-                  }
-                  description={
-                    <VStack as="span" gap={1}>
-                      <Text as="span" color="primary" className="auditor-prose">
-                        {revision.rationale}
-                      </Text>
-                      <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                        <Text as="span" type="supporting" color="secondary">Reviewer</Text>
-                        {people(revision.reviewer)}
-                      </HStack>
-                    </VStack>
-                  }
-                />
-              ))}
-            </List>
-          </Collapsible>
-        </div>
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={
+            <Text as="span" type="label" weight="semibold">
+              Disposition history ({history.length}{" "}
+              {history.length === 1 ? "revision" : "revisions"})
+            </Text>
+          }
+        >
+          <Rows kind="log">
+            {history.map((revision) => (
+              <ListItem
+                key={revision.id}
+                align="start"
+                label={
+                  <InlineRow>
+                    <Text as="span" type="label" weight="semibold" hasTabularNumbers>
+                      Revision {revision.revisionNumber}
+                    </Text>
+                    <DispositionText disposition={revision.disposition} />
+                    <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+                      <CheckTimestamp value={revision.recordedAt} />
+                    </Text>
+                  </InlineRow>
+                }
+                endContent={
+                  <Button
+                    label={
+                      inspectedDigest === revision.evidenceRevisionDigest
+                        ? "Hide snapshot"
+                        : "Inspect snapshot"
+                    }
+                    aria-expanded={inspectedDigest === revision.evidenceRevisionDigest}
+                    variant="ghost"
+                    size="sm"
+                    onClick={(event) =>
+                      onToggleSnapshot(
+                        revision.evidenceRevisionDigest,
+                        event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null,
+                      )
+                    }
+                  />
+                }
+                description={
+                  <TightStack as="span">
+                    <WrittenText as="span" color="primary">
+                      {revision.rationale}
+                    </WrittenText>
+                    <InlineRow>
+                      <Text as="span" type="supporting" color="secondary">Reviewer</Text>
+                      {people(revision.reviewer)}
+                    </InlineRow>
+                  </TightStack>
+                }
+              />
+            ))}
+          </Rows>
+        </Collapsible>
       )}
 
       {snapshot && (

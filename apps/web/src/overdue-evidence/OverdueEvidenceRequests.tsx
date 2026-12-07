@@ -3,22 +3,18 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
-import { Fact } from "../ui/Fact";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { InlineFacts, ItemLines, Region, Rows } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { CalendarDate } from "../WorkspaceOverview";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -31,7 +27,6 @@ import {
 } from "./transport";
 
 const HEADING_ID = "overdue-evidence-heading";
-const PENDING_ROWS = [0, 1];
 
 function requestKey(item: OverdueRequest) {
   return `${item.controlId}:${item.id}`;
@@ -47,7 +42,6 @@ export default function OverdueEvidenceRequests({
   /** Changes when a request may have been answered elsewhere on the screen; the list is read again, keeping the current one meanwhile. */
   refreshKey?: number;
 }) {
-  const narrow = useIsNarrow();
   const [scope, setScope] = useState<OverdueScope>("mine");
   const [page, setPage] = useState<OverduePage>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
@@ -156,7 +150,6 @@ export default function OverdueEvidenceRequests({
     <Button
       label="Load more overdue requests"
       variant="secondary"
-      width={narrow ? "100%" : undefined}
       ref={loadMore}
       isLoading={status === "loading"}
       onClick={() => load(shown, loadMore.current)}
@@ -178,15 +171,12 @@ export default function OverdueEvidenceRequests({
             <SegmentedControlItem value="mine" label="Assigned to me" />
             <SegmentedControlItem value="all" label="All overdue" />
           </SegmentedControl>
-          {!narrow && loadMoreButton}
+          {loadMoreButton}
         </>
       }
     >
-      {narrow && loadMoreButton && <VStack gap={2}>{loadMoreButton}</VStack>}
       {status === "loading" && !shown && (
-        <VStack gap={2} aria-busy="true" aria-label="Loading overdue evidence requests">
-          {PENDING_ROWS.map((row) => <Skeleton key={row} height="var(--spacing-10)" radius={1} />)}
-        </VStack>
+        <RegionSkeleton label="Loading overdue evidence requests" rows={2} />
       )}
       {status === "unavailable" && (
         <Banner
@@ -195,52 +185,46 @@ export default function OverdueEvidenceRequests({
           title={<Heading level={3}>Overdue evidence requests unavailable</Heading>}
         />
       )}
-      {failedRead && !shown && <Text type="body" color="secondary">Not available</Text>}
+      {failedRead && !shown && <Text color="secondary">Not available</Text>}
       {shown &&
         (shown.requests.length ? (
-          <Panel layout="flush" className="overview-panel-list">
-            <List aria-label="Overdue requests" hasDividers>
-              {shown.requests.map((item) => (
-                <ListItem
-                  key={requestKey(item)}
-                  label={
-                    <Link
-                      href={evidenceRequestHref(item.controlId, item.id)}
-                      hasUnderline
-                      className="overview-prewrap-link"
-                      ref={(element) => {
-                        if (element) requestLinks.current.set(requestKey(item), element);
-                        else requestLinks.current.delete(requestKey(item));
-                      }}
-                    >
-                      {item.prompt}
-                    </Link>
-                  }
-                  description={
-                    <VStack gap={1}>
-                      <Text type="supporting" color="secondary" className="oc-facts-line">
-                        <Fact>{item.controlTitle}</Fact>
-                        <Fact>Revision {item.controlRevision}</Fact>
-                      </Text>
-                      <Text as="span" color="secondary" className="oc-facts-line">
-                        <Fact>
-                          <DueText date={item.dueOn} state="overdue" asOf={shown.asOf} />
-                        </Fact>
-                        <Fact>
-                          <MemberPerson
-                            person={item.assignee}
-                            operator={item.assigneeActive}
-                            secondary="Assignee"
-                            inline
-                          />
-                        </Fact>
-                      </Text>
-                    </VStack>
-                  }
-                />
-              ))}
-            </List>
-          </Panel>
+          <Rows aria-label="Overdue requests">
+            {shown.requests.map((item) => (
+              <ListItem
+                key={requestKey(item)}
+                label={
+                  <Link
+                    href={evidenceRequestHref(item.controlId, item.id)}
+                    hasUnderline
+                    ref={(element) => {
+                      if (element) requestLinks.current.set(requestKey(item), element);
+                      else requestLinks.current.delete(requestKey(item));
+                    }}
+                  >
+                    {item.prompt}
+                  </Link>
+                }
+                description={
+                  <ItemLines>
+                    <InlineFacts items={[item.controlTitle, `Revision ${item.controlRevision}`]} />
+                    <InlineFacts
+                      tone="body"
+                      items={[
+                        <DueText key="due" date={item.dueOn} state="overdue" asOf={shown.asOf} />,
+                        <MemberPerson
+                          key="assignee"
+                          person={item.assignee}
+                          operator={item.assigneeActive}
+                          secondary="Assignee"
+                          inline
+                        />,
+                      ]}
+                    />
+                  </ItemLines>
+                }
+              />
+            ))}
+          </Rows>
         ) : (
           <EmptyState
             isCompact

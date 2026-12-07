@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { HStack } from "@astryxdesign/core/HStack";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   CHANGE_CATEGORIES,
@@ -497,7 +497,6 @@ export function ChangeRecordFormDrawer({
         options={systemOptions}
         hasClear
         isOptional
-        width="100%"
         isDisabled={busy || systemOptions.length === 0}
         onChange={(next) => updateField("systemScopeEntryId", next ?? "")}
       />
@@ -507,7 +506,6 @@ export function ChangeRecordFormDrawer({
         placeholder="Choose a category"
         value={values.category}
         options={CATEGORY_OPTIONS}
-        width="100%"
         isDisabled={busy}
         onChange={(next) => {
           updateField("category", (next ?? "") as ChangeCategory | "");
@@ -522,7 +520,6 @@ export function ChangeRecordFormDrawer({
           ? "Emergency changes stay marked emergency permanently and cannot be changed to another type."
           : "Choose whether this change is pre-approved standard, requires pre-approval, or is an urgent emergency."}
         value={values.changeType}
-        width="100%"
         isDisabled={busy || isEmergencyLocked}
         status={fieldStatus(problem, "changeType")}
         onChange={(next) => {
@@ -544,7 +541,7 @@ export function ChangeRecordFormDrawer({
         ))}
       </RadioList>
 
-      <HStack gap={3} wrap="wrap" vAlign="start">
+      <FormRow>
         <DateField
           label="Planned date (UTC)"
           description="Scheduled execution day."
@@ -590,7 +587,7 @@ export function ChangeRecordFormDrawer({
           }}
           status={fieldStatus(problem, "plannedTime")}
         />
-      </HStack>
+      </FormRow>
 
       <TextArea
         label="Risk and impact note"

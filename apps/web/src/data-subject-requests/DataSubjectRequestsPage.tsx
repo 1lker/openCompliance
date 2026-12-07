@@ -1,30 +1,35 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
-import { PageHeader } from "../ui/PageHeader";
+import {
+  ContentStack,
+  Facts,
+  FilterBar,
+  InlineFact,
+  InlineFacts,
+  ItemLines,
+  Page,
+  Region,
+  RegisterTable,
+} from "../ui/layout";
 import { NO_OWNER_LABEL, Person, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { Region } from "../ui/Region";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
 import { DsrSettingsDialog, RunRetentionDialog } from "./DsrActionDialogs";
 import { DsrExportDialog } from "./DsrExportDialog";
@@ -68,10 +73,6 @@ import type {
   DsrVerificationStatus,
 } from "./types";
 
-/** DESIGN.md 4.8: stacked register rows below 640 px, full columns at 1024 px and up. */
-const STACKED_QUERY = "(width < 40rem)";
-const WIDE_QUERY = "(width >= 64rem)";
-
 const QUEUE_FILTER_OPTIONS = [
   { value: "", label: "All states" },
   ...DSR_QUEUE_STATES.map((state) => ({ value: state, label: queueStateLabel(state) })),
@@ -111,31 +112,16 @@ function latestCachedDsrPage(
   };
 }
 
-function DsrRegisterSkeleton() {
-  return (
-    <VStack gap={4} role="status" aria-busy="true" aria-label="Loading data subject requests">
-      <Skeleton width="100%" height="var(--spacing-12)" />
-      <VStack gap={2}>
-        {[0, 1, 2, 3, 4].map((row) => (
-          <Skeleton key={row} width="100%" height="var(--spacing-10)" />
-        ))}
-      </VStack>
-    </VStack>
-  );
-}
-
 /** Unframed multi-column facts strip (<= 5 items) aligned on the left content line per Astryx `table-page`. */
 function DsrFactsStrip({
   counts,
   filters,
   hasDueSoonWindow,
-  stacked,
   onSelectQueueState,
 }: {
   counts: DsrCounts;
   filters: DsrListFilters;
   hasDueSoonWindow: boolean;
-  stacked: boolean;
   onSelectQueueState: (state: DsrQueueState) => void;
 }) {
   const items: Array<{ state: DsrQueueState; label: string; count: number }> = [
@@ -147,12 +133,7 @@ function DsrFactsStrip({
   ];
 
   return (
-    <MetadataList
-      columns="multi"
-      orientation={stacked ? "vertical" : "horizontal"}
-      label={{ position: "top" }}
-      aria-label="Request deadline summary"
-    >
+    <Facts placement="page" aria-label="Request deadline summary">
       {items.map(({ state, label, count }) => (
         <MetadataListItem key={state} label={label}>
           <Link
@@ -169,7 +150,7 @@ function DsrFactsStrip({
           </Link>
         </MetadataListItem>
       ))}
-    </MetadataList>
+    </Facts>
   );
 }
 
@@ -189,8 +170,7 @@ export function DataSubjectRequestsPage({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
-  const wide = useMediaQuery(WIDE_QUERY);
+  const wide = !useIsCompact();
   const queryClient = useQueryClient();
   const toast = useActionToast();
 
@@ -346,288 +326,130 @@ export function DataSubjectRequestsPage({
     ]
     : [];
 
-  const columns: TableColumn<DataSubjectRequestSummary>[] = stacked
-    ? [
-      {
-        key: "request",
-        header: "Request",
-        width: proportional(1, { minWidth: 0 }),
-        renderCell: (row) => (
-          <VStack gap={1}>
-            <Link
-              href={dsrDetailHref(row.id, route)}
-              hasUnderline
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openDetail(row.id);
-              }}
-            >
-              {dsrDisplayTitle(row)}
-            </Link>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{row.owner ? personName(row.owner) : NO_OWNER_LABEL}</Fact>
-              <Fact>Due <DateText value={row.effectiveDueOn} /></Fact>
-              <Fact>{verificationStatusLabel(row.identityVerificationStatus)}</Fact>
-            </Text>
-            <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />
-          </VStack>
-        ),
-      },
-    ]
-    : [
-      {
-        key: "request",
-        header: "Request",
-        width: proportional(2.6, { minWidth: 0 }),
-        renderCell: (row) => (
-          <VStack gap={1}>
-            <Link
-              href={dsrPeekHref(row.id, route)}
-              aria-current={route.peekId === row.id ? "true" : undefined}
-              hasUnderline
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openPeek(row.id);
-              }}
-            >
-              {dsrDisplayTitle(row)}
-            </Link>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{processingRoleLabel(row.processingRole)}</Fact>
-              <Fact>{intakeChannelLabel(row.intakeChannel)}</Fact>
-              <Fact>Received <DateText value={row.receivedOn} /></Fact>
-            </Text>
-            {row.summary && (
-              <Text color="secondary">{row.summary}</Text>
-            )}
-          </VStack>
-        ),
-      },
-      {
-        key: "owner",
-        header: "Owner",
-        width: proportional(1.1, { minWidth: 0 }),
-        renderCell: (row) => <Person person={row.owner} />,
-      },
-      {
-        key: "queueState",
-        header: "Status",
-        width: proportional(1.0, { minWidth: 0 }),
-        renderCell: (row) => <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />,
-      },
-      {
-        key: "deadline",
-        header: "Statutory deadline",
-        width: proportional(1.1, { minWidth: 0 }),
-        renderCell: (row) => <DsrDeadlineText request={row} />,
-      },
-      ...(wide
-        ? [{
-          key: "verification",
-          header: "Verification",
-          width: proportional(1.0, { minWidth: 0 }),
-          renderCell: (row: DataSubjectRequestSummary) => (
-            <DsrVerificationText status={row.identityVerificationStatus} />
-          ),
-        }]
-        : []),
-    ];
-
-  return (
-    <VStack gap={6}>
-      <PageHeader
-        title="Data subject requests"
-        description={DSR_VIEW_DESCRIPTION}
-        primaryAction={
-          canManage ? (
-            <Button
-              id="log-dsr-request"
-              label="Log request"
-              variant="primary"
-              onClick={() => setCreateOpen(true)}
-            />
-          ) : undefined
-        }
-        secondaryActions={(
-          <>
-            <Button label="Export" variant="secondary" onClick={() => setExportOpen(true)} />
-            {headerMenuItems.length > 0 && (
-              <MoreMenu
-                label="More data subject request actions"
-                alignment="end"
-                items={headerMenuItems}
-              />
-            )}
-          </>
-        )}
-      />
-
-      {listQuery.isError && !scopeError && (
-        <Banner
-          status={page ? "warning" : "error"}
-          role={page ? "status" : "alert"}
-          title={
-            <Heading level={2}>
-              {page ? "Could not refresh data subject requests" : "Could not load data subject requests"}
-            </Heading>
-          }
-          description={
-            page && lastLoadedAt ? (
-              <>Showing results loaded at <DateText value={lastLoadedAt} withTime />.</>
-            ) : page ? (
-              "Showing the last loaded list."
-            ) : (
-              "Try loading data subject requests again."
-            )
-          }
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void listQuery.refetch()} />}
-        />
-      )}
-
-      {!page && listQuery.isPending ? (
-        <DsrRegisterSkeleton />
-      ) : page ? (
-        <>
-          <DsrFactsStrip
-            counts={page.counts}
-            filters={filters}
-            hasDueSoonWindow={hasDueSoonWindow}
-            stacked={stacked}
-            onSelectQueueState={(state) =>
-              updateFilter("queueState", filters.queueState === state ? "" : state)
-            }
-          />
-
-          <Divider />
-
-          <Region
-            title="Requests"
-            meta={countMeta}
-            actions={filtered ? (
-              <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
-            ) : undefined}
+  const narrowColumns: TableColumn<DataSubjectRequestSummary>[] = [
+    {
+      key: "request",
+      header: "Request",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (row) => (
+        <ItemLines>
+          <Link
+            href={dsrDetailHref(row.id, route)}
+            hasUnderline
+            onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              openDetail(row.id);
+            }}
           >
-            <VStack gap={4}>
-              {roleScopeDescription && (
-                <Text color="secondary">{roleScopeDescription}</Text>
-              )}
-              <HStack gap={3} wrap="wrap" vAlign="center">
-                <TextInput
-                  label="Search requests"
-                  isLabelHidden
-                  placeholder="Search reference or summary"
-                  type="search"
-                  value={filters.search}
-                  onChange={(value) => updateFilter("search", value)}
-                  width={stacked ? "100%" : undefined}
-                />
-                <Selector
-                  label="Queue state"
-                  isLabelHidden
-                  value={filters.queueState}
-                  options={queueFilterOptions}
-                  onChange={(value) => updateFilter("queueState", (value ?? "") as DsrQueueState | "")}
-                />
-                <Selector
-                  label="Right type"
-                  isLabelHidden
-                  value={filters.requestType}
-                  options={RIGHT_FILTER_OPTIONS}
-                  onChange={(value) => updateFilter("requestType", (value ?? "") as DsrRightType | "")}
-                />
-                <Selector
-                  label="Identity verification"
-                  isLabelHidden
-                  value={filters.verificationStatus}
-                  options={VERIFICATION_FILTER_OPTIONS}
-                  onChange={(value) =>
-                    updateFilter("verificationStatus", (value ?? "") as DsrVerificationStatus | "")
-                  }
-                />
-                <Selector
-                  label="Outcome"
-                  isLabelHidden
-                  value={filters.outcome}
-                  options={OUTCOME_FILTER_OPTIONS}
-                  onChange={(value) => updateFilter("outcome", (value ?? "") as DsrOutcome | "")}
-                />
-              </HStack>
+            {dsrDisplayTitle(row)}
+          </Link>
+          <InlineFacts>
+            <InlineFact>{row.owner ? personName(row.owner) : NO_OWNER_LABEL}</InlineFact>
+            <InlineFact>Due <DateText value={row.effectiveDueOn} /></InlineFact>
+            <InlineFact>{verificationStatusLabel(row.identityVerificationStatus)}</InlineFact>
+          </InlineFacts>
+          <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />
+        </ItemLines>
+      ),
+    },
+  ];
 
-              {requests.length > 0 ? (
-                <VStack gap={3} className="oc-whole-times">
-                  <Table
-                    aria-label="Data subject requests"
-                    aria-busy={listQuery.isFetching}
-                    data={requests}
-                    idKey="id"
-                    density="balanced"
-                    dividers="rows"
-                    hasHover
-                    verticalAlign="middle"
-                    textOverflow="wrap"
-                    columns={columns}
-                  />
-                  {(route.before !== null || nextBefore !== null) && (
-                    <Pagination
-                      variant="none"
-                      label="Data subject request pages"
-                      page={pageNumber}
-                      hasMore={nextBefore !== null}
-                      onChange={() => undefined}
-                      getPageHref={(target) =>
-                        dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)
-                      }
-                    />
-                  )}
-                </VStack>
-              ) : route.before !== null && page.total > 0 ? (
-                <EmptyState
-                  headingLevel={3}
-                  isCompact
-                  title="No requests on this page"
-                  description="The list changed since this page was loaded. Return to the first page to continue."
-                  actions={
-                    <Button
-                      label="Go to first page"
-                      variant="secondary"
-                      onClick={() => navigateRoute({ before: null, peekId: null }, true)}
-                    />
-                  }
-                />
-              ) : filtered ? (
-                <EmptyState
-                  headingLevel={3}
-                  isCompact
-                  title="No requests match"
-                  description="Change or clear the active filters to see more data subject requests."
-                  actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-                />
-              ) : (
-                <EmptyState
-                  headingLevel={3}
-                  isCompact
-                  title="No data subject requests yet"
-                  description={
-                    canManage
-                      ? "Log a request to compute the one-month statutory deadline and build your audit trail."
-                      : access.role === "reviewer"
-                        ? "Pseudonymised requests selected for your active audit engagements appear here."
-                        : "Requests logged by privacy operators appear here with their deadline status."
-                  }
-                  actions={
-                    canManage ? (
-                      <Button label="Log request" variant="secondary" onClick={() => setCreateOpen(true)} />
-                    ) : undefined
-                  }
-                />
-              )}
-            </VStack>
-          </Region>
-        </>
-      ) : null}
+  const desktopColumns: TableColumn<DataSubjectRequestSummary>[] = [
+    {
+      key: "request",
+      header: "Request",
+      width: proportional(2.6, { minWidth: 0 }),
+      renderCell: (row) => (
+        <ItemLines>
+          <Link
+            href={dsrPeekHref(row.id, route)}
+            aria-current={route.peekId === row.id ? "true" : undefined}
+            hasUnderline
+            onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              openPeek(row.id);
+            }}
+          >
+            {dsrDisplayTitle(row)}
+          </Link>
+          <InlineFacts>
+            <InlineFact>{processingRoleLabel(row.processingRole)}</InlineFact>
+            <InlineFact>{intakeChannelLabel(row.intakeChannel)}</InlineFact>
+            <InlineFact>Received <DateText value={row.receivedOn} /></InlineFact>
+          </InlineFacts>
+          {row.summary && (
+            <Text color="secondary">{row.summary}</Text>
+          )}
+        </ItemLines>
+      ),
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      width: proportional(1.1, { minWidth: 0 }),
+      renderCell: (row) => <Person person={row.owner} />,
+    },
+    {
+      key: "queueState",
+      header: "Status",
+      width: proportional(1.0, { minWidth: 0 }),
+      renderCell: (row) => <DsrQueueStateText state={row.queueState} clockPaused={row.clockPaused} />,
+    },
+    {
+      key: "deadline",
+      header: "Statutory deadline",
+      width: proportional(1.1, { minWidth: 0 }),
+      renderCell: (row) => <DsrDeadlineText request={row} />,
+    },
+    ...(wide
+      ? [{
+        key: "verification",
+        header: "Verification",
+        width: proportional(1.0, { minWidth: 0 }),
+        renderCell: (row: DataSubjectRequestSummary) => (
+          <DsrVerificationText status={row.identityVerificationStatus} />
+        ),
+      }]
+      : []),
+  ];
 
+  const notice = listQuery.isError && !scopeError ? (
+    <Banner
+      status={page ? "warning" : "error"}
+      role={page ? "status" : "alert"}
+      title={
+        <Heading level={2}>
+          {page ? "Could not refresh data subject requests" : "Could not load data subject requests"}
+        </Heading>
+      }
+      description={
+        page && lastLoadedAt ? (
+          <>Showing results loaded at <DateText value={lastLoadedAt} withTime />.</>
+        ) : page ? (
+          "Showing the last loaded list."
+        ) : (
+          "Try loading data subject requests again."
+        )
+      }
+      endContent={<Button label="Retry" variant="secondary" onClick={() => void listQuery.refetch()} />}
+    />
+  ) : undefined;
+
+  const facts = page ? (
+    <DsrFactsStrip
+      counts={page.counts}
+      filters={filters}
+      hasDueSoonWindow={hasDueSoonWindow}
+      onSelectQueueState={(state) =>
+        updateFilter("queueState", filters.queueState === state ? "" : state)
+      }
+    />
+  ) : undefined;
+
+  const overlays = (
+    <>
       {route.peekId !== null && (
         <DsrPeekDrawer
           access={access}
@@ -699,6 +521,163 @@ export function DataSubjectRequestsPage({
           onAccessChange={onAccessChange}
         />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      title="Data subject requests"
+      description={DSR_VIEW_DESCRIPTION}
+      primaryAction={
+        canManage ? (
+          <Button
+            id="log-dsr-request"
+            label="Log request"
+            variant="primary"
+            onClick={() => setCreateOpen(true)}
+          />
+        ) : undefined
+      }
+      secondaryActions={(
+        <>
+          <Button label="Export" variant="secondary" onClick={() => setExportOpen(true)} />
+          {headerMenuItems.length > 0 && (
+            <MoreMenu
+              label="More data subject request actions"
+              alignment="end"
+              items={headerMenuItems}
+            />
+          )}
+        </>
+      )}
+      notice={notice}
+      facts={facts}
+      overlays={overlays}
+    >
+      {!page && listQuery.isPending ? (
+        <PageSkeleton kind="register" label="Loading data subject requests" />
+      ) : page ? (
+        <Region
+          title="Requests"
+          meta={countMeta}
+          actions={filtered ? (
+            <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
+          ) : undefined}
+        >
+          <ContentStack>
+            {roleScopeDescription && (
+              <Text color="secondary">{roleScopeDescription}</Text>
+            )}
+            <FilterBar label="Filter data subject requests">
+              <TextInput
+                label="Search requests"
+                isLabelHidden
+                placeholder="Search reference or summary"
+                type="search"
+                value={filters.search}
+                onChange={(value) => updateFilter("search", value)}
+              />
+              <Selector
+                label="Queue state"
+                isLabelHidden
+                value={filters.queueState}
+                options={queueFilterOptions}
+                onChange={(value) => updateFilter("queueState", (value ?? "") as DsrQueueState | "")}
+              />
+              <Selector
+                label="Right type"
+                isLabelHidden
+                value={filters.requestType}
+                options={RIGHT_FILTER_OPTIONS}
+                onChange={(value) => updateFilter("requestType", (value ?? "") as DsrRightType | "")}
+              />
+              <Selector
+                label="Identity verification"
+                isLabelHidden
+                value={filters.verificationStatus}
+                options={VERIFICATION_FILTER_OPTIONS}
+                onChange={(value) =>
+                  updateFilter("verificationStatus", (value ?? "") as DsrVerificationStatus | "")
+                }
+              />
+              <Selector
+                label="Outcome"
+                isLabelHidden
+                value={filters.outcome}
+                options={OUTCOME_FILTER_OPTIONS}
+                onChange={(value) => updateFilter("outcome", (value ?? "") as DsrOutcome | "")}
+              />
+            </FilterBar>
+
+            {requests.length > 0 ? (
+              <RegisterTable
+                kind="records"
+                aria-label="Data subject requests"
+                aria-busy={listQuery.isFetching}
+                data={requests}
+                idKey="id"
+                verticalAlign="middle"
+                textOverflow="wrap"
+                columns={desktopColumns}
+                narrowColumns={narrowColumns}
+                pagination={(route.before !== null || nextBefore !== null) ? (
+                  <Pagination
+                    variant="none"
+                    label="Data subject request pages"
+                    page={pageNumber}
+                    hasMore={nextBefore !== null}
+                    onChange={() => undefined}
+                    getPageHref={(target) =>
+                      dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)
+                    }
+                  />
+                ) : undefined}
+              />
+            ) : route.before !== null && page.total > 0 ? (
+              <EmptyState
+                headingLevel={3}
+                isCompact
+                title="No requests on this page"
+                description="The list changed since this page was loaded. Return to the first page to continue."
+                actions={
+                  <Button
+                    label="Go to first page"
+                    variant="secondary"
+                    onClick={() => navigateRoute({ before: null, peekId: null }, true)}
+                  />
+                }
+              />
+            ) : filtered ? (
+              <EmptyState
+                headingLevel={3}
+                isCompact
+                title="No requests match"
+                description="Change or clear the active filters to see more data subject requests."
+                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+              />
+            ) : (
+              <EmptyState
+                headingLevel={3}
+                isCompact
+                title="No data subject requests yet"
+                description={
+                  canManage
+                    ? "Log a request to compute the one-month statutory deadline and build your audit trail."
+                    : access.role === "reviewer"
+                      ? "Pseudonymised requests selected for your active audit engagements appear here."
+                      : "Requests logged by privacy operators appear here with their deadline status."
+                }
+                actions={
+                  canManage ? (
+                    <Button label="Log request" variant="secondary" onClick={() => setCreateOpen(true)} />
+                  ) : undefined
+                }
+              />
+            )}
+          </ContentStack>
+        </Region>
+      ) : null}
+    </Page>
   );
 }

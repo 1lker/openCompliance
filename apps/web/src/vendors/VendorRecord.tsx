@@ -3,27 +3,32 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { ListItem } from "@astryxdesign/core/List";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { hrefForViewSearch } from "../routes/paths";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { PageHeader } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
+import {
+  ContentStack,
+  Facts,
+  InlineRow,
+  Page,
+  PageHeaderMenu,
+  Region,
+  Rows,
+  TabPanel,
+  TightStack,
+  type FactItem,
+} from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isHttpsLink } from "./catalog";
 import { FindingRemediation } from "./FindingRemediation";
@@ -63,6 +68,7 @@ export interface VendorRecordProps {
   route: VendorRoute;
   state: Loaded<VendorDetail>;
   access: WorkspaceAccess;
+  overlays?: ReactNode;
   onTask: (task: VendorTask) => void;
   onRetry: () => void;
   onSaved: (message: string) => void;
@@ -72,10 +78,9 @@ export interface VendorRecordProps {
 }
 
 export function VendorRecord({
-  route, state, access, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
+  route, state, access, overlays, onTask, onRetry, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const narrow = useIsNarrow();
   const tabBase = useId();
   const operator = access.role === "operator";
   const detail = state.data;
@@ -95,42 +100,32 @@ export function VendorRecord({
   );
   if (state.status === "missing") {
     return (
-      <VStack gap={4}>
-        {crumbs}
-        <EmptyState headingLevel={1} title="Vendor not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<Link href={backHref} hasUnderline>Back to vendors</Link>} />
-      </VStack>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack>
+          {crumbs}
+          <EmptyState headingLevel={1} title="Vendor not found"
+            description="It may not exist, or it may not be shared with you."
+            actions={<Link href={backHref} hasUnderline>Back to vendors</Link>} />
+        </ContentStack>
+      </Page>
     );
   }
   if (!detail) {
+    if (state.status === "loading") {
+      return (
+        <Page type="record" hideHeader overlays={overlays}>
+          <ContentStack>
+            {crumbs}
+            <PageSkeleton kind="record" label="Loading vendor" />
+          </ContentStack>
+        </Page>
+      );
+    }
     return (
-      <VStack gap={4} aria-busy="true" aria-label="Loading vendor">
-        {crumbs}
-        {state.status === "loading" ? (
-          <>
-            <Skeleton height="var(--spacing-10)" width="40%" />
-            <Panel>
-              <HStack gap={6} wrap="wrap">
-                {[0, 1, 2, 3, 4].map((index) => (
-                  <VStack key={index} gap={1}>
-                    <Skeleton height="var(--spacing-3)" width="var(--spacing-10)" />
-                    <Skeleton height="var(--spacing-4)" width="var(--spacing-12)" />
-                  </VStack>
-                ))}
-              </HStack>
-            </Panel>
-            <VStack gap={2}>
-              <Skeleton height="var(--spacing-5)" width="30%" />
-              <Skeleton height="var(--spacing-4)" width="60%" />
-              <Skeleton height="var(--spacing-4)" width="45%" />
-            </VStack>
-          </>
-        ) : (
-          <Banner status="error" role="alert" title="The vendor could not be loaded."
-            endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
-        )}
-      </VStack>
+      <Page type="record" title="Vendor" breadcrumbs={crumbs} overlays={overlays}>
+        <Banner status="error" role="alert" title="The vendor could not be loaded."
+          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+      </Page>
     );
   }
   const vendor = detail.vendor;
@@ -144,54 +139,62 @@ export function VendorRecord({
   ] : [];
   const tabId = (tab: VendorTab) => `${tabBase}-tab-${tab}`;
   const panelId = (tab: VendorTab) => `${tabBase}-panel-${tab}`;
+
+  const summaryFacts = (
+    <ContentStack as="section" aria-label="Vendor summary">
+      <Facts
+        placement="page"
+        items={[
+          { label: "Status", value: <VendorStatusText status={vendor.status} /> },
+          { label: "Owner", value: <VendorOwner vendor={vendor} /> },
+          { label: "Tier", value: <Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text> },
+          { label: "Next review", value: <ReviewDue vendor={vendor} /> },
+          { label: "Certificate", value: <CertificateText vendor={vendor} /> },
+        ]}
+      />
+    </ContentStack>
+  );
+
+  const tabs = (
+    <TabList role="tablist" value={route.tab} onChange={(value) => onTab(value as VendorTab)} aria-label="Vendor sections">
+      <Tab id={tabId("reviews")} panelId={panelId("reviews")} value="reviews" label="Reviews"
+        endContent={<Text type="supporting">{detail.reviews.length}</Text>} />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
+    </TabList>
+  );
+
+  const notice = state.status === "failed" ? (
+    <Banner status="error" role="alert" title="The vendor could not be refreshed." description="Showing the last loaded record."
+      endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+  ) : undefined;
+
   return (
-    <VStack gap={4}>
-      {crumbs}
-      <PageHeader title={vendor.name} description={vendor.service} headingRef={heading}
-        primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => onTask(primary)} /> : undefined}
-        secondaryActions={menu.length > 0 ? <MoreMenu label={`More actions for ${vendor.name}`} size="lg" alignment="end" items={menu} /> : undefined} />
-      {state.status === "failed" && (
-        <Banner status="error" role="alert" title="The vendor could not be refreshed." description="Showing the last loaded record."
-          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
-      )}
-      <VStack as="section" aria-label="Vendor summary">
-        <Panel>
-          <MetadataList
-            orientation={narrow ? "vertical" : "horizontal"}
-            label={narrow ? { position: "top" } : undefined}
-          >
-            <MetadataListItem label="Status"><VendorStatusText status={vendor.status} /></MetadataListItem>
-            <MetadataListItem label="Owner"><VendorOwner vendor={vendor} /></MetadataListItem>
-            <MetadataListItem label="Tier"><Text>{vendor.tier ? tierLabels[vendor.tier] : "No tier"}</Text></MetadataListItem>
-            <MetadataListItem label="Next review"><ReviewDue vendor={vendor} /></MetadataListItem>
-            <MetadataListItem label="Certificate"><CertificateText vendor={vendor} /></MetadataListItem>
-          </MetadataList>
-        </Panel>
-      </VStack>
-      <VStack gap={3}>
-        <TabList role="tablist" value={route.tab} onChange={(value) => onTab(value as VendorTab)} hasDivider aria-label="Vendor sections">
-          <Tab id={tabId("reviews")} panelId={panelId("reviews")} value="reviews" label="Reviews"
-            endContent={<Text type="supporting">{detail.reviews.length}</Text>} />
-          <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
-          <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
-        </TabList>
-        <div id={panelId("reviews")} role="tabpanel" aria-labelledby={tabId("reviews")} hidden={route.tab !== "reviews"}>
-          {route.tab === "reviews" && (
-            <Reviews detail={detail} access={access} item={route.item} onRecord={() => onTask(vendor.tier ? "review" : "tier")}
-              onSaved={onSaved} onAccessChange={onAccessChange} />
-          )}
-        </div>
-        <div id={panelId("details")} role="tabpanel" aria-labelledby={tabId("details")} hidden={route.tab !== "details"}>
-          {route.tab === "details" && <Details vendor={vendor} tiering={detail.tiering} />}
-        </div>
-        <div id={panelId("history")} role="tabpanel" aria-labelledby={tabId("history")} hidden={route.tab !== "history"}>
-          {route.tab === "history" && (
-            <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
-              nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
-          )}
-        </div>
-      </VStack>
-    </VStack>
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title={vendor.name}
+      description={vendor.service}
+      headingRef={heading}
+      primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => onTask(primary)} /> : undefined}
+      secondaryActions={menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : undefined}
+      tabs={tabs}
+      facts={summaryFacts}
+      notice={notice}
+      overlays={overlays}
+    >
+      <TabPanel id={panelId(route.tab)} aria-labelledby={tabId(route.tab)}>
+        {route.tab === "reviews" && (
+          <Reviews detail={detail} access={access} item={route.item} onRecord={() => onTask(vendor.tier ? "review" : "tier")}
+            onSaved={onSaved} onAccessChange={onAccessChange} />
+        )}
+        {route.tab === "details" && <Details vendor={vendor} tiering={detail.tiering} />}
+        {route.tab === "history" && (
+          <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
+            nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
+        )}
+      </TabPanel>
+    </Page>
   );
 }
 
@@ -219,12 +222,12 @@ function Reviews({ detail, access, item, onRecord, onSaved, onAccessChange }: {
     );
   }
   return (
-    <List aria-label="Reviews" hasDividers edge="flush">
+    <Rows aria-label="Reviews">
       {detail.reviews.map((review) => (
         <ReviewItem key={review.id} review={review} access={access} item={item} onSaved={onSaved}
           onAccessChange={onAccessChange} />
       ))}
-    </List>
+    </Rows>
   );
 }
 
@@ -245,13 +248,13 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   return (
     <ListItem
       label={(
-        <HStack gap={2} wrap="wrap" vAlign="center">
+        <InlineRow>
           <Heading level={2}>Review of <DateText value={review.reviewedOn} /></Heading>
           <Text type="supporting" color="secondary">{decisionLabels[review.decision]}</Text>
-        </HStack>
+        </InlineRow>
       )}
       description={(
-        <VStack gap={2}>
+        <ContentStack>
           <Person person={review.reviewer} secondary="Reviewer" inline />
           {examined.map(({ label, document }) => (
             <Text key={label} dir="auto">
@@ -296,15 +299,15 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
             && <Text color="secondary">Nothing examined was recorded.</Text>}
           {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
           {review.findings.length > 0 && (
-            <VStack gap={2}>
+            <ContentStack>
               <Heading level={3}>Findings</Heading>
               {review.findings.map((finding) => (
                 <FindingRemediation key={finding.id} finding={finding} access={access} linked={item}
                   onSaved={onSaved} onAccessChange={onAccessChange} />
               ))}
-            </VStack>
+            </ContentStack>
           )}
-        </VStack>
+        </ContentStack>
       )} />
   );
 }
@@ -314,8 +317,9 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
  * the register's server takes no other, and a value that got into the data some other way is not a page to open.
  * Narrow, every link has a full touch height, so the links stack one to a line instead of wrapping with a wide gap.
  */
-function VendorLinks({ vendor, narrow }: { vendor: Vendor; narrow: boolean }) {
+function VendorLinks({ vendor }: { vendor: Vendor }) {
   const id = useId();
+  const narrow = useIsNarrow();
   const links = [
     ["Website", vendor.website],
     ["Trust page", vendor.trustPageUrl],
@@ -328,50 +332,54 @@ function VendorLinks({ vendor, narrow }: { vendor: Vendor; narrow: boolean }) {
     <Region title="Links" headingId={id}>
       {items.length === 0
         ? <Text color="secondary">None recorded</Text>
-        : narrow ? <VStack gap={0} align="start">{items}</VStack> : <HStack gap={4} wrap="wrap">{items}</HStack>}
+        : narrow ? <TightStack>{items}</TightStack> : <InlineRow>{items}</InlineRow>}
     </Region>
   );
 }
 
 function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
-  // Narrow, a label beside its value leaves the value too little room: the label goes above it.
-  const narrow = useIsNarrow();
   const answers = tiering.questions.map((question) => {
     const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
-    return { question: question.text, answer: answer?.label ?? "Not answered" };
+    return { label: question.text, value: answer?.label ?? "Not answered" };
   });
+  const items: FactItem[] = [
+    { label: "Data shared", value: dataSharedLabels[vendor.dataShared] },
+    { label: "Processing role", value: processingRoleLabels[vendor.processingRole] },
+    { label: "Country", value: vendor.country },
+    { label: "Legal entity", value: vendor.legalEntity ?? "Not recorded" },
+    {
+      label: "Contract",
+      value: vendor.contractReference && vendor.contractSignedOn
+        ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
+        : "No contract recorded",
+    },
+    {
+      label: "Data processing agreement",
+      value: vendor.dpaReference && vendor.dpaSignedOn
+        ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
+        : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded",
+    },
+    ...answers,
+    {
+      label: "Approval",
+      value: vendor.approvedOn && vendor.approvedBy ? (
+        <TightStack>
+          <Person person={vendor.approvedBy} secondary="Approver" inline />
+          <Text>Approved <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
+        </TightStack>
+      ) : "Not approved yet",
+    },
+    ...(vendor.endedOn && vendor.dataDisposition
+      ? [{
+        label: "Offboarding",
+        value: <>Ended <DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</>,
+      }]
+      : []),
+  ];
   return (
-    <VStack gap={8}>
-      <MetadataList label={narrow ? { position: "top" } : undefined}>
-        <MetadataListItem label="Data shared">{dataSharedLabels[vendor.dataShared]}</MetadataListItem>
-        <MetadataListItem label="Processing role">{processingRoleLabels[vendor.processingRole]}</MetadataListItem>
-        <MetadataListItem label="Country">{vendor.country}</MetadataListItem>
-        <MetadataListItem label="Legal entity">{vendor.legalEntity ?? "Not recorded"}</MetadataListItem>
-        <MetadataListItem label="Contract">
-          {vendor.contractReference && vendor.contractSignedOn
-            ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></> : "No contract recorded"}
-        </MetadataListItem>
-        <MetadataListItem label="Data processing agreement">
-          {vendor.dpaReference && vendor.dpaSignedOn
-            ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
-            : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded"}
-        </MetadataListItem>
-        {answers.map((item) => <MetadataListItem key={item.question} label={item.question}>{item.answer}</MetadataListItem>)}
-        <MetadataListItem label="Approval">
-          {vendor.approvedOn && vendor.approvedBy ? (
-            <VStack gap={1}>
-              <Person person={vendor.approvedBy} secondary="Approver" inline />
-              <Text>Approved <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
-            </VStack>
-          ) : "Not approved yet"}
-        </MetadataListItem>
-        {vendor.endedOn && vendor.dataDisposition && (
-          <MetadataListItem label="Offboarding">
-            Ended <DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}
-          </MetadataListItem>
-        )}
-      </MetadataList>
-      <VendorLinks vendor={vendor} narrow={narrow} />
-    </VStack>
+    <>
+      <Facts placement="page" items={items} />
+      <VendorLinks vendor={vendor} />
+    </>
   );
 }

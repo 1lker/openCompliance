@@ -1,21 +1,17 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
-import type { RemediationCheckRef } from "./types";
-import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
+import { ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CoverageText } from "../ui/status/CoverageText";
+import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
 import { RemediationStatusText, RemediationTimeline } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
+import type { RemediationCheckRef } from "./types";
 import { useCheckRemediation } from "./useCheckRemediation";
-import "./remediation.css";
 
 export interface EvidenceRemediationWorkflowProps {
   check: Check;
@@ -64,13 +60,13 @@ export function EvidenceRemediationWorkflow({
   } = useCheckRemediation({ check, checks, access, onAccessChange });
 
   return (
-    <VStack as="section" gap={4} className="remediation-section" aria-labelledby="remediation-heading">
+    <ContentStack as="section" aria-labelledby="remediation-heading">
       <Divider />
 
-      <VStack gap={1}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+      <TightStack>
+        <InlineRow justify="between">
           <Heading level={3} id="remediation-heading">Remediation</Heading>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+          <InlineRow>
             {isOperator && isRemediationIncomplete && (
               <CoverageText coverage="history_incomplete" />
             )}
@@ -85,52 +81,39 @@ export function EvidenceRemediationWorkflow({
                 label="Refresh"
                 variant="ghost"
                 size="sm"
-                className="remediation-action-button"
                 isLoading={reloading}
                 isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
                 onClick={reload}
               />
             )}
             {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
-          </HStack>
-        </HStack>
+          </InlineRow>
+        </InlineRow>
         <Text as="p" type="supporting" color="secondary">
           Track corrective ownership and later passing scheduled runs while preserving the recorded Failed outcome.
         </Text>
-      </VStack>
+      </TightStack>
 
       {!isOperator ? (
-        <Card variant="muted" padding={4} className="remediation-card">
-          <VStack gap={2}>
-            <Text type="label" weight="semibold">Operator-managed remediation</Text>
-            <Text as="p" type="supporting" color="secondary">
-              Remediation assignment and proof verification are managed by workspace operators. The recorded Failed outcome and observations above remain preserved for independent review.
-            </Text>
-          </VStack>
-        </Card>
+        <TightStack>
+          <Text type="label" weight="semibold">Operator-managed remediation</Text>
+          <Text as="p" type="supporting" color="secondary">
+            Remediation assignment and proof verification are managed by workspace operators. The recorded Failed outcome and observations above remain preserved for independent review.
+          </Text>
+        </TightStack>
       ) : (
         <>
           {state.kind === "loading" && (
-            <>
-              <VisuallyHidden role="status">Loading remediation workflow</VisuallyHidden>
-              <Card padding={4} className="remediation-card" aria-busy="true">
-                <VStack gap={3} aria-hidden="true">
-                  <Skeleton width="30%" height="var(--spacing-5)" />
-                  <Skeleton width="80%" height="var(--spacing-8)" />
-                </VStack>
-              </Card>
-            </>
+            <RegionSkeleton label="Loading remediation workflow" rows={2} />
           )}
 
           {state.kind === "unavailable" && (
-            <Card variant="muted" padding={4} className="remediation-card">
-              <VStack gap={2}>
-                <Text type="label" weight="semibold">Remediation tracking unavailable</Text>
-                <Text as="p" type="supporting" color="secondary">
-                  GitHub remediation tracking is unavailable in this workspace mode. The recorded check outcome and observations remain preserved above.
-                </Text>
-              </VStack>
-            </Card>
+            <TightStack>
+              <Text type="label" weight="semibold">Remediation tracking unavailable</Text>
+              <Text as="p" type="supporting" color="secondary">
+                GitHub remediation tracking is unavailable in this workspace mode. The recorded check outcome and observations remain preserved above.
+              </Text>
+            </TightStack>
           )}
 
           {state.kind === "error" && (
@@ -147,7 +130,6 @@ export function EvidenceRemediationWorkflow({
                 <Button
                   label="Retry"
                   variant="secondary"
-                  className="remediation-action-button"
                   onClick={reload}
                 />
               }
@@ -172,7 +154,6 @@ export function EvidenceRemediationWorkflow({
                 <Button
                   label="Search older pages"
                   variant="secondary"
-                  className="remediation-action-button"
                   isLoading={loadingOlderRemediations}
                   isDisabled={evidenceSubBusy}
                   onClick={() => void continueRemediationSearch()}
@@ -190,7 +171,6 @@ export function EvidenceRemediationWorkflow({
                 <Button
                   label="Load older runs"
                   variant="secondary"
-                  className="remediation-action-button"
                   isLoading={loadingOlderRuns}
                   isDisabled={evidenceSubBusy}
                   onClick={() => void fetchCheckScheduleRuns("older")}
@@ -200,29 +180,25 @@ export function EvidenceRemediationWorkflow({
           )}
 
           {isUnconfirmedNonScheduled && (
-            <Card variant="muted" padding={4} className="remediation-card">
-              <VStack gap={2}>
-                <Text type="label" weight="semibold">Scheduled run status not confirmed</Text>
-                <Text as="p" type="supporting" color="secondary">
-                  Latest scheduled GitHub runs could not be confirmed because the refresh failed. Previously loaded run results may be out of date; refresh to verify whether a scheduled run exists for this check.
-                </Text>
-              </VStack>
-            </Card>
+            <TightStack>
+              <Text type="label" weight="semibold">Scheduled run status not confirmed</Text>
+              <Text as="p" type="supporting" color="secondary">
+                Latest scheduled GitHub runs could not be confirmed because the refresh failed. Previously loaded run results may be out of date; refresh to verify whether a scheduled run exists for this check.
+              </Text>
+            </TightStack>
           )}
 
           {isConfirmedNonScheduled && (
-            <Card variant="muted" padding={4} className="remediation-card">
-              <VStack gap={2}>
-                <Text type="label" weight="semibold">Not linked to a scheduled GitHub run</Text>
-                <Text as="p" type="supporting" color="secondary">
-                  Remediation tasks are linked to failed scheduled GitHub runs. Run a scheduled check to assign remediation ownership and attach later passing proof.
-                </Text>
-              </VStack>
-            </Card>
+            <TightStack>
+              <Text type="label" weight="semibold">Not linked to a scheduled GitHub run</Text>
+              <Text as="p" type="supporting" color="secondary">
+                Remediation tasks are linked to failed scheduled GitHub runs. Run a scheduled check to assign remediation ownership and attach later passing proof.
+              </Text>
+            </TightStack>
           )}
 
           {canRenderPanels && ready && (
-            <VStack gap={4}>
+            <ContentStack>
               <RemediationOwnerPanel
                 task={task}
                 access={access}
@@ -264,11 +240,11 @@ export function EvidenceRemediationWorkflow({
                 task={task}
                 failureDetail={check.observations[0]?.detail ?? check.description}
               />
-            </VStack>
+            </ContentStack>
           )}
         </>
       )}
-    </VStack>
+    </ContentStack>
   );
 }
 

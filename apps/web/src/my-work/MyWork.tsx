@@ -1,11 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, Table } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
@@ -14,12 +12,20 @@ import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
+import {
+  Actions,
+  InlineRow,
+  ItemLines,
+  Page,
+  Region,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
-import { Region } from "../ui/Region";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import {
@@ -34,9 +40,7 @@ import {
   type WorkItem,
   type WorkKind,
 } from "./transport";
-import { useIsNarrow } from "./useIsNarrow";
 import { useMyWork, workTitleId, type MoreStatus } from "./useMyWork";
-import "./my-work.css";
 
 export const kindLabels: Record<WorkKind, string> = {
   control_review: "Control review",
@@ -129,10 +133,10 @@ function actionLabel(item: WorkItem, access: WorkspaceAccess): string {
 /** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
 function CheckWhy({ item }: { item: WorkItem }) {
   return (
-    <HStack gap={1.5} vAlign="center" wrap="wrap">
+    <InlineRow>
       <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
-      <Text type="body" color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>
-    </HStack>
+      <Text color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>
+    </InlineRow>
   );
 }
 
@@ -211,13 +215,18 @@ function ItemTitle({ item, access, onOpen, asLink }: {
 }) {
   const title = rowTitle(item);
   const label = asLink ? (
-    <Link href={workRowHref(item, item.group, access)} id={workTitleId(item.rowKey)} className="my-work-title"
-      onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{title}</Link>
+    <Link
+      href={workRowHref(item, item.group, access)}
+      id={workTitleId(item.rowKey)}
+      onClick={opensInPlace(item, access) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}
+    >
+      {title}
+    </Link>
   ) : (
-    <Text type="body" id={workTitleTextId(item.rowKey)} className="my-work-title">{title}</Text>
+    <Text id={workTitleTextId(item.rowKey)}>{title}</Text>
   );
   return (
-    <VStack gap={0.5} className="my-work-item">
+    <ItemLines>
       {item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{label}</Mark> : label}
       <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
       {item.detail && !isGroupedRow(item) && (
@@ -225,14 +234,13 @@ function ItemTitle({ item, access, onOpen, asLink }: {
           {checkSubjectText({ repository: item.detail, selfReported: item.selfReported })}
         </Text>
       )}
-    </VStack>
+    </ItemLines>
   );
 }
 
-function ActionButton({ item, access, width, onOpen, id, describedBy }: {
+function ActionButton({ item, access, onOpen, id, describedBy }: {
   item: QueueRow;
   access: WorkspaceAccess;
-  width?: string;
   onOpen: OpenItem;
   id?: string;
   /** The row's title, when the button is the row's only control and its label alone does not name the record. */
@@ -248,8 +256,6 @@ function ActionButton({ item, access, width, onOpen, id, describedBy }: {
       onClick={inPlace ? () => onOpen(item) : undefined}
       variant="secondary"
       size="sm"
-      width={width}
-      className="my-work-action"
     />
   );
 }
@@ -266,49 +272,57 @@ export function WorkTable({ rows, headingId, asOf, access, onOpen, showWhy = tru
   onOpen: OpenItem;
   showWhy?: boolean;
 }) {
-  const narrow = useIsNarrow();
+  const columns: TableColumn<QueueRow>[] = [
+    {
+      key: "item",
+      header: "Item",
+      width: proportional(2, { minWidth: 200 }),
+      renderCell: (item: QueueRow) => <ItemTitle item={item} access={access} onOpen={onOpen} asLink />,
+    },
+    ...(showWhy ? [{
+      key: "why",
+      header: "Why",
+      width: proportional(1.4, { minWidth: 200 }),
+      renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} />,
+    }] : []),
+    {
+      key: "action",
+      header: "Action",
+      width: pixel(168),
+      align: "end" as const,
+      renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
+    },
+  ];
+  const narrowColumns: TableColumn<QueueRow>[] = [
+    {
+      key: "item",
+      header: "Item",
+      width: proportional(1),
+      renderCell: (item: QueueRow) => (
+        <TightStack>
+          <ItemTitle item={item} access={access} onOpen={onOpen} asLink={false} />
+          {showWhy && <Why item={item} asOf={asOf} />}
+          <Actions stretchBelow="narrow">
+            <ActionButton
+              item={item}
+              access={access}
+              onOpen={onOpen}
+              id={workTitleId(item.rowKey)}
+              describedBy={workTitleTextId(item.rowKey)}
+            />
+          </Actions>
+        </TightStack>
+      ),
+    },
+  ];
   return (
-    <Table
+    <RegisterTable
+      kind="records"
       aria-labelledby={headingId}
       data={rows}
       idKey="rowKey"
-      density="balanced"
-      className="my-work-table"
-      columns={narrow ? [
-        {
-          key: "item",
-          header: "Item",
-          width: proportional(1),
-          renderCell: (item: QueueRow) => (
-            <VStack gap={1.5}>
-              <ItemTitle item={item} access={access} onOpen={onOpen} asLink={false} />
-              {showWhy && <Why item={item} asOf={asOf} />}
-              <ActionButton item={item} access={access} width="100%" onOpen={onOpen} id={workTitleId(item.rowKey)}
-                describedBy={workTitleTextId(item.rowKey)} />
-            </VStack>
-          ),
-        },
-      ] : [
-        {
-          key: "item",
-          header: "Item",
-          width: proportional(2, { minWidth: 200 }),
-          renderCell: (item: QueueRow) => <ItemTitle item={item} access={access} onOpen={onOpen} asLink />,
-        },
-        ...(showWhy ? [{
-          key: "why",
-          header: "Why",
-          width: proportional(1.4, { minWidth: 200 }),
-          renderCell: (item: QueueRow) => <Why item={item} asOf={asOf} />,
-        }] : []),
-        {
-          key: "action",
-          header: "Action",
-          width: pixel(168),
-          align: "end" as const,
-          renderCell: (item: QueueRow) => <ActionButton item={item} access={access} onOpen={onOpen} />,
-        },
-      ]}
+      columns={columns}
+      narrowColumns={narrowColumns}
     />
   );
 }
@@ -384,7 +398,6 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, access, more, on
     <Region
       title={groupTitles[groupKey]}
       headingId={headingId}
-      className="my-work-group"
       meta={group.items.length < group.total
         ? `Showing ${group.items.length} of ${group.total}`
         : `${group.total} ${group.total === 1 ? "item" : "items"}`}
@@ -430,16 +443,22 @@ export default function MyWork({
   const open = useCallback((item: WorkItem) => { toast.clearFailures(); setOpened(item); }, [toast]);
 
   if (status === "unavailable") {
-    return <Banner status="warning" role="alert" title="My work is not available in this workspace" />;
+    return (
+      <Page type="overview">
+        <Banner status="warning" role="alert" title="My work is not available in this workspace" />
+      </Page>
+    );
   }
   if (!data) {
     return status === "error" ? (
-      <Banner
-        status="error"
-        role="alert"
-        title="Could not load your work"
-        endContent={<Button label="Retry" onClick={retry} />}
-      />
+      <Page type="overview">
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load your work"
+          endContent={<Button label="Retry" onClick={retry} />}
+        />
+      </Page>
     ) : (
       <WorkspacePending view="my-work" />
     );
@@ -447,17 +466,51 @@ export default function MyWork({
 
   const total = workTotal(data.groups);
   const nextStep = emptyNextSteps[access.role];
-  return (
-    <VStack gap={5} className="my-work">
-      {status === "error" && loadedAt && (
-        <Banner
-          status="warning"
-          role="status"
-          title="Your work could not be refreshed"
-          description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
-          endContent={<Button label="Retry" onClick={retry} />}
+  const refreshBanner = status === "error" && loadedAt ? (
+    <Banner
+      status="warning"
+      role="status"
+      title="Your work could not be refreshed"
+      description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
+      endContent={<Button label="Retry" onClick={retry} />}
+    />
+  ) : null;
+  const summaryLine = total > 0 ? (
+    <Text type="supporting" color="secondary" hasTabularNumbers>
+      {total} {total === 1 ? "item" : "items"} · As of <DateText value={data.asOf} withTime />
+    </Text>
+  ) : null;
+  const notice = refreshBanner || summaryLine ? (
+    <>
+      {refreshBanner}
+      {summaryLine}
+    </>
+  ) : undefined;
+  const overlays = (
+    <>
+      {opened?.kind === "remediation_task" && (
+        <RemediationTaskDrawer
+          access={access}
+          taskId={opened.id}
+          onClose={() => setOpened(undefined)}
+          onAccessError={onAccessError}
+          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }}
         />
       )}
+      {opened?.kind === "evidence_request" && opened.parentId && (
+        <RequestSubmissionDrawer
+          access={access}
+          controlId={opened.parentId}
+          requestId={opened.id}
+          onClose={() => setOpened(undefined)}
+          onAccessError={onAccessError}
+          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }}
+        />
+      )}
+    </>
+  );
+  return (
+    <Page type="overview" notice={notice} overlays={overlays}>
       {total === 0 ? (
         <EmptyState
           title="Nothing is assigned to you"
@@ -466,36 +519,22 @@ export default function MyWork({
           actions={nextStep && <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link>}
         />
       ) : (
-        <>
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            {total} {total === 1 ? "item" : "items"} · As of <DateText value={data.asOf} withTime />
-          </Text>
-          {workGroupKeys
-            .filter((key) => data.groups[key].total > 0)
-            .map((key) => (
-              <WorkGroupSection
-                key={key}
-                groupKey={key}
-                group={data.groups[key]}
-                dueSoonDays={data.dueSoonDays}
-                asOf={data.asOf}
-                access={access}
-                more={more[key]}
-                onMore={loadMore}
-                onOpen={open}
-              />
-            ))}
-        </>
+        workGroupKeys
+          .filter((key) => data.groups[key].total > 0)
+          .map((key) => (
+            <WorkGroupSection
+              key={key}
+              groupKey={key}
+              group={data.groups[key]}
+              dueSoonDays={data.dueSoonDays}
+              asOf={data.asOf}
+              access={access}
+              more={more[key]}
+              onMore={loadMore}
+              onOpen={open}
+            />
+          ))
       )}
-      {opened?.kind === "remediation_task" && (
-        <RemediationTaskDrawer access={access} taskId={opened.id} onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onFixed={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
-      )}
-      {opened?.kind === "evidence_request" && opened.parentId && (
-        <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
-          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
-          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
-      )}
-    </VStack>
+    </Page>
   );
 }

@@ -3,15 +3,11 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
@@ -21,10 +17,9 @@ import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
+import { Actions, Facts, Page, PageHeaderMenu, Region, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from "./EvidenceRequestFacts";
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
@@ -64,74 +59,51 @@ function validateControlRevisions(revisions: Control[], nextBefore: string | nul
   return latest;
 }
 
-function RequestSkeleton() {
-  return (
-    <VStack gap={4} role="status" aria-busy="true" aria-label="Loading evidence request">
-      <VStack gap={2}>
-        <Skeleton width="40%" height="var(--spacing-7)" />
-        <Skeleton width="70%" height="var(--spacing-4)" />
-      </VStack>
-      <Panel>
-        <VStack gap={3}>
-          <Skeleton width="100%" height="var(--spacing-10)" />
-        </VStack>
-      </Panel>
-    </VStack>
-  );
-}
-
 /** The request's header facts strip (DESIGN.md pattern 1): at most five facts, stacked on narrow screens. */
 function RequestFacts({ control, request }: { control: Control; request: EvidenceRequest }) {
-  const stacked = useIsNarrow();
   const controlChanged = control.revision !== request.controlRevision || control.title !== request.controlTitle;
   return (
-    <Panel>
-      <MetadataList
-        orientation={stacked ? "vertical" : "horizontal"}
-        columns={stacked ? undefined : "multi"}
-        label={stacked ? { position: "top" } : undefined}
-      >
-        <MetadataListItem label="Status">
-          <EvidenceRequestStatus request={request} />
-        </MetadataListItem>
-        <MetadataListItem label="Control">
-          <VStack gap={0.5}>
-            <Text type="body">
-              {controlChanged
-                ? `${request.controlTitle} · Revision ${request.controlRevision}`
-                : <><Link href={controlHref(control.id)} hasUnderline>{request.controlTitle}</Link> · Revision {request.controlRevision}</>}
+    <Facts aria-label="Evidence request facts">
+      <MetadataListItem label="Status">
+        <EvidenceRequestStatus request={request} />
+      </MetadataListItem>
+      <MetadataListItem label="Control">
+        <TightStack>
+          <Text>
+            {controlChanged
+              ? `${request.controlTitle} · Revision ${request.controlRevision}`
+              : <><Link href={controlHref(control.id)} hasUnderline>{request.controlTitle}</Link> · Revision {request.controlRevision}</>}
+          </Text>
+          {controlChanged && (
+            <Text type="supporting" color="secondary">
+              Current control · <Link href={controlHref(control.id)} hasUnderline>{control.title}</Link> · Revision {control.revision}
             </Text>
-            {controlChanged && (
+          )}
+        </TightStack>
+      </MetadataListItem>
+      <MetadataListItem label="Assignee">
+        <MemberPerson person={request.assignee} operator={request.assigneeActive} inline />
+      </MetadataListItem>
+      <MetadataListItem label="Requested">
+        {request.requestedBy ? (
+          <Person person={request.requestedBy} secondary={<DateText value={request.requestedAt} withTime />} inline />
+        ) : (
+          <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
+        )}
+      </MetadataListItem>
+      {request.period && (
+        <MetadataListItem label="Period">
+          <TightStack>
+            <Text><DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
+            {request.period.reassignedFromMemberId && (
               <Text type="supporting" color="secondary">
-                Current control · <Link href={controlHref(control.id)} hasUnderline>{control.title}</Link> · Revision {control.revision}
+                Asked of the control owner because the named assignee is no longer an active operator.
               </Text>
             )}
-          </VStack>
+          </TightStack>
         </MetadataListItem>
-        <MetadataListItem label="Assignee">
-          <MemberPerson person={request.assignee} operator={request.assigneeActive} inline />
-        </MetadataListItem>
-        <MetadataListItem label="Requested">
-          {request.requestedBy ? (
-            <Person person={request.requestedBy} secondary={<DateText value={request.requestedAt} withTime />} inline />
-          ) : (
-            <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
-          )}
-        </MetadataListItem>
-        {request.period && (
-          <MetadataListItem label="Period">
-            <VStack gap={0.5}>
-              <Text type="body"><DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
-              {request.period.reassignedFromMemberId && (
-                <Text type="supporting" color="secondary">
-                  Asked of the control owner because the named assignee is no longer an active operator.
-                </Text>
-              )}
-            </VStack>
-          </MetadataListItem>
-        )}
-      </MetadataList>
-    </Panel>
+      )}
+    </Facts>
   );
 }
 
@@ -478,21 +450,19 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
 
   if (!focus || status === "unavailable") {
     return (
-      <VStack gap={4}>
-        {crumbs}
+      <Page type="record" title="Controls" breadcrumbs={crumbs}>
         <Banner
           status="warning"
           role="alert"
           title={<Heading level={2}>Evidence request unavailable.</Heading>}
           description="This evidence request could not be found in the current workspace."
         />
-      </VStack>
+      </Page>
     );
   }
   if (status === "error") {
     return (
-      <VStack gap={4}>
-        {crumbs}
+      <Page type="record" title="Controls" breadcrumbs={crumbs}>
         <Banner
           status="error"
           role="alert"
@@ -500,15 +470,14 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           description="Try again."
           endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((current) => current + 1)} />}
         />
-      </VStack>
+      </Page>
     );
   }
   if (!ready) {
     return (
-      <VStack gap={4}>
-        {crumbs}
-        <RequestSkeleton />
-      </VStack>
+      <Page type="record" title="Controls" breadcrumbs={crumbs}>
+        <PageSkeleton kind="record" label="Loading evidence request" />
+      </Page>
     );
   }
 
@@ -532,68 +501,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   ) : undefined;
   const hasRelated = Boolean(request.review?.followUpRequestId || request.followsUpOn);
 
-  return (
-    <VStack as="section" aria-label="Evidence request" gap={4}>
-      {crumbs}
-      <PageHeader
-        title="Evidence request"
-        description={request.prompt}
-        headingRef={heading}
-        primaryAction={primaryAction}
-        secondaryActions={menuItems.length > 0 ? (
-          <PageHeaderMenu label="More evidence request actions" isDisabled={Boolean(action) || busy} items={menuItems} />
-        ) : undefined}
-      />
-      {reviewLoadFailed && action?.kind === "review" && (
-        <Banner
-          status="error"
-          role="alert"
-          title={<Heading level={2}>{error}</Heading>}
-          endContent={(
-            <HStack gap={2} wrap="wrap">
-              <Button label="Retry" variant="secondary" onClick={() => loadReview(action.source, reviewNeedsRefresh)} />
-              <Button label="Cancel review" variant="ghost" onClick={close} />
-            </HStack>
-          )}
-        />
-      )}
-      <RequestFacts control={control} request={request} />
-      {request.submission && (
-        <Region title="Submission" level={2}>
-          <Panel>
-            <VStack gap={2}>
-              <Heading level={3}>{request.submission.evidence.title}</Heading>
-              <SubmittedBy submission={request.submission} />
-              <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-                canDownload={access.role === "operator"} />
-            </VStack>
-          </Panel>
-        </Region>
-      )}
-      {request.review && (
-        <Region title="Internal review" level={2}>
-          <Panel>
-            <ReviewFacts review={request.review} />
-          </Panel>
-        </Region>
-      )}
-      {hasRelated && (
-        <Region title="Related requests" level={2}>
-          <HStack gap={3} wrap="wrap">
-            {request.review?.followUpRequestId && (
-              <Link href={evidenceRequestHref(request.controlId, request.review.followUpRequestId)} hasUnderline>
-                Open follow-up request
-              </Link>
-            )}
-            {request.followsUpOn && (
-              <Link href={evidenceRequestHref(request.controlId, request.followsUpOn.requestId)} hasUnderline>
-                Open parent request
-              </Link>
-            )}
-          </HStack>
-        </Region>
-      )}
-      <RequestHistory request={request} canDownload={access.role === "operator"} level={2} />
+  const overlays = (
+    <>
       {canSubmit && action?.kind === "submit" && (
         <ControlEvidenceSubmission access={access} request={request} busy={busy} error={error} onCancel={close}
           onConfirm={(choice) => saveSubmission(request, choice)} onScopeError={rejectReadScope} />
@@ -606,6 +515,68 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         <EvidenceRequestReviewForm access={access} request={reviewSubject} busy={busy} error={error} onCancel={close}
           onConfirm={saveReview} onAuthFailure={onAuthFailure} />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title="Evidence request"
+      description={request.prompt}
+      headingRef={heading}
+      primaryAction={primaryAction}
+      secondaryActions={menuItems.length > 0 ? (
+        <PageHeaderMenu label="More evidence request actions" isDisabled={Boolean(action) || busy} items={menuItems} />
+      ) : undefined}
+      notice={reviewLoadFailed && action?.kind === "review" ? (
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>{error}</Heading>}
+          endContent={(
+            <Actions>
+              <Button label="Retry" variant="secondary" onClick={() => loadReview(action.source, reviewNeedsRefresh)} />
+              <Button label="Cancel review" variant="ghost" onClick={close} />
+            </Actions>
+          )}
+        />
+      ) : undefined}
+      facts={<RequestFacts control={control} request={request} />}
+      overlays={overlays}
+    >
+      {request.submission && (
+        <Region title="Submission" level={2}>
+          <TightStack>
+            <Heading level={3}>{request.submission.evidence.title}</Heading>
+            <SubmittedBy submission={request.submission} />
+            <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
+              canDownload={access.role === "operator"} />
+          </TightStack>
+        </Region>
+      )}
+      {request.review && (
+        <Region title="Internal review" level={2}>
+          <ReviewFacts review={request.review} />
+        </Region>
+      )}
+      {hasRelated && (
+        <Region title="Related requests" level={2}>
+          <Actions>
+            {request.review?.followUpRequestId && (
+              <Link href={evidenceRequestHref(request.controlId, request.review.followUpRequestId)} hasUnderline>
+                Open follow-up request
+              </Link>
+            )}
+            {request.followsUpOn && (
+              <Link href={evidenceRequestHref(request.controlId, request.followsUpOn.requestId)} hasUnderline>
+                Open parent request
+              </Link>
+            )}
+          </Actions>
+        </Region>
+      )}
+      <RequestHistory request={request} canDownload={access.role === "operator"} level={2} />
+    </Page>
   );
 }

@@ -22,7 +22,7 @@
   background-color: var(--oc-canvas-bg);
 }
 
-.signed-workspace .evidence-topbar {
+.signed-workspace .workspace-compact-topbar {
   inline-size: 100%;
   margin-inline: 0;
   flex-wrap: wrap;
@@ -33,7 +33,7 @@
   border-block-end: 1px solid var(--color-border);
 }
 
-.signed-workspace .evidence-topbar > *,
+.signed-workspace .workspace-compact-topbar > *,
 .workspace-top-actions {
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -161,20 +161,6 @@
   overflow-wrap: anywhere;
 }
 
-.evidence-export-action {
-  align-items: flex-end;
-  max-inline-size: 100%;
-}
-
-.evidence-export-buttons {
-  justify-content: flex-end;
-  max-inline-size: 100%;
-}
-
-.workspace-action-error {
-  color: var(--color-text-error);
-}
-
 @media (pointer: coarse), (width < 64rem) {
   .workspace-sidebar-link,
   .workspace-public-dock-action,
@@ -186,22 +172,5 @@
   .astryx-mobile-nav-drawer > div:first-child button {
     min-inline-size: var(--spacing-11);
     min-block-size: var(--spacing-11);
-  }
-}
-
-/* Where the page header stacks its actions, the downloads fill the row as every header action does. */
-@media (width < 64rem) {
-  .evidence-export-action {
-    align-items: stretch;
-  }
-
-  .evidence-export-buttons > button {
-    flex: 1 1 auto;
-  }
-}
-
-@media (width < 48rem) {
-  .signed-workspace .evidence-topbar {
-    padding-inline: var(--spacing-3);
   }
 }

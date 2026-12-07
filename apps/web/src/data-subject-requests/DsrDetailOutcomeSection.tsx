@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, Region } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
@@ -17,7 +16,6 @@ const DIGEST_LIKE = /^(sha256:|[0-9a-f]{32,})/i;
 export type DsrDetailOutcomeSectionProps = {
   request: DataSubjectRequestDetail;
   canManage: boolean;
-  narrow: boolean;
   showHeadingAction: boolean;
   onRecordResponse: () => void;
 };
@@ -29,7 +27,6 @@ export type DsrDetailOutcomeSectionProps = {
 export function DsrDetailOutcomeSection({
   request,
   canManage,
-  narrow,
   showHeadingAction,
   onRecordResponse,
 }: DsrDetailOutcomeSectionProps) {
@@ -50,7 +47,7 @@ export function DsrDetailOutcomeSection({
   ) : undefined;
 
   return (
-    <ActionRegion title="Outcome and response" meta={meta} actions={actions}>
+    <Region title="Outcome and response" meta={meta} actions={actions}>
       {!closed || !request.outcome ? (
         <EmptyState
           isCompact
@@ -68,12 +65,8 @@ export function DsrDetailOutcomeSection({
             : undefined}
         />
       ) : (
-        <VStack gap={4}>
-          <MetadataList
-            columns="multi"
-            orientation={narrow ? "vertical" : "horizontal"}
-            label={{ position: "top" }}
-          >
+        <ContentStack>
+          <Facts placement="page">
             <MetadataListItem label="Outcome">
               <DsrOutcomeText outcome={request.outcome} />
             </MetadataListItem>
@@ -100,10 +93,10 @@ export function DsrDetailOutcomeSection({
                 <Text color="secondary">None recorded</Text>
               )}
             </MetadataListItem>
-          </MetadataList>
+          </Facts>
 
           {request.outcome === "refused" && (request.refusalReason || request.refusalLegalBasis) && (
-            <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+            <Facts placement="peek">
               {request.refusalLegalBasis && (
                 <MetadataListItem label="Legal basis">
                   {request.refusalLegalBasis}
@@ -114,10 +107,10 @@ export function DsrDetailOutcomeSection({
                   <WrittenText>{request.refusalReason}</WrittenText>
                 </MetadataListItem>
               )}
-            </MetadataList>
+            </Facts>
           )}
-        </VStack>
+        </ContentStack>
       )}
-    </ActionRegion>
+    </Region>
   );
 }

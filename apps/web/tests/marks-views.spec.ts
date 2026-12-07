@@ -103,7 +103,7 @@ for (const mode of modes) {
     test("the starter controls drawer and its review mark each framework, and a name stays what the checkbox is called", async ({ page }) => {
       await mockStarterLibrary(page);
       await visit(page, mode, "/?view=frameworks");
-      await page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" }).click();
+      await page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).getByRole("button", { name: "Add starter controls" }).click();
       const drawer = page.getByRole("dialog", { name: "Add starter controls" });
       const frameworks = drawer.getByRole("group", { name: "Frameworks" });
       const nameOf = (scope: Locator, name: string) => scope.locator(".oc-mark-name").filter({ hasText: new RegExp(`^${name}$`) });

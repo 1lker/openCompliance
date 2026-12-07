@@ -11,13 +11,13 @@ const SEPARATORS = /(?<=[/.@_-])/;
  */
 export function BreakAtSeparators({ value }: { value: string }) {
   return (
-    <>
+    <span className="oc-break-at-separators">
       {value.split(SEPARATORS).map((part, index) => (
         <Fragment key={index}>
           {index > 0 && <wbr />}
           {part}
         </Fragment>
       ))}
-    </>
+    </span>
   );
 }

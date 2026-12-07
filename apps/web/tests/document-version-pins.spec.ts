@@ -224,7 +224,7 @@ test("the engagement picker names the token that uploaded a pinned version, and 
   await picker.getByRole("button", { name: "Browse documents" }).click();
   await picker.getByRole("combobox", { name: "Control" }).click();
   await page.getByRole("option", { name: control.title }).click();
-  const rows = picker.locator(".engagements-picker-row");
+  const rows = picker.getByRole("listitem");
   await expect(rows.filter({ hasText: "Key rotation receipts" })).toContainText(throughToken);
   const member = rows.filter({ hasText: pin.documentTitle });
   await expect(member).toBeVisible();
@@ -343,9 +343,9 @@ test("the create form selects a pinned version inside the period and sends it as
   await picker.getByRole("button", { name: "Browse documents" }).click();
   await picker.getByRole("combobox", { name: "Control" }).click();
   await page.getByRole("option", { name: control.title }).click();
-  const outside = picker.locator(".engagements-picker-row").filter({ hasText: "October access register" });
+  const outside = picker.getByRole("listitem").filter({ hasText: "October access register" });
   await expect(outside.getByRole("button", { name: "Select" })).toBeDisabled();
-  const inside = picker.locator(".engagements-picker-row").filter({ hasText: pin.documentTitle });
+  const inside = picker.getByRole("listitem").filter({ hasText: pin.documentTitle });
   await inside.getByRole("button", { name: "Select" }).click();
   await expect(picker.getByRole("group", { name: "Selected documents" }).or(picker.getByLabel("Selected documents"))).toContainText(pin.documentTitle);
   await form.getByRole("button", { name: "Create engagement", exact: true }).click();
@@ -459,7 +459,7 @@ test("the create form reaches controls and pinned documents beyond the first pag
   await page.getByRole("option", { name: older.title }).click();
   await picker.getByRole("button", { name: "Load older documents" }).click();
   await expect(picker.getByRole("button", { name: "Load older documents" })).toHaveCount(0);
-  const row = picker.locator(".engagements-picker-row").filter({ hasText: olderPin.documentTitle });
+  const row = picker.getByRole("listitem").filter({ hasText: olderPin.documentTitle });
   await row.getByRole("button", { name: "Select" }).click();
   await expect(picker.getByLabel("Selected documents")).toContainText(olderPin.documentTitle);
   expect(controlReads).toEqual(["", "12"]);
@@ -508,7 +508,7 @@ test("the operator adds a policy and a document to a released engagement, and bo
   await picker.getByRole("button", { name: "Browse documents" }).click();
   await picker.getByRole("combobox", { name: "Control" }).click();
   await page.getByRole("option", { name: control.title }).click();
-  await picker.locator(".engagements-picker-row").filter({ hasText: pin.documentTitle }).getByRole("button", { name: "Select" }).click();
+  await picker.getByRole("listitem").filter({ hasText: pin.documentTitle }).getByRole("button", { name: "Select" }).click();
   await submit.click();
   await expect(drawer).toHaveCount(0);
   expect(writes).toEqual([{
@@ -561,7 +561,7 @@ async function browseDocuments(page: Page) {
   await picker.getByRole("button", { name: "Browse documents" }).click();
   await picker.getByRole("combobox", { name: "Control" }).click();
   await page.getByRole("option", { name: control.title }).click();
-  return { drawer, picker, row: (title: string) => picker.locator(".engagements-picker-row").filter({ hasText: title }).getByRole("button") };
+  return { drawer, picker, row: (title: string) => picker.getByRole("listitem").filter({ hasText: title }).getByRole("button") };
 }
 
 test("on a point-in-time engagement the drawer offers a document dated before the as-of date", { tag: "@matrix" }, async ({ page }) => {

@@ -1,30 +1,36 @@
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
+import {
+  ContentStack,
+  Facts,
+  FilterBar,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  MachineText,
+  Page,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+} from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
 import {
@@ -80,47 +86,28 @@ type ActiveDrawer =
   | { kind: "breach"; incident: IncidentDetail }
   | { kind: "close"; incidentId: string; incident: IncidentDetail | null };
 
-const SKELETON_ROWS = [0, 1, 2, 3, 4] as const;
-
-function RegisterSkeleton() {
-  return (
-    <VStack gap={3} aria-busy="true" aria-label="Loading incidents">
-      <Skeleton width="100%" height="var(--spacing-12)" />
-      <VStack gap={2}>
-        {SKELETON_ROWS.map((row) => (
-          <Skeleton key={row} width="100%" height="var(--spacing-10)" />
-        ))}
-      </VStack>
-    </VStack>
-  );
-}
-
 /**
- * Real-incident summary strip built on the Astryx table-page facts pattern (no Panel frame).
+ * Real-incident summary strip built on the shared `Facts` pattern (no Panel frame).
  * Exercise records are strictly excluded from these totals per IAN-98 Acceptance #4.
  */
-function SummaryFacts({ summary, narrow }: { summary: IncidentRegisterSummary; narrow: boolean }) {
+function SummaryFacts({ summary }: { summary: IncidentRegisterSummary }) {
   return (
-    <MetadataList columns={narrow ? "single" : 4} orientation="vertical" label={{ position: "top" }}>
-      <MetadataListItem label="Incidents">
-        <Text hasTabularNumbers>{summary.totalIncidents}</Text>
-      </MetadataListItem>
-      <MetadataListItem label="Open">
-        <Text hasTabularNumbers>{summary.openIncidents}</Text>
-      </MetadataListItem>
-      <MetadataListItem label="Open breaches">
-        <Text hasTabularNumbers>{summary.openBreaches}</Text>
-      </MetadataListItem>
-      <MetadataListItem label="Past 72-hour deadline">
-        {summary.breachesPastDeadline > 0
-          ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
-          : <Text hasTabularNumbers>{summary.breachesPastDeadline}</Text>}
-      </MetadataListItem>
-    </MetadataList>
+    <Facts
+      placement="page"
+      items={[
+        { label: "Incidents", value: <Text hasTabularNumbers>{summary.totalIncidents}</Text> },
+        { label: "Open", value: <Text hasTabularNumbers>{summary.openIncidents}</Text> },
+        { label: "Open breaches", value: <Text hasTabularNumbers>{summary.openBreaches}</Text> },
+        {
+          label: "Past 72-hour deadline",
+          value: summary.breachesPastDeadline > 0
+            ? <StatusMark form="attention" label={String(summary.breachesPastDeadline)} />
+            : <Text hasTabularNumbers>{summary.breachesPastDeadline}</Text>,
+        },
+      ]}
+    />
   );
 }
-
-const WIDE_QUERY = "(width >= 64rem)";
 
 export default function IncidentsRegister({
   access,
@@ -134,8 +121,7 @@ export default function IncidentsRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseIncidentsRegisterRoute(search), [search]);
-  const narrow = useIsNarrow();
-  const belowWide = !useMediaQuery(WIDE_QUERY);
+  const belowWide = useIsCompact();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const { syncSavedIncident, syncAfterTimelineAppend } = useIncidentCacheSync(access);
@@ -298,7 +284,7 @@ export default function IncidentsRegister({
     const isPeeked = route.peekId === incident.id;
     const href = incidentPeekHref(route, incident.id);
     return (
-      <VStack gap={0.5}>
+      <ItemLines>
         <Link
           href={href}
           aria-current={isPeeked ? "true" : undefined}
@@ -310,103 +296,103 @@ export default function IncidentsRegister({
         >
           {incident.title}
         </Link>
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact><Text as="span" type="supporting" className="oc-machine-text">{incident.reference}</Text></Fact>
-          <Fact>{INCIDENT_KIND_LABELS[incident.kind]}</Fact>
-          {belowWide && <Fact>{severityLabel(incident.severity, page?.settings)}</Fact>}
-          {incident.isExercise && <Fact>Exercise</Fact>}
-        </Text>
-      </VStack>
+        <InlineFacts>
+          <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
+          <InlineFact>{INCIDENT_KIND_LABELS[incident.kind]}</InlineFact>
+          {belowWide && <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>}
+          {incident.isExercise && <InlineFact>Exercise</InlineFact>}
+        </InlineFacts>
+      </ItemLines>
     );
   };
 
-  const columns: TableColumn<IncidentSummary>[] = narrow
-    ? [{
-      key: "incident",
+  const narrowColumns: TableColumn<IncidentSummary>[] = [{
+    key: "incident",
+    header: "Incident",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (incident) => {
+      const detailHref = incidentDetailHref(incident.id, { from: returnQuery });
+      return (
+        <ItemLines>
+          <InlineRow justify="between" vAlign="start">
+            <Link href={detailHref}>{incident.title}</Link>
+            <MoreMenu
+              label={`More actions for ${incident.title}`}
+              alignment="end"
+              size="sm"
+              items={rowMenuItems(incident)}
+            />
+          </InlineRow>
+          <InlineRow>
+            <InlineFacts>
+              <InlineFact><MachineText as="span" type="supporting">{incident.reference}</MachineText></InlineFact>
+              <InlineFact>{severityLabel(incident.severity, page?.settings)}</InlineFact>
+              {incident.isExercise && <InlineFact>Exercise</InlineFact>}
+            </InlineFacts>
+            <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} inline />
+          </InlineRow>
+          <InlineRow>
+            <IncidentStateText state={incident.state} />
+            {isBreachKind(incident.kind) && <BreachClockText breach={incident.breach} />}
+          </InlineRow>
+        </ItemLines>
+      );
+    },
+  }];
+
+  const desktopColumns: TableColumn<IncidentSummary>[] = [
+    {
+      key: "title",
       header: "Incident",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (incident) => {
-        const detailHref = incidentDetailHref(incident.id, { from: returnQuery });
-        return (
-          <VStack gap={1}>
-            <HStack gap={2} justify="between" vAlign="start">
-              <Link href={detailHref}>{incident.title}</Link>
-              <MoreMenu
-                label={`More actions for ${incident.title}`}
-                alignment="end"
-                size="sm"
-                items={rowMenuItems(incident)}
-              />
-            </HStack>
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact><Text as="span" type="supporting" className="oc-machine-text">{incident.reference}</Text></Fact>
-                <Fact>{severityLabel(incident.severity, page?.settings)}</Fact>
-                {incident.isExercise && <Fact>Exercise</Fact>}
-              </Text>
-              <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} inline />
-            </HStack>
-            <HStack gap={3} wrap="wrap" vAlign="center">
-              <IncidentStateText state={incident.state} />
-              {isBreachKind(incident.kind) && <BreachClockText breach={incident.breach} />}
-            </HStack>
-          </VStack>
-        );
-      },
-    }]
-    : [
-      {
-        key: "title",
-        header: "Incident",
-        width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 0 }),
-        renderCell: titleCell,
-      },
-      {
-        key: "owner",
-        header: "Owner",
-        width: proportional(1.2, { minWidth: 0 }),
-        renderCell: (incident) => <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
-      },
-      {
-        key: "state",
-        header: "Status",
-        width: proportional(belowWide ? 1.35 : 1.05, { minWidth: 0 }),
-        renderCell: (incident) => <IncidentStateText state={incident.state} />,
-      },
-      ...(!belowWide
-        ? [{
-          key: "severity",
-          header: "Severity",
-          width: proportional(0.95, { minWidth: 0 }),
-          renderCell: (incident: IncidentSummary) => (
-            <IncidentSeverityText severity={incident.severity} settings={page?.settings} />
-          ),
-        }]
-        : []),
-      {
-        key: "clock",
-        header: "Notification clock",
-        width: proportional(1.9, { minWidth: 0 }),
-        renderCell: (incident) => (
-          isBreachKind(incident.kind)
-            ? <BreachClockText breach={incident.breach} />
-            : <Text color="secondary">Not a breach</Text>
+      width: proportional(belowWide ? 2.2 : 2.6, { minWidth: 0 }),
+      renderCell: titleCell,
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      width: proportional(1.2, { minWidth: 0 }),
+      renderCell: (incident) => <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
+    },
+    {
+      key: "state",
+      header: "Status",
+      width: proportional(belowWide ? 1.35 : 1.05, { minWidth: 0 }),
+      renderCell: (incident) => <IncidentStateText state={incident.state} />,
+    },
+    ...(!belowWide
+      ? [{
+        key: "severity",
+        header: "Severity",
+        width: proportional(0.95, { minWidth: 0 }),
+        renderCell: (incident: IncidentSummary) => (
+          <IncidentSeverityText severity={incident.severity} settings={page?.settings} />
         ),
-      },
-      {
-        key: "actions",
-        header: "",
-        width: proportional(0.4, { minWidth: 0 }),
-        renderCell: (incident) => (
-          <MoreMenu
-            label={`More actions for ${incident.title}`}
-            alignment="end"
-            size="sm"
-            items={rowMenuItems(incident)}
-          />
-        ),
-      },
-    ];
+      }]
+      : []),
+    {
+      key: "clock",
+      header: "Notification clock",
+      width: proportional(1.9, { minWidth: 0 }),
+      renderCell: (incident) => (
+        isBreachKind(incident.kind)
+          ? <BreachClockText breach={incident.breach} />
+          : <Text color="secondary">Not a breach</Text>
+      ),
+    },
+    {
+      key: "actions",
+      header: "",
+      width: proportional(0.4, { minWidth: 0 }),
+      renderCell: (incident) => (
+        <MoreMenu
+          label={`More actions for ${incident.title}`}
+          alignment="end"
+          size="sm"
+          items={rowMenuItems(incident)}
+        />
+      ),
+    },
+  ];
 
   const noun = route.mode === "exercises" ? "exercises" : "incidents";
   const currentPageNumber = route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
@@ -428,191 +414,19 @@ export default function IncidentsRegister({
 
   if (list.unavailable) {
     return (
-      <EmptyState
-        title="Incidents unavailable"
-        headingLevel={2}
-        description="Your workspace access changed while loading incidents."
-        actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-      />
+      <Page type="register">
+        <EmptyState
+          title="Incidents unavailable"
+          headingLevel={2}
+          description="Your workspace access changed while loading incidents."
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
     );
   }
 
-  return (
-    <VStack gap={6}>
-      {canManage && (
-        <PageHeaderActions>
-          <Button
-            id="record-incident"
-            label="Record incident"
-            variant="primary"
-            onClick={() => setDrawer({ kind: "create" })}
-          />
-          <PageHeaderMenu
-            label="More incident actions"
-            items={[
-              {
-                id: "settings",
-                label: "Incident settings",
-                onClick: () => setDrawer({ kind: "settings" }),
-              },
-            ]}
-          />
-        </PageHeaderActions>
-      )}
-
-      {page && (
-        <>
-          <SummaryFacts summary={page.summary} narrow={narrow} />
-          <Divider />
-        </>
-      )}
-
-      <Region
-        title={route.mode === "exercises" ? "Exercises" : "Recorded incidents"}
-        meta={countText}
-        description={route.mode === "exercises"
-          ? "Drills and tabletop exercises. Exercise records stay out of real incident totals."
-          : undefined}
-      >
-        <VStack gap={4}>
-          <HStack gap={3} wrap="wrap" vAlign="center">
-            <SegmentedControl
-              label="Record mode"
-              value={route.mode}
-              onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
-            >
-              <SegmentedControlItem value="incidents" label="Incidents" />
-              <SegmentedControlItem
-                value="exercises"
-                label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
-              />
-            </SegmentedControl>
-            <TextInput
-              label="Search incidents"
-              isLabelHidden
-              placeholder="Search incidents"
-              type="search"
-              startIcon="search"
-              hasClear
-              value={route.search}
-              onChange={(value) => updateFilters({ search: value })}
-            />
-            <MultiSelector
-              label="Kind"
-              isLabelHidden
-              placeholder="Any kind"
-              hasClear
-              value={route.kinds}
-              options={kindOptions}
-              onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
-            />
-            <MultiSelector
-              label="Severity"
-              isLabelHidden
-              placeholder="Any severity"
-              hasClear
-              value={route.severities}
-              options={severityOptions}
-              onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
-            />
-            <MultiSelector
-              label="Status"
-              isLabelHidden
-              placeholder="Any status"
-              hasClear
-              value={route.states}
-              options={stateOptions}
-              onChange={(values) => updateFilters({ states: values as IncidentState[] })}
-            />
-          </HStack>
-
-          {list.isError && (
-            <Banner
-              status={page ? "warning" : "error"}
-              role="alert"
-              title={page ? "Incidents could not be refreshed." : "Incidents could not be loaded."}
-              description={page
-                ? (list.loadedAt
-                  ? <>Showing results loaded at <DateText value={new Date(list.loadedAt).toISOString()} withTime />.</>
-                  : "Showing the last loaded list.")
-                : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
-            />
-          )}
-
-          {!page && list.isLoading ? (
-            <RegisterSkeleton />
-          ) : page && incidents.length > 0 ? (
-            <VStack gap={3} className="oc-whole-times">
-              <Table
-                aria-label={route.mode === "exercises" ? "Exercises" : "Incidents"}
-                aria-busy={list.isFetching}
-                data={incidents}
-                idKey="id"
-                columns={columns}
-                density="compact"
-                dividers="rows"
-                hasHover
-                verticalAlign="middle"
-              />
-              {(route.before !== null || page.nextBefore !== null) && (
-                <Pagination
-                  variant="none"
-                  label="Incident pages"
-                  page={currentPageNumber}
-                  hasMore={page.nextBefore !== null}
-                  isDisabled={list.isFetching}
-                  onChange={goToPage}
-                  getPageHref={pageHrefFor}
-                />
-              )}
-            </VStack>
-          ) : page && route.before !== null && page.total > 0 ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={`No ${noun} on this page`}
-              description="The list changed since this page was opened."
-              actions={
-                <Button
-                  label="Go to the first page"
-                  variant="secondary"
-                  onClick={() => updateRoute({ before: null }, { replace: true })}
-                />
-              }
-            />
-          ) : page && filtered ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={`No ${noun} match`}
-              description="Change or clear the filters to see more records."
-              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-            />
-          ) : page && (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={route.mode === "exercises" ? "No exercises recorded yet" : "No incidents recorded yet"}
-              description={route.mode === "exercises"
-                ? (canManage
-                  ? "Record an incident response drill as an exercise; drills never mix into real incident totals."
-                  : "Exercises shared through your audit engagements appear here.")
-                : (canManage
-                  ? "Record a security incident or personal data breach to track its timeline and deadlines."
-                  : "Incidents shared through your audit engagements appear here.")}
-              actions={canManage ? (
-                <Button
-                  label={route.mode === "exercises" ? "Record exercise" : "Record incident"}
-                  variant="secondary"
-                  onClick={() => setDrawer({ kind: "create" })}
-                />
-              ) : undefined}
-            />
-          )}
-        </VStack>
-      </Region>
-
+  const overlays = (
+    <>
       {/* DESIGN.md 1.6: two drawers are never visible at once — opening a form drawer hides the peek. */}
       <IncidentPeek
         isOpen={Boolean(route.peekId) && drawer === null}
@@ -745,11 +559,7 @@ export default function IncidentsRegister({
               endContent={<Button label="Retry" variant="secondary" onClick={detailQuery.retry} />}
             />
           ) : (
-            <VStack gap={3} aria-busy="true" aria-label="Loading incident">
-              <Skeleton width="65%" height="var(--spacing-5)" />
-              <Skeleton width="100%" height="var(--spacing-10)" />
-              <Skeleton width="100%" height="var(--spacing-10)" />
-            </VStack>
+            <PeekSkeleton label="Loading incident" />
           )}
         </InfoDrawer>
       )}
@@ -765,6 +575,177 @@ export default function IncidentsRegister({
           onAccessChange={onAccessChange}
         />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      primaryAction={canManage ? (
+        <Button
+          id="record-incident"
+          label="Record incident"
+          variant="primary"
+          onClick={() => setDrawer({ kind: "create" })}
+        />
+      ) : undefined}
+      secondaryActions={canManage ? (
+        <PageHeaderMenu
+          label="More incident actions"
+          items={[
+            {
+              id: "settings",
+              label: "Incident settings",
+              onClick: () => setDrawer({ kind: "settings" }),
+            },
+          ]}
+        />
+      ) : undefined}
+      facts={page ? <SummaryFacts summary={page.summary} /> : undefined}
+      overlays={overlays}
+    >
+      <Region
+        title={route.mode === "exercises" ? "Exercises" : "Recorded incidents"}
+        meta={countText}
+        description={route.mode === "exercises"
+          ? "Drills and tabletop exercises. Exercise records stay out of real incident totals."
+          : undefined}
+      >
+        <ContentStack>
+          <FilterBar label="Filter incidents">
+            <SegmentedControl
+              label="Record mode"
+              value={route.mode}
+              onChange={(value) => updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null })}
+            >
+              <SegmentedControlItem value="incidents" label="Incidents" />
+              <SegmentedControlItem
+                value="exercises"
+                label={page ? `Exercises (${page.summary.exerciseCount})` : "Exercises"}
+              />
+            </SegmentedControl>
+            <TextInput
+              label="Search incidents"
+              isLabelHidden
+              placeholder="Search incidents"
+              type="search"
+              startIcon="search"
+              hasClear
+              value={route.search}
+              onChange={(value) => updateFilters({ search: value })}
+            />
+            <MultiSelector
+              label="Kind"
+              isLabelHidden
+              placeholder="Any kind"
+              hasClear
+              value={route.kinds}
+              options={kindOptions}
+              onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
+            />
+            <MultiSelector
+              label="Severity"
+              isLabelHidden
+              placeholder="Any severity"
+              hasClear
+              value={route.severities}
+              options={severityOptions}
+              onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
+            />
+            <MultiSelector
+              label="Status"
+              isLabelHidden
+              placeholder="Any status"
+              hasClear
+              value={route.states}
+              options={stateOptions}
+              onChange={(values) => updateFilters({ states: values as IncidentState[] })}
+            />
+          </FilterBar>
+
+          {list.isError && (
+            <Banner
+              status={page ? "warning" : "error"}
+              role="alert"
+              title={page ? "Incidents could not be refreshed." : "Incidents could not be loaded."}
+              description={page
+                ? (list.loadedAt
+                  ? <>Showing results loaded at <DateText value={new Date(list.loadedAt).toISOString()} withTime />.</>
+                  : "Showing the last loaded list.")
+                : undefined}
+              endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+            />
+          )}
+
+          {!page && list.isLoading ? (
+            <RegionSkeleton label="Loading incidents" rows={5} />
+          ) : page && incidents.length > 0 ? (
+            <RegisterTable
+              kind="records"
+              aria-label={route.mode === "exercises" ? "Exercises" : "Incidents"}
+              aria-busy={list.isFetching}
+              data={incidents}
+              idKey="id"
+              columns={desktopColumns}
+              narrowColumns={narrowColumns}
+              verticalAlign="middle"
+              pagination={(route.before !== null || page.nextBefore !== null) ? (
+                <Pagination
+                  variant="none"
+                  label="Incident pages"
+                  page={currentPageNumber}
+                  hasMore={page.nextBefore !== null}
+                  isDisabled={list.isFetching}
+                  onChange={goToPage}
+                  getPageHref={pageHrefFor}
+                />
+              ) : undefined}
+            />
+          ) : page && route.before !== null && page.total > 0 ? (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title={`No ${noun} on this page`}
+              description="The list changed since this page was opened."
+              actions={
+                <Button
+                  label="Go to the first page"
+                  variant="secondary"
+                  onClick={() => updateRoute({ before: null }, { replace: true })}
+                />
+              }
+            />
+          ) : page && filtered ? (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title={`No ${noun} match`}
+              description="Change or clear the filters to see more records."
+              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            />
+          ) : page && (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title={route.mode === "exercises" ? "No exercises recorded yet" : "No incidents recorded yet"}
+              description={route.mode === "exercises"
+                ? (canManage
+                  ? "Record an incident response drill as an exercise; drills never mix into real incident totals."
+                  : "Exercises shared through your audit engagements appear here.")
+                : (canManage
+                  ? "Record a security incident or personal data breach to track its timeline and deadlines."
+                  : "Incidents shared through your audit engagements appear here.")}
+              actions={canManage ? (
+                <Button
+                  label={route.mode === "exercises" ? "Record exercise" : "Record incident"}
+                  variant="secondary"
+                  onClick={() => setDrawer({ kind: "create" })}
+                />
+              ) : undefined}
+            />
+          )}
+        </ContentStack>
+      </Region>
+    </Page>
   );
 }
