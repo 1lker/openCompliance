@@ -2382,7 +2382,11 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
             "periodUntil": days_ahead(today, 1),
             "accessStartsOn": today,
             "accessEndsOn": days_ahead(today, 14),
-            "selections": []
+            "selections": [{
+                "kind": "check",
+                "checkId": "chk-unsel-1",
+                "evidenceRevisionDigest": unsel_chk_rev["evidenceRevisionDigest"]
+            }]
         }),
     )
     .await;
