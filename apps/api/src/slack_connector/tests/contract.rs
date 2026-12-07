@@ -15,21 +15,26 @@ use axum::{
     response::IntoResponse,
     routing::post,
 };
-use chrono::Utc;
+use chrono::{Duration, Utc};
+use open_compliance_connectors::{
+    hr_roster::{Person, Recorded, Roster, Status},
+    test_settings::{Settings, Value as SettingValue},
+};
 use serde_json::{Value, json};
 use tokio::{sync::Notify, time::Instant};
 use url::Url;
 
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome},
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, Provider, portable},
     server_secret::EncryptionSecret,
     slack_connector::{
         ClientSecret, Config, Install, TokenSeal,
         client::{self, AdminListing, Listing, Slack, SlackError, UserToken},
         rules::{
-            ADMIN_USERS_READ, ENTERPRISE_SCOPES, Parameters, Plan, REQUIRED_SCOPES, Reading,
-            required_scopes,
+            ADMIN_USERS_READ, ENTERPRISE_SCOPES, LEAVER_GRACE_DAYS, LEAVERS_DEACTIVATED,
+            LEAVERS_JUDGE, LEAVERS_PARAMETERS, Parameters, Plan, REQUIRED_SCOPES, Reading,
+            USERS_READ_EMAIL, required_scopes,
         },
         schedule,
     },
@@ -87,7 +92,13 @@ async fn answer(
         return (StatusCode::NOT_FOUND, headers, String::new());
     };
     if method == "auth.test" {
-        headers.insert("x-oauth-scopes", HeaderValue::from_static("users:read"));
+        let scopes = body
+            .get("x_oauth_scopes")
+            .and_then(Value::as_str)
+            .unwrap_or("users:read,users:read.email");
+        if !scopes.is_empty() {
+            headers.insert("x-oauth-scopes", HeaderValue::from_str(scopes).unwrap());
+        }
     }
     if let Some(wait) = body.get("retry_after").and_then(Value::as_u64) {
         headers.insert("retry-after", HeaderValue::from(wait));
@@ -169,16 +180,20 @@ pub(crate) fn deadline() -> Instant {
 }
 
 pub(crate) fn member(id: &str, name: &str, role: &str, two_factor: Option<bool>) -> Value {
+    let handle = name.to_lowercase().replace(' ', ".");
     let mut member = json!({
         "id": id,
         "team_id": "T0NORTHWIND",
-        "name": name.to_lowercase().replace(' ', "."),
+        "name": handle,
         "real_name": name,
         "deleted": false,
         "is_bot": false,
         "is_admin": role == "admin" || role == "owner",
         "is_owner": role == "owner",
         "is_primary_owner": false,
+        "profile": {
+            "email": format!("{handle}@northwind.example"),
+        },
     });
     if let Some(two_factor) = two_factor {
         member["has_2fa"] = json!(two_factor);
@@ -203,7 +218,9 @@ fn reading<'a>(listing: &'a Listing, plan: Option<Plan>) -> Reading<'a> {
         plan,
         listing,
         admin: None,
+        deactivated_admin: None,
         admins_and_owners: None,
+        granted_scopes: &[],
         sso_enforces_mfa: false,
         started_at: now,
         finished_at: now,
@@ -287,9 +304,53 @@ pub(crate) async fn results_of_a_run(rate_limited: bool) -> Vec<CheckResult> {
     }
     let fake = FakeSlack::start(pages).await;
     let listing = fake.slack.members(&token(), None, deadline()).await;
-    reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+    let granted: Vec<String> = REQUIRED_SCOPES
+        .iter()
+        .map(|scope| (*scope).to_owned())
+        .collect();
+    let now = Utc::now();
+    let read = Reading {
+        granted_scopes: &granted,
+        ..reading(&listing, Some(Plan::NotEnterprise))
+    };
+    let roster = Recorded {
+        provider: Provider::Rippling,
+        roster: Roster {
+            as_of: now,
+            complete: true,
+            people: vec![
+                Person {
+                    id: "w-priya".to_owned(),
+                    status: Status::Active,
+                    source_status: "ACTIVE".to_owned(),
+                    start_date: Some((now - Duration::days(365)).date_naive()),
+                    end_date: None,
+                    work_email: Some("priya.shah@northwind.example".to_owned()),
+                    manager_id: None,
+                    department: None,
+                    title: None,
+                },
+                Person {
+                    id: "w-former".to_owned(),
+                    status: Status::Leaver,
+                    source_status: "TERMINATED".to_owned(),
+                    start_date: Some((now - Duration::days(365)).date_naive()),
+                    end_date: Some((now - Duration::days(30)).date_naive()),
+                    work_email: Some("former.admin@northwind.example".to_owned()),
+                    manager_id: None,
+                    department: None,
+                    title: None,
+                },
+            ],
+        },
+    };
+    let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
+        .with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days: 14 });
+    let mut results = read.results(Parameters {
         max_owners_and_admins: Some(5),
-    })
+    });
+    results.push(read.leavers_result("northwind", Some(&roster), &settings));
+    results
 }
 
 #[tokio::test]
@@ -448,10 +509,13 @@ fn only_the_enterprise_install_asks_for_the_admin_scope() {
         .find(|(key, _)| key == "user_scope")
         .map(|(_, value)| value.into_owned())
     };
-    assert_eq!(user_scope(false).as_deref(), Some("users:read"));
+    assert_eq!(
+        user_scope(false).as_deref(),
+        Some("users:read,users:read.email")
+    );
     assert_eq!(
         user_scope(true).as_deref(),
-        Some("users:read,admin.users:read")
+        Some("users:read,users:read.email,admin.users:read")
     );
     let manifest: Value = serde_json::from_str(include_str!(
         "../../../../../deploy/slack/app-manifest-enterprise.json"
@@ -469,7 +533,7 @@ fn only_the_enterprise_install_asks_for_the_admin_scope() {
     assert!(
         ENTERPRISE_SCOPES
             .iter()
-            .all(|scope| scope.ends_with(":read"))
+            .all(|scope| scope.ends_with(":read") || scope.contains(":read."))
     );
 }
 
@@ -580,7 +644,7 @@ async fn auth_test_names_the_team_the_plan_and_the_granted_scopes() {
     .await;
     let identity = fake.slack.identify(&token()).await.unwrap();
     assert_eq!(identity.team_id, "T0NORTHWIND");
-    assert_eq!(identity.granted_scopes, ["users:read"]);
+    assert_eq!(identity.granted_scopes, ["users:read", "users:read.email"]);
     assert_eq!(Plan::of(&identity), Plan::Enterprise);
 }
 
@@ -672,7 +736,11 @@ fn the_app_manifest_and_the_install_ask_for_the_read_scope_only() {
         .map(|scope| scope.as_str().unwrap())
         .collect();
     assert_eq!(user, REQUIRED_SCOPES);
-    assert!(REQUIRED_SCOPES.iter().all(|scope| scope.ends_with(":read")));
+    assert!(
+        REQUIRED_SCOPES
+            .iter()
+            .all(|scope| scope.ends_with(":read") || scope.contains(":read."))
+    );
     assert!(manifest.get("features").is_none());
     assert_eq!(manifest["settings"].get("event_subscriptions"), None);
 }
@@ -761,4 +829,469 @@ fn the_install_settings_never_print_the_client_secret_or_the_token() {
     assert!(!format!("{oauth:?}").contains("northwind-client-secret"));
     let file = Install::TokenFile(token());
     assert!(!format!("{file:?}").contains("xoxp"));
+}
+
+#[tokio::test]
+async fn users_list_and_admin_users_list_parse_email_is_active_and_deactivated_ts() {
+    let mut deactivated = member("U0CLEO", "Cleo Patel", "member", Some(false));
+    deactivated["deleted"] = json!(true);
+    let replies = vec![
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0PRIYA", "Priya Shah", "owner", Some(true)),
+                    deactivated,
+                ],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            admin_page(
+                vec![json!({
+                    "id": "U0PRIYA",
+                    "email": "priya.shah@northwind.example",
+                    "is_active": true,
+                    "has_2fa": true,
+                    "has_sso": false
+                })],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            admin_page(
+                vec![json!({
+                    "id": "U0CLEO",
+                    "email": "cleo.patel@northwind.example",
+                    "is_active": false,
+                    "deactivated_ts": 1_762_387_200,
+                    "has_2fa": false,
+                    "has_sso": false
+                })],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "not_an_admin"}),
+        ),
+    ];
+    let fake = FakeSlack::start(replies).await;
+    let listing = fake
+        .slack
+        .members(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    let admin = fake
+        .slack
+        .admin_users(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    let deactivated_admin = fake
+        .slack
+        .deactivated_admin_users(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    let non_admin = fake
+        .slack
+        .admin_users(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    assert_eq!(listing.error, None);
+    assert_eq!(admin.error, None);
+    assert_eq!(deactivated_admin.error, None);
+    assert_eq!(non_admin.error, Some(SlackError::MissingScope));
+    assert!(
+        fake.forms
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(method, form)| method == "admin.users.list" && form.contains("is_active=false"))
+    );
+
+    let granted: Vec<String> = ENTERPRISE_SCOPES
+        .iter()
+        .map(|scope| (*scope).to_owned())
+        .collect();
+    let now = Utc::now();
+    let roster = Recorded {
+        provider: Provider::Rippling,
+        roster: Roster {
+            as_of: now,
+            complete: true,
+            people: vec![Person {
+                id: "w-cleo".to_owned(),
+                status: Status::Leaver,
+                source_status: "TERMINATED".to_owned(),
+                start_date: Some((now - Duration::days(365)).date_naive()),
+                end_date: Some((now - Duration::days(30)).date_naive()),
+                work_email: Some("cleo.patel@northwind.example".to_owned()),
+                manager_id: None,
+                department: None,
+                title: None,
+            }],
+        },
+    };
+    let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
+        .with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days: 14 });
+
+    let read = Reading {
+        deactivated_admin: Some(&deactivated_admin),
+        granted_scopes: &granted,
+        ..enterprise_reading(&listing, &admin, true)
+    };
+    let passed = read.leavers_result("northwind", Some(&roster), &settings);
+    assert_eq!(passed.outcome(), Outcome::Passed);
+    let cleo = passed
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "who-left-3-w-cleo")
+        .unwrap();
+    assert!(
+        cleo.detail.contains("U0CLEO")
+            && cleo.detail.contains("is_active: false")
+            && cleo.detail.contains("deactivated_ts 1762387200"),
+        "{}",
+        cleo.detail
+    );
+    let replayed = portable::export("northwind", &passed)
+        .unwrap()
+        .replay_judged([LEAVERS_DEACTIVATED], &[LEAVERS_JUDGE])
+        .unwrap();
+    assert_eq!(replayed.outcome, Outcome::Passed);
+
+    // Non-admin admin.users.list refusal never passes.
+    let read_non_admin = Reading {
+        granted_scopes: &granted,
+        ..enterprise_reading(&listing, &non_admin, true)
+    };
+    let blocked = read_non_admin.leavers_result("northwind", Some(&roster), &settings);
+    assert_eq!(blocked.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        blocked
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+
+    // Missing users:read.email never passes.
+    let without_email_scope = vec!["users:read".to_owned()];
+    let read_no_email_scope = Reading {
+        granted_scopes: &without_email_scope,
+        ..reading(&listing, Some(Plan::NotEnterprise))
+    };
+    let missing_scope = read_no_email_scope.leavers_result("northwind", Some(&roster), &settings);
+    assert_eq!(missing_scope.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        missing_scope
+            .observations()
+            .iter()
+            .any(|fact| fact.detail.contains(USERS_READ_EMAIL))
+    );
+}
+
+#[tokio::test]
+async fn admin_users_list_classifies_documented_permission_and_plan_errors() {
+    let mut deactivated = member("U0CLEO", "Cleo Patel", "member", Some(false));
+    deactivated["deleted"] = json!(true);
+    let replies = vec![
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0PRIYA", "Priya Shah", "owner", Some(true)),
+                    deactivated,
+                ],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "not_an_admin"}),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "access_denied"}),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "team_access_not_granted"}),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "feature_not_enabled"}),
+        ),
+        (
+            "admin.users.list",
+            200,
+            json!({"ok": false, "error": "not_an_enterprise"}),
+        ),
+    ];
+    let fake = FakeSlack::start(replies).await;
+    let listing = fake
+        .slack
+        .members(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    assert_eq!(listing.error, None);
+
+    let granted: Vec<String> = ENTERPRISE_SCOPES
+        .iter()
+        .map(|scope| (*scope).to_owned())
+        .collect();
+    let now = Utc::now();
+    let roster = Recorded {
+        provider: Provider::Rippling,
+        roster: Roster {
+            as_of: now,
+            complete: true,
+            people: vec![Person {
+                id: "w-cleo".to_owned(),
+                status: Status::Leaver,
+                source_status: "TERMINATED".to_owned(),
+                start_date: Some((now - Duration::days(365)).date_naive()),
+                end_date: Some((now - Duration::days(30)).date_naive()),
+                work_email: Some("cleo.patel@northwind.example".to_owned()),
+                manager_id: None,
+                department: None,
+                title: None,
+            }],
+        },
+    };
+    let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
+        .with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days: 14 });
+
+    for (code, expected_error, expected_reason, expected_remediation) in [
+        (
+            "not_an_admin",
+            SlackError::MissingScope,
+            CoverageReason::MissingPermission,
+            ADMIN_USERS_READ,
+        ),
+        (
+            "access_denied",
+            SlackError::MissingScope,
+            CoverageReason::MissingPermission,
+            ADMIN_USERS_READ,
+        ),
+        (
+            "team_access_not_granted",
+            SlackError::MissingScope,
+            CoverageReason::MissingPermission,
+            ADMIN_USERS_READ,
+        ),
+        (
+            "feature_not_enabled",
+            SlackError::Plan,
+            CoverageReason::OutOfLicence,
+            "Enterprise plan",
+        ),
+        (
+            "not_an_enterprise",
+            SlackError::Plan,
+            CoverageReason::OutOfLicence,
+            "Enterprise plan",
+        ),
+    ] {
+        let admin = fake
+            .slack
+            .admin_users(&token(), Some("T0NORTHWIND"), deadline())
+            .await;
+        assert_eq!(admin.error, Some(expected_error), "{code}");
+        let read = Reading {
+            granted_scopes: &granted,
+            ..enterprise_reading(&listing, &admin, true)
+        };
+        let result = read.leavers_result("northwind", Some(&roster), &settings);
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{code}");
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Partial,
+            "{code}"
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [expected_reason],
+            "{code}"
+        );
+        let gap = result
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "evidence-gap-admin")
+            .unwrap();
+        assert!(
+            gap.detail.contains(expected_remediation),
+            "{code}: {}",
+            gap.detail
+        );
+    }
+}
+
+#[tokio::test]
+async fn users_list_excludes_app_users_workflow_bots_and_slack_connect_strangers() {
+    let mut deactivated = member("U0CLEO", "Cleo Patel", "member", Some(false));
+    deactivated["deleted"] = json!(true);
+    let app_user = json!({
+        "id": "U0APP",
+        "team_id": "T0NORTHWIND",
+        "name": "jira.app",
+        "real_name": "Jira App",
+        "deleted": false,
+        "is_bot": false,
+        "is_app_user": true,
+        "profile": {}
+    });
+    let workflow_bot = json!({
+        "id": "U0WORKFLOW",
+        "team_id": "T0NORTHWIND",
+        "name": "workflow.intake",
+        "real_name": "Intake Workflow",
+        "deleted": false,
+        "is_bot": false,
+        "is_workflow_bot": true,
+        "profile": {}
+    });
+    let stranger = json!({
+        "id": "U0STRANGER",
+        "team_id": "T0PARTNER",
+        "name": "partner.user",
+        "real_name": "Partner User",
+        "deleted": false,
+        "is_bot": false,
+        "is_stranger": true,
+        "profile": {}
+    });
+    let replies = vec![
+        (
+            "users.list",
+            200,
+            page(
+                vec![
+                    member("U0PRIYA", "Priya Shah", "owner", Some(true)),
+                    deactivated,
+                    app_user,
+                    workflow_bot,
+                    stranger,
+                ],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            admin_page(
+                vec![
+                    json!({
+                        "id": "U0PRIYA",
+                        "email": "priya.shah@northwind.example",
+                        "is_active": true,
+                        "has_2fa": true,
+                        "has_sso": false
+                    }),
+                    json!({"id": "U0APP", "is_active": true}),
+                    json!({"id": "U0WORKFLOW", "is_active": true}),
+                    json!({"id": "U0STRANGER", "is_active": true}),
+                ],
+                "",
+            ),
+        ),
+        (
+            "admin.users.list",
+            200,
+            admin_page(
+                vec![json!({
+                    "id": "U0CLEO",
+                    "email": "cleo.patel@northwind.example",
+                    "is_active": false,
+                    "deactivated_ts": 1_762_387_200,
+                    "has_2fa": false,
+                    "has_sso": false
+                })],
+                "",
+            ),
+        ),
+    ];
+    let fake = FakeSlack::start(replies).await;
+    let listing = fake
+        .slack
+        .members(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    let admin = fake
+        .slack
+        .admin_users(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    let deactivated_admin = fake
+        .slack
+        .deactivated_admin_users(&token(), Some("T0NORTHWIND"), deadline())
+        .await;
+    assert_eq!(listing.error, None);
+    assert_eq!(admin.error, None);
+    assert_eq!(deactivated_admin.error, None);
+
+    let granted: Vec<String> = ENTERPRISE_SCOPES
+        .iter()
+        .map(|scope| (*scope).to_owned())
+        .collect();
+    let read = Reading {
+        deactivated_admin: Some(&deactivated_admin),
+        admins_and_owners: Some(&admin),
+        granted_scopes: &granted,
+        ..enterprise_reading(&listing, &admin, true)
+    };
+    let now = Utc::now();
+    let roster = Recorded {
+        provider: Provider::Rippling,
+        roster: Roster {
+            as_of: now,
+            complete: true,
+            people: vec![Person {
+                id: "w-cleo".to_owned(),
+                status: Status::Leaver,
+                source_status: "TERMINATED".to_owned(),
+                start_date: Some((now - Duration::days(365)).date_naive()),
+                end_date: Some((now - Duration::days(30)).date_naive()),
+                work_email: Some("cleo.patel@northwind.example".to_owned()),
+                manager_id: None,
+                department: None,
+                title: None,
+            }],
+        },
+    };
+    let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
+        .with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days: 14 });
+
+    let leavers = read.leavers_result("northwind", Some(&roster), &settings);
+    assert_eq!(leavers.outcome(), Outcome::Passed);
+    assert_eq!(
+        leavers.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(
+        !leavers
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "evidence-gap-member-emails")
+    );
+
+    let results = read.results(Parameters {
+        max_owners_and_admins: Some(1),
+    });
+    assert_eq!(
+        results.iter().map(CheckResult::outcome).collect::<Vec<_>>(),
+        [Outcome::Passed, Outcome::Passed, Outcome::Passed]
+    );
+    assert!(results.iter().all(|result| {
+        result.observations().iter().all(|fact| {
+            !["U0APP", "U0WORKFLOW", "U0STRANGER"]
+                .iter()
+                .any(|id| fact.key.ends_with(id))
+        })
+    }));
 }

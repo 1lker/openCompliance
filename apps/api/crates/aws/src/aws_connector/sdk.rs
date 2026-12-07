@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 
 use aws_config::{BehaviorVersion, Region, SdkConfig, timeout::TimeoutConfig};
 use aws_sdk_ec2::operation::{
-    describe_images::builders::DescribeImagesFluentBuilder,
+    describe_images::{DescribeImagesOutput, builders::DescribeImagesFluentBuilder},
     describe_network_interfaces::builders::DescribeNetworkInterfacesFluentBuilder,
     describe_security_group_rules::builders::DescribeSecurityGroupRulesFluentBuilder,
-    describe_snapshots::builders::DescribeSnapshotsFluentBuilder,
-    describe_volumes::builders::DescribeVolumesFluentBuilder,
+    describe_snapshots::{DescribeSnapshotsOutput, builders::DescribeSnapshotsFluentBuilder},
+    describe_volumes::{DescribeVolumesOutput, builders::DescribeVolumesFluentBuilder},
 };
 use aws_sdk_rds::operation::{
     describe_db_cluster_snapshot_attributes::{
@@ -99,6 +99,14 @@ const SECURITY_GROUP_RULES_PAGE: i32 = 1000;
 /// Maximum value of 1000").
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkInterfaces.html
 const NETWORK_INTERFACES_PAGE: i32 = 1000;
+/// The page size DescribeVolumes, DescribeSnapshots and DescribeImages ask for. None of the
+/// three API Reference pages gives a range for MaxResults; the EC2 Developer Guide lists not
+/// setting MaxResults as a common pagination issue and shows 1000 as the fix.
+/// https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-pagination.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeVolumes.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSnapshots.html
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImages.html
+const EC2_PAGE: i32 = 1000;
 /// The largest page the RDS Describe listings document for MaxRecords ("Minimum 20, maximum
 /// 100"), the same on DescribeDBInstances, DescribeDBClusters, DescribeDBSnapshots and
 /// DescribeDBClusterSnapshots.
@@ -941,6 +949,48 @@ fn group_interfaces_page(
         .set_next_token(token)
 }
 
+/// One page of a Region's EBS volumes, asking for [`EC2_PAGE`] items with `VolumeIds` unset so
+/// pagination is valid.
+fn volumes_page(
+    client: &aws_sdk_ec2::Client,
+    token: Option<String>,
+) -> DescribeVolumesFluentBuilder {
+    client
+        .describe_volumes()
+        .max_results(EC2_PAGE)
+        .set_next_token(token)
+}
+
+/// One page of the account's own EBS snapshots that every AWS account may restore, asking for
+/// [`EC2_PAGE`] items with `SnapshotIds` unset so pagination is valid.
+fn public_snapshots_page(
+    client: &aws_sdk_ec2::Client,
+    token: Option<String>,
+) -> DescribeSnapshotsFluentBuilder {
+    client
+        .describe_snapshots()
+        .owner_ids("self")
+        .restorable_by_user_ids("all")
+        .max_results(EC2_PAGE)
+        .set_next_token(token)
+}
+
+/// One page of the account's own AMIs that every AWS account may launch, deprecated and disabled
+/// images included, asking for [`EC2_PAGE`] items with `ImageIds` unset so pagination is valid.
+fn public_images_page(
+    client: &aws_sdk_ec2::Client,
+    token: Option<String>,
+) -> DescribeImagesFluentBuilder {
+    client
+        .describe_images()
+        .owners("self")
+        .executable_users("all")
+        .include_deprecated(true)
+        .include_disabled(true)
+        .max_results(EC2_PAGE)
+        .set_next_token(token)
+}
+
 /// The token of the next page, when the response names one.
 fn next_page(token: Option<&str>) -> Option<String> {
     token.filter(|token| !token.is_empty()).map(str::to_owned)
@@ -984,7 +1034,7 @@ fn listed_volume(volume: &aws_sdk_ec2::types::Volume) -> Result<Volume, CallErro
         _ => return Err(CallError::Unavailable),
     };
     Ok(Volume {
-        id: volume.volume_id().ok_or(CallError::Unavailable)?.to_owned(),
+        id: named(volume.volume_id())?,
         in_use,
         encrypted: volume.encrypted(),
         instances: volume
@@ -992,6 +1042,44 @@ fn listed_volume(volume: &aws_sdk_ec2::types::Volume) -> Result<Volume, CallErro
             .iter()
             .filter_map(|attachment| attachment.instance_id().map(str::to_owned))
             .collect(),
+    })
+}
+
+/// The volumes and next-page token of one page of DescribeVolumes.
+fn volumes_listing(output: &DescribeVolumesOutput) -> Result<Page<Volume>, CallError> {
+    Ok(Page {
+        items: output
+            .volumes()
+            .iter()
+            .map(listed_volume)
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// The snapshot IDs and next-page token of one page of DescribeSnapshots. A snapshot without its
+/// ID, or with an empty one, leaves the page unreadable.
+fn public_snapshots_listing(output: &DescribeSnapshotsOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .snapshots()
+            .iter()
+            .map(|snapshot| named(snapshot.snapshot_id()))
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
+    })
+}
+
+/// The image IDs and next-page token of one page of DescribeImages. An image without its ID, or
+/// with an empty one, leaves the page unreadable.
+fn public_images_listing(output: &DescribeImagesOutput) -> Result<Page<String>, CallError> {
+    Ok(Page {
+        items: output
+            .images()
+            .iter()
+            .map(|image| named(image.image_id()))
+            .collect::<Result<_, _>>()?,
+        next: next_page(output.next_token()),
     })
 }
 
@@ -1559,20 +1647,12 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<Volume>, CallError> {
-        let output = aws_sdk_ec2::Client::new(&self.regional(region))
-            .describe_volumes()
-            .set_next_token(token)
+        let client = aws_sdk_ec2::Client::new(&self.regional(region));
+        let output = volumes_page(&client, token)
             .send()
             .await
             .map_err(|error| classify(&error))?;
-        Ok(Page {
-            items: output
-                .volumes()
-                .iter()
-                .map(listed_volume)
-                .collect::<Result<_, _>>()?,
-            next: next_page(output.next_token()),
-        })
+        volumes_listing(&output)
     }
 
     async fn public_snapshots(
@@ -1580,27 +1660,12 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<String>, CallError> {
-        let output = aws_sdk_ec2::Client::new(&self.regional(region))
-            .describe_snapshots()
-            .owner_ids("self")
-            .restorable_by_user_ids("all")
-            .set_next_token(token)
+        let client = aws_sdk_ec2::Client::new(&self.regional(region));
+        let output = public_snapshots_page(&client, token)
             .send()
             .await
             .map_err(|error| classify(&error))?;
-        Ok(Page {
-            items: output
-                .snapshots()
-                .iter()
-                .map(|snapshot| {
-                    snapshot
-                        .snapshot_id()
-                        .map(str::to_owned)
-                        .ok_or(CallError::Unavailable)
-                })
-                .collect::<Result<_, _>>()?,
-            next: next_page(output.next_token()),
-        })
+        public_snapshots_listing(&output)
     }
 
     async fn snapshot_block_public_access(
@@ -1620,29 +1685,12 @@ impl Source for Session {
         region: &str,
         token: Option<String>,
     ) -> Result<Page<String>, CallError> {
-        let output = aws_sdk_ec2::Client::new(&self.regional(region))
-            .describe_images()
-            .owners("self")
-            .executable_users("all")
-            .include_deprecated(true)
-            .include_disabled(true)
-            .set_next_token(token)
+        let client = aws_sdk_ec2::Client::new(&self.regional(region));
+        let output = public_images_page(&client, token)
             .send()
             .await
             .map_err(|error| classify(&error))?;
-        Ok(Page {
-            items: output
-                .images()
-                .iter()
-                .map(|image| {
-                    image
-                        .image_id()
-                        .map(str::to_owned)
-                        .ok_or(CallError::Unavailable)
-                })
-                .collect::<Result<_, _>>()?,
-            next: next_page(output.next_token()),
-        })
+        public_images_listing(&output)
     }
 
     async fn image_block_public_access(
@@ -2109,16 +2157,20 @@ mod tests {
     };
 
     use super::{
-        BlockPublicAccess, CallError, ConsolePasswords, NETWORK_INTERFACES_PAGE, PROBE_NAME, Probe,
-        RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, authorization_page, block_state,
-        cluster_snapshot_restore, db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
+        BlockPublicAccess, CallError, ConsolePasswords, DescribeImagesOutput,
+        DescribeSnapshotsOutput, DescribeVolumesOutput, EC2_PAGE, NETWORK_INTERFACES_PAGE,
+        PROBE_NAME, Page, Probe, RDS_PAGE, RecorderLastStatus, SECURITY_GROUP_RULES_PAGE, Volume,
+        authorization_page, block_state, cluster_snapshot_restore,
+        db_cluster_snapshot_attributes_probe, db_cluster_snapshots_page,
         db_cluster_snapshots_probe, db_clusters_page, db_clusters_probe, db_instances_page,
         db_instances_probe, db_snapshot_attributes_probe, db_snapshots_page, db_snapshots_probe,
         granted_by_dry_run, granted_by_not_found, group_interfaces_page, group_rule,
         images_dry_run, last_status, listed_cluster, listed_cluster_snapshot, listed_instance,
         listed_snapshot, listed_trail, listed_volume, network_interfaces_dry_run, parse_report,
+        public_images_listing, public_images_page, public_snapshots_listing, public_snapshots_page,
         security_group_rules_dry_run, security_group_rules_page, snapshot_restore,
-        snapshots_dry_run, trail_status, url_decoded, volumes_dry_run,
+        snapshots_dry_run, trail_status, url_decoded, volumes_dry_run, volumes_listing,
+        volumes_page,
     };
     use crate::aws_connector::{
         rules,
@@ -2823,8 +2875,8 @@ mod tests {
         );
     }
 
-    /// The EC2 listings a test pages through ask for the largest page EC2 documents, so a
-    /// large Region is read page by page instead of in one answer.
+    /// The EC2 listings a test pages through ask for the page size EC2 documents, pass NextToken
+    /// on, and never combine resource IDs with pagination.
     #[test]
     fn ec2_listings_ask_for_the_page_size_ec2_documents() {
         let client = ec2_client();
@@ -2841,6 +2893,178 @@ mod tests {
         );
         // EC2 refuses MaxResults together with network interface IDs.
         assert!(interfaces.as_input().get_network_interface_ids().is_none());
+
+        // DescribeVolumes, DescribeSnapshots and DescribeImages ask for EC2_PAGE (1000) per the
+        // EC2 Developer Guide pagination page, forward NextToken, and leave resource IDs unset.
+        let first_volumes = volumes_page(&client, None);
+        assert_eq!(*first_volumes.as_input().get_max_results(), Some(EC2_PAGE));
+        assert!(first_volumes.as_input().get_next_token().is_none());
+        assert!(first_volumes.as_input().get_volume_ids().is_none());
+        let next_volumes = volumes_page(&client, Some("vol-page-2".to_owned()));
+        assert_eq!(*next_volumes.as_input().get_max_results(), Some(EC2_PAGE));
+        assert_eq!(
+            next_volumes.as_input().get_next_token().as_deref(),
+            Some("vol-page-2")
+        );
+
+        let snapshots = public_snapshots_page(&client, Some("snap-page-2".to_owned()));
+        assert_eq!(*snapshots.as_input().get_max_results(), Some(EC2_PAGE));
+        assert_eq!(
+            snapshots.as_input().get_next_token().as_deref(),
+            Some("snap-page-2")
+        );
+        assert_eq!(
+            snapshots.as_input().get_owner_ids().as_deref(),
+            Some(&["self".to_owned()][..])
+        );
+        assert_eq!(
+            snapshots.as_input().get_restorable_by_user_ids().as_deref(),
+            Some(&["all".to_owned()][..])
+        );
+        assert!(snapshots.as_input().get_snapshot_ids().is_none());
+
+        let images = public_images_page(&client, Some("ami-page-2".to_owned()));
+        assert_eq!(*images.as_input().get_max_results(), Some(EC2_PAGE));
+        assert_eq!(
+            images.as_input().get_next_token().as_deref(),
+            Some("ami-page-2")
+        );
+        assert_eq!(
+            images.as_input().get_owners().as_deref(),
+            Some(&["self".to_owned()][..])
+        );
+        assert_eq!(
+            images.as_input().get_executable_users().as_deref(),
+            Some(&["all".to_owned()][..])
+        );
+        assert_eq!(*images.as_input().get_include_deprecated(), Some(true));
+        assert_eq!(*images.as_input().get_include_disabled(), Some(true));
+        assert!(images.as_input().get_image_ids().is_none());
+    }
+
+    /// DescribeVolumes, DescribeSnapshots and DescribeImages pages carry their items and
+    /// NextToken into `Page`; an empty NextToken ends pagination, and a volume, snapshot or AMI
+    /// without a non-empty ID leaves the page unreadable.
+    #[test]
+    fn ec2_volume_snapshot_and_ami_pages_decode_items_and_next_token() {
+        use aws_sdk_ec2::types::{
+            Image, Snapshot, Volume as Ec2Volume, VolumeAttachment, VolumeState,
+        };
+
+        let volumes_output = DescribeVolumesOutput::builder()
+            .volumes(
+                Ec2Volume::builder()
+                    .volume_id("vol-0f1e2d3c4b5a69788")
+                    .state(VolumeState::InUse)
+                    .encrypted(true)
+                    .attachments(
+                        VolumeAttachment::builder()
+                            .instance_id("i-0123456789abcdef0")
+                            .build(),
+                    )
+                    .build(),
+            )
+            .next_token("vol-page-2")
+            .build();
+        assert_eq!(
+            volumes_listing(&volumes_output),
+            Ok(Page {
+                items: vec![Volume {
+                    id: "vol-0f1e2d3c4b5a69788".to_owned(),
+                    in_use: true,
+                    encrypted: Some(true),
+                    instances: vec!["i-0123456789abcdef0".to_owned()],
+                }],
+                next: Some("vol-page-2".to_owned()),
+            })
+        );
+        let last_volumes = DescribeVolumesOutput::builder().next_token("").build();
+        assert_eq!(
+            volumes_listing(&last_volumes),
+            Ok(Page {
+                items: Vec::new(),
+                next: None,
+            })
+        );
+        let empty_volume_id = DescribeVolumesOutput::builder()
+            .volumes(
+                Ec2Volume::builder()
+                    .volume_id("")
+                    .state(VolumeState::Available)
+                    .build(),
+            )
+            .build();
+        assert_eq!(
+            volumes_listing(&empty_volume_id),
+            Err(CallError::Unavailable)
+        );
+
+        let snapshots_output = DescribeSnapshotsOutput::builder()
+            .snapshots(
+                Snapshot::builder()
+                    .snapshot_id("snap-0123456789abcdef0")
+                    .build(),
+            )
+            .next_token("snap-page-2")
+            .build();
+        assert_eq!(
+            public_snapshots_listing(&snapshots_output),
+            Ok(Page {
+                items: vec!["snap-0123456789abcdef0".to_owned()],
+                next: Some("snap-page-2".to_owned()),
+            })
+        );
+        let last_snapshots = DescribeSnapshotsOutput::builder().next_token("").build();
+        assert_eq!(
+            public_snapshots_listing(&last_snapshots),
+            Ok(Page {
+                items: Vec::new(),
+                next: None,
+            })
+        );
+        for invalid in [
+            DescribeSnapshotsOutput::builder()
+                .snapshots(Snapshot::builder().build())
+                .build(),
+            DescribeSnapshotsOutput::builder()
+                .snapshots(Snapshot::builder().snapshot_id("").build())
+                .build(),
+        ] {
+            assert_eq!(
+                public_snapshots_listing(&invalid),
+                Err(CallError::Unavailable)
+            );
+        }
+
+        let images_output = DescribeImagesOutput::builder()
+            .images(Image::builder().image_id("ami-0123456789abcdef0").build())
+            .next_token("ami-page-2")
+            .build();
+        assert_eq!(
+            public_images_listing(&images_output),
+            Ok(Page {
+                items: vec!["ami-0123456789abcdef0".to_owned()],
+                next: Some("ami-page-2".to_owned()),
+            })
+        );
+        let last_images = DescribeImagesOutput::builder().next_token("").build();
+        assert_eq!(
+            public_images_listing(&last_images),
+            Ok(Page {
+                items: Vec::new(),
+                next: None,
+            })
+        );
+        for invalid in [
+            DescribeImagesOutput::builder()
+                .images(Image::builder().build())
+                .build(),
+            DescribeImagesOutput::builder()
+                .images(Image::builder().image_id("").build())
+                .build(),
+        ] {
+            assert_eq!(public_images_listing(&invalid), Err(CallError::Unavailable));
+        }
     }
 
     /// An EC2 probe sent with DryRun is granted only on DryRunOperation: a refusal names the

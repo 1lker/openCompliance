@@ -11,7 +11,7 @@ const reviewerAccess: WorkspaceAccess = { workspaceId: "northwind", memberId: "m
 const notConfigured: SlackConnection = {
   configured: false,
   installMethod: null,
-  requiredScopes: ["users:read"],
+  requiredScopes: ["users:read", "users:read.email"],
   connection: null,
   latestRun: null,
   health: "not_configured",
@@ -31,7 +31,7 @@ const connected: SlackConnection = {
     teamId: "T0NORTHWIND",
     teamName: "Northwind",
     plan: "not_enterprise",
-    grantedScopes: ["users:read"],
+    grantedScopes: ["users:read", "users:read.email"],
     missingScopes: [],
     enterpriseInstall: false,
     enterpriseScopeMissing: false,
@@ -65,6 +65,12 @@ const connected: SlackConnection = {
         outcome: "failed",
         description: "4 active owners and admins in Slack Northwind (limit 3).",
       },
+      {
+        ruleId: "slack.leavers-deactivated",
+        checkId: "slack-leavers-deactivated-1",
+        outcome: "passed",
+        description: "Slack accounts of the 2 people who left, from the Rippling roster, in Slack Northwind.",
+      },
     ],
   },
 };
@@ -86,7 +92,7 @@ const organizationInstall: SlackConnection = {
   connection: {
     ...connected.connection!,
     plan: "enterprise",
-    grantedScopes: ["admin.users:read", "users:read"],
+    grantedScopes: ["admin.users:read", "users:read", "users:read.email"],
     enterpriseInstall: true,
   },
 };
@@ -248,14 +254,19 @@ test.describe("Slack connection", () => {
     await expect(fact(page, "Plan")).toHaveText("Free, Pro or Business+");
 
     const table = page.getByRole("table", { name: "Slack tests" });
-    await expect(table.getByRole("row")).toHaveCount(4);
+    await expect(table.getByRole("row")).toHaveCount(5);
     await expect(table.getByRole("link", { name: "Owners and admins use two-factor authentication" }))
       .toHaveAttribute("href", /\/tests\?rule=slack\.admins-2fa-or-sso/);
+    await expect(table.getByRole("link", { name: "Accounts of people who left are deactivated" }))
+      .toHaveAttribute("href", /\/tests\?rule=slack\.leavers-deactivated/);
+    await expect(table.getByText("slack.leavers-deactivated")).toHaveCount(0);
     await expect(table.getByText("Failed", { exact: true })).toBeVisible();
     await expect(table.getByText("Insufficient evidence", { exact: true })).toBeVisible();
 
     const accessRegion = page.getByRole("region", { name: "Access", exact: true });
-    await expect(accessRegion.getByRole("list", { name: "Slack permissions" })).toContainText("users:read");
+    const permissions = accessRegion.getByRole("list", { name: "Slack permissions" });
+    await expect(permissions.getByText("users:read", { exact: true })).toBeVisible();
+    await expect(permissions.getByText("users:read.email", { exact: true })).toBeVisible();
 
     await header.getByRole("button", { name: "Run again", exact: true }).click();
     await expect.poll(() => runs).toBe(1);
@@ -268,7 +279,10 @@ test.describe("Slack connection", () => {
     await expect(pageHeader(page).getByRole("button", { name: "Run now", exact: true })).toBeVisible();
     await expect(fact(page, "Latest run")).toHaveText("No run yet");
     const table = page.getByRole("table", { name: "Slack tests" });
-    await expect(table.getByRole("row")).toHaveCount(4);
+    await expect(table.getByRole("row")).toHaveCount(5);
+    await expect(table.getByRole("link", { name: "Accounts of people who left are deactivated" }))
+      .toHaveAttribute("href", /\/tests\?rule=slack\.leavers-deactivated/);
+    await expect(table.getByText("slack.leavers-deactivated")).toHaveCount(0);
     await expect(table.getByText("Not run", { exact: true }).first()).toBeVisible();
     await expect(table.getByText("Not run yet", { exact: true }).first()).toBeVisible();
   });
