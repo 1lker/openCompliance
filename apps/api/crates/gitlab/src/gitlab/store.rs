@@ -1146,10 +1146,12 @@ pub(crate) async fn collect_workspace(
             headers,
             member,
         } => {
-            if let Err(error) = access::require_same_member(&mut tx, state, headers, member).await {
+            if let Err((status, axum::Json(code))) =
+                access::require_same_member(&mut tx, state, headers, member).await
+            {
                 let _ = tx.rollback().await;
                 release_lease_matching(pool, workspace, claim).await;
-                return Err(RunError::Refused(error.status(), error.code().as_str()));
+                return Err(RunError::Refused(status, code.error));
             }
             ("manual", Some(member.member_id.as_str()))
         }

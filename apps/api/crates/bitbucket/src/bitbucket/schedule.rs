@@ -883,7 +883,7 @@ async fn execute_claimed_run(
         } => {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|error| RunError::Refused(error.status(), error.code().as_str()))?;
+                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
             (Trigger::Manual, Some(member.member_id.as_str()))
         }
     };
