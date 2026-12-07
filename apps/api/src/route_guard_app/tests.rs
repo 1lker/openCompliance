@@ -1239,31 +1239,33 @@ impl<'a> RustScanner<'a> {
         }
     }
 
-    fn try_skip_raw_string(&mut self) -> bool {
+    fn try_read_raw_string(&mut self) -> Option<String> {
         let prefix = match (self.peek(), self.peek_at(1)) {
             (Some(b'r'), _) => 1,
             (Some(b'b' | b'c'), Some(b'r')) => 2,
-            _ => return false,
+            _ => return None,
         };
         let mut hashes = 0_usize;
         while self.peek_at(prefix + hashes) == Some(b'#') {
             hashes += 1;
         }
         if self.peek_at(prefix + hashes) != Some(b'"') {
-            return false;
+            return None;
         }
         for _ in 0..=(prefix + hashes) {
             self.bump();
         }
+        let start = self.pos;
         while let Some(byte) = self.bump() {
             if byte == b'"' && (0..hashes).all(|i| self.peek_at(i) == Some(b'#')) {
+                let end = self.pos - 1;
                 for _ in 0..hashes {
                     self.bump();
                 }
-                break;
+                return Some(String::from_utf8_lossy(&self.bytes[start..end]).into_owned());
             }
         }
-        true
+        Some(String::from_utf8_lossy(&self.bytes[start..]).into_owned())
     }
 
     fn try_read_quoted_string(&mut self) -> Option<String> {
@@ -1298,19 +1300,57 @@ impl<'a> RustScanner<'a> {
             return false;
         };
         if first == b'\\' {
-            let limit = (after_quote + 16).min(self.bytes.len());
-            let mut cursor = after_quote + 1;
-            while cursor < limit {
-                if self.bytes[cursor] == b'\n' {
-                    return false;
-                }
-                if self.bytes[cursor] == b'\'' {
-                    while self.pos <= cursor {
-                        self.bump();
+            let Some(&esc) = self.bytes.get(after_quote + 1) else {
+                return false;
+            };
+            let close = if esc == b'u' && self.bytes.get(after_quote + 2) == Some(&b'{') {
+                let mut cursor = after_quote + 3;
+                let mut has_hex = false;
+                while let Some(&byte) = self.bytes.get(cursor) {
+                    if byte.is_ascii_hexdigit() {
+                        has_hex = true;
+                        cursor += 1;
+                    } else if byte == b'_' {
+                        cursor += 1;
+                    } else {
+                        break;
                     }
-                    return true;
                 }
-                cursor += 1;
+                if has_hex
+                    && self.bytes.get(cursor) == Some(&b'}')
+                    && self.bytes.get(cursor + 1) == Some(&b'\'')
+                {
+                    Some(cursor + 1)
+                } else {
+                    None
+                }
+            } else if esc == b'x' {
+                if self
+                    .bytes
+                    .get(after_quote + 2)
+                    .is_some_and(u8::is_ascii_hexdigit)
+                    && self
+                        .bytes
+                        .get(after_quote + 3)
+                        .is_some_and(u8::is_ascii_hexdigit)
+                    && self.bytes.get(after_quote + 4) == Some(&b'\'')
+                {
+                    Some(after_quote + 4)
+                } else {
+                    None
+                }
+            } else if matches!(esc, b'\'' | b'"' | b'\\' | b'n' | b'r' | b't' | b'0')
+                && self.bytes.get(after_quote + 2) == Some(&b'\'')
+            {
+                Some(after_quote + 2)
+            } else {
+                None
+            };
+            if let Some(close) = close {
+                while self.pos <= close {
+                    self.bump();
+                }
+                return true;
             }
             return false;
         }
@@ -1335,6 +1375,7 @@ impl<'a> RustScanner<'a> {
 
     fn read_ident(&mut self) -> Option<(String, usize)> {
         let start_line = self.line;
+        let start = self.pos;
         if self.peek() == Some(b'r')
             && self.peek_at(1) == Some(b'#')
             && self
@@ -1350,7 +1391,6 @@ impl<'a> RustScanner<'a> {
         {
             return None;
         }
-        let start = self.pos;
         while self
             .peek()
             .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -1370,7 +1410,7 @@ impl<'a> RustScanner<'a> {
         let mut depth = 1_usize;
         while depth > 0 {
             self.skip_ws_and_comments();
-            if self.try_skip_raw_string()
+            if self.try_read_raw_string().is_some()
                 || self.try_read_quoted_string().is_some()
                 || self.try_skip_char_literal()
             {
@@ -1396,10 +1436,42 @@ impl<'a> RustScanner<'a> {
         Some(String::from_utf8_lossy(&self.bytes[start..]).into_owned())
     }
 
+    fn skip_angle_brackets(&mut self) {
+        if self.peek() != Some(b'<') {
+            return;
+        }
+        self.bump();
+        let mut depth = 1_usize;
+        while depth > 0 {
+            self.skip_ws_and_comments();
+            if self.try_read_raw_string().is_some()
+                || self.try_read_quoted_string().is_some()
+                || self.try_skip_char_literal()
+            {
+                continue;
+            }
+            let Some(byte) = self.peek() else {
+                break;
+            };
+            if byte == b'-' && self.peek_at(1) == Some(b'>') {
+                self.bump();
+                self.bump();
+            } else if byte == b'<' {
+                depth += 1;
+                self.bump();
+            } else if byte == b'>' {
+                depth -= 1;
+                self.bump();
+            } else {
+                self.bump();
+            }
+        }
+    }
+
     fn skip_item_after_cfg_test(&mut self) {
         loop {
             self.skip_ws_and_comments();
-            if self.try_skip_raw_string()
+            if self.try_read_raw_string().is_some()
                 || self.try_read_quoted_string().is_some()
                 || self.try_skip_char_literal()
             {
@@ -1440,28 +1512,29 @@ fn attrs_has_cfg_test(attrs: &[String]) -> bool {
             return false;
         };
         let mut scanner = RustScanner::new(&args);
-        let mut prev_was_not = false;
         loop {
             scanner.skip_ws_and_comments();
-            if scanner.try_skip_raw_string()
+            if scanner.try_read_raw_string().is_some()
                 || scanner.try_read_quoted_string().is_some()
                 || scanner.try_skip_char_literal()
             {
-                prev_was_not = false;
                 continue;
             }
             if let Some((ident, _)) = scanner.read_ident() {
-                if ident == "test" && !prev_was_not {
+                if ident == "not" {
+                    scanner.skip_ws_and_comments();
+                    if scanner.peek() == Some(b'(') {
+                        let _ = scanner.read_balanced(b'(', b')');
+                    }
+                    continue;
+                }
+                if ident == "test" {
                     return true;
                 }
-                prev_was_not = ident == "not";
                 continue;
             }
-            let Some(byte) = scanner.bump() else {
+            if scanner.bump().is_none() {
                 break;
-            };
-            if byte != b'(' {
-                prev_was_not = false;
             }
         }
         false
@@ -1473,9 +1546,18 @@ fn attrs_derive_to_schema(attrs: &[String]) -> bool {
         let Some(args) = attr_call_args(attr, "derive") else {
             return false;
         };
-        args.split(',').any(|entry| {
-            let compact: String = entry.chars().filter(|ch| !ch.is_whitespace()).collect();
-            compact == "ToSchema" || compact.ends_with("::ToSchema")
+        split_top_level_commas(&args).iter().any(|entry| {
+            let mut scanner = RustScanner::new(entry);
+            let mut segments = Vec::new();
+            loop {
+                scanner.skip_ws_and_comments();
+                if let Some((ident, _)) = scanner.read_ident() {
+                    segments.push(ident);
+                } else if scanner.bump().is_none() {
+                    break;
+                }
+            }
+            segments.last().map(String::as_str) == Some("ToSchema")
         })
     })
 }
@@ -1487,7 +1569,7 @@ fn split_top_level_commas(input: &str) -> Vec<String> {
     let mut depth = 0_usize;
     loop {
         scanner.skip_ws_and_comments();
-        if scanner.try_skip_raw_string()
+        if scanner.try_read_raw_string().is_some()
             || scanner.try_read_quoted_string().is_some()
             || scanner.try_skip_char_literal()
         {
@@ -1525,22 +1607,32 @@ fn attrs_schema_as(attrs: &[String]) -> Option<String> {
             continue;
         };
         for part in split_top_level_commas(&args) {
-            if let Some((key, value)) = part.split_once('=')
-                && key.trim() == "as"
-            {
-                let mut segments = Vec::new();
-                let mut scanner = RustScanner::new(value);
-                loop {
-                    scanner.skip_ws_and_comments();
-                    if let Some((ident, _)) = scanner.read_ident() {
-                        segments.push(ident);
-                    } else if scanner.bump().is_none() {
-                        break;
-                    }
+            let mut scanner = RustScanner::new(&part);
+            scanner.skip_ws_and_comments();
+            let Some((key, _)) = scanner.read_ident() else {
+                continue;
+            };
+            if key != "as" {
+                continue;
+            }
+            scanner.skip_ws_and_comments();
+            if scanner.peek() != Some(b'=') {
+                continue;
+            }
+            scanner.bump();
+            let mut segments = Vec::new();
+            loop {
+                scanner.skip_ws_and_comments();
+                if scanner.peek() == Some(b'<') {
+                    scanner.skip_angle_brackets();
+                } else if let Some((ident, _)) = scanner.read_ident() {
+                    segments.push(ident);
+                } else if scanner.bump().is_none() {
+                    break;
                 }
-                if !segments.is_empty() {
-                    return Some(segments.join("."));
-                }
+            }
+            if !segments.is_empty() {
+                return Some(segments.join("."));
             }
         }
     }
@@ -1551,7 +1643,7 @@ fn explicit_impl_schema_name(body: &str) -> Option<String> {
     let mut scanner = RustScanner::new(body);
     loop {
         scanner.skip_ws_and_comments();
-        if scanner.try_skip_raw_string()
+        if scanner.try_read_raw_string().is_some()
             || scanner.try_read_quoted_string().is_some()
             || scanner.try_skip_char_literal()
         {
@@ -1563,18 +1655,27 @@ fn explicit_impl_schema_name(body: &str) -> Option<String> {
                 if let Some((fn_name, _)) = scanner.read_ident()
                     && fn_name == "name"
                 {
-                    while let Some(byte) = scanner.peek() {
+                    loop {
+                        scanner.skip_ws_and_comments();
+                        if scanner.try_read_raw_string().is_some()
+                            || scanner.try_read_quoted_string().is_some()
+                            || scanner.try_skip_char_literal()
+                        {
+                            continue;
+                        }
+                        let byte = scanner.peek()?;
                         if byte == b'{' {
                             let fn_body = scanner.read_balanced(b'{', b'}')?;
                             let mut fn_scanner = RustScanner::new(&fn_body);
                             loop {
                                 fn_scanner.skip_ws_and_comments();
-                                if let Some(lit) = fn_scanner.try_read_quoted_string() {
+                                if let Some(lit) = fn_scanner
+                                    .try_read_raw_string()
+                                    .or_else(|| fn_scanner.try_read_quoted_string())
+                                {
                                     return Some(lit);
                                 }
-                                if fn_scanner.try_skip_raw_string()
-                                    || fn_scanner.try_skip_char_literal()
-                                {
+                                if fn_scanner.try_skip_char_literal() {
                                     continue;
                                 }
                                 if fn_scanner.bump().is_none() {
@@ -1602,16 +1703,15 @@ fn explicit_impl_schema_name(body: &str) -> Option<String> {
 fn parse_impl_to_schema(scanner: &mut RustScanner<'_>, line: usize) -> Option<SchemaDecl> {
     scanner.skip_ws_and_comments();
     if scanner.peek() == Some(b'<') {
-        let _ = scanner.read_balanced(b'<', b'>');
+        scanner.skip_angle_brackets();
     }
     let mut before_for = Vec::new();
     let mut after_for = Vec::new();
     let mut seen_for = false;
     let mut in_where = false;
-    let mut angle_depth = 0_usize;
     loop {
         scanner.skip_ws_and_comments();
-        if scanner.try_skip_raw_string()
+        if scanner.try_read_raw_string().is_some()
             || scanner.try_read_quoted_string().is_some()
             || scanner.try_skip_char_literal()
         {
@@ -1622,18 +1722,10 @@ fn parse_impl_to_schema(scanner: &mut RustScanner<'_>, line: usize) -> Option<Sc
             break;
         }
         if byte == b'<' {
-            angle_depth += 1;
-            scanner.bump();
+            scanner.skip_angle_brackets();
             continue;
         }
-        if byte == b'>' {
-            angle_depth = angle_depth.saturating_sub(1);
-            scanner.bump();
-            continue;
-        }
-        if angle_depth == 0
-            && let Some((ident, _)) = scanner.read_ident()
-        {
+        if let Some((ident, _)) = scanner.read_ident() {
             if ident == "for" && !seen_for {
                 seen_for = true;
             } else if ident == "where" {
@@ -1672,7 +1764,7 @@ fn schema_declarations(source: &str) -> Vec<SchemaDecl> {
     let mut decls = Vec::new();
     loop {
         scanner.skip_ws_and_comments();
-        if scanner.try_skip_raw_string()
+        if scanner.try_read_raw_string().is_some()
             || scanner.try_read_quoted_string().is_some()
             || scanner.try_skip_char_literal()
         {
@@ -1783,10 +1875,53 @@ const PREEXISTING_SCHEMA_NAME_COLLISIONS: [(&str, [&str; 2]); 2] = [
     ),
 ];
 
+type SchemaOwners = BTreeMap<String, Vec<(String, String, usize)>>;
+
+fn schema_name_collisions(
+    owners: &SchemaOwners,
+    allowed: &BTreeMap<&str, BTreeSet<&str>>,
+) -> (Vec<String>, Vec<String>) {
+    let mut collisions = Vec::new();
+    for (schema_name, decls) in owners {
+        if decls.len() <= 1 {
+            continue;
+        }
+        let found: BTreeSet<String> = decls
+            .iter()
+            .map(|(file, rust_type, _)| format!("{file}:{rust_type}"))
+            .collect();
+        let matches_allowed = allowed.get(schema_name.as_str()).is_some_and(|expected| {
+            decls.len() == expected.len()
+                && found.len() == expected.len()
+                && found.iter().all(|item| expected.contains(item.as_str()))
+        });
+        if !matches_allowed {
+            let locations: Vec<String> = decls
+                .iter()
+                .map(|(file, rust_type, line)| format!("{file}:{line} ({rust_type})"))
+                .collect();
+            collisions.push(format!("{schema_name}: {}", locations.join(", ")));
+        }
+    }
+
+    let mut stale = Vec::new();
+    for (schema_name, expected) in allowed {
+        let count = owners.get(*schema_name).map_or(0, Vec::len);
+        if count != expected.len() {
+            stale.push(format!(
+                "{schema_name}: expected {} declarations, found {count}",
+                expected.len()
+            ));
+        }
+    }
+
+    (collisions, stale)
+}
+
 #[test]
 fn every_openapi_schema_name_belongs_to_one_type() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut owners: BTreeMap<String, Vec<(String, String, usize)>> = BTreeMap::new();
+    let mut owners = SchemaOwners::new();
     for file in api_production_files(root) {
         let relative = file
             .strip_prefix(root)
@@ -1821,39 +1956,7 @@ fn every_openapi_schema_name_belongs_to_one_type() {
         .map(|(name, pair)| (name, BTreeSet::from(pair)))
         .collect();
 
-    let mut collisions = Vec::new();
-    for (schema_name, decls) in &owners {
-        if decls.len() <= 1 {
-            continue;
-        }
-        let found: BTreeSet<String> = decls
-            .iter()
-            .map(|(file, rust_type, _)| format!("{file}:{rust_type}"))
-            .collect();
-        let matches_allowed = allowed.get(schema_name.as_str()).is_some_and(|expected| {
-            found.len() == expected.len()
-                && found.iter().all(|item| expected.contains(item.as_str()))
-        });
-        if !matches_allowed {
-            let locations: Vec<String> = decls
-                .iter()
-                .map(|(file, rust_type, line)| format!("{file}:{line} ({rust_type})"))
-                .collect();
-            collisions.push(format!("{schema_name}: {}", locations.join(", ")));
-        }
-    }
-
-    let mut stale = Vec::new();
-    for (schema_name, expected) in &allowed {
-        let count = owners.get(*schema_name).map_or(0, Vec::len);
-        if count != expected.len() {
-            stale.push(format!(
-                "{schema_name}: expected {} declarations, found {count}",
-                expected.len()
-            ));
-        }
-    }
-
+    let (collisions, stale) = schema_name_collisions(&owners, &allowed);
     assert!(
         collisions.is_empty() && stale.is_empty(),
         "OpenAPI schema name collisions found:\n{}\nStale allowlist entries:\n{}",
@@ -1864,28 +1967,38 @@ fn every_openapi_schema_name_belongs_to_one_type() {
 
 #[test]
 fn the_openapi_schema_name_check_finds_collisions_and_respects_schema_as() {
-    let sample = r#"
+    let file_a = r#"
         // #[derive(ToSchema)]
         // pub struct CommentedOut;
 
-        #[derive(Serialize, ToSchema)]
+        fn quotes(ch: char) -> bool {
+            matches!(ch, '\'' | '"') || matches!(b'\'', b'\x27')
+        }
+
+        #[derive(Serialize, /* OpenAPI */ ToSchema)]
         pub enum ImportSource { Json, Csv }
 
         #[derive(Clone, Debug, Deserialize, utoipa::ToSchema)]
-        #[schema(pattern = "[a-z]", as = VulnerabilityImportSource)]
+        #[schema(pattern = "[a-z]", /* alias */ as = VulnerabilityImportSource)]
         pub(crate) enum ScopedImportSource { ScannerImport }
 
         #[derive(
             Clone,
             Serialize,
-            ToSchema,
+            ToSchema, // trailing comment
         )]
-        #[schema(as = nested::CollidingName)]
+        #[schema(as = nested::CollidingName<String>)]
         struct Aliased;
 
-        impl utoipa::ToSchema for CustomStatement {
-            fn name() -> std::borrow::Cow<'static, str> {
-                std::borrow::Cow::Borrowed("CustomCoverageStatement")
+        #[cfg(not(any(test, feature = "bench")))]
+        #[derive(ToSchema)]
+        struct ProductionOnly {
+            r#struct: String,
+        }
+
+        impl<T: Fn() -> i32> utoipa::ToSchema for CustomStatement<T> {
+            fn name() /* comment { */ -> std::borrow::Cow<'static, str> {
+                std::borrow::Cow::Borrowed(r#"CustomCoverageStatement"#)
             }
         }
 
@@ -1899,7 +2012,7 @@ fn the_openapi_schema_name_check_finds_collisions_and_respects_schema_as() {
             pub enum ImportSource { IgnoredInTests }
         }
     "#;
-    let found: Vec<(String, String)> = schema_declarations(sample)
+    let found: Vec<(String, String)> = schema_declarations(file_a)
         .into_iter()
         .map(|decl| (decl.schema_name, decl.rust_type))
         .collect();
@@ -1912,12 +2025,77 @@ fn the_openapi_schema_name_check_finds_collisions_and_respects_schema_as() {
                 "ScopedImportSource".to_owned()
             ),
             ("nested.CollidingName".to_owned(), "Aliased".to_owned()),
+            ("ProductionOnly".to_owned(), "ProductionOnly".to_owned()),
             (
                 "CustomCoverageStatement".to_owned(),
                 "CustomStatement".to_owned()
             ),
         ]
     );
+
+    let file_b = r#"
+        #[derive(ToSchema)]
+        pub enum ImportSource { ScannerImport }
+
+        #[derive(ToSchema)]
+        #[schema(as = ProductionOnly)]
+        pub struct RenamedCollision;
+
+        impl ToSchema for ManualCollision {
+            fn name() -> std::borrow::Cow<'static, str> {
+                std::borrow::Cow::Borrowed("CustomCoverageStatement")
+            }
+        }
+    "#;
+    let mut owners = SchemaOwners::new();
+    for (file, source) in [("a.rs", file_a), ("b.rs", file_b)] {
+        for decl in schema_declarations(source) {
+            owners.entry(decl.schema_name).or_default().push((
+                file.to_owned(),
+                decl.rust_type,
+                decl.line,
+            ));
+        }
+    }
+
+    // Without allowlist, all three kinds of collision (same name, #[schema(as = ...)], impl name)
+    // are reported.
+    let (collisions, stale) = schema_name_collisions(&owners, &BTreeMap::new());
+    assert_eq!(collisions.len(), 3, "{collisions:?}");
+    assert!(collisions.iter().any(|c| c.starts_with("ImportSource:")));
+    assert!(collisions.iter().any(|c| c.starts_with("ProductionOnly:")));
+    assert!(collisions.iter().any(|c| c.starts_with("CustomCoverageStatement:")));
+    assert!(stale.is_empty());
+
+    // Exact allowlist clears only that pair; a stale entry fails, and a 3rd colliding declaration
+    // still fails even for an allowlisted name.
+    let allowed = BTreeMap::from([
+        (
+            "ImportSource",
+            BTreeSet::from(["a.rs:ImportSource", "b.rs:ImportSource"]),
+        ),
+        (
+            "FixedCollision",
+            BTreeSet::from(["a.rs:FixedCollision", "b.rs:FixedCollision"]),
+        ),
+    ]);
+    let (collisions, stale) = schema_name_collisions(&owners, &allowed);
+    assert_eq!(collisions.len(), 2, "{collisions:?}");
+    assert!(!collisions.iter().any(|c| c.starts_with("ImportSource:")));
+    assert_eq!(stale.len(), 1, "{stale:?}");
+    assert!(stale[0].starts_with("FixedCollision:"));
+
+    owners.get_mut("ImportSource").unwrap().push((
+        "a.rs".to_owned(),
+        "ImportSource".to_owned(),
+        99,
+    ));
+    let (collisions, stale) = schema_name_collisions(&owners, &allowed);
+    assert!(
+        collisions.iter().any(|c| c.starts_with("ImportSource:")),
+        "duplicate declaration in same file must still fail collision check: {collisions:?}"
+    );
+    assert!(stale.iter().any(|s| s.starts_with("ImportSource:")));
 }
 
 #[test]
