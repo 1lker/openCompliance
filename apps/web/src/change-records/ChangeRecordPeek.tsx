@@ -2,23 +2,24 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
+import { Actions, ContentStack, Facts, InlineRow, ItemLines, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
+import { WrittenText } from "../ui/WrittenText";
 import {
   canApproveChangeIndependently,
   canCloseChange,
@@ -167,15 +168,15 @@ export function ChangeRecordPeek({
       onClose={onClose}
       footer={footer}
     >
-      <VStack gap={4}>
-        <HStack gap={2} justify={record ? "between" : "end"} vAlign="center" wrap="wrap">
+      <ContentStack>
+        <InlineRow justify={record ? "between" : "end"}>
           {record && (
             <ChangeStateText
               state={record.state}
               implementedWithoutApproval={record.implementedWithoutApproval}
             />
           )}
-          <HStack gap={1} vAlign="center">
+          <Actions align="end">
             <Tooltip content="Previous change (K)" placement="below">
               <IconButton
                 label="Previous change"
@@ -204,8 +205,8 @@ export function ChangeRecordPeek({
                 items={menuItems}
               />
             )}
-          </HStack>
-        </HStack>
+          </Actions>
+        </InlineRow>
 
         {notFound ? (
           <EmptyState
@@ -215,11 +216,7 @@ export function ChangeRecordPeek({
             description="It may not exist, or it may not be shared with you."
           />
         ) : !record && loading ? (
-          <VStack gap={3} role="status" aria-busy="true" aria-label="Loading change record">
-            <Skeleton width="100%" height="var(--spacing-10)" />
-            <Skeleton width="100%" height="var(--spacing-12)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-          </VStack>
+          <PeekSkeleton label="Loading change record" />
         ) : !record && error ? (
           <Banner
             status="error"
@@ -245,7 +242,7 @@ export function ChangeRecordPeek({
               </Text>
             )}
 
-            <MetadataList label={{ position: "top" }}>
+            <Facts placement="peek">
               <MetadataListItem label="Type">
                 <Text>
                   {CHANGE_TYPE_LABELS[record.changeType]}
@@ -264,7 +261,7 @@ export function ChangeRecordPeek({
                 <Person person={record.requester} emptyLabel="Unknown member" />
               </MetadataListItem>
               <MetadataListItem label="Time">
-                <VStack gap={1}>
+                <ItemLines>
                   {record.plannedAt && (
                     <Text color="secondary">Planned: <DateText value={record.plannedAt} withTime /></Text>
                   )}
@@ -290,7 +287,7 @@ export function ChangeRecordPeek({
                       />
                     )
                   )}
-                </VStack>
+                </ItemLines>
               </MetadataListItem>
               <MetadataListItem label="Source">
                 <Text>
@@ -298,22 +295,21 @@ export function ChangeRecordPeek({
                   {record.sourceName ? ` · ${record.sourceName}` : ""}
                 </Text>
               </MetadataListItem>
-            </MetadataList>
+            </Facts>
 
             <Divider />
 
-            <VStack gap={1}>
-              <Text type="label" color="secondary">Description</Text>
+            <PeekBlock title="Description">
               {record.description.trim() ? (
-                <Text className="oc-written-text">{record.description}</Text>
+                <WrittenText>{record.description}</WrittenText>
               ) : (
                 <Text color="secondary">No description recorded.</Text>
               )}
-            </VStack>
+            </PeekBlock>
 
             <Divider />
 
-            <List hasDividers edge="flush" aria-label="Record sections">
+            <Rows aria-label="Record sections">
               <ListItem
                 label={(
                   <Link href={changeRecordHref(record.id, "overview", registerFilters)} hasUnderline>
@@ -336,10 +332,10 @@ export function ChangeRecordPeek({
                   </Link>
                 )}
               />
-            </List>
+            </Rows>
           </>
         )}
-      </VStack>
+      </ContentStack>
     </InfoDrawer>
   );
 }

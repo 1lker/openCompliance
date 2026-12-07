@@ -7,8 +7,9 @@ import {
   connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
 } from "./support/headerViews";
 
-/** DESIGN.md 4.8: the header actions share the title's row from this width. */
-const HEADER_ROW_MIN_WIDTH = 1024;
+/** DESIGN.md 4.8: the header actions share the title's row from 640 px; the side rail shows from 1024 px. */
+const HEADER_ROW_MIN_WIDTH = 640;
+const NAV_RAIL_MIN_WIDTH = 1024;
 
 /** DESIGN.md 4.4: one touch-target rule on this spacing token. */
 const TOUCH_TARGET_TOKEN = "--spacing-11";
@@ -24,6 +25,8 @@ type ViewCase = {
   actions?: string[];
   /** The view has its own one-line description, and it sits under the title. */
   described?: boolean;
+  /** Record, connection and settings views cap their column at 960 px from 1024 px (DESIGN.md 4.8). */
+  capped?: boolean;
   /** The data this state of the view reads, over the workspace every view shares. */
   mock?: (page: Page) => Promise<unknown>;
 };
@@ -72,8 +75,8 @@ const operatorViews: ViewCase[] = [
     name: "Connectors", path: viewPaths.connectors, primary: "Validate GitHub", described: true,
     mock: (page) => routeInventory(page, operator, () => [connector("github")]),
   },
-  { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true },
-  { name: "Migrations", path: viewPaths.migrations, primary: "New migration", described: true },
+  { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true, capped: true },
+  { name: "Migrations", path: viewPaths.migrations, primary: "New migration", described: true, capped: true },
   {
     name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
     actions: ["Publish document", "More Trust Center actions"], described: true,
@@ -96,53 +99,53 @@ const operatorViews: ViewCase[] = [
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
     primary: "Upload document", described: true,
   },
-  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App", described: true },
+  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App", described: true, capped: true },
   {
     name: "AWS, connected", path: viewPaths.aws, title: "AWS",
-    actions: ["Enable schedule", "Run again", "AWS connection actions"], described: true,
+    actions: ["Enable schedule", "Run again", "AWS connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected })),
   },
   {
     name: "Google Cloud, connected", path: viewPaths["google-cloud"], title: "Google Cloud",
-    actions: ["Run again", "Google Cloud actions"], described: true,
+    actions: ["Run again", "Google Cloud actions"], described: true, capped: true,
     mock: (page) => page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.connected })),
   },
   {
     name: "Slack, not connected", path: viewPaths.slack, title: "Slack",
-    primary: "Connect Slack", actions: ["Connect Slack", "Slack connection actions"], described: true,
+    primary: "Connect Slack", actions: ["Connect Slack", "Slack connection actions"], described: true, capped: true,
   },
   {
     name: "Slack, connected", path: viewPaths.slack, title: "Slack",
-    actions: ["Run again", "Slack connection actions"], described: true,
+    actions: ["Run again", "Slack connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.connected })),
   },
   {
     name: "Azure, connected", path: viewPaths.azure, title: "Azure",
-    actions: ["Run again", "Azure connection actions"], described: true,
+    actions: ["Run again", "Azure connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.connected })),
   },
   {
     name: "Azure, connected before its first run", path: viewPaths.azure, title: "Azure",
-    actions: ["Run now", "Azure connection actions"], described: true,
+    actions: ["Run now", "Azure connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.neverRun })),
   },
   {
     name: "Email domains, none listed", path: viewPaths["email-domains"], title: "Email domains",
-    actions: ["Email domains actions"], described: true,
+    actions: ["Email domains actions"], described: true, capped: true,
   },
   {
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",
-    actions: ["Run again", "Email domains actions"], described: true,
+    actions: ["Run again", "Email domains actions"], described: true, capped: true,
     mock: (page) => page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.listed })),
   },
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
-    primary: "Connect Google Workspace", actions: ["Connect Google Workspace", "More Google Workspace actions"], described: true,
+    primary: "Connect Google Workspace", actions: ["Connect Google Workspace", "More Google Workspace actions"], described: true, capped: true,
     mock: signedInWithShared,
   },
   {
     name: "Google Workspace, connected", path: viewPaths["google-workspace"], title: "Google Workspace",
-    actions: ["Run again", "More Google Workspace actions"], described: true,
+    actions: ["Run again", "More Google Workspace actions"], described: true, capped: true,
     mock: async (page) => {
       await signedInWithShared(page);
       await routeInventory(page, operator, () => [connector("google_workspace")]);
@@ -152,17 +155,17 @@ const operatorViews: ViewCase[] = [
   },
   {
     name: "Microsoft Entra ID, connected", path: viewPaths.entra, title: "Microsoft Entra ID",
-    actions: ["Run again", "Microsoft Entra ID connection actions"], described: true,
+    actions: ["Run again", "Microsoft Entra ID connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.entra.path, (route) => route.fulfill({ json: connections.entra.connected })),
   },
   {
     name: "Okta, connected", path: viewPaths.okta, title: "Okta",
-    actions: ["Run again", "Okta connection actions"], described: true,
+    actions: ["Run again", "Okta connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.okta.path, (route) => route.fulfill({ json: connections.okta.connected })),
   },
   {
     name: "Rippling, connected", path: viewPaths.rippling, title: "Rippling",
-    actions: ["Run again", "Rippling connection actions"], described: true,
+    actions: ["Run again", "Rippling connection actions"], described: true, capped: true,
     mock: (page) => page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.connected })),
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
@@ -174,7 +177,7 @@ const operatorViews: ViewCase[] = [
     described: true,
   },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request", described: true },
-  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
+  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true, capped: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
   {
     name: "Vulnerabilities",
@@ -207,7 +210,7 @@ async function box(locator: Locator) {
 /** The box around the header's visible actions, and the shortest of them. */
 async function actionsBox(header: Locator) {
   const boxes = await header.locator("button, a[href]").evaluateAll((controls) => controls
-    .filter((control) => control.checkVisibility({ visibilityProperty: true }))
+    .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
     .map((control) => control.getBoundingClientRect())
     .map(({ left, right, top, height }) => ({ left, right, top, height })));
   expect(boxes.length).toBeGreaterThan(0);
@@ -222,7 +225,7 @@ async function actionsBox(header: Locator) {
 /** The labels of the header's visible actions, in order; an icon-only one, such as the view's menu, by its accessible name. */
 function actionLabels(header: Locator) {
   return header.locator("button, a[href]").evaluateAll((controls) => controls
-    .filter((control) => control.checkVisibility({ visibilityProperty: true }))
+    .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
     .map((control) => control.textContent?.trim() || (control.getAttribute("aria-label") ?? "")));
 }
 
@@ -248,12 +251,22 @@ function touchTarget(page: Page) {
 
 /** The description under the title, read from the header; empty when the header holds only the title. */
 async function headerDescription(header: Locator) {
-  const lines = await header.locator(".oc-page-header-description").allInnerTexts();
-  return lines.map((line) => line.trim()).filter(Boolean).join("\n");
+  return header.evaluate((element) => {
+    const h1 = element.querySelector("h1");
+    if (!h1) return "";
+    const titleRow = (h1.closest(".oc-mark") ?? h1).parentElement;
+    if (!titleRow) return "";
+    const lines: string[] = [];
+    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
+      if (text) lines.push(text);
+    }
+    return lines.join("\n");
+  });
 }
 
 async function openNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) >= HEADER_ROW_MIN_WIDTH) {
+  if ((page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
   await page.getByRole("button", { name: "Open navigation", exact: true }).click();
@@ -288,6 +301,14 @@ for (const view of operatorViews) {
     if (view.actions) expect(await actionLabels(header), `${view.name} header actions`).toEqual(view.actions);
 
     const headingBox = await box(heading);
+    const headerBox = await box(header);
+    const cappedAtWidth = Boolean(view.capped && (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH);
+    const expectedMargins = cappedAtWidth
+      ? { left: headerBox.x, right: headerBox.x + headerBox.width }
+      : margins;
+    if (cappedAtWidth) {
+      expect(headerBox.width, `${view.name} caps its header to the 960 px column`).toBeLessThanOrEqual(960);
+    }
 
     if (view.described) {
       const description = await headerDescription(header);
@@ -300,17 +321,17 @@ for (const view of operatorViews) {
     if (!view.primary && !view.actions?.length) return;
     const actions = await actionsBox(header);
     if (wide) {
-      expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(margins.right, 0);
+      expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(expectedMargins.right, 0);
       expect(actions.top, `${view.name} puts its actions on the title row`).toBeCloseTo(headingBox.y, 0);
     } else {
       // A header whose only action is a MoreMenu keeps the menu's own width at the end margin (DESIGN.md pattern 18).
       const hasFullWidthAction = await header.locator("button, a[href]").evaluateAll((controls) => controls
-        .filter((control) => control.checkVisibility({ visibilityProperty: true }))
-        .some((control) => !control.closest(".oc-page-header-menu")));
+        .filter((control) => !control.closest("nav") && control.checkVisibility({ visibilityProperty: true }))
+        .some((control) => !control.closest('.oc-action-fixed, [aria-haspopup="menu"]')));
       if (hasFullWidthAction) {
-        expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(margins.left, 0);
+        expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(expectedMargins.left, 0);
       }
-      expect(actions.right, `${view.name} stretches its actions to the margin`).toBeCloseTo(margins.right, 0);
+      expect(actions.right, `${view.name} stretches its actions to the margin`).toBeCloseTo(expectedMargins.right, 0);
       expect(actions.top, `${view.name} stacks its actions under the title`).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
       expect(actions.shortest, `${view.name} keeps the touch height`).toBeGreaterThanOrEqual(await touchTarget(page) - 0.5);
     }
@@ -367,7 +388,7 @@ test("the Vendors list places shell banners in the same order relative to the pa
     const nav = await openNavigation(page);
     await nav.getByRole("button", { name: /^Operator\b/ }).click();
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
-    if ((page.viewportSize()?.width ?? 0) < HEADER_ROW_MIN_WIDTH) {
+    if ((page.viewportSize()?.width ?? 0) < NAV_RAIL_MIN_WIDTH) {
       await page.keyboard.press("Escape");
       await expect(nav).toBeHidden();
     }
@@ -387,12 +408,20 @@ test("the Vendors list places shell banners in the same order relative to the pa
 });
 
 test("the header stacks its actions and keeps their touch height from the same width", () => {
+  const breakpoints = readFileSync(new URL("../src/ui/breakpoints.ts", import.meta.url), "utf8");
+  const narrowMatch = breakpoints.match(/NARROW_MEDIA_QUERY\s*=\s*"([^"]+)"/);
+  expect(narrowMatch, "breakpoints.ts defines NARROW_MEDIA_QUERY").not.toBeNull();
+  const headerWidths = [...narrowMatch![1]!.matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)]
+    .map(([, size, unit]) => `${size}${unit}`);
+
   const css = readFileSync(new URL("../src/ui/ui.css", import.meta.url), "utf8");
-  // The media blocks that style the page header, each with the widths its query names.
-  const blocks = [...css.matchAll(/@media\s*([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
-    .filter(([, , body]) => body!.includes(".oc-page-header"))
-    .map(([, query]) => [...query!.matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)].map(([, size, unit]) => `${size}${unit}`));
-  expect(blocks.length, "the header has width queries").toBeGreaterThan(1);
+  const touchTargetWidths = [...css.matchAll(/@media\s*([^{]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
+    .filter(([, , body]) => body!.includes(TOUCH_TARGET_TOKEN))
+    .flatMap(([, query]) => [...query!.matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)].map(([, size, unit]) => `${size}${unit}`));
+
+  expect(headerWidths.length, "the header stacking breakpoint has a width query").toBeGreaterThan(0);
+  expect(touchTargetWidths.length, "the touch-target rule has a width query").toBeGreaterThan(0);
   // DESIGN.md 4.8: queries are written in rem, so text scaling moves both together.
-  expect(blocks.flat(), "both header queries use the same width").toEqual(blocks.flat().map(() => "64rem"));
+  expect(headerWidths, "header stacking uses 40rem").toEqual(["40rem"]);
+  expect(touchTargetWidths, "touch-target height uses the same width as header stacking").toEqual(headerWidths);
 });

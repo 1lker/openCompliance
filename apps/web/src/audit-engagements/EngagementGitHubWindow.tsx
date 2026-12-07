@@ -1,14 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { bounded } from "../program-scope/useScopeRecords";
 import { useActionToast } from "../ui/feedback";
+import { ContentStack, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import GitHubWindowPicker from "./GitHubWindowPicker";
@@ -28,7 +27,6 @@ export default function EngagementGitHubWindow({
 }) {
   const { engagement, selections } = detail;
   const windowStart = engagement.asOfOn ? undefined : engagement.periodFrom;
-  const narrow = useIsNarrow();
   const [saved, setSaved] = useState<WindowSample>();
   const toast = useActionToast();
   const [open, setOpen] = useState(false);
@@ -106,10 +104,10 @@ export default function EngagementGitHubWindow({
         level={headingLevel}
         isFocusTarget
       >
-        <VStack gap={3}>
+        <ContentStack>
           <GitHubWindowFacts window={pinned.window} sampled={pinned.samples.length} />
           {sampledChecks.length > 0 && (
-            <List hasDividers edge="flush" aria-label="Sampled checks">
+            <Rows aria-label="Sampled checks">
               {sampledChecks.map((selection) => (
                 <ListItem
                   key={selection.checkId}
@@ -125,9 +123,9 @@ export default function EngagementGitHubWindow({
                   }
                 />
               ))}
-            </List>
+            </Rows>
           )}
-        </VStack>
+        </ContentStack>
       </Region>
     );
   }
@@ -138,7 +136,6 @@ export default function EngagementGitHubWindow({
       type="button"
       label={open ? "Cancel window attachment" : "Attach collection window"}
       variant="secondary"
-      width={narrow ? "100%" : undefined}
       isDisabled={busy || needsRefresh}
       aria-expanded={open}
       aria-controls={open ? "attach-collection-window-picker" : undefined}
@@ -152,10 +149,9 @@ export default function EngagementGitHubWindow({
       mark={{ kind: "connector", id: "github" }}
       headingId="attach-window-heading"
       level={headingLevel}
-      actions={!narrow ? toggleButton : undefined}
+      actions={toggleButton}
     >
-      <VStack gap={3}>
-        {narrow && toggleButton}
+      <ContentStack>
         {needsRefresh && (
           <Banner
             status="warning"
@@ -167,7 +163,7 @@ export default function EngagementGitHubWindow({
         )}
         {error && <Banner status="error" role="alert" title={error} />}
         {open && (
-          <VStack id="attach-collection-window-picker">
+          <ContentStack id="attach-collection-window-picker">
             <GitHubWindowPicker
               access={access}
               periodFrom={windowStart}
@@ -180,9 +176,9 @@ export default function EngagementGitHubWindow({
               onPin={(sample) => void attach(sample)}
               onAuthFailure={rejectScope}
             />
-          </VStack>
+          </ContentStack>
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }

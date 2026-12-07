@@ -4,27 +4,31 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { evidenceLabel } from "../controls/evidenceType";
 import { ControlApiError } from "../controls/transport";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
 import { problemText } from "../framework-packs/ImportPackDrawer";
 import { packKeys, packsQuery } from "../framework-packs/queries";
 import { activatePacks, newRequestId, packKey, parsePackKey, type PackSummary } from "../framework-packs/transport";
-import { isScopeFailure, useIsNarrow } from "../framework-packs/useFrameworkPacks";
+import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
+import { useIsNarrow } from "../ui/breakpoints";
+import { useActionToast } from "../ui/feedback";
+import { Actions, ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { WrittenText } from "../ui/WrittenText";
 import { libraryQuery, ownerQuery, starterKeys } from "./queries";
 import { STARTER_STEPS, type StarterStep } from "./starterRoute";
 import { StarterReview } from "./StarterReview";
@@ -33,10 +37,6 @@ import {
   adopt, applyMappingUpdate, importControlList, libraryPackKey, offeredEntries,
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
 } from "./transport";
-import "./starter-controls.css";
-import { useActionToast } from "../ui/feedback";
-import { Mark } from "../ui/marks/Mark";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 type Mode = "starter" | "import";
 
@@ -85,7 +85,7 @@ function groupCodes(library: StarterLibrary, requirements: { framework: string; 
 
 function CodeGroups({ groups }: { groups: CodeGroup[] }) {
   return groups.map((group) => (
-    <Text key={group.name} type="supporting" className="starter-codes">{group.name}: {group.codes.join(", ")}</Text>
+    <WrittenText key={group.name} type="supporting">{group.name}: {group.codes.join(", ")}</WrittenText>
   ));
 }
 
@@ -394,8 +394,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     <PersonPicker access={access} role="operator" label="Owner" value={owner}
       description="Owns every created control. You can change owners on each control later."
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
-      onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
-      width="100%" />
+      onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
   );
 
   const reviewPacks = (coverageRead.data ?? []).filter((pack) => (created?.packKeys ?? packs).includes(libraryPackKey(pack)));
@@ -405,34 +404,31 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       <Banner status="error" role="alert" title="Could not load the starter set."
         endContent={<Button label="Retry" variant="secondary" onClick={() => void libraryRead.refetch()} />} />
     ) : (
-      <VStack gap={3} role="status" aria-label="Loading the starter set">
-        <Skeleton height={24} width="60%" />
-        <Skeleton height={96} />
-      </VStack>
+      <RegionSkeleton label="Loading the starter set" rows={2} />
     )
   ) : reviewingMappings ? (
-    <VStack gap={3}>
+    <ContentStack>
       <Text as="p">
         Adds the mappings the starter set has for {updateFrameworks.join(" and ")} to controls you adopted earlier.
         Each control gets a new revision; its text, owner and review date stay as they are.
       </Text>
-      <HStack gap={2} wrap="wrap" vAlign="center" className="starter-count-row">
-        <Text role="status" className="starter-count">{updateIds.length} of {mappingUpdates.length} selected</Text>
+      <InlineRow>
+        <Text role="status" hasTabularNumbers>{updateIds.length} of {mappingUpdates.length} selected</Text>
         <Button label="Select all" variant="ghost" size="sm" isDisabled={busy}
           onClick={() => setUpdateIds(mappingUpdates.map((update) => update.controlId))} />
         <Button label="Clear" variant="ghost" size="sm" isDisabled={busy} onClick={() => setUpdateIds([])} />
-      </HStack>
+      </InlineRow>
       <CheckboxList label="Controls already in this workspace" isLabelHidden value={updateIds} hasDividers isDisabled={busy}
         onChange={setUpdateIds}>
         {mappingUpdates.map((update: MappingUpdate) => (
-          <CheckboxListItem key={update.controlId} value={update.controlId} label={update.title} className="starter-option"
-            description={<VStack gap={1}><CodeGroups groups={groupCodes(library, update.requirements)} /></VStack>} />
+          <CheckboxListItem key={update.controlId} value={update.controlId} label={update.title}
+            description={<TightStack><CodeGroups groups={groupCodes(library, update.requirements)} /></TightStack>} />
         ))}
       </CheckboxList>
-    </VStack>
+    </ContentStack>
   ) : (
-    <VStack gap={4}>
-      <Stepper activeStep={stepIndex} label="Add starter controls" orientation={narrow ? "vertical" : "horizontal"} density="compact"
+    <ContentStack>
+      <Stepper activeStep={stepIndex} label="Add starter controls" orientation={narrow ? "vertical" : "horizontal"}
         onStepClick={(index) => { if (index < stepIndex && step !== "review") goTo(STARTER_STEPS[index]!); }}>
         {STARTER_STEPS.map((name, index) => (
           <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
@@ -446,33 +442,33 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           description="Controls are mapped to the requirements of the frameworks you choose. One that is not active yet is activated when you continue."
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
-            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>} className="starter-option"
+            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>}
               description={pack.active ? "Active" : "Not active yet"} />
           ))}
         </CheckboxList>
       )}
       {step === "frameworks" && mappingUpdates.length > 0 && (
-        <VStack gap={2} className="starter-mapping-offer">
+        <TightStack>
           <Text as="p">
             {mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`}
             {" "}can also be mapped to {updateFrameworks.join(" and ")}.
           </Text>
           <Text type="supporting">Each one gets a new revision with the added mappings. Its text stays as it is.</Text>
-          <HStack>
+          <Actions>
             <Button label="Review mappings" variant="secondary" isDisabled={busy}
               onClick={() => { setReviewingMappings(true); setError(""); }} />
-          </HStack>
-        </VStack>
+          </Actions>
+        </TightStack>
       )}
       {step === "controls" && (
-        <VStack gap={3}>
-          <HStack gap={2} wrap="wrap" vAlign="center" className="starter-count-row">
-            <Text role="status" className="starter-count">{selectedIds.length} of {offered.length} selected</Text>
+        <ContentStack>
+          <InlineRow>
+            <Text role="status" hasTabularNumbers>{selectedIds.length} of {offered.length} selected</Text>
             <Button label="Select all" variant="ghost" size="sm" isDisabled={busy}
               onClick={() => { setEntryIds(offered.map((entry) => entry.id)); changed(); }} />
             <Button label="Clear" variant="ghost" size="sm" isDisabled={busy}
               onClick={() => { setEntryIds([]); changed(); }} />
-          </HStack>
+          </InlineRow>
           <Text type="supporting">{library.note}</Text>
           {entryId === undefined && adoptedCount > 0 && (
             <Text type="supporting">
@@ -492,24 +488,24 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
             <CheckboxList label="Starter controls" isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
               onChange={(value) => { setEntryIds(value); changed(); }}>
               {offered.map((entry) => (
-                <CheckboxListItem key={entry.id} value={entry.id} label={entry.title} className="starter-option"
+                <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
                   description={(
-                    <VStack gap={1}>
+                    <TightStack>
                       <Text type="supporting">{entry.objective}</Text>
                       <Text type="supporting">
                         {[intervalText[entry.reviewInterval], evidenceLabel(entry.evidence),
                           entry.status === "not_adopted" ? "Not adopted before" : ""].filter(Boolean).join(" · ")}
                       </Text>
                       <CodeGroups groups={codesFor(entry)} />
-                    </VStack>
+                    </TightStack>
                   )} />
               ))}
             </CheckboxList>
           )}
-        </VStack>
+        </ContentStack>
       )}
       {step === "owner" && (
-        <VStack gap={4}>
+        <ContentStack>
           {ownerPicker}
           <Text as="p">
             Creates {controlCount(selectedIds.length)} mapped to {packNames.join(" and ")}.
@@ -519,17 +515,17 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                 ? ` The ${offered.length - selectedIds.length} you did not select are recorded as not adopted, so their requirements stay visible as gaps.`
                 : ""}
           </Text>
-        </VStack>
+        </ContentStack>
       )}
       {step === "review" && (
         <StarterReview created={created} owner={ownerRead.data} packs={reviewPacks} onLeave={leave}
           isLoading={coverageRead.isFetching} hasFailed={coverageRead.isError} onRetry={() => void coverageRead.refetch()} />
       )}
-    </VStack>
+    </ContentStack>
   );
 
   const importContent = (
-    <VStack gap={4}>
+    <ContentStack>
       <RadioList label="File format" value={format} orientation="horizontal" isDisabled={busy}
         onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); setProblems([]); changed(); }}>
         <RadioListItem value="csv" label="CSV" />
@@ -543,15 +539,15 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       {ownerPicker}
       {problems.length > 0 && (
         <Banner status="error" role="alert" title={`${problems.length} problems found. Nothing was imported.`} collapsible={false}>
-          <List aria-label="Problems" hasDividers>
+          <Rows aria-label="Problems">
             {problems.map((problem, index) => (
               <ListItem key={index} label={listProblemText[problem.code]}
                 description={[problemPlace(problem), problem.identifier ?? ""].filter(Boolean).join(" · ")} />
             ))}
-          </List>
+          </Rows>
         </Banner>
       )}
-    </VStack>
+    </ContentStack>
   );
 
   function problemPlace(problem: ControlListProblem) {

@@ -1,6 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -8,6 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { bounded } from "../program-scope/useScopeRecords";
+import { Rows } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   importPack, newRequestId, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
@@ -160,11 +161,11 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
         <Banner status="error" role="alert"
           title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}
           collapsible={false}>
-          <List aria-label="Problems" hasDividers>
+          <Rows aria-label="Problems">
             {preview.problems.map((problem, index) => (
               <ListItem key={index} label={problemText[problem.code]} description={problemPlace(problem)} />
             ))}
-          </List>
+          </Rows>
         </Banner>
       )}
       {valid && (

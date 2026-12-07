@@ -904,6 +904,57 @@ test("fits a 360 px screen with long names and no horizontal scroll", { tag: "@m
   await expectAccessible(page);
 });
 
+test("permission codes, descriptions and long licence sentences stay readable without clipping at every width", { tag: "@matrix" }, async ({ page }) => {
+  const backupPermission = {
+    permission: "BackupRestore-Configuration.Read.All",
+    unlocks: "Microsoft 365 Backup protection policies and retention settings",
+    licence: "Microsoft 365 Backup Storage and a registered Backup Controller app",
+  };
+  await openConnection(page, {
+    ...notConfigured,
+    permissions: [...permissions, backupPermission],
+  });
+
+  const viewportWidth = page.viewportSize()?.width ?? 1440;
+  for (const item of [permissions[1]!, backupPermission]) {
+    const row = permissionRow(page, item.permission);
+    await expect(row).toBeVisible();
+    const code = row.locator("code");
+    const description = row.getByText(item.unlocks, { exact: true });
+    const licence = row.getByText(item.licence!, { exact: true });
+    await expect(code).toBeVisible();
+    await expect(description).toBeVisible();
+    await expect(licence).toBeVisible();
+
+    const [rowBox, codeBox, descriptionBox, licenceBox] = await Promise.all([
+      row.boundingBox(),
+      code.boundingBox(),
+      description.boundingBox(),
+      licence.boundingBox(),
+    ]);
+    expect(rowBox).not.toBeNull();
+    expect(codeBox).not.toBeNull();
+    expect(descriptionBox).not.toBeNull();
+    expect(licenceBox).not.toBeNull();
+
+    for (const part of [codeBox!, descriptionBox!, licenceBox!]) {
+      expect(part.x + part.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
+      expect(part.x + part.width).toBeLessThanOrEqual(viewportWidth + 1);
+    }
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+    if (isNarrowScreen(page)) {
+      // Below 640 px the licence stacks beneath the code and description so neither collapses into a narrow column.
+      expect(licenceBox!.y).toBeGreaterThanOrEqual(descriptionBox!.y + descriptionBox!.height - 1);
+      expect(codeBox!.width).toBeGreaterThan(rowBox!.width / 2);
+      expect(descriptionBox!.width).toBeGreaterThan(rowBox!.width / 2);
+    }
+  }
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
+  await expectAccessible(page);
+});
+
 test("the header menu links to Setup check and Connectors and confirms Disconnect", async ({ page }) => {
   const { serve } = await openConnection(page, configured);
   let disconnected = 0;

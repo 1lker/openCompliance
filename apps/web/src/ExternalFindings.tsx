@@ -2,19 +2,20 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "./api";
-import { CheckTimestamp } from "./WorkspaceOverview";
 import { CreateFindingForm } from "./external-findings/CreateFindingForm";
 import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
 import { FindingPeek } from "./external-findings/FindingPeek";
 import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
-import { FindingsList } from "./external-findings/FindingsList";
+import { FindingsFilterBar, FindingsList } from "./external-findings/FindingsList";
 import { buildFindingsRouteSearch } from "./external-findings/helpers";
 import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { hrefForViewSearch } from "./routes/paths";
-import { PageHeaderActions, PageHeaderDescription } from "./ui/PageHeader";
+import { Page } from "./ui/layout";
+import { CheckTimestamp } from "./WorkspaceOverview";
+
+const FINDINGS_DESCRIPTION = "Findings from external testers, with their reports and retests.";
 
 export interface ExternalFindingsProps {
   access: WorkspaceAccess;
@@ -74,7 +75,11 @@ export default function ExternalFindings({
   };
 
   if (verifyingNavigation) {
-    return <FindingsSkeleton />;
+    return (
+      <Page type="register" description={FINDINGS_DESCRIPTION}>
+        <FindingsSkeleton />
+      </Page>
+    );
   }
 
   // Full finding record page (`/external-findings?finding=<id>`).
@@ -89,53 +94,59 @@ export default function ExternalFindings({
       />
     ) : undefined;
     return (
-      <>
-        <FindingDetailSheet
-          detailState={vm.detailState}
-          activeTab={vm.route.tab}
-          access={access}
-          isTester={vm.isTester}
-          isOperator={vm.isOperator}
-          listHref={vm.listHref}
-          detailHeadingRef={vm.detailHeadingRef}
-          reportPage={vm.reportPage}
-          loadingOlderReports={vm.loadingOlderReports}
-          loadOlderReportsError={vm.loadOlderReportsError}
-          staleBanner={staleBanner}
-          reportFormProps={reportDrawerProps}
-          onTabChange={vm.setTab}
-          onRetryDetail={vm.retryDetail}
-          onReportPageChange={vm.onReportPageChange}
-          onAccessChange={onAccessChange}
-        />
-        {vm.isTester && vm.reportForm.isOpen && <RecordReportDrawer {...reportDrawerProps} />}
-      </>
+      <FindingDetailSheet
+        detailState={vm.detailState}
+        activeTab={vm.route.tab}
+        access={access}
+        isTester={vm.isTester}
+        isOperator={vm.isOperator}
+        listHref={vm.listHref}
+        detailHeadingRef={vm.detailHeadingRef}
+        reportPage={vm.reportPage}
+        loadingOlderReports={vm.loadingOlderReports}
+        loadOlderReportsError={vm.loadOlderReportsError}
+        staleBanner={staleBanner}
+        overlays={vm.isTester && vm.reportForm.isOpen ? <RecordReportDrawer {...reportDrawerProps} /> : undefined}
+        reportFormProps={reportDrawerProps}
+        onTabChange={vm.setTab}
+        onRetryDetail={vm.retryDetail}
+        onReportPageChange={vm.onReportPageChange}
+        onAccessChange={onAccessChange}
+      />
     );
   }
 
   if (vm.listState.kind === "loading") {
-    return <FindingsSkeleton />;
+    return (
+      <Page type="register" description={FINDINGS_DESCRIPTION}>
+        <FindingsSkeleton />
+      </Page>
+    );
   }
 
   if (vm.listState.kind === "unavailable") {
     return (
-      <EmptyState
-        title="External findings unavailable"
-        description="External findings are not available in your current workspace scope."
-        headingLevel={2}
-      />
+      <Page type="register" description={FINDINGS_DESCRIPTION}>
+        <EmptyState
+          title="External findings unavailable"
+          description="External findings are not available in your current workspace scope."
+          headingLevel={2}
+        />
+      </Page>
     );
   }
 
   if (vm.listState.kind === "error") {
     return (
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load external findings</Heading>}
-        description="The findings could not be retrieved. Try again."
-        endContent={<Button label="Retry" onClick={vm.retryList} />}
-      />
+      <Page type="register" description={FINDINGS_DESCRIPTION}>
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load external findings</Heading>}
+          description="The findings could not be retrieved. Try again."
+          endContent={<Button label="Retry" onClick={vm.retryList} />}
+        />
+      </Page>
     );
   }
 
@@ -151,62 +162,29 @@ export default function ExternalFindings({
       ? hrefForViewSearch(buildFindingsRouteSearch({ ...vm.route, peekId: null, findingId: vm.route.peekId, tab }))
       : vm.listHref;
 
-  return (
-    <VStack gap={5}>
-      {showStaleBanner && (
-        <Banner
-          status="warning"
-          role="status"
-          title="Findings could not be refreshed"
-          description={<>Showing results loaded at <CheckTimestamp value={staleLoadedAt} />.</>}
-          endContent={<Button label="Retry" onClick={vm.retryRefresh} />}
-        />
-      )}
+  const isEmptyRegister = findings.length === 0 && vm.route.after === null;
 
-      <PageHeaderDescription>
-        Findings from external testers, with their reports and retests.
-      </PageHeaderDescription>
-      {vm.isOperator && (
-        <PageHeaderActions>
-          <Button
-            ref={vm.newFindingButtonRef}
-            label="New finding"
-            variant="primary"
-            onClick={vm.createForm.open}
-          />
-        </PageHeaderActions>
-      )}
+  const toolbar = !isEmptyRegister ? (
+    <FindingsFilterBar
+      findings={findings}
+      route={vm.route}
+      onSearchChange={vm.setSearch}
+      onStatusChange={vm.setStatuses}
+    />
+  ) : undefined;
 
-      {findings.length === 0 && vm.route.after === null ? (
-        vm.isOperator ? (
-          <EmptyState
-            title="No external findings yet"
-            description="Assign a scoped finding to an external tester to collect dated reports and retests."
-            headingLevel={2}
-            actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
-          />
-        ) : (
-          <EmptyState
-            title="No assigned findings"
-            description="External findings assigned to you by a workspace operator will appear here."
-            headingLevel={2}
-          />
-        )
-      ) : (
-        <FindingsList
-          findings={findings}
-          route={vm.route}
-          selectedPeekId={vm.route.peekId}
-          viewer={access}
-          nextAfter={vm.listState.nextAfter}
-          pageNumber={vm.pageNumber}
-          getPageHref={vm.getPageHref}
-          onSearchChange={vm.setSearch}
-          onStatusChange={vm.setStatuses}
-          onClearFilters={vm.clearFilters}
-        />
-      )}
+  const notice = showStaleBanner ? (
+    <Banner
+      status="warning"
+      role="status"
+      title="Findings could not be refreshed"
+      description={<>Showing results loaded at <CheckTimestamp value={staleLoadedAt} />.</>}
+      endContent={<Button label="Retry" onClick={vm.retryRefresh} />}
+    />
+  ) : undefined;
 
+  const overlays = (
+    <>
       {vm.route.peekId !== null && (
         <FindingPeek
           isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen}
@@ -255,6 +233,52 @@ export default function ExternalFindings({
       )}
 
       {vm.isTester && vm.reportForm.isOpen && <RecordReportDrawer {...reportDrawerProps} />}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      description={FINDINGS_DESCRIPTION}
+      primaryAction={vm.isOperator ? (
+        <Button
+          ref={vm.newFindingButtonRef}
+          label="New finding"
+          variant="primary"
+          onClick={vm.createForm.open}
+        />
+      ) : undefined}
+      toolbar={toolbar}
+      notice={notice}
+      overlays={overlays}
+    >
+      {isEmptyRegister ? (
+        vm.isOperator ? (
+          <EmptyState
+            title="No external findings yet"
+            description="Assign a scoped finding to an external tester to collect dated reports and retests."
+            headingLevel={2}
+            actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+          />
+        ) : (
+          <EmptyState
+            title="No assigned findings"
+            description="External findings assigned to you by a workspace operator will appear here."
+            headingLevel={2}
+          />
+        )
+      ) : (
+        <FindingsList
+          findings={findings}
+          route={vm.route}
+          selectedPeekId={vm.route.peekId}
+          viewer={access}
+          nextAfter={vm.listState.nextAfter}
+          pageNumber={vm.pageNumber}
+          getPageHref={vm.getPageHref}
+          onClearFilters={vm.clearFilters}
+        />
+      )}
+    </Page>
   );
 }

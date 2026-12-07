@@ -1,15 +1,12 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import type { Connector } from "../connectors/transport";
@@ -17,8 +14,8 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { PageHeaderMenu, PageHeaderStatus } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
+import { ContentStack, Facts, Page, PageHeaderMenu, TightStack } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
@@ -31,8 +28,8 @@ import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
 import { GOOGLE_SCOPES } from "./transport";
 import type { GoogleConsentState, GoogleWorkspaceStatus } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
-import "./google-workspace.css";
 
+const GWS_MARK = { kind: "connector", id: "google_workspace" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs collect with the stored refresh token, without a browser.";
 
 /** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
@@ -128,12 +125,12 @@ function PageNotice({
         status="warning"
         title="Google did not grant every requested scope"
         description={(
-          <VStack gap={1}>
+          <TightStack>
             <Text as="p">
               Coverage stays partial and the check cannot pass until an operator reconnects and grants:
             </Text>
             <GoogleScopeList scopes={status.missingScopes} />
-          </VStack>
+          </TightStack>
         )}
       />
     );
@@ -153,11 +150,9 @@ function PageNotice({
 export default function GoogleWorkspaceConnector({
   access,
   onAccessChange,
-  onHeaderAction,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  onHeaderAction: (action: ReactNode) => void;
 }) {
   const {
     viewState,
@@ -181,27 +176,6 @@ export default function GoogleWorkspaceConnector({
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
 
-  const ready = viewState.kind === "ready";
-  const status = ready ? viewState.status : null;
-  const canStartConsent = ready && viewState.oidc && status !== null && consentState.kind !== "unconfigured";
-  const startingConsent = consentState.kind === "starting";
-  const blocked = ready && collectionBlock(viewState.connector) !== undefined;
-  const canConnect = canStartConsent && !blocked;
-  const unattended = status?.unattended === "available";
-  const revoked = status !== null && status.health === "revoked" && status.grant === null;
-  const schedule = status?.schedule ?? null;
-  const scheduleEnabled = schedule?.enabled ?? false;
-  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const hasLatest = ready && viewState.latest !== null;
-  const hasGrant = Boolean(status?.grant);
-  const connected = hasGrant || hasLatest;
-  const busy = action !== null;
-
-  const canEnableSchedule = canConnect && unattended && hasGrant && !scheduleEnabled;
-  const canEditSchedule = canConnect && unattended && hasGrant && scheduleEnabled;
-  const canDisableSchedule = canConnect && unattended && scheduleEnabled;
-  const canDisconnect = canConnect && hasGrant;
-
   const openSchedule = useCallback(() => {
     toast.clearFailures();
     setScheduleError("");
@@ -218,106 +192,33 @@ export default function GoogleWorkspaceConnector({
     setConsenting(true);
   }, []);
 
-  useEffect(() => {
-    if (!ready) {
-      onHeaderAction(null);
-      return;
-    }
-    const runAction = canStartConsent ? (
-      revoked ? (
-        <Button
-          label="Reconnect"
-          variant="primary"
-          isDisabled={blocked || busy}
-          onClick={openConsent}
-        />
-      ) : connected ? (
-        <Button
-          label={hasLatest ? "Run again" : "Run now"}
-          variant="secondary"
-          isDisabled={blocked || busy}
-          onClick={openConsent}
-        />
-      ) : (
-        <Button
-          label="Connect Google Workspace"
-          variant="primary"
-          isDisabled={blocked || busy}
-          onClick={openConsent}
-        />
-      )
-    ) : null;
-
-    onHeaderAction(
-      <>
-        {canEnableSchedule && (
-          <Button
-            label="Enable schedule"
-            variant="secondary"
-            isDisabled={busy}
-            onClick={openSchedule}
-          />
-        )}
-        {runAction}
-        <PageHeaderMenu
-          label="More Google Workspace actions"
-          items={[
-            ...(canEditSchedule ? [{ label: "Edit schedule", isDisabled: busy, onClick: openSchedule }] : []),
-            ...(canDisableSchedule ? [{ label: "Disable schedule", isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
-            ...((canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
-            { label: "Open Setup check", href: views["setup-check"].href },
-            { label: "Manage connectors", href: views.connectors.href },
-            ...(canDisconnect ? [
-              { type: "divider" as const },
-              { label: "Disconnect", variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
-            ] : []),
-          ]}
-        />
-      </>,
-    );
-  }, [
-    ready,
-    canStartConsent,
-    connected,
-    hasLatest,
-    revoked,
-    blocked,
-    busy,
-    canEnableSchedule,
-    canEditSchedule,
-    canDisableSchedule,
-    canDisconnect,
-    intervalHours,
-    openConsent,
-    openSchedule,
-    openDisconnect,
-    disableSchedule,
-    onHeaderAction,
-  ]);
-
-  useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
-
   if (viewState.kind === "loading") {
     return <WorkspacePending view="google-workspace" />;
   }
 
   if (viewState.kind === "demo_disabled") {
     return (
-      <VStack gap={5} className="gws-connector-root">
-        <Banner
-          status="info"
-          isDismissable
-          title={<Heading level={2}>Google Workspace is not available in the demo workspace</Heading>}
-          description="Collections run only in private workspaces that use shared sign-in with multi-factor authentication. The setup below applies to your own installation."
-        />
+      <Page
+        type="connection"
+        mark={GWS_MARK}
+        actions={null}
+        notice={(
+          <Banner
+            status="info"
+            isDismissable
+            title={<Heading level={2}>Google Workspace is not available in the demo workspace</Heading>}
+            description="Collections run only in private workspaces that use shared sign-in with multi-factor authentication. The setup below applies to your own installation."
+          />
+        )}
+      >
         <GoogleWorkspaceSetupGuidance />
-      </VStack>
+      </Page>
     );
   }
 
   if (viewState.kind === "scope_unavailable") {
     return (
-      <VStack gap={5} className="gws-connector-root">
+      <Page type="connection" mark={GWS_MARK} actions={null}>
         <EmptyState
           title="Google Workspace is unavailable"
           description="This workspace cannot run Google Workspace collections."
@@ -330,13 +231,13 @@ export default function GoogleWorkspaceConnector({
             />
           }
         />
-      </VStack>
+      </Page>
     );
   }
 
   if (viewState.kind === "error") {
     return (
-      <VStack gap={5} className="gws-connector-root">
+      <Page type="connection" mark={GWS_MARK} actions={null}>
         <Banner
           status="error"
           role="alert"
@@ -344,9 +245,82 @@ export default function GoogleWorkspaceConnector({
           description="The latest collection could not be retrieved. Try again."
           endContent={<Button label="Retry" onClick={refresh} />}
         />
-      </VStack>
+      </Page>
     );
   }
+
+  const status = viewState.status;
+  const canStartConsent = viewState.oidc && status !== null && consentState.kind !== "unconfigured";
+  const startingConsent = consentState.kind === "starting";
+  const blocked = collectionBlock(viewState.connector) !== undefined;
+  const canConnect = canStartConsent && !blocked;
+  const unattended = status?.unattended === "available";
+  const revoked = status !== null && status.health === "revoked" && status.grant === null;
+  const schedule = status?.schedule ?? null;
+  const scheduleEnabled = schedule?.enabled ?? false;
+  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+  const hasLatest = viewState.latest !== null;
+  const hasGrant = Boolean(status?.grant);
+  const connected = hasGrant || hasLatest;
+  const busy = action !== null;
+
+  const canEnableSchedule = canConnect && unattended && hasGrant && !scheduleEnabled;
+  const canEditSchedule = canConnect && unattended && hasGrant && scheduleEnabled;
+  const canDisableSchedule = canConnect && unattended && scheduleEnabled;
+  const canDisconnect = canConnect && hasGrant;
+
+  const runAction = canStartConsent ? (
+    revoked ? (
+      <Button
+        label="Reconnect"
+        variant="primary"
+        isDisabled={blocked || busy}
+        onClick={openConsent}
+      />
+    ) : connected ? (
+      <Button
+        label={hasLatest ? "Run again" : "Run now"}
+        variant="secondary"
+        isDisabled={blocked || busy}
+        onClick={openConsent}
+      />
+    ) : (
+      <Button
+        label="Connect Google Workspace"
+        variant="primary"
+        isDisabled={blocked || busy}
+        onClick={openConsent}
+      />
+    )
+  ) : null;
+
+  const headerActions = (
+    <>
+      {canEnableSchedule && (
+        <Button
+          label="Enable schedule"
+          variant="secondary"
+          isDisabled={busy}
+          onClick={openSchedule}
+        />
+      )}
+      {runAction}
+      <PageHeaderMenu
+        label="More Google Workspace actions"
+        items={[
+          ...(canEditSchedule ? [{ label: "Edit schedule", isDisabled: busy, onClick: openSchedule }] : []),
+          ...(canDisableSchedule ? [{ label: "Disable schedule", isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
+          ...((canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
+          { label: "Open Setup check", href: views["setup-check"].href },
+          { label: "Manage connectors", href: views.connectors.href },
+          ...(canDisconnect ? [
+            { type: "divider" as const },
+            { label: "Disconnect", variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
+          ] : []),
+        ]}
+      />
+    </>
+  );
 
   const target = currentTarget(reviewing, status);
 
@@ -381,80 +355,38 @@ export default function GoogleWorkspaceConnector({
   const needsServerSetup = !viewState.oidc || status === null || consentState.kind === "unconfigured"
     || status.unattended === "not_set_up";
 
-  return (
-    <VStack gap={6} className="gws-connector-root">
-      <PageHeaderStatus>
-        {viewState.connector
-          ? <ConnectionStateText connector={viewState.connector} />
-          : <ConnectorHealthText state={status === null ? "not_configured" : viewState.health} />}
-      </PageHeaderStatus>
+  const facts = (
+    <ContentStack as="section" aria-label="Connection">
+      <Facts placement="page">
+        <MetadataListItem label="Customer">
+          {customerId ? <Identifier value={customerId} label="Google customer ID" /> : "Not read yet"}
+        </MetadataListItem>
+        <MetadataListItem label="Schedule">
+          {!status || !unattended ? "Not set up" : scheduleEnabled ? intervalText(intervalHours) : "Off"}
+        </MetadataListItem>
+        <MetadataListItem label="Latest run">
+          {viewState.latest
+            ? <DateText value={viewState.latest.recordedAt} withTime />
+            : viewState.connector?.lastCompleteRunAt
+              ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
+              : "No run yet"}
+        </MetadataListItem>
+        <MetadataListItem label="Next run">
+          {blocked
+            ? "Stopped"
+            : scheduleEnabled && schedule?.nextRunAt
+              ? <DateText value={schedule.nextRunAt} withTime />
+              : "Not scheduled"}
+        </MetadataListItem>
+        {status && (
+          <MetadataListItem label="Roster">{rosterSummary(status.roster)}</MetadataListItem>
+        )}
+      </Facts>
+    </ContentStack>
+  );
 
-      <PageNotice
-        refreshFailed={viewState.refreshFailed}
-        loadedAt={viewState.loadedAt}
-        connector={viewState.connector}
-        revoked={revoked}
-        oidc={viewState.oidc}
-        status={status}
-        consentState={consentState}
-        onRefresh={refresh}
-      />
-
-      <section aria-label="Connection">
-        <Panel>
-          <ConnectionFacts>
-            <MetadataListItem label="Customer">
-              {customerId ? <Identifier value={customerId} label="Google customer ID" /> : "Not read yet"}
-            </MetadataListItem>
-            <MetadataListItem label="Schedule">
-              {!status || !unattended ? "Not set up" : scheduleEnabled ? intervalText(intervalHours) : "Off"}
-            </MetadataListItem>
-            <MetadataListItem label="Latest run">
-              {viewState.latest
-                ? <DateText value={viewState.latest.recordedAt} withTime />
-                : viewState.connector?.lastCompleteRunAt
-                  ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
-                  : "No run yet"}
-            </MetadataListItem>
-            <MetadataListItem label="Next run">
-              {blocked
-                ? "Stopped"
-                : scheduleEnabled && schedule?.nextRunAt
-                  ? <DateText value={schedule.nextRunAt} withTime />
-                  : "Not scheduled"}
-            </MetadataListItem>
-            {status && (
-              <MetadataListItem label="Roster">{rosterSummary(status.roster)}</MetadataListItem>
-            )}
-          </ConnectionFacts>
-        </Panel>
-      </section>
-
-      <GoogleDirectoryRunSection
-        latest={viewState.latest}
-        exportState={exportState}
-        onExport={(run) => void exportRun(run)}
-      />
-
-      {status && (
-        <GoogleRosterSection
-          roster={status.roster}
-          busy={busy || !canConnect}
-          onReview={(difference) => {
-            setDecisionError("");
-            setReviewing({ kind: "difference", difference });
-          }}
-          onReturn={(entry) => {
-            setDecisionError("");
-            setReviewing({ kind: "excluded", entry });
-          }}
-        />
-      )}
-
-      {status && <GoogleConnectionSection status={status} />}
-
-      {needsServerSetup && <GoogleWorkspaceSetupGuidance />}
-
+  const overlays = (
+    <>
       <ConsentDrawer
         isOpen={consenting && consentState.kind !== "unconfigured"}
         unattended={unattended}
@@ -487,23 +419,66 @@ export default function GoogleWorkspaceConnector({
       )}
 
       {confirmingDisconnect && (
-        <AlertDialog
-          isOpen
-          onOpenChange={(open) => {
-            if (!open && action !== "disconnect") setConfirmingDisconnect(false);
-          }}
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Google Workspace?"
-          description={[
-            disconnectError,
-            "Open Compliance revokes the stored token at Google, deletes it, stops the schedule and marks the connector disconnected. Earlier collections and checks stay. To collect again, reconnect on the Connectors screen.",
-          ]
-            .filter(Boolean)
-            .join(" ")}
+          description="Open Compliance revokes the stored token at Google, deletes it, stops the schedule and marks the connector disconnected. Earlier collections and checks stay. To collect again, reconnect on the Connectors screen."
           actionLabel="Disconnect"
-          isActionLoading={action === "disconnect"}
-          onAction={() => void confirmDisconnect()}
+          isBusy={action === "disconnect"}
+          error={disconnectError || undefined}
+          onConfirm={() => void confirmDisconnect()}
         />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="connection"
+      mark={GWS_MARK}
+      status={viewState.connector
+        ? <ConnectionStateText connector={viewState.connector} />
+        : <ConnectorHealthText state={status === null ? "not_configured" : viewState.health} />}
+      actions={headerActions}
+      notice={(
+        <PageNotice
+          refreshFailed={viewState.refreshFailed}
+          loadedAt={viewState.loadedAt}
+          connector={viewState.connector}
+          revoked={revoked}
+          oidc={viewState.oidc}
+          status={status}
+          consentState={consentState}
+          onRefresh={refresh}
+        />
+      )}
+      facts={facts}
+      overlays={overlays}
+    >
+      <GoogleDirectoryRunSection
+        latest={viewState.latest}
+        exportState={exportState}
+        onExport={(run) => void exportRun(run)}
+      />
+
+      {status && (
+        <GoogleRosterSection
+          roster={status.roster}
+          busy={busy || !canConnect}
+          onReview={(difference) => {
+            setDecisionError("");
+            setReviewing({ kind: "difference", difference });
+          }}
+          onReturn={(entry) => {
+            setDecisionError("");
+            setReviewing({ kind: "excluded", entry });
+          }}
+        />
+      )}
+
+      {status && <GoogleConnectionSection status={status} />}
+
+      {needsServerSetup && <GoogleWorkspaceSetupGuidance />}
+    </Page>
   );
 }

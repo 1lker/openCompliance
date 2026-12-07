@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-review/types";
@@ -22,6 +22,23 @@ const digestV1 = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c1
 const digestV2 = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 const captureDigestV1 = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
 const validIdPattern = /^[a-z0-9_-]{1,64}$/;
+
+function reviewHeader(page: Page, reviewRegion: Locator) {
+  return reviewRegion.locator(":scope > *").filter({
+    has: page.getByRole("heading", { name: "Independent review", exact: true }),
+  });
+}
+
+function rationaleBlock(reviewRegion: Locator) {
+  return reviewRegion.getByText(/^Recorded rationale \(Revision \d+\)$/).locator("xpath=..");
+}
+
+function followUpThreads(reviewRegion: Locator) {
+  return reviewRegion
+    .getByRole("region", { name: "Follow-up requests", exact: true })
+    .getByRole("list").first()
+    .locator(":scope > li");
+}
 
 const evidenceV1: Check = {
   id: "check-42",
@@ -248,7 +265,8 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(article.getByText("Outdated check list observation", { exact: false })).toHaveCount(0);
 
   const recordButton = reviewRegion.getByRole("button", { name: "Record disposition", exact: true });
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+  const touchTargets = await page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
+  if (touchTargets) {
     const box = await recordButton.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
@@ -267,13 +285,13 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
 
   await expect(
-    reviewRegion.locator(".auditor-review-card-header").getByText("Follow-up requested", { exact: true }),
+    reviewHeader(page, reviewRegion).getByText("Follow-up requested", { exact: true }),
   ).toBeVisible();
-  const recorded = reviewRegion.locator('.auditor-review-metadata time[datetime="2026-10-16T08:10:00.111111Z"]');
+  const metadata = reviewRegion.locator("dl").filter({ hasText: "Disposition recorded" }).first();
+  const recorded = metadata.locator('time[datetime="2026-10-16T08:10:00.111111Z"]');
   await expect(recorded).toContainText("08:10 UTC");
   await expect(recorded).not.toContainText("08:10:00");
   // The reviewer's own disposition reads by name and marks them as the signed-in member.
-  const metadata = reviewRegion.locator(".auditor-review-metadata").first();
   await expect(metadata).toContainText("Marta Ruiz");
   await expect(metadata).toContainText("You");
   await expect(reviewRegion).not.toContainText("Unknown member");
@@ -295,9 +313,9 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
 
   await expect(
-    reviewRegion.locator(".auditor-review-card-header").getByText("Accepted", { exact: true }),
+    reviewHeader(page, reviewRegion).getByText("Accepted", { exact: true }),
   ).toBeVisible();
-  const revised = reviewRegion.locator('.auditor-review-metadata time[datetime="2026-10-16T09:45:12.222222Z"]');
+  const revised = metadata.locator('time[datetime="2026-10-16T09:45:12.222222Z"]');
   await expect(revised).toContainText("09:45 UTC");
   await expect(revised).not.toContainText("09:45:12");
   expect(capturedPayloads[1]?.requestId).not.toBe(capturedPayloads[0]?.requestId);
@@ -464,7 +482,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   });
   await expect(reviewRegion.getByText("Open", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByRole("button", { name: "Respond to follow-up" })).toHaveCount(0);
-  await expect(reviewRegion.locator(".auditor-followup-card")).toContainText("Marta Ruiz");
+  await expect(followUpThreads(reviewRegion)).toContainText("Marta Ruiz");
 
   // 2. Switch to Operator: read-only disposition, posts response (reusing stable requestId across retry), rejects unsafe scheme.
   activeAccess = operatorAccess;
@@ -492,7 +510,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   expect(operatorResponseAttempts[0]?.memberId).toBe("operator-primary");
   expect(operatorResponseAttempts[1]?.requestId).toBe(operatorResponseAttempts[0]?.requestId);
   await expect(reviewRegion.getByText("Responded", { exact: true })).toBeVisible();
-  await expect(reviewRegion.locator(".auditor-followup-responses")).toContainText("Priya Shah");
+  await expect(followUpThreads(reviewRegion).getByRole("listitem")).toContainText("Priya Shah");
   const sourceLink = reviewRegion.getByRole("link", { name: "https://tickets.example.internal/CHG-8841" });
   await expect(sourceLink).toHaveAttribute("rel", "noopener noreferrer");
 
@@ -512,7 +530,9 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   expect(resolveAttempts[0]?.memberId).toBe("auditor-external");
   expect(resolveAttempts[1]?.requestId).toBe(resolveAttempts[0]?.requestId);
   await expect(reviewRegion.getByText("Resolved", { exact: true })).toBeVisible();
-  await expect(reviewRegion.locator(".auditor-followup-resolution")).toContainText("Marta Ruiz");
+  await expect(
+    followUpThreads(reviewRegion).getByText(/^Resolved .+ by$/).locator("xpath=.."),
+  ).toContainText("Marta Ruiz");
   await expect(reviewRegion).not.toContainText("Unknown member");
 
   // Simulate check advancing to digestV2 with:
@@ -575,16 +595,15 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await page.goto("/?view=evidence&check=check-42");
   // Current CheckDetail reflects evidenceV2, disposition resets to Pending review, and active follow-up count is 1 (only id "3").
   await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
-  await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Pending review", { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByText("1 active · 3 total", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByText("Superseded", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByText(/Superseded by a newer evidence revision/)).toBeVisible();
 
-  const checkWideCard = reviewRegion
-    .locator(".auditor-followup-card")
+  const threads = followUpThreads(reviewRegion);
+  const checkWideCard = threads
     .filter({ hasText: "Confirm overall merge window policy for the re-collected revision." });
-  const supersededObsCard = reviewRegion
-    .locator(".auditor-followup-card")
+  const supersededObsCard = threads
     .filter({ hasText: "Clarify branch rule on the superseded commit." });
 
   // ONLY observationId === null reads "Check-wide"; superseded observation-bound thread shows saved observationId with <Code> before snapshot loads.
@@ -712,7 +731,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
 
   await page.goto("/?view=evidence&check=check-42");
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
-  await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Pending review", { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
 
   // Attempt 1 fails with 500.
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
@@ -731,7 +750,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
   // CheckDetail and Independent review now show digestV2 + evidenceV2 before the reviewer makes another decision!
   await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Details", exact: true }).getByText(truncateMiddle(digestV2), { exact: true })).toBeVisible();
-  await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Pending review", { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
 
   // Subsequent distinct decision uses a rotated fresh requestId and binds to digestV2.
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
@@ -739,7 +758,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
   await reviewRegion.getByLabel("Disposition rationale").fill("Exception recorded on revised commit.");
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
 
-  await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Exception noted", { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Exception noted", { exact: true })).toBeVisible();
   expect(dispositionAttempts).toHaveLength(3);
   expect(dispositionAttempts[2]?.evidenceRevisionDigest).toBe(digestV2);
   expect(dispositionAttempts[2]?.requestId).toEqual(expect.stringMatching(validIdPattern));
@@ -994,7 +1013,7 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
 
   await page.goto("/?view=evidence&check=check-42");
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
-  await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Pending review", { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Pending review", { exact: true })).toBeVisible();
   const initialGets = reviewGetCount;
 
   try {
@@ -1025,9 +1044,9 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
   // Clicking Retry ONLY refreshes GET /api/checks/check-42/review — ZERO duplicate POST requests!
   recovered = true;
   await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Accepted", { exact: true })).toBeVisible();
   await expect(
-    reviewRegion.locator(".auditor-rationale-block").getByText("Committed before follow-up GET 503 outage.", { exact: true }),
+    rationaleBlock(reviewRegion).getByText("Committed before follow-up GET 503 outage.", { exact: true }),
   ).toBeVisible();
   expect(postRequests).toHaveLength(1);
   expect(reviewGetCount).toBe(initialGets + 2);
@@ -1042,7 +1061,7 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
   await reviewRegion.getByRole("radio", { name: "Exception noted" }).click();
   await reviewRegion.getByLabel("Disposition rationale").fill("Subsequent distinct revision after recovery.");
   await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
-  await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Exception noted", { exact: true })).toBeVisible();
+  await expect(reviewHeader(page, reviewRegion).getByText("Exception noted", { exact: true })).toBeVisible();
   expect(postRequests).toHaveLength(2);
   expect(postRequests[1]?.requestId).not.toBe(postRequests[0]?.requestId);
 
@@ -1236,7 +1255,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   sameScopePhase = "ready_then_post_404";
   await page.goto("/?view=evidence&check=check-42");
   await expect(
-    reviewRegion.locator(".auditor-rationale-block").getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
+    rationaleBlock(reviewRegion).getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
   ).toBeVisible();
   await reviewRegion.getByRole("button", { name: /Disposition history/ }).click();
   const checksBeforeSnapshot404 = checksGetCalls;
@@ -1320,7 +1339,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   try {
     await page.goto("/?view=evidence&check=check-42");
     await expect(
-      reviewRegion.locator(".auditor-rationale-block").getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
+      rationaleBlock(reviewRegion).getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText(bundledCheck42.observations[0]!.detail, { exact: true })).toBeVisible();
     await expect(downloadEvidence).toBeVisible();
@@ -1388,7 +1407,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await page.goto("/?view=evidence");
   await expect(page.getByRole("article", { name: bundledCheck42.title, exact: true })).toBeVisible();
   await expect(
-    reviewRegion.locator(".auditor-rationale-block").getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
+    rationaleBlock(reviewRegion).getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
   ).toBeVisible();
 
   const checksBeforeRevokedPost = checksGetCalls;
@@ -1462,7 +1481,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   try {
     await page.goto("/?view=evidence&check=check-42");
     await expect(
-      reviewRegion.locator(".auditor-rationale-block").getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
+      rationaleBlock(reviewRegion).getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
     ).toBeVisible();
     await expect(downloadEvidence).toBeVisible();
     await expect(downloadBundle).toBeVisible();
@@ -1508,7 +1527,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   try {
     await page.goto("/?view=evidence&check=check-42");
     await expect(
-      reviewRegion.locator(".auditor-rationale-block").getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
+      rationaleBlock(reviewRegion).getByText("Confidential reviewer rationale before grant revocation.", { exact: true }),
     ).toBeVisible();
     const shellIdentity = await captureShellIdentity();
 

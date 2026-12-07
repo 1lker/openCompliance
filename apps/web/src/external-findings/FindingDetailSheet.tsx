@@ -1,33 +1,36 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode, Ref } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
-import { PageHeader } from "../ui/PageHeader";
+import {
+  ContentStack,
+  DividerRows,
+  Facts,
+  InlineFacts,
+  InlineRow,
+  Page,
+  Region,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
@@ -66,7 +69,7 @@ function recorderFact(
   return (
     <>
       Recorded by <bdi>{name}</bdi>
-      {details.length > 0 && <> (<span>{details.join(", ")}</span>)</>}
+      {details.length > 0 && <> ({details.join(", ")})</>}
     </>
   );
 }
@@ -83,6 +86,7 @@ export interface FindingDetailSheetProps {
   loadingOlderReports: boolean;
   loadOlderReportsError: string;
   staleBanner?: ReactNode;
+  overlays?: ReactNode;
   reportFormProps: RecordReportDrawerProps;
   onTabChange: (tab: FindingsTab) => void;
   onRetryDetail: () => void;
@@ -108,18 +112,18 @@ function ReportHistoryRow({
     <ListItem
       align="start"
       label={(
-        <HStack gap={2} wrap="wrap" vAlign="center">
+        <InlineRow>
           <Text weight="semibold" hasTabularNumbers>Revision {report.revisionNumber}</Text>
           <LifecycleText kind="finding" state={report.outcome} />
-        </HStack>
+        </InlineRow>
       )}
       description={(
-        <VStack gap={1.5}>
-          <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
-            <Fact>{recorder}</Fact>
-            <Fact>Assessed <DateText value={report.assessedOn} /></Fact>
-            <Fact>
-              {report.file ? (
+        <TightStack>
+          <InlineFacts
+            items={[
+              recorder,
+              <>Assessed <DateText value={report.assessedOn} /></>,
+              report.file ? (
                 <>
                   <Link href={reportFileHref(report.findingId, report.id)} download>
                     <bdi>{report.file.fileName}</bdi>
@@ -128,44 +132,46 @@ function ReportHistoryRow({
                 </>
               ) : (
                 <bdi>{report.documentReference}</bdi>
-              )}
-            </Fact>
-          </Text>
+              ),
+            ]}
+          />
           <WrittenText>{report.summary}</WrittenText>
-        </VStack>
+        </TightStack>
       )}
     />
   );
 }
 
 /** Technical receipt for one report revision, shown only in the Details tab (DESIGN.md Identifiers). */
-function ReportReceipt({ report, narrow }: { report: Report; narrow: boolean }) {
+function ReportReceipt({ report }: { report: Report }) {
   const { file } = report;
   return (
-    <VStack gap={3}>
+    <ContentStack>
       <Heading level={3}>Revision {report.revisionNumber}</Heading>
-      <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+      <Facts placement="peek">
         <MetadataListItem label="Recorded">
           <DateText value={report.recordedAt} withTime />
         </MetadataListItem>
         <MetadataListItem label="Report document">
           {file ? (
-            <VStack gap={1}>
+            <TightStack>
               <Link href={reportFileHref(report.findingId, report.id)} download>
                 <bdi>{file.fileName}</bdi>
               </Link>
-              <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
-                <Fact>{formatBytes(file.sizeBytes)}</Fact>
-                <Fact>Uploaded <DateText value={file.uploadedAt} /></Fact>
-              </Text>
-            </VStack>
+              <InlineFacts
+                items={[
+                  formatBytes(file.sizeBytes),
+                  <>Uploaded <DateText value={file.uploadedAt} /></>,
+                ]}
+              />
+            </TightStack>
           ) : (
-            <VStack gap={1}>
+            <TightStack>
               <ReferenceOnly />
               <Text type="supporting" color="secondary">
                 Custodian reference: <bdi>{report.documentReference}</bdi>
               </Text>
-            </VStack>
+            </TightStack>
           )}
         </MetadataListItem>
         <MetadataListItem label="Revision fingerprint">
@@ -174,15 +180,14 @@ function ReportReceipt({ report, narrow }: { report: Report; narrow: boolean }) 
         <MetadataListItem label="Report ID">
           <Identifier value={report.id} label="report ID" />
         </MetadataListItem>
-      </MetadataList>
-    </VStack>
+      </Facts>
+    </ContentStack>
   );
 }
 
 /**
- * Full finding record page built on the Astryx `detail-page` frame (capped 960 px column,
- * unframed multi-column vertical facts per `table-page`, `TabList`, and `Divider`-separated
- * sections on one left content line).
+ * Full finding record page built on the shared `Page type="record"` frame (capped 960 px column,
+ * unframed multi-column vertical facts, `TabList`, and divider-separated regions).
  */
 export function FindingDetailSheet({
   detailState,
@@ -196,13 +201,13 @@ export function FindingDetailSheet({
   loadingOlderReports,
   loadOlderReportsError,
   staleBanner,
+  overlays,
   reportFormProps,
   onTabChange,
   onRetryDetail,
   onReportPageChange,
   onAccessChange,
 }: FindingDetailSheetProps) {
-  const narrow = useIsNarrow();
   const people = useMemberPeople(access);
   const { state: roster } = useExampleRoster(true);
   const ready = detailState.kind === "ready";
@@ -218,66 +223,45 @@ export function FindingDetailSheet({
 
   if (detailState.kind === "loading") {
     return (
-      <VStack id="finding-detail">
-        <Layout
-          height="auto"
-          contentWidth={960}
-          padding={0}
-          content={(
-            <VStack gap={6}>
-              {crumbs}
-              <FindingRecordSkeleton />
-            </VStack>
-          )}
-        />
-      </VStack>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack id="finding-detail">
+          {crumbs}
+          <FindingRecordSkeleton />
+        </ContentStack>
+      </Page>
     );
   }
 
   if (detailState.kind === "unavailable") {
     return (
-      <VStack id="finding-detail">
-        <Layout
-          height="auto"
-          contentWidth={960}
-          padding={0}
-          content={(
-            <VStack gap={6}>
-              {crumbs}
-              <EmptyState
-                title="Finding unavailable"
-                description="This finding is not available in your current workspace scope."
-                headingLevel={2}
-                actions={<Button label="Back to findings" variant="secondary" href={listHref} />}
-              />
-            </VStack>
-          )}
-        />
-      </VStack>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack id="finding-detail">
+          {crumbs}
+          <EmptyState
+            title="Finding unavailable"
+            description="This finding is not available in your current workspace scope."
+            headingLevel={2}
+            actions={<Button label="Back to findings" variant="secondary" href={listHref} />}
+          />
+        </ContentStack>
+      </Page>
     );
   }
 
   if (detailState.kind === "error") {
     return (
-      <VStack id="finding-detail">
-        <Layout
-          height="auto"
-          contentWidth={960}
-          padding={0}
-          content={(
-            <VStack gap={6}>
-              {crumbs}
-              <Banner
-                status="error"
-                role="alert"
-                title={<Heading level={2}>Could not load finding details</Heading>}
-                description="The finding and its report history could not be retrieved. Try again."
-                endContent={<Button label="Retry" variant="secondary" onClick={onRetryDetail} />}
-              />
-            </VStack>
-          )}
-        />
-      </VStack>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack id="finding-detail">
+          {crumbs}
+          <Banner
+            status="error"
+            role="alert"
+            title={<Heading level={2}>Could not load finding details</Heading>}
+            description="The finding and its report history could not be retrieved. Try again."
+            endContent={<Button label="Retry" variant="secondary" onClick={onRetryDetail} />}
+          />
+        </ContentStack>
+      </Page>
     );
   }
 
@@ -294,179 +278,156 @@ export function FindingDetailSheet({
     ? `Showing ${details.reports.length} on page ${reportPage}`
     : `${details.reports.length} ${details.reports.length === 1 ? "revision" : "revisions"}`;
 
-  return (
-    <VStack
-      as="article"
-      id="finding-detail"
-      aria-label={details.title}
+  const tabs = (
+    <TabList
+      value={effectiveTab}
+      onChange={(value) => onTabChange(value as FindingsTab)}
+      hasDivider={false}
+      aria-label="Finding sections"
     >
-      <Layout
-        height="auto"
-        contentWidth={960}
-        padding={0}
-        header={(
-          <LayoutHeader padding={0} paddingBlockEnd={0}>
-            <VStack gap={6}>
-              {staleBanner}
-              <VStack gap={3}>
-                {crumbs}
-                <PageHeader
-                  title={details.title}
-                  headingRef={detailHeadingRef}
-                  primaryAction={isTester ? (
-                    <Button
-                      label={reportFormProps.isRetest ? "Record retest" : "Record original report"}
-                      variant="primary"
-                      onClick={() => reportFormProps.onOpenChange(true)}
-                    />
-                  ) : undefined}
-                />
-              </VStack>
+      <Tab
+        value="reports"
+        label="Reports"
+        endContent={hasMultipleReportPages
+          ? undefined
+          : <Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
+      />
+      {showRemediationTab && <Tab value="remediation" label="Remediation" />}
+      <Tab value="details" label="Details" />
+    </TabList>
+  );
 
-              <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
-                <MetadataListItem label="Status">
-                  <LifecycleText kind="finding" state={status} />
-                </MetadataListItem>
-                <MetadataListItem label="Assigned tester">
-                  {people(details.tester ?? details.testerMemberId)}
-                </MetadataListItem>
-                <MetadataListItem label="Remediation owner">
-                  {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
-                </MetadataListItem>
-                <MetadataListItem label="Assigned by">
-                  {people(details.createdBy ?? details.createdByMemberId)}
-                </MetadataListItem>
-                <MetadataListItem label="Created">
-                  <DateText value={details.createdAt} withTime />
-                </MetadataListItem>
-              </MetadataList>
+  const facts = (
+    <Facts placement="page">
+      <MetadataListItem label="Status">
+        <LifecycleText kind="finding" state={status} />
+      </MetadataListItem>
+      <MetadataListItem label="Assigned tester">
+        {people(details.tester ?? details.testerMemberId)}
+      </MetadataListItem>
+      <MetadataListItem label="Remediation owner">
+        {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
+      </MetadataListItem>
+      <MetadataListItem label="Assigned by">
+        {people(details.createdBy ?? details.createdByMemberId)}
+      </MetadataListItem>
+      <MetadataListItem label="Created">
+        <DateText value={details.createdAt} withTime />
+      </MetadataListItem>
+    </Facts>
+  );
 
-              <TabList
-                value={effectiveTab}
-                onChange={(value) => onTabChange(value as FindingsTab)}
-                hasDivider
-                isFullBleed
-                aria-label="Finding sections"
-              >
-                <Tab
-                  value="reports"
-                  label="Reports"
-                  endContent={hasMultipleReportPages
-                    ? undefined
-                    : <Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
-                />
-                {showRemediationTab && <Tab value="remediation" label="Remediation" />}
-                <Tab value="details" label="Details" />
-              </TabList>
-            </VStack>
-          </LayoutHeader>
-        )}
-        content={(
-          <VStack gap={6} paddingBlockStart={6}>
-            {effectiveTab === "reports" && (
-              <VStack gap={6}>
-                <Region title="Scope" headingId="finding-scope-heading" level={2}>
-                  <WrittenText as="p">{details.scope}</WrittenText>
-                </Region>
+  return (
+    <Page
+      id="finding-detail"
+      type="record"
+      breadcrumbs={crumbs}
+      title={details.title}
+      headingRef={detailHeadingRef}
+      primaryAction={isTester ? (
+        <Button
+          label={reportFormProps.isRetest ? "Record retest" : "Record original report"}
+          variant="primary"
+          onClick={() => reportFormProps.onOpenChange(true)}
+        />
+      ) : undefined}
+      tabs={tabs}
+      notice={staleBanner}
+      facts={facts}
+      overlays={overlays}
+    >
+      {effectiveTab === "reports" && (
+        <>
+          <Region title="Scope" headingId="finding-scope-heading" level={2}>
+            <WrittenText as="p">{details.scope}</WrittenText>
+          </Region>
 
-                <Divider />
-
-                <Region
-                  title="Report history"
-                  headingId="report-history-heading"
-                  level={2}
-                  meta={reportHistoryMeta}
-                >
-                  <VStack gap={4}>
-                    {details.reports.length === 0 ? (
-                      <EmptyState
-                        isCompact
-                        headingLevel={3}
-                        title="No reports recorded yet"
-                        description={isTester
-                          ? "Record the original report to begin the history."
-                          : "Waiting for the assigned tester to record the original report."}
-                      />
-                    ) : (
-                      <List density="balanced" hasDividers edge="flush" aria-labelledby="report-history-heading">
-                        {details.reports.map((report) => (
-                          <ReportHistoryRow
-                            key={report.id}
-                            report={report}
-                            recorder={recorderFact(report.recordedBy ?? report.recordedByMemberId, access, roster)}
-                          />
-                        ))}
-                      </List>
-                    )}
-
-                    {loadOlderReportsError && (
-                      <Banner
-                        status="error"
-                        role="alert"
-                        title={loadOlderReportsError}
-                        endContent={(
-                          <Button
-                            label="Retry"
-                            variant="secondary"
-                            isDisabled={loadingOlderReports}
-                            onClick={onRetryDetail}
-                          />
-                        )}
-                      />
-                    )}
-
-                    {(reportPage > 1 || details.nextBeforeRevision != null) && (
-                      <Pagination
-                        variant="none"
-                        label="Report history pages"
-                        page={reportPage}
-                        hasMore={details.nextBeforeRevision != null}
-                        isDisabled={loadingOlderReports}
-                        onChange={onReportPageChange}
-                      />
-                    )}
-                  </VStack>
-                </Region>
-              </VStack>
+          <Region
+            title="Report history"
+            headingId="report-history-heading"
+            level={2}
+            meta={reportHistoryMeta}
+          >
+            {details.reports.length === 0 ? (
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="No reports recorded yet"
+                description={isTester
+                  ? "Record the original report to begin the history."
+                  : "Waiting for the assigned tester to record the original report."}
+              />
+            ) : (
+              <Rows aria-labelledby="report-history-heading">
+                {details.reports.map((report) => (
+                  <ReportHistoryRow
+                    key={report.id}
+                    report={report}
+                    recorder={recorderFact(report.recordedBy ?? report.recordedByMemberId, access, roster)}
+                  />
+                ))}
+              </Rows>
             )}
 
-            {effectiveTab === "remediation" && showRemediationTab && (
-              <FindingRemediationSection
-                key={details.id}
-                findingId={details.id}
-                isResolved={status === "resolved"}
-                access={access}
-                onAccessChange={onAccessChange}
+            {loadOlderReportsError && (
+              <Banner
+                status="error"
+                role="alert"
+                title={loadOlderReportsError}
+                endContent={(
+                  <Button
+                    label="Retry"
+                    variant="secondary"
+                    isDisabled={loadingOlderReports}
+                    onClick={onRetryDetail}
+                  />
+                )}
               />
             )}
 
-            {effectiveTab === "details" && (
-              <VStack gap={6}>
-                <Region title="Scope" level={2}>
-                  <WrittenText as="p">{details.scope}</WrittenText>
-                </Region>
-
-                <Divider />
-
-                <Region title="Report receipts" headingId="finding-report-receipts-heading" level={2}>
-                  {details.reports.length === 0 ? (
-                    <Text color="secondary">No report receipts recorded yet.</Text>
-                  ) : (
-                    <VStack gap={6} paddingBlockStart={2}>
-                      {details.reports.map((report, index) => (
-                        <VStack key={report.id} gap={6}>
-                          {index > 0 && <Divider />}
-                          <ReportReceipt report={report} narrow={narrow} />
-                        </VStack>
-                      ))}
-                    </VStack>
-                  )}
-                </Region>
-              </VStack>
+            {(reportPage > 1 || details.nextBeforeRevision != null) && (
+              <Pagination
+                variant="none"
+                label="Report history pages"
+                page={reportPage}
+                hasMore={details.nextBeforeRevision != null}
+                isDisabled={loadingOlderReports}
+                onChange={onReportPageChange}
+              />
             )}
-          </VStack>
-        )}
-      />
-    </VStack>
+          </Region>
+        </>
+      )}
+
+      {effectiveTab === "remediation" && showRemediationTab && (
+        <FindingRemediationSection
+          key={details.id}
+          findingId={details.id}
+          isResolved={status === "resolved"}
+          access={access}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {effectiveTab === "details" && (
+        <>
+          <Region title="Scope" level={2}>
+            <WrittenText as="p">{details.scope}</WrittenText>
+          </Region>
+
+          <Region title="Report receipts" headingId="finding-report-receipts-heading" level={2}>
+            {details.reports.length === 0 ? (
+              <Text color="secondary">No report receipts recorded yet.</Text>
+            ) : (
+              <DividerRows>
+                {details.reports.map((report) => (
+                  <ReportReceipt key={report.id} report={report} />
+                ))}
+              </DividerRows>
+            )}
+          </Region>
+        </>
+      )}
+    </Page>
   );
 }

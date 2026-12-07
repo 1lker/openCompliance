@@ -1,14 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -22,7 +18,8 @@ import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/Region";
+import { Actions, Facts, IndentedRow, Region, Rows, TightStack } from "../ui/layout";
+import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -83,19 +80,7 @@ function intervalText(months: number | null) {
 
 /** The remediation item's row while it loads: its state, owner and due date, and its menu, in the row's own places. */
 function RemediationPending() {
-  return (
-    <HStack gap={3} vAlign="center" justify="between" aria-busy="true">
-      <VisuallyHidden role="status">Loading remediation item</VisuallyHidden>
-      {/* One line each, as tall as the row's own lines, and wrapping as they do on a narrow screen. */}
-      <HStack gap={4} vAlign="center" wrap="wrap" aria-hidden="true">
-        <Skeleton width="3.5rem" height="var(--spacing-6)" />
-        <Skeleton width="9.5rem" height="var(--spacing-6)" />
-        <Skeleton width="7rem" height="var(--spacing-6)" />
-      </HStack>
-      {/* The same size as the row's menu button, so the row does not change height when it loads. */}
-      <HStack aria-hidden="true"><Skeleton width="var(--spacing-7)" height="var(--spacing-7)" radius={1} /></HStack>
-    </HStack>
-  );
+  return <InlineRowSkeleton label="Loading remediation item" />;
 }
 
 /** The remediation item a "needs work" review opened, with what an operator does to it. */
@@ -122,7 +107,7 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
   if (tasks.isPending && !tasks.isError) return <RemediationPending />;
   if (!item) return failed || null;
   return (
-    <VStack gap={2}>
+    <TightStack>
       {failed}
       <DecisionRemediation label="Remediation item" sourceKind="control_review" sourceId={review.id} item={item}
         copy={REMEDIATION_COPY} access={access} linked={null}
@@ -131,30 +116,13 @@ function ReviewRemediation({ access, control, review, onAccessError }: {
           toast.done(message);
         }}
         onAccessChange={(error) => { onAccessError(error); }} />
-    </VStack>
+    </TightStack>
   );
 }
 
 /** The Reviews section while it loads: its facts strip and two history entries, in the same places. */
 function ReviewsPending() {
-  const line = (width: string, height = "var(--spacing-4)") => <Skeleton width={width} height={height} />;
-  return (
-    <VStack gap={4} aria-busy="true">
-      <VisuallyHidden role="status">Loading reviews</VisuallyHidden>
-      <HStack gap={6} aria-hidden="true">
-        {["min(40%, 9rem)", "min(30%, 6rem)"].map((width) => (
-          <VStack key={width} gap={1}>{line("min(100%, 6rem)", "var(--spacing-3)")}{line(width)}</VStack>
-        ))}
-      </HStack>
-      {["min(70%, 24rem)", "min(60%, 20rem)"].map((width) => (
-        <VStack key={width} gap={1} aria-hidden="true">
-          {line("min(40%, 9rem)")}
-          {line("min(55%, 14rem)", "var(--spacing-3)")}
-          {line(width)}
-        </VStack>
-      ))}
-    </VStack>
-  );
+  return <RegionSkeleton label="Loading reviews" rows={3} />;
 }
 
 /** The review fields of a control that a review or an interval change moves. */
@@ -307,32 +275,32 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
     }
   }
 
-  const actions = schedule && canChange && (
-    <HStack gap={2} vAlign="center">
-      <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
-        onClick={() => open("review")} />
-      <MoreMenu ref={moreButton} label="More review actions" alignment="end" isDisabled={busy} items={[
-        { id: "interval", label: "Set interval", onClick: () => open("interval") },
-      ]} />
-    </HStack>
-  );
+  const actions = schedule && canChange ? (
+    <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
+      onClick={() => open("review")} />
+  ) : undefined;
+  const menu = schedule && canChange ? (
+    <MoreMenu ref={moreButton} label="More review actions" alignment="end" isDisabled={busy} items={[
+      { id: "interval", label: "Set interval", onClick: () => open("interval") },
+    ]} />
+  ) : undefined;
 
   return (
-    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions}>
+    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" actions={actions} menu={menu}>
       {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <Banner status="error" role="alert" title="Could not load reviews."
           endContent={<Button label="Retry" variant="secondary" onClick={() => void reviews.refetch()} />} />
       )}
       {schedule && (
-        <VStack gap={4}>
-          <MetadataList orientation="horizontal" aria-label="Review schedule">
+        <>
+          <Facts aria-label="Review schedule">
             <MetadataListItem label="Next review">
               <DueText date={schedule.dueOn} state={(schedule.state && STATE[schedule.state]) ?? "none"}
                 noDateText="No review date" />
             </MetadataListItem>
             <MetadataListItem label="Review interval">{intervalText(schedule.intervalMonths)}</MetadataListItem>
-          </MetadataList>
+          </Facts>
           {refreshFailed && (
             <Banner status="error" role="alert"
               title={reviews.isFetchNextPageError ? "Could not load older reviews." : "Could not refresh reviews."}
@@ -345,11 +313,11 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
             <EmptyState isCompact headingLevel={subsectionLevel} title="No reviews recorded yet"
               description="Record one when the owner has checked the control." />
           ) : (
-            <List aria-label="Recorded reviews" hasDividers edge="flush">
+            <Rows aria-label="Recorded reviews">
               {recorded.map((review) => (
                 <ListItem key={review.id} label={<LifecycleText kind="control_review" state={review.outcome} />}
                   description={(
-                    <VStack gap={2}>
+                    <TightStack>
                       <Text type="supporting" color="secondary">
                         <bdi>{personInSentence(review.reviewedBy)}</bdi>
                         {" · "}<DateText value={review.reviewedAt} withTime />
@@ -357,22 +325,22 @@ export default function ControlReviews({ access, control, canChange, onAccessErr
                       </Text>
                       <WrittenText as="p">{review.note}</WrittenText>
                       {review.remediationTaskId && (
-                        <VStack paddingInlineStart={4}>
+                        <IndentedRow>
                           <ReviewRemediation access={access} control={control} review={review} onAccessError={onAccessError} />
-                        </VStack>
+                        </IndentedRow>
                       )}
-                    </VStack>
+                    </TightStack>
                   )} />
               ))}
-            </List>
+            </Rows>
           )}
           {reviews.hasNextPage && (
-            <VStack hAlign="start">
+            <Actions>
               <Button label="Load older reviews" variant="secondary" isLoading={reviews.isFetchingNextPage}
                 onClick={() => void reviews.fetchNextPage()} />
-            </VStack>
+            </Actions>
           )}
-        </VStack>
+        </>
       )}
       {task === "review" && schedule && (
         <RecordReviewDrawer access={access} control={control} schedule={schedule} busy={busy} error={error} onClose={close}

@@ -1,6 +1,7 @@
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
+import { Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import type { SelectedPolicy } from "./assurance";
 
@@ -21,7 +22,7 @@ export default function PinnedPolicies({ items, pointInTime, headingLevel = 2 }:
           : "Every version of each policy in force during the period."
       }
     >
-      <List hasDividers edge="flush" aria-label="Pinned policy versions">
+      <Rows aria-label="Pinned policy versions">
         {items.map((policy) => (
           <ListItem
             key={`${policy.policyId}:${policy.revision}`}
@@ -33,7 +34,7 @@ export default function PinnedPolicies({ items, pointInTime, headingLevel = 2 }:
             }
           />
         ))}
-      </List>
+      </Rows>
     </Region>
   );
 }

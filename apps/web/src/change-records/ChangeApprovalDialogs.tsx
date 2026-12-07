@@ -1,17 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { DateText } from "../ui/DateText";
+import { Facts, TightStack } from "../ui/layout";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
@@ -154,52 +151,26 @@ export function SubmitForApprovalDialog({
     }
   }
 
-  const close = () => {
-    if (!busy) onClose();
-  };
-
   return (
-    <Dialog isOpen purpose="form" onOpenChange={(open) => { if (!open) close(); }}>
-      <Layout
-        header={(
-          <DialogHeader
-            title={isStandard ? "Mark standard change pre-approved?" : "Submit change for approval?"}
-            subtitle={record.title}
-            onOpenChange={(open) => { if (!open) close(); }}
-          />
-        )}
-        content={(
-          <LayoutContent>
-            <VStack gap={4}>
-              {error && (
-                <Banner
-                  status="error"
-                  role="alert"
-                  title="Could not submit change"
-                  description={error}
-                />
-              )}
-              <Text>{detailText}</Text>
-            </VStack>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-              <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-              <Button
-                type="button"
-                label={isStandard ? "Mark pre-approved" : "Submit for approval"}
-                variant="primary"
-                isLoading={busy}
-                isDisabled={busy}
-                onClick={() => void confirm()}
-              />
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Dialog>
+    <FormDialog
+      title={isStandard ? "Mark standard change pre-approved?" : "Submit change for approval?"}
+      subtitle={record.title}
+      onClose={onClose}
+      onSubmit={() => void confirm()}
+      submitLabel={isStandard ? "Mark pre-approved" : "Submit for approval"}
+      isSubmitting={busy}
+      useFormLayout={false}
+    >
+      {error && (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not submit change"
+          description={error}
+        />
+      )}
+      <Text>{detailText}</Text>
+    </FormDialog>
   );
 }
 
@@ -248,12 +219,8 @@ export function ApproveChangeDialog({
 
   const isEmergencyPostHoc = record.changeType === "emergency" && record.implementedAt !== null;
   const isSelfApproval = record.requesterMemberId === access.memberId;
-  const close = () => {
-    if (!busy) onClose();
-  };
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (busy || !record || isSelfApproval) return;
     const validation = noteValidationError(note);
     if (validation) {
@@ -313,103 +280,76 @@ export function ApproveChangeDialog({
   }
 
   return (
-    <Dialog isOpen purpose="form" onOpenChange={(open) => { if (!open) close(); }}>
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title={isEmergencyPostHoc ? "Approve emergency change" : "Approve change"}
-              subtitle={record.title}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {error && <Banner status="error" role="alert" title={error} />}
-                {isSelfApproval && (
-                  <Banner
-                    status="warning"
-                    role="alert"
-                    title="You requested this change"
-                    description="The requester cannot approve their own change. Ask another operator with approval rights to review and approve it."
-                  />
-                )}
-                <MetadataList label={{ position: "top" }}>
-                  <MetadataListItem label="Type">{CHANGE_TYPE_LABELS[record.changeType]}</MetadataListItem>
-                  <MetadataListItem label="Requester">
-                    <Person person={record.requester} emptyLabel={UNKNOWN_MEMBER_LABEL} inline />
-                  </MetadataListItem>
-                  {isEmergencyPostHoc && record.implementedAt && (
-                    <MetadataListItem label="Implemented">
-                      <DateText value={record.implementedAt} withTime />
-                    </MetadataListItem>
-                  )}
-                  {isEmergencyPostHoc && (
-                    <MetadataListItem label="Post-hoc approval due">
-                      {record.emergencyApprovalDueAt ? (
-                        <DateText value={record.emergencyApprovalDueAt} withTime />
-                      ) : (
-                        <Text color="secondary">No due time set</Text>
-                      )}
-                    </MetadataListItem>
-                  )}
-                </MetadataList>
-                {isEmergencyPostHoc && (
-                  <VStack gap={2}>
-                    <EmergencyApprovalStatusText
-                      status={record.emergencyApprovalStatus}
-                      dueAt={record.emergencyApprovalDueAt}
-                    />
-                    <Text type="supporting" color="secondary">
-                      Recording retrospective approval keeps this change permanently marked emergency with both implementation and approval times preserved.
-                    </Text>
-                  </VStack>
-                )}
-                <FormLayout defaultOptionality="required">
-                  <TextArea
-                    label="Approval note"
-                    description="Optional context recorded in the change history for audit review."
-                    isOptional
-                    value={note}
-                    rows={3}
-                    isDisabled={busy || isSelfApproval}
-                    onChange={(next) => {
-                      setNote(next);
-                      setNoteError(null);
-                      requestIdRef.current = newChangeRequestId();
-                    }}
-                    onBlur={() => setNoteError(noteValidationError(note))}
-                    status={noteError ? { type: "error", message: noteError } : undefined}
-                  />
-                </FormLayout>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <VStack gap={2}>
-                {isSelfApproval && (
-                  <Text type="supporting" role="status">
-                    Ask another operator to approve this change.
-                  </Text>
-                )}
-                <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                  <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-                  <Button
-                    type="submit"
-                    label={isEmergencyPostHoc ? "Approve emergency change" : "Approve change"}
-                    variant="primary"
-                    isLoading={busy}
-                    isDisabled={busy || isSelfApproval}
-                  />
-                </HStack>
-              </VStack>
-            </LayoutFooter>
-          )}
+    <FormDialog
+      title={isEmergencyPostHoc ? "Approve emergency change" : "Approve change"}
+      subtitle={record.title}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel={isEmergencyPostHoc ? "Approve emergency change" : "Approve change"}
+      isSubmitting={busy}
+      isSubmitDisabled={isSelfApproval}
+      disabledReason={isSelfApproval ? "Ask another operator to approve this change." : undefined}
+      error={error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      {isSelfApproval && (
+        <Banner
+          status="warning"
+          role="alert"
+          title="You requested this change"
+          description="The requester cannot approve their own change. Ask another operator with approval rights to review and approve it."
         />
-      </form>
-    </Dialog>
+      )}
+      <Facts placement="peek">
+        <MetadataListItem label="Type">{CHANGE_TYPE_LABELS[record.changeType]}</MetadataListItem>
+        <MetadataListItem label="Requester">
+          <Person person={record.requester} emptyLabel={UNKNOWN_MEMBER_LABEL} inline />
+        </MetadataListItem>
+        {isEmergencyPostHoc && record.implementedAt && (
+          <MetadataListItem label="Implemented">
+            <DateText value={record.implementedAt} withTime />
+          </MetadataListItem>
+        )}
+        {isEmergencyPostHoc && (
+          <MetadataListItem label="Post-hoc approval due">
+            {record.emergencyApprovalDueAt ? (
+              <DateText value={record.emergencyApprovalDueAt} withTime />
+            ) : (
+              <Text color="secondary">No due time set</Text>
+            )}
+          </MetadataListItem>
+        )}
+      </Facts>
+      {isEmergencyPostHoc && (
+        <TightStack>
+          <EmergencyApprovalStatusText
+            status={record.emergencyApprovalStatus}
+            dueAt={record.emergencyApprovalDueAt}
+          />
+          <Text type="supporting" color="secondary">
+            Recording retrospective approval keeps this change permanently marked emergency with both implementation and approval times preserved.
+          </Text>
+        </TightStack>
+      )}
+      <FormLayout defaultOptionality="required">
+        <TextArea
+          label="Approval note"
+          description="Optional context recorded in the change history for audit review."
+          isOptional
+          value={note}
+          rows={3}
+          isDisabled={busy || isSelfApproval}
+          onChange={(next) => {
+            setNote(next);
+            setNoteError(null);
+            requestIdRef.current = newChangeRequestId();
+          }}
+          onBlur={() => setNoteError(noteValidationError(note))}
+          status={noteError ? { type: "error", message: noteError } : undefined}
+        />
+      </FormLayout>
+    </FormDialog>
   );
 }
 
@@ -457,9 +397,6 @@ export function RejectChangeDialog({
   if (!isOpen || !record) return null;
 
   const isEmergencyPostHoc = record.changeType === "emergency" && record.state === "implemented";
-  const close = () => {
-    if (!busy) onClose();
-  };
 
   function validateReason(value: string): string | null {
     const trimmed = value.trim();
@@ -470,8 +407,7 @@ export function RejectChangeDialog({
     return null;
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (busy || !record) return;
     const validation = validateReason(reason);
     if (validation) {
@@ -530,65 +466,44 @@ export function RejectChangeDialog({
   }
 
   return (
-    <Dialog isOpen purpose="form" onOpenChange={(open) => { if (!open) close(); }}>
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Reject change"
-              subtitle={record.title}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {error && <Banner status="error" role="alert" title={error} />}
-                <Text>
-                  {isEmergencyPostHoc
-                    ? "Rejecting this implemented emergency change records that post-hoc review did not approve it and stores your reason in the change history."
-                    : "Rejecting this change stops approval and records your reason in the change history."}
-                </Text>
-                <FormLayout defaultOptionality="required">
-                  <TextArea
-                    label="Rejection reason"
-                    description="Explain why the change is not approved. Recorded in the history."
-                    value={reason}
-                    rows={3}
-                    hasAutoFocus
-                    isDisabled={busy}
-                    onChange={(next) => {
-                      setReason(next);
-                      setTouched(true);
-                      setReasonError(null);
-                      requestIdRef.current = newChangeRequestId();
-                    }}
-                    onBlur={() => {
-                      if (touched || reasonError !== null) setReasonError(validateReason(reason));
-                    }}
-                    status={reasonError ? { type: "error", message: reasonError } : undefined}
-                  />
-                </FormLayout>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-                <Button
-                  type="submit"
-                  label="Reject change"
-                  variant="destructive"
-                  isLoading={busy}
-                  isDisabled={busy}
-                />
-              </HStack>
-            </LayoutFooter>
-          )}
+    <FormDialog
+      title="Reject change"
+      subtitle={record.title}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel="Reject change"
+      submitVariant="destructive"
+      isSubmitting={busy}
+      error={error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      <Text>
+        {isEmergencyPostHoc
+          ? "Rejecting this implemented emergency change records that post-hoc review did not approve it and stores your reason in the change history."
+          : "Rejecting this change stops approval and records your reason in the change history."}
+      </Text>
+      <FormLayout defaultOptionality="required">
+        <TextArea
+          label="Rejection reason"
+          description="Explain why the change is not approved. Recorded in the history."
+          value={reason}
+          rows={3}
+          hasAutoFocus
+          isDisabled={busy}
+          onChange={(next) => {
+            setReason(next);
+            setTouched(true);
+            setReasonError(null);
+            requestIdRef.current = newChangeRequestId();
+          }}
+          onBlur={() => {
+            if (touched || reasonError !== null) setReasonError(validateReason(reason));
+          }}
+          status={reasonError ? { type: "error", message: reasonError } : undefined}
         />
-      </form>
-    </Dialog>
+      </FormLayout>
+    </FormDialog>
   );
 }
 
@@ -634,12 +549,8 @@ export function CloseChangeDialog({
   if (!isOpen || !record) return null;
 
   const needsEmergencyApproval = record.changeType === "emergency" && record.approvedAt === null;
-  const close = () => {
-    if (!busy) onClose();
-  };
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (busy || !record || needsEmergencyApproval) return;
     const validation = noteValidationError(note);
     if (validation) {
@@ -694,75 +605,48 @@ export function CloseChangeDialog({
   }
 
   return (
-    <Dialog isOpen purpose="form" onOpenChange={(open) => { if (!open) close(); }}>
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Close change"
-              subtitle={record.title}
-              onOpenChange={(open) => { if (!open) close(); }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {error && <Banner status="error" role="alert" title={error} />}
-                {needsEmergencyApproval && (
-                  <Banner
-                    status="warning"
-                    role="alert"
-                    title="Post-hoc approval is required before closing"
-                    description="Record independent approval for this emergency change first so both implementation and approval times are preserved."
-                  />
-                )}
-                <Text>
-                  Closing this change completes its lifecycle for the period register. Recorded approvals, implementation details, linked evidence, and history stay readable.
-                </Text>
-                <FormLayout defaultOptionality="required">
-                  <TextArea
-                    label="Closure note"
-                    description="Optional note on post-change verification or follow-up reconciliation."
-                    isOptional
-                    value={note}
-                    rows={3}
-                    isDisabled={busy || needsEmergencyApproval}
-                    onChange={(next) => {
-                      setNote(next);
-                      setNoteError(null);
-                      requestIdRef.current = newChangeRequestId();
-                    }}
-                    onBlur={() => setNoteError(noteValidationError(note))}
-                    status={noteError ? { type: "error", message: noteError } : undefined}
-                  />
-                </FormLayout>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <VStack gap={2}>
-                {needsEmergencyApproval && (
-                  <Text type="supporting" role="status">
-                    Approve the emergency change before closing.
-                  </Text>
-                )}
-                <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                  <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-                  <Button
-                    type="submit"
-                    label="Close change"
-                    variant="primary"
-                    isLoading={busy}
-                    isDisabled={busy || needsEmergencyApproval}
-                  />
-                </HStack>
-              </VStack>
-            </LayoutFooter>
-          )}
+    <FormDialog
+      title="Close change"
+      subtitle={record.title}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel="Close change"
+      isSubmitting={busy}
+      isSubmitDisabled={needsEmergencyApproval}
+      disabledReason={needsEmergencyApproval ? "Approve the emergency change before closing." : undefined}
+      error={error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      {needsEmergencyApproval && (
+        <Banner
+          status="warning"
+          role="alert"
+          title="Post-hoc approval is required before closing"
+          description="Record independent approval for this emergency change first so both implementation and approval times are preserved."
         />
-      </form>
-    </Dialog>
+      )}
+      <Text>
+        Closing this change completes its lifecycle for the period register. Recorded approvals, implementation details, linked evidence, and history stay readable.
+      </Text>
+      <FormLayout defaultOptionality="required">
+        <TextArea
+          label="Closure note"
+          description="Optional note on post-change verification or follow-up reconciliation."
+          isOptional
+          value={note}
+          rows={3}
+          isDisabled={busy || needsEmergencyApproval}
+          onChange={(next) => {
+            setNote(next);
+            setNoteError(null);
+            requestIdRef.current = newChangeRequestId();
+          }}
+          onBlur={() => setNoteError(noteValidationError(note))}
+          status={noteError ? { type: "error", message: noteError } : undefined}
+        />
+      </FormLayout>
+    </FormDialog>
   );
 }
 
@@ -807,10 +691,6 @@ export function EmergencyWindowSettingDialog({
 
   if (!isOpen) return null;
 
-  const close = () => {
-    if (!busy) onClose();
-  };
-
   function parseHours(text: string): number | null {
     const trimmed = text.trim();
     if (!/^[0-9]+$/.test(trimmed)) return null;
@@ -823,8 +703,7 @@ export function EmergencyWindowSettingDialog({
   const parsedHours = parseHours(hoursInput);
   const valid = parsedHours !== null;
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (busy) return;
     if (parsedHours === null) {
       setFieldError(WINDOW_RULE);
@@ -870,90 +749,66 @@ export function EmergencyWindowSettingDialog({
   }
 
   return (
-    <Dialog isOpen purpose="form" onOpenChange={(open) => { if (!open) close(); }}>
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Emergency approval window"
-              subtitle="Hours after implementing an emergency change to record independent post-hoc approval."
-              onOpenChange={(open) => { if (!open) close(); }}
+    <FormDialog
+      title="Emergency approval window"
+      subtitle="Hours after implementing an emergency change to record independent post-hoc approval."
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel="Save window"
+      isSubmitting={busy}
+      isSubmitDisabled={!valid}
+      disabledReason={!valid ? WINDOW_RULE : undefined}
+      error={error || undefined}
+      formRef={formRef}
+      useFormLayout={false}
+    >
+      <Facts placement="peek">
+        <MetadataListItem label="Current window">
+          {configuredHours !== null ? (
+            <Text>{formatHours(configuredHours)}</Text>
+          ) : (
+            <Text color="secondary">Not configured</Text>
+          )}
+        </MetadataListItem>
+        {configuredHours !== null && (settings?.updatedBy || settings?.updatedAt) && (
+          <MetadataListItem label="Last updated">
+            <Person
+              person={settings?.updatedBy ?? null}
+              emptyLabel={UNKNOWN_MEMBER_LABEL}
+              inline
+              secondary={settings?.updatedAt ? <DateText value={settings.updatedAt} withTime /> : undefined}
             />
-          )}
-          content={(
-            <LayoutContent>
-              <VStack gap={4}>
-                {error && <Banner status="error" role="alert" title={error} />}
-                <MetadataList label={{ position: "top" }}>
-                  <MetadataListItem label="Current window">
-                    {configuredHours !== null ? (
-                      <Text>{formatHours(configuredHours)}</Text>
-                    ) : (
-                      <Text color="secondary">Not configured</Text>
-                    )}
-                  </MetadataListItem>
-                  {configuredHours !== null && (settings?.updatedBy || settings?.updatedAt) && (
-                    <MetadataListItem label="Last updated">
-                      <Person
-                        person={settings?.updatedBy ?? null}
-                        emptyLabel={UNKNOWN_MEMBER_LABEL}
-                        inline
-                        secondary={settings?.updatedAt ? <DateText value={settings.updatedAt} withTime /> : undefined}
-                      />
-                    </MetadataListItem>
-                  )}
-                </MetadataList>
-                <FormLayout defaultOptionality="required">
-                  <TextInput
-                    label="Approval window (hours)"
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="e.g. 24"
-                    description={WINDOW_RULE}
-                    value={hoursInput}
-                    hasAutoFocus
-                    isDisabled={busy}
-                    width="100%"
-                    onChange={(next) => {
-                      setHoursInput(next);
-                      setFieldError(null);
-                      setError("");
-                    }}
-                    onBlur={() => {
-                      if (hoursInput.trim() !== "" && parseHours(hoursInput) === null) {
-                        setFieldError(WINDOW_RULE);
-                      }
-                    }}
-                    status={fieldError ? { type: "error", message: fieldError } : undefined}
-                  />
-                </FormLayout>
-                <Text type="supporting" color="secondary">
-                  {configuredHours === null
-                    ? "No emergency approval window is configured yet. Implemented emergency changes wait for post-hoc review with no due time until you set a positive whole number of hours."
-                    : "New emergency implementations use this configured window to compute when post-hoc approval is due."}
-                </Text>
-              </VStack>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <VStack gap={2}>
-                {!valid && <Text type="supporting" role="status">{WINDOW_RULE}</Text>}
-                <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-                  <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-                  <Button
-                    type="submit"
-                    label="Save window"
-                    variant="primary"
-                    isLoading={busy}
-                    isDisabled={!valid || busy}
-                  />
-                </HStack>
-              </VStack>
-            </LayoutFooter>
-          )}
+          </MetadataListItem>
+        )}
+      </Facts>
+      <FormLayout defaultOptionality="required">
+        <TextInput
+          label="Approval window (hours)"
+          type="text"
+          inputMode="numeric"
+          placeholder="e.g. 24"
+          description={WINDOW_RULE}
+          value={hoursInput}
+          hasAutoFocus
+          isDisabled={busy}
+          onChange={(next) => {
+            setHoursInput(next);
+            setFieldError(null);
+            setError("");
+          }}
+          onBlur={() => {
+            if (hoursInput.trim() !== "" && parseHours(hoursInput) === null) {
+              setFieldError(WINDOW_RULE);
+            }
+          }}
+          status={fieldError ? { type: "error", message: fieldError } : undefined}
         />
-      </form>
-    </Dialog>
+      </FormLayout>
+      <Text type="supporting" color="secondary">
+        {configuredHours === null
+          ? "No emergency approval window is configured yet. Implemented emergency changes wait for post-hoc review with no due time until you set a positive whole number of hours."
+          : "New emergency implementations use this configured window to compute when post-hoc approval is due."}
+      </Text>
+    </FormDialog>
   );
 }

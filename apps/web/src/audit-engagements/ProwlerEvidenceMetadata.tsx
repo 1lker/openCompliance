@@ -1,12 +1,10 @@
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, InlineFacts, InlineRow, MachineText } from "../ui/layout";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { PeriodAnswerText } from "./EngagementStates";
@@ -30,28 +28,28 @@ export default function ProwlerEvidenceMetadata({
   showDisclaimer?: boolean;
 }) {
   return (
-    <VStack gap={2}>
-      <HStack gap={2} wrap="wrap" vAlign="center">
+    <ContentStack>
+      <InlineRow>
         <ScannerVerdictText verdict={evidence.reportedVerdict} />
         <ScannerCoverageText coverage={evidence.reportedCoverage} />
         <ImportFreshnessText freshness={evidence.freshnessAtImport} />
         {periodAnswer !== undefined && <PeriodAnswerText answer={periodAnswer ?? undefined} failed={periodFailed} />}
-      </HStack>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>
-          {controlTitle ? `${controlTitle} (control ${controlId})` : `Control ${controlId}`}
-        </Fact>
-        <Fact>Revision {evidence.controlRevision}</Fact>
-        <Fact>AWS account <span className="oc-machine-text"><bdi>{evidence.accountId}</bdi></span></Fact>
-        <Fact>Observed <CheckTimestamp value={evidence.observedAt} /></Fact>
-        <Fact>Recorded <CheckTimestamp value={evidence.recordedAt} /></Fact>
-      </Text>
+      </InlineRow>
+      <InlineFacts
+        items={[
+          controlTitle ? `${controlTitle} (control ${controlId})` : `Control ${controlId}`,
+          `Revision ${evidence.controlRevision}`,
+          <>AWS account <MachineText><bdi>{evidence.accountId}</bdi></MachineText></>,
+          <>Observed <CheckTimestamp value={evidence.observedAt} /></>,
+          <>Recorded <CheckTimestamp value={evidence.recordedAt} /></>,
+        ]}
+      />
       {showDisclaimer && (
         <Text as="p" type="supporting" color="secondary">
           Scanner reported verdict, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition.
         </Text>
       )}
-      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+      <Facts placement="page">
         <MetadataListItem label="Resource">
           <Code size="inherit"><bdi>{evidence.resourceId}</bdi></Code>
         </MetadataListItem>
@@ -67,7 +65,7 @@ export default function ProwlerEvidenceMetadata({
         <MetadataListItem label="Submitted by">
           <MemberPerson person={evidence.submittedBy} />
         </MetadataListItem>
-      </MetadataList>
-    </VStack>
+      </Facts>
+    </ContentStack>
   );
 }

@@ -58,7 +58,7 @@ export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel
         onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: "Enter policy text of up to 16,000 characters." })); }}
         status={errors.content ? { type: "error", message: errors.content } : undefined} />
       {initial && (
-        <RadioList label="Change class" value={changeClass ?? ""} isDisabled={busy} width="100%"
+        <RadioList label="Change class" value={changeClass ?? ""} isDisabled={busy}
           status={errors.changeClass ? { type: "error", message: errors.changeClass } : undefined}
           onChange={(value) => {
             setChangeClass(value as PolicyChange["changeClass"]);

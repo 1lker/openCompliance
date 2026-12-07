@@ -1,12 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControlChoices } from "../controls/controlChoices";
@@ -15,6 +13,7 @@ import type { Control } from "../controls/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
+import { Actions, ContentStack, Facts } from "../ui/layout";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
 import { WrittenText } from "../ui/WrittenText";
@@ -113,10 +112,10 @@ function SelectedControlEditor({
   const canChooseEarlier = latestControl.revision > 1;
 
   return (
-    <VStack gap={3}>
+    <ContentStack>
       {canChooseEarlier && (
         showOlder ? (
-          <VStack gap={3}>
+          <ContentStack>
             <OlderControlRevisions
               id="statement-control-revisions"
               access={access}
@@ -126,7 +125,7 @@ function SelectedControlEditor({
               onAccessError={onAccessError}
               disabled={disabled}
             />
-            <MetadataList label={{ position: "top" }}>
+            <Facts placement="page">
               <MetadataListItem label="Control title">
                 <WrittenText>{entry.control.title}</WrittenText>
               </MetadataListItem>
@@ -144,10 +143,10 @@ function SelectedControlEditor({
                   <WrittenText>{entry.control.applicabilityRationale}</WrittenText>
                 </MetadataListItem>
               )}
-            </MetadataList>
-          </VStack>
+            </Facts>
+          </ContentStack>
         ) : (
-          <HStack>
+          <Actions>
             <Button
               type="button"
               label="Choose an earlier revision"
@@ -156,7 +155,7 @@ function SelectedControlEditor({
               isDisabled={disabled}
               onClick={() => setShowOlder(true)}
             />
-          </HStack>
+          </Actions>
         )
       )}
       <TextArea
@@ -177,14 +176,13 @@ function SelectedControlEditor({
         hasClear
         isOptional
         isDisabled={disabled}
-        width="100%"
         onChange={(value) => {
           if (value === null || isImplementation(value)) {
             onEditEntry(entry.control.id, { implementationStatus: value });
           }
         }}
       />
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -322,7 +320,7 @@ export default function StatementControlCatalog({
       {selected.size > 0 && (
         <>
           <Divider />
-          <VStack as="section" aria-labelledby="statement-entry-details-heading" gap={3}>
+          <ContentStack as="section" aria-labelledby="statement-entry-details-heading">
             <Heading id="statement-entry-details-heading" level={3} accessibilityLevel={2}>
               Control notes and revisions
             </Heading>
@@ -338,7 +336,6 @@ export default function StatementControlCatalog({
               hasClear
               isOptional
               isDisabled={disabled}
-              width="100%"
               onChange={(value) => onSelectEditing(value ?? undefined)}
             />
             {editingEntry && latestEditingControl && (
@@ -355,7 +352,7 @@ export default function StatementControlCatalog({
                 onAccessError={onAccessError}
               />
             )}
-          </VStack>
+          </ContentStack>
         </>
       )}
       <FormDrawerFooterContent>

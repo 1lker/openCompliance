@@ -1,12 +1,11 @@
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { Identifier } from "../ui/Identifier";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { StoredFile } from "../evidence-documents/StoredFile";
 import { DateText } from "../ui/DateText";
+import { InlineRow, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { DispositionText } from "../ui/status/DispositionText";
 import type { ManualEvidence, StoredEvidenceFile } from "./manualEvidenceTransport";
@@ -30,11 +29,11 @@ export function EvidenceDates({ evidence }: {
 export function EvidenceAcceptanceText({ acceptance }: { acceptance: ManualEvidence["acceptance"] | undefined }) {
   if (!acceptance) return null;
   return (
-    <HStack gap={2} vAlign="center" wrap="wrap">
+    <InlineRow>
       <DispositionText disposition="accepted" reviewer={acceptance.reviewedBy.displayName} />
       <Text type="supporting"><DateText value={acceptance.reviewedAt} withTime /></Text>
       {!acceptance.independent && <LifecycleText kind="evidence_review" state="not_independent" />}
-    </HStack>
+    </InlineRow>
   );
 }
 
@@ -58,21 +57,21 @@ export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
 }) {
   const { controlRevision, documentReference, documentDigest, acceptance } = evidence;
   return (
-    <VStack gap={1}>
+    <TightStack>
       <Text type="supporting">Control revision {controlRevision}</Text>
       <EvidenceFile file={file} canDownload={canDownload} />
       <EvidenceDates evidence={evidence} />
       <Text type="supporting">
         Document reference{" "}
-        <Code size="inherit" className="oc-break-at-separators">
+        <Code size="inherit">
           <BreakAtSeparators value={documentReference} />
         </Code>
       </Text>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+      <InlineRow>
         <Text type="supporting">SHA-256</Text>
         <Identifier value={documentDigest} label="SHA-256 hash" />
-      </HStack>
+      </InlineRow>
       <EvidenceAcceptanceText acceptance={acceptance} />
-    </VStack>
+    </TightStack>
   );
 }

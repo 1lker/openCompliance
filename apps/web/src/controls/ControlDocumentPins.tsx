@@ -1,13 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
@@ -16,8 +12,9 @@ import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
+import { Actions, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPinPage, type PinChoice } from "./documentPinsTransport";
@@ -33,41 +30,29 @@ const pinMessages: Record<string, string> = {
 
 export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
   return (
-    <VStack gap={1}>
+    <TightStack>
       <Text type="supporting" color="secondary">
         Version {pin.version} · {pin.fileName} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} withTime /><ThroughApiToken name={pin.uploadedThrough} />
       </Text>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+      <InlineRow>
         <Text type="supporting" color="secondary">SHA-256</Text>
         <Identifier value={pin.digest} label="SHA-256 hash" />
         <Text type="supporting" color="secondary">· Pinned by</Text>
         <Person person={{ id: pin.pinnedByMemberId, displayName: pin.pinnedByName ?? "", active: true }} />
         <Text type="supporting" color="secondary">on <DateText value={pin.pinnedAt} withTime /></Text>
-      </HStack>
+      </InlineRow>
       {pin.newerVersionExists && (
-        <HStack gap={1.5} vAlign="center" className="oc-status-text">
+        <InlineRow>
           <Icon icon="info" size="sm" color="secondary" />
           <Text type="supporting">Version {pin.latestVersion} is newer. Operators can pin it; this pin stays on version {pin.version}.</Text>
-        </HStack>
+        </InlineRow>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
 function DocumentPinsPending() {
-  return (
-    <VStack gap={2} aria-busy="true">
-      <VisuallyHidden role="status">Loading pinned documents</VisuallyHidden>
-      <VStack gap={2} aria-hidden="true">
-        {["min(55%, 15rem)", "min(45%, 12rem)"].map((width) => (
-          <VStack key={width} gap={1}>
-            <Skeleton width={width} height="var(--spacing-4)" radius={1} />
-            <Skeleton width="min(80%, 24rem)" height="var(--spacing-3)" radius={1} />
-          </VStack>
-        ))}
-      </VStack>
-    </VStack>
-  );
+  return <RegionSkeleton label="Loading pinned documents" rows={2} />;
 }
 
 export default function ControlDocumentPins({ access, control, onAccessError }: {
@@ -154,11 +139,11 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
           endContent={<Button label="Retry" variant="secondary" onClick={() => void load()} />} />
       )}
       {page?.pins.length ? (
-        <List hasDividers edge="flush" aria-label="Pinned document versions">
+        <Rows aria-label="Pinned document versions">
           {page.pins.map((item) => (
             <ListItem key={item.id} label={item.documentTitle} description={<PinnedDocumentFacts pin={item} />} />
           ))}
-        </List>
+        </Rows>
       ) : page && (
         <EmptyState
           isCompact
@@ -168,10 +153,10 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
         />
       )}
       {page?.nextBefore && (
-        <VStack hAlign="start">
+        <Actions>
           <Button label="Load older pins" variant="secondary" isDisabled={listBusy}
             onClick={() => void load(page.nextBefore)} />
-        </VStack>
+        </Actions>
       )}
       <DocumentPinDrawer
         isOpen={drawerOpen}

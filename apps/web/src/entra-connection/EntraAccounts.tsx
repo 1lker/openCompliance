@@ -1,12 +1,11 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { ListItem } from "@astryxdesign/core/List";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { DateText } from "../ui/DateText";
+import { ContentStack, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
 import type {
@@ -82,7 +81,7 @@ function Holder({ objectId, displayName, userPrincipalName }: {
 }) {
   const name = displayName?.trim() || userPrincipalName?.trim() || "";
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       {name ? (
         <Person
           person={{ id: "", displayName: name }}
@@ -92,44 +91,45 @@ function Holder({ objectId, displayName, userPrincipalName }: {
         <Text color="secondary">{NAME_NOT_READ_LABEL}</Text>
       )}
       <Text type="supporting" color="secondary">ID {truncateMiddle(objectId)}</Text>
-    </VStack>
+    </TightStack>
   );
 }
 
 function Roles({ roles, empty }: { roles: EntraRoleHolding[]; empty: string }) {
   if (roles.length === 0) return <Text color="secondary">{empty}</Text>;
   return (
-    <VStack gap={1} as="ul">
+    <Rows kind="log">
       {roles.map((holding) => (
-        <li key={`${holding.role}:${holding.held}:${holding.scope}`}>
-          <VStack gap={0}>
-            <Text><bdi>{holding.role}</bdi></Text>
+        <ListItem
+          key={`${holding.role}:${holding.held}:${holding.scope}`}
+          label={<bdi>{holding.role}</bdi>}
+          description={(
             <Text type="supporting" color="secondary">
               {heldLabels[holding.held]}
               {holding.scope !== "tenant" && <> · {scopeLabels[holding.scope]}</>}
             </Text>
-          </VStack>
-        </li>
+          )}
+        />
       ))}
-    </VStack>
+    </Rows>
   );
 }
 
 function Fact({ caption, children }: { caption: string; children: ReactNode }) {
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Text type="supporting" color="secondary">{caption}</Text>
       {children}
-    </VStack>
+    </TightStack>
   );
 }
 
 function RolesCell({ account }: { account: EntraAccount }) {
   return (
-    <VStack gap={1}>
+    <TightStack>
       <Roles roles={account.roles} empty={account.excluded === "no_role" ? "Holds no role" : "No role observed"} />
       <ObservedAt value={account.rolesObservedAt} />
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -146,7 +146,7 @@ function CapabilityCell({ account, withRegistration = false }: { account: EntraA
   const saidByCapability = methods.length === 0
     && ((capability === "not_registered" && registered === false) || (capability === "not_read" && registered === null));
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Text>{capabilityLabels[capability]}</Text>
       {withRegistration && !saidByCapability && (
         <Text type="supporting" color="secondary">
@@ -155,7 +155,7 @@ function CapabilityCell({ account, withRegistration = false }: { account: EntraA
         </Text>
       )}
       <ObservedAt value={account.registrationObservedAt} />
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -163,17 +163,17 @@ function CapabilityCell({ account, withRegistration = false }: { account: EntraA
 function RegisteredCell({ account }: { account: EntraAccount }) {
   const { registered, methods } = account;
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Text>{registeredLabel(registered)}</Text>
       {methods.length > 0 && <Text type="supporting" color="secondary"><bdi>{methods.join(", ")}</bdi></Text>}
-    </VStack>
+    </TightStack>
   );
 }
 
 function EnforcementCell({ account }: { account: EntraAccount }) {
   const { enforcement, enforcedBy, policies } = account;
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Text>{enforcementLabels[enforcement]}</Text>
       {enforcement === "not_determined" && (
         <Text type="supporting" color="secondary">
@@ -189,85 +189,96 @@ function EnforcementCell({ account }: { account: EntraAccount }) {
         </Text>
       )}
       <ObservedAt value={account.enforcementObservedAt} />
-    </VStack>
+    </TightStack>
   );
 }
 
 function OutcomeCell({ account }: { account: EntraAccount }) {
   if (account.outcome === "excluded") {
     return (
-      <VStack gap={0.5}>
+      <TightStack>
         <Text>{account.excluded ? exclusionLabels[account.excluded] : "Excluded"}</Text>
         {account.excluded === "disabled" && <ObservedAt value={account.accountObservedAt} />}
-      </VStack>
+      </TightStack>
     );
   }
   return <CheckResultBadge result={account.outcome} />;
 }
 
 function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
-  const isNarrow = useIsNarrow();
   const person = (account: EntraAccount) => (
     <Holder objectId={account.objectId} displayName={account.displayName} userPrincipalName={account.userPrincipalName} />
   );
-  const columns: TableColumn<EntraAccount>[] = isNarrow
-    ? [{
-      key: "account",
-      header: "Account",
-      width: proportional(1),
-      renderCell: (account) => (
-        <VStack gap={2}>
-          {person(account)}
-          <Fact caption="Roles"><RolesCell account={account} /></Fact>
-          <Fact caption="MFA capable"><CapabilityCell account={account} /></Fact>
-          <Fact caption="MFA registered"><RegisteredCell account={account} /></Fact>
-          <Fact caption="Enforcement"><EnforcementCell account={account} /></Fact>
-          <Fact caption="Outcome"><OutcomeCell account={account} /></Fact>
-        </VStack>
-      ),
-    }]
-    : [
-      { key: "account", header: "Account", width: proportional(1.6), renderCell: person },
-      { key: "roles", header: "Roles", width: proportional(1.5), renderCell: (account) => <RolesCell account={account} /> },
-      {
-        key: "capable",
-        header: "MFA capable",
-        width: proportional(1.5),
-        renderCell: (account) => <CapabilityCell account={account} withRegistration />,
-      },
-      { key: "enforcement", header: "Enforcement", width: proportional(1.5), renderCell: (account) => <EnforcementCell account={account} /> },
-      { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (account) => <OutcomeCell account={account} /> },
-    ];
+  const narrowColumns: TableColumn<EntraAccount>[] = [{
+    key: "account",
+    header: "Account",
+    width: proportional(1),
+    renderCell: (account) => (
+      <ContentStack>
+        {person(account)}
+        <Fact caption="Roles"><RolesCell account={account} /></Fact>
+        <Fact caption="MFA capable"><CapabilityCell account={account} /></Fact>
+        <Fact caption="MFA registered"><RegisteredCell account={account} /></Fact>
+        <Fact caption="Enforcement"><EnforcementCell account={account} /></Fact>
+        <Fact caption="Outcome"><OutcomeCell account={account} /></Fact>
+      </ContentStack>
+    ),
+  }];
+  const columns: TableColumn<EntraAccount>[] = [
+    { key: "account", header: "Account", width: proportional(1.6, { minWidth: 0 }), renderCell: person },
+    { key: "roles", header: "Roles", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
+    {
+      key: "capable",
+      header: "MFA capable",
+      width: proportional(1.5, { minWidth: 0 }),
+      renderCell: (account) => <CapabilityCell account={account} withRegistration />,
+    },
+    { key: "enforcement", header: "Enforcement", width: proportional(1.5, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
+    // Outcome is the last column, so RegisterTable's LayoutContent end bleed (--spacing-6) reduces its inner width.
+    { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32), renderCell: (account) => <OutcomeCell account={account} /> },
+  ];
   return (
-    <Table aria-label="Selected accounts" data={accounts} idKey="objectId" density="compact" dividers="rows"
-      hasHover verticalAlign="top" columns={columns} />
+    <RegisterTable
+      kind="log"
+      aria-label="Selected accounts"
+      data={accounts}
+      idKey="objectId"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
 function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
-  const isNarrow = useIsNarrow();
   const holder = (item: EntraRoleHolder) => <Holder objectId={item.objectId} displayName={item.displayName} />;
-  const columns: TableColumn<EntraRoleHolder>[] = isNarrow
-    ? [{
-      key: "holder",
-      header: "Role holder",
-      width: proportional(1),
-      renderCell: (item) => (
-        <VStack gap={2}>
-          {holder(item)}
-          <Text type="supporting" color="secondary">{holderKindLabels[item.kind]}</Text>
-          <Roles roles={item.roles} empty="No role observed" />
-        </VStack>
-      ),
-    }]
-    : [
-      { key: "holder", header: "Role holder", width: proportional(1.6), renderCell: holder },
-      { key: "kind", header: "Kind", width: proportional(1), renderCell: (item) => <Text>{holderKindLabels[item.kind]}</Text> },
-      { key: "roles", header: "Roles", width: proportional(2), renderCell: (item) => <Roles roles={item.roles} empty="No role observed" /> },
-    ];
+  const narrowColumns: TableColumn<EntraRoleHolder>[] = [{
+    key: "holder",
+    header: "Role holder",
+    width: proportional(1),
+    renderCell: (item) => (
+      <TightStack>
+        {holder(item)}
+        <Text type="supporting" color="secondary">{holderKindLabels[item.kind]}</Text>
+        <Roles roles={item.roles} empty="No role observed" />
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<EntraRoleHolder>[] = [
+    { key: "holder", header: "Role holder", width: proportional(1.6), renderCell: holder },
+    { key: "kind", header: "Kind", width: proportional(1), renderCell: (item) => <Text>{holderKindLabels[item.kind]}</Text> },
+    { key: "roles", header: "Roles", width: proportional(2), renderCell: (item) => <Roles roles={item.roles} empty="No role observed" /> },
+  ];
   return (
-    <Table aria-label="Other role holders" data={holders} idKey="objectId" density="compact" dividers="rows"
-      hasHover verticalAlign="top" columns={columns} />
+    <RegisterTable
+      kind="log"
+      aria-label="Other role holders"
+      data={holders}
+      idKey="objectId"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -292,10 +303,10 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
           description="The server's Microsoft Entra ID settings name the accounts this test evaluates. The administrator of the server selects them."
         />
       ) : (
-        <VStack gap={4}>
+        <>
           {summary}
           <AccountsTable accounts={accounts} />
-        </VStack>
+        </>
       )}
     </Region>
   );

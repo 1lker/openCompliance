@@ -1,7 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
+import { ItemLines } from "../ui/layout";
 import { FORMER_OPERATOR_LABEL, Person, type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 
 /** Supporting text that marks the signed-in member in a record. */
@@ -14,17 +14,17 @@ export const SIGNED_IN_PERSON_LABEL = "You";
 function UnnamedMember({ secondary, inline = false }: { secondary?: string; inline?: boolean }) {
   if (inline) {
     return (
-      <Text type="body" className="oc-person-text">
+      <Text>
         {UNKNOWN_MEMBER_LABEL}
         {secondary && <Text type="supporting" color="secondary">{" · "}{secondary}</Text>}
       </Text>
     );
   }
   return (
-    <VStack gap={0}>
-      <Text type="body">{UNKNOWN_MEMBER_LABEL}</Text>
-      {secondary && <Text type="supporting" color="secondary">{secondary}</Text>}
-    </VStack>
+    <ItemLines
+      lead={<Text>{UNKNOWN_MEMBER_LABEL}</Text>}
+      supporting={secondary}
+    />
   );
 }
 

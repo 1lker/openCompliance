@@ -1,17 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo } from "react";
-import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { WrittenText } from "../ui/WrittenText";
+import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { buildTimelineFromHistory } from "./selectors";
 import type { RemediationDisplayStatus, RemediationTask, ScheduleRun } from "./types";
 
@@ -30,7 +29,7 @@ export function RemediationPerson({ person, viewer }: { person: PersonRecord | n
 
 export function TabularTimestamp({ value }: { value: string }) {
   return (
-    <Text hasTabularNumbers className="remediation-time">
+    <Text hasTabularNumbers>
       <CheckTimestamp value={value} />
     </Text>
   );
@@ -65,87 +64,77 @@ export function RemediationTimeline({
   const historyTruncated = task?.historyTruncated === true;
 
   return (
-    <Card className="remediation-card" padding={4}>
-      <VStack gap={3}>
-        <VStack gap={1}>
-          <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-            <Heading level={4} id={headingId}>Remediation timeline</Heading>
-            {historyTruncated && (
-              <Text type="supporting" color="secondary">Latest 30 entries shown</Text>
-            )}
-          </HStack>
-          <Text as="p" type="supporting" color="secondary">
-            Chronological audit history recorded from actual state changes (idempotent no-op retries do not duplicate entries).
-          </Text>
-        </VStack>
+    <ContentStack>
+      <TightStack>
+        <InlineRow justify="between">
+          <Heading level={4} id={headingId}>Remediation timeline</Heading>
+          {historyTruncated && (
+            <Text type="supporting" color="secondary">Latest 30 entries shown</Text>
+          )}
+        </InlineRow>
+        <Text as="p" type="supporting" color="secondary">
+          Chronological audit history recorded from actual state changes (idempotent no-op retries do not duplicate entries).
+        </Text>
+      </TightStack>
 
-        {historyTruncated && (
-          <Banner
-            status="info"
-            isDismissable
-            title="Showing the latest 30 remediation history entries"
-            description="Earlier assignment events remain retained in the workspace audit database."
-          />
-        )}
+      {historyTruncated && (
+        <Banner
+          status="info"
+          isDismissable
+          title="Showing the latest 30 remediation history entries"
+          description="Earlier assignment events remain retained in the workspace audit database."
+        />
+      )}
 
-        <ol className="remediation-timeline" aria-labelledby={headingId}>
-          {entries.map((entry) => {
-            const isFailure = entry.kind === "failed_observation";
-            const isVerified = entry.kind === "verified";
-            const markerModifier = isFailure ? "remediation-timeline-marker--failed" : "";
-            const markerIcon = isFailure ? "close" : isVerified ? "checkDouble" : "wrench";
+      <DividerRows as="ol" kind="log" aria-labelledby={headingId}>
+        {entries.map((entry) => {
+          const isFailure = entry.kind === "failed_observation";
+          const isVerified = entry.kind === "verified";
+          const markerIcon = isFailure ? "close" : isVerified ? "checkDouble" : "wrench";
 
-            return (
-              <li key={entry.id} className="remediation-timeline-item">
-                <div className="remediation-timeline-rail" aria-hidden="true">
-                  <span className={`remediation-timeline-marker ${markerModifier}`}>
-                    <Icon icon={markerIcon} size="sm" />
-                  </span>
-                </div>
+          return (
+            <TightStack key={entry.id}>
+              <InlineRow>
+                <Icon icon={markerIcon} size="sm" />
+                <Text type="label" weight="semibold">{entry.summary}</Text>
+                {isFailure && <CheckResultBadge result="failed" />}
+                {isVerified && <RemediationStatusText status="verified" />}
+              </InlineRow>
 
-                <VStack gap={1.5} className="remediation-timeline-body">
-                  <HStack gap={2} wrap="wrap" vAlign="center">
-                    <Text type="label" weight="semibold">{entry.summary}</Text>
-                    {isFailure && <CheckResultBadge result="failed" />}
-                    {isVerified && <RemediationStatusText status="verified" />}
-                  </HStack>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                <CheckTimestamp value={entry.occurredAt} />
+                {isFailure && failureRun && (
+                  <>
+                    {" · "}Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
+                    <CheckTimestamp value={failureRun.windowUntil} />
+                  </>
+                )}
+                {isVerified && entry.proofCheckId && (
+                  <>
+                    {" · "}<Link href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>Later passing check</Link>
+                    {entry.proofObservedAt && <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>}
+                  </>
+                )}
+              </Text>
 
-                  <Text type="supporting" color="secondary" hasTabularNumbers className="remediation-time">
-                    <CheckTimestamp value={entry.occurredAt} />
-                    {isFailure && failureRun && (
-                      <>
-                        {" · "}Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
-                        <CheckTimestamp value={failureRun.windowUntil} />
-                      </>
-                    )}
-                    {isVerified && entry.proofCheckId && (
-                      <>
-                        {" · "}<Link href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>Later passing check</Link>
-                        {entry.proofObservedAt && <> · observed <CheckTimestamp value={entry.proofObservedAt} /></>}
-                      </>
-                    )}
-                  </Text>
+              {isFailure && entry.detail && (
+                <WrittenText as="p">
+                  {entry.detail}
+                </WrittenText>
+              )}
 
-                  {isFailure && entry.detail && (
-                    <Text as="p" type="body" className="remediation-plan-text">
-                      {entry.detail}
-                    </Text>
-                  )}
+              {entry.kind === "assigned" && (
+                <TightStack>
+                  {entry.actor && people(entry.actor, "Assigned by")}
+                  {entry.owner && people(entry.owner, "Owner")}
+                </TightStack>
+              )}
 
-                  {entry.kind === "assigned" && (
-                    <VStack gap={1.5}>
-                      {entry.actor && people(entry.actor, "Assigned by")}
-                      {entry.owner && people(entry.owner, "Owner")}
-                    </VStack>
-                  )}
-
-                  {isVerified && entry.actor && people(entry.actor, "Verified by")}
-                </VStack>
-              </li>
-            );
-          })}
-        </ol>
-      </VStack>
-    </Card>
+              {isVerified && entry.actor && people(entry.actor, "Verified by")}
+            </TightStack>
+          );
+        })}
+      </DividerRows>
+    </ContentStack>
   );
 }

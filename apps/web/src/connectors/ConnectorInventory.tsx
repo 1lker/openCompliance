@@ -1,20 +1,18 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { PageHeaderActions } from "../ui/PageHeader";
+import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
+import { useActionToast } from "../ui/feedback";
+import { ContentStack, DividerRows, InlineRow, Page, Region } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { Mark } from "../ui/marks/Mark";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { type ConnectorAction, type ConnectorLayout } from "./ConnectorTable";
 import { providerDisplay } from "./providerDisplay";
@@ -23,11 +21,6 @@ import {
 } from "./transport";
 import { useConnectorRows } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
-import { useActionToast } from "../ui/feedback";
-
-/** The two breakpoints of DESIGN.md 4.8, in `rem`: the table keeps its columns from the first and gains the rest from the second. */
-const STACKED_QUERY = "(width < 40rem)";
-const WIDE_QUERY = "(width >= 64rem)";
 
 const problemLabels: Record<ResourceProblem, string> = {
   missing_permission: "Not reachable: permission missing",
@@ -44,30 +37,31 @@ type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
 
 function ValidationResult({ result }: { result: Result }) {
   return (
-    <VStack gap={2} as="section" aria-labelledby="connector-validation">
-      <Mark kind="connector" id={result.provider} size="lg">
-        <Heading level={2} id="connector-validation">{providerDisplay[result.provider].label} validation</Heading>
-      </Mark>
+    <Region
+      title={`${providerDisplay[result.provider].label} validation`}
+      mark={{ kind: "connector", id: result.provider }}
+      headingId="connector-validation"
+    >
       {result.resources.length === 0 && (
         <Text type="supporting">
           No repository is selected yet, so the App&apos;s installation was checked instead. The table shows what it answered.
         </Text>
       )}
-      {result.resources.length > 0 && <VStack gap={1} as="ul">
-        {result.resources.map((check) => (
-          <li key={check.resource}>
-            <HStack gap={1.5} vAlign="center" wrap="wrap">
+      {result.resources.length > 0 && (
+        <DividerRows kind="log">
+          {result.resources.map((check) => (
+            <InlineRow key={check.resource}>
               <Icon icon={check.reachable ? "check" : "warning"} size="sm" color={check.reachable ? "secondary" : "warning"} />
               <Text><Code size="inherit">{check.resource}</Code></Text>
               <Text type="supporting">{check.reachable ? "Reachable" : problemLabels[check.problem ?? "unreachable"]}</Text>
               {check.missingPermissions.length > 0 && (
                 <Text type="supporting">Needs {check.missingPermissions.join(", ")}</Text>
               )}
-            </HStack>
-          </li>
-        ))}
-      </VStack>}
-    </VStack>
+            </InlineRow>
+          ))}
+        </DividerRows>
+      )}
+    </Region>
   );
 }
 
@@ -78,9 +72,9 @@ export default function ConnectorInventory({ access, onAccessChange }: {
   const vm = useConnectorInventory(access, onAccessChange);
   const { rows, failed: unreadOwn, retry: retryOwn } = useConnectorRows(access, vm.connectors, onAccessChange);
   const toast = useActionToast();
-  const isStacked = useMediaQuery(STACKED_QUERY);
-  const isWide = useMediaQuery(WIDE_QUERY);
-  const layout: ConnectorLayout = isStacked ? "narrow" : isWide ? "wide" : "medium";
+  const isStacked = useIsNarrow();
+  const isCompact = useIsCompact();
+  const layout: ConnectorLayout = isStacked ? "narrow" : isCompact ? "medium" : "wide";
   const [task, setTask] = useState<Task>();
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
@@ -127,9 +121,11 @@ export default function ConnectorInventory({ access, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Banner status="warning" role="alert" title={<Heading level={2}>Connectors unavailable</Heading>}
-        description="Could not confirm operator access to this workspace. Ask an operator of this workspace for access."
-        endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      <Page type="register">
+        <Banner status="warning" role="alert" title={<Heading level={2}>Connectors unavailable</Heading>}
+          description="Could not confirm operator access to this workspace. Ask an operator of this workspace for access."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      </Page>
     );
   }
   if (!vm.connectors && vm.status === "loading") return <WorkspacePending view="connectors" />;
@@ -138,18 +134,16 @@ export default function ConnectorInventory({ access, onAccessChange }: {
     retryOwn();
   };
   if (!vm.connectors) {
-    return <Banner status="error" role="alert" title="Connectors could not be loaded."
-      endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />;
+    return (
+      <Page type="register">
+        <Banner status="error" role="alert" title="Connectors could not be loaded."
+          endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
+      </Page>
+    );
   }
 
-  return (
-    <VStack gap={4}>
-      {validatable && (
-        <PageHeaderActions>
-          <Button label={`Validate ${providerDisplay[validatable.provider].label}`} variant="primary"
-            onClick={() => void validate(validatable)} />
-        </PageHeaderActions>
-      )}
+  const notice = (vm.status === "error" || unreadOwn.length > 0 || error) ? (
+    <ContentStack>
       {(vm.status === "error" || unreadOwn.length > 0) && (
         <Banner status="error" role="alert" title="The latest connector state could not be loaded."
           description={unreadOwn.length > 0
@@ -158,14 +152,11 @@ export default function ConnectorInventory({ access, onAccessChange }: {
           endContent={<Button label="Retry" variant="secondary" onClick={retry} />} />
       )}
       {error && <Banner status="error" role="alert" title={error} />}
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Text type="supporting" hasTabularNumbers>{rows.length === 1 ? "1 connector" : `${rows.length} connectors`}</Text>
-        {access.workspaceId !== "demo" && (
-          <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
-        )}
-      </HStack>
-      <ConnectorTable rows={rows} layout={layout} onAction={act} />
-      {result && <ValidationResult result={result} />}
+    </ContentStack>
+  ) : undefined;
+
+  const overlays = (
+    <>
       {task && (task.kind === "scope" || task.kind === "rotate") && (
         <ConnectorDrawer task={task.kind} connector={task.connector} busy={vm.busy} error={task.error}
           onClose={() => setTask(undefined)}
@@ -174,20 +165,45 @@ export default function ConnectorInventory({ access, onAccessChange }: {
             "Secret reference rotated. The next run uses it.")} />
       )}
       {task?.kind === "disconnect" && (
-        <AlertDialog isOpen
-          onOpenChange={(open) => { if (!open && !vm.busy) setTask(undefined); }}
+        <ConfirmDialog
+          onClose={() => setTask(undefined)}
           title={`Disconnect ${providerDisplay[task.connector.provider].label}?`}
           description={[
-            task.error,
             "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
             task.connector.provider === "google_workspace"
               ? "Open Compliance also revokes the stored Google token and deletes it; reconnecting asks an operator to approve access in Google again."
               : "",
           ].filter(Boolean).join(" ")}
-          actionLabel="Disconnect" isActionLoading={vm.busy}
-          onAction={() => void save(() => vm.setConnected(task.connector.provider, false),
-            `${providerDisplay[task.connector.provider].label} is disconnected.`)} />
+          actionLabel="Disconnect"
+          isBusy={vm.busy}
+          error={task.error || undefined}
+          onConfirm={() => void save(() => vm.setConnected(task.connector.provider, false),
+            `${providerDisplay[task.connector.provider].label} is disconnected.`)}
+        />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      actions={validatable ? (
+        <Button label={`Validate ${providerDisplay[validatable.provider].label}`} variant="primary"
+          onClick={() => void validate(validatable)} />
+      ) : undefined}
+      notice={notice}
+      overlays={overlays}
+    >
+      <ContentStack>
+        <InlineRow justify="between">
+          <Text type="supporting" hasTabularNumbers>{rows.length === 1 ? "1 connector" : `${rows.length} connectors`}</Text>
+          {access.workspaceId !== "demo" && (
+            <Link href={views["connector-coverage"].href} hasUnderline>What each connector would test</Link>
+          )}
+        </InlineRow>
+        <ConnectorTable rows={rows} layout={layout} onAction={act} />
+      </ContentStack>
+      {result && <ValidationResult result={result} />}
+    </Page>
   );
 }

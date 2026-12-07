@@ -545,7 +545,6 @@ export function ProcessingActivityFormDrawer({
         label="Name"
         value={draft.name}
         isDisabled={busy}
-        width="100%"
         hasAutoFocus
         description={`Short name for this processing activity, up to ${TITLE_MAX} characters.`}
         onChange={(value) => {
@@ -574,7 +573,6 @@ export function ProcessingActivityFormDrawer({
         label="Role"
         value={draft.role}
         isDisabled={busy}
-        width="100%"
         status={errorStatus(errors.role)}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, role: value as ProcessingRole }));
@@ -616,7 +614,6 @@ export function ProcessingActivityFormDrawer({
         options={LEGAL_BASIS_OPTIONS}
         value={draft.legalBasis}
         isDisabled={busy}
-        width="100%"
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, legalBasis: (value ?? null) as LegalBasis | null }));
         }}
@@ -749,7 +746,6 @@ export function ProcessingActivityFormDrawer({
         isOptional
         value={draft.retentionPeriod}
         isDisabled={busy}
-        width="100%"
         description="Envisaged time limits for erasure. Leave empty if not yet established."
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, retentionPeriod: value }));

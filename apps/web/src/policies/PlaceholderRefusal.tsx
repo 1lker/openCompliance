@@ -1,7 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { Rows } from "../ui/layout";
 
 /**
  * The refusal the server answers when a draft still has template placeholders. The error header holds the count, one
@@ -22,9 +23,9 @@ export default function PlaceholderRefusal({ placeholders, subject, description,
     <Banner status="error" role="alert" collapsible={{ defaultIsOpen: isOpen }}
       title={count === 1 ? `A placeholder is still in this ${subject}.` : `${count} placeholders are still in this ${subject}.`}
       description={description} endContent={endContent}>
-      <List aria-label={`Placeholders still in the ${subject}`} hasDividers edge="flush">
+      <Rows aria-label={`Placeholders still in the ${subject}`}>
         {placeholders.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
-      </List>
+      </Rows>
     </Banner>
   );
 }

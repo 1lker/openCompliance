@@ -122,7 +122,7 @@ test.describe("Google Cloud connection", () => {
     const header = pageHeader(page);
     await expect(header.getByText("Connected", { exact: true })).toBeVisible();
     await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
-    await expect(header.locator(".oc-page-header-description")).toHaveCount(1);
+    await expect(header.getByText(/What Open Compliance reads from Google Cloud.*\.$/)).toBeVisible();
 
     await expect(fact(page, "Projects")).toHaveText("2 projects");
     await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");

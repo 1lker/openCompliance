@@ -226,7 +226,7 @@ export default function EvidenceRequestForm({
       </RadioList>
       <PersonPicker key={role} access={access} role={role} label="Assignee" value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
-        isDisabled={locked} width="100%" />
+        isDisabled={locked} />
       <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={locked} />
       <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={locked} />
     </FormDrawer>

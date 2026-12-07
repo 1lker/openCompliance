@@ -1,10 +1,9 @@
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { DateField } from "../../ui/DateField";
 import { parseInstant } from "../../ui/format";
+import { FormRow, TightStack } from "../../ui/layout";
 
 export type UtcDateTimeDraft = {
   date: string;
@@ -136,8 +135,8 @@ export function UtcDateTimeField({
   const timeStatus = error?.part === "time" ? { type: "error" as const, message: error.message } : undefined;
 
   return (
-    <VStack gap={1.5}>
-      <HStack gap={2} wrap="wrap" vAlign="start">
+    <TightStack>
+      <FormRow>
         <DateField
           label={resolvedDateLabel}
           value={isValidUtcDate(value.date.trim()) ? (value.date.trim() as DateInputProps["value"]) : undefined}
@@ -156,8 +155,8 @@ export function UtcDateTimeField({
           isDisabled={isDisabled}
           status={timeStatus}
         />
-      </HStack>
+      </FormRow>
       {description && <Text type="supporting" color="secondary">{description}</Text>}
-    </VStack>
+    </TightStack>
   );
 }
