@@ -36,6 +36,14 @@ const probeLabels: Record<ProbeId, string> = {
   okta_workspace: "Okta connector workspace",
   rippling_connection: "Rippling connection",
   rippling_workspace: "Rippling connector workspace",
+  heroku_connection: "Heroku connection",
+  heroku_workspace: "Heroku connector workspace",
+  render_connection: "Render connection",
+  render_workspace: "Render connector workspace",
+  digitalocean_connection: "DigitalOcean connection",
+  digitalocean_workspace: "DigitalOcean connector workspace",
+  mongodb_atlas_connection: "MongoDB Atlas connection",
+  mongodb_atlas_workspace: "MongoDB Atlas connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -43,7 +51,9 @@ const probeLabels: Record<ProbeId, string> = {
 
 const connectorIds: readonly ProbeId[] = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account",
-  "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace", "prowler_workspace",
+  "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace",
+  "heroku_connection", "heroku_workspace", "render_connection", "render_workspace", "digitalocean_connection", "digitalocean_workspace",
+  "mongodb_atlas_connection", "mongodb_atlas_workspace", "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -62,6 +72,14 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   okta_workspace: "okta",
   rippling_connection: "rippling",
   rippling_workspace: "rippling",
+  heroku_connection: "heroku",
+  heroku_workspace: "heroku",
+  render_connection: "render",
+  render_workspace: "render",
+  digitalocean_connection: "digitalocean",
+  digitalocean_workspace: "digitalocean",
+  mongodb_atlas_connection: "mongodb_atlas",
+  mongodb_atlas_workspace: "mongodb_atlas",
   prowler_workspace: "prowler",
 };
 

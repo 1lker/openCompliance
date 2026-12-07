@@ -98,6 +98,10 @@ const connectionViews = {
   entra: "entra",
   okta: "okta",
   rippling: "rippling",
+  heroku: "heroku",
+  render: "render",
+  digitalocean: "digitalocean",
+  mongodb_atlas: "mongodb-atlas",
 } as const satisfies Record<string, keyof typeof views | "github">;
 
 /** The response does not describe the signed-in member's own queue. */

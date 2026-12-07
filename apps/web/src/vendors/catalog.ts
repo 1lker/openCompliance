@@ -43,6 +43,10 @@ const connectorMarkIds: Readonly<Record<string, string>> = {
   "amazon-web-services": "aws",
   "microsoft-entra-id": "entra",
   okta: "okta",
+  heroku: "heroku",
+  render: "render",
+  digitalocean: "digitalocean",
+  "mongodb-atlas": "mongodb_atlas",
 };
 
 export function catalogMark(vendor: CatalogVendor): MarkRef | null {

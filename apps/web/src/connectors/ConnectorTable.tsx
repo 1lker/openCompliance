@@ -79,6 +79,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   rippling: () => providerDisplay.rippling.resources,
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+  heroku: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.heroku.resources),
+  render: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.render.resources),
+  digitalocean: ({ resources }) => (resources.length > 0 ? count(resources.length, "team", "teams") : providerDisplay.digitalocean.resources),
+  mongodb_atlas: ({ resources }) => (resources.length > 0 ? count(resources.length, "organization", "organizations") : providerDisplay.mongodb_atlas.resources),
 };
 
 /** The one line under a connector's name: what it reads. */

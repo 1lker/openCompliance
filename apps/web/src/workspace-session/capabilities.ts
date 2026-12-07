@@ -28,6 +28,10 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   entra: { route: "GET /api/connectors/entra", requires: "workspace_administration:workspace" },
   okta: { route: "GET /api/connectors/okta", requires: "workspace_administration:workspace" },
   rippling: { route: "GET /api/connectors/rippling", requires: "workspace_administration:workspace" },
+  heroku: { route: "GET /api/connectors/heroku", requires: "workspace_administration:workspace" },
+  render: { route: "GET /api/connectors/render", requires: "workspace_administration:workspace" },
+  digitalocean: { route: "GET /api/connectors/digitalocean", requires: "workspace_administration:workspace" },
+  "mongodb-atlas": { route: "GET /api/connectors/mongodb-atlas", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
