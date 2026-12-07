@@ -4,6 +4,7 @@
 
 pub mod auth;
 pub mod collect;
+pub mod critical_tests;
 pub mod essential_eight;
 pub mod essential_eight_constants;
 pub mod routes;
@@ -31,6 +32,37 @@ pub(crate) const DEFAULT_PUBLIC_SOURCE_RANGES: &[&str] = &["0.0.0.0/0"];
 pub(crate) const SSH_PROTOCOL_PORTS: &[&str] = &["TCP:22", "SCTP:22"];
 /// `rdpProtocolPorts`: the protocol-ports OPEN_RDP_PORT checks.
 pub(crate) const RDP_PROTOCOL_PORTS: &[&str] = &["TCP:3389", "UDP:3389"];
+/// `requiredAuditLogTypes`: Cloud Audit Logs `AuditLogConfig.LogType` values required for
+/// Data Access audit logging (Google Cloud IAM `auditConfigs` / `AuditLogConfig` documentation;
+/// CIS Google Cloud Platform Foundation Benchmark 2.1).
+pub(crate) const DEFAULT_REQUIRED_AUDIT_LOG_TYPES: &[&str] =
+    &["ADMIN_READ", "DATA_READ", "DATA_WRITE"];
+/// `allowedPublicProtocolPorts`: protocol-ports excluded from Google's `OPEN_FIREWALL`
+/// Security Health Analytics finding (Google Cloud Security Command Center SHA findings
+/// documentation: ICMP, HTTPS `tcp:443`, and SSH/RDP which have dedicated findings).
+pub(crate) const DEFAULT_ALLOWED_PUBLIC_PROTOCOL_PORTS: &[&str] = &[
+    "icmp", "sctp:22", "tcp:22", "tcp:443", "tcp:3389", "udp:3389",
+];
+/// `cloudRunNonPublicIngress`: Cloud Run v2 `IngressTraffic` values that restrict a service
+/// from direct public internet ingress (Google Cloud Run v2 API `Service.ingress` documentation).
+pub(crate) const DEFAULT_CLOUD_RUN_NON_PUBLIC_INGRESS: &[&str] =
+    &["INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_NONE"];
+/// `functionsNonPublicIngress`: Cloud Functions `IngressSettings` values that restrict
+/// invocation to internal VPC traffic only (Google Cloud Functions v1/v2 API `ingressSettings`
+/// documentation).
+pub(crate) const DEFAULT_FUNCTIONS_NON_PUBLIC_INGRESS: &[&str] = &["ALLOW_INTERNAL_ONLY"];
+
+const ALLOWED_CLOUD_RUN_INGRESS: &[&str] = &[
+    "INGRESS_TRAFFIC_INTERNAL_ONLY",
+    "INGRESS_TRAFFIC_NONE",
+    "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER",
+    "INGRESS_TRAFFIC_ALL",
+];
+const ALLOWED_FUNCTIONS_INGRESS: &[&str] = &[
+    "ALLOW_INTERNAL_ONLY",
+    "ALLOW_INTERNAL_AND_GCLB",
+    "ALLOW_ALL",
+];
 
 /// Which projects the connector reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +82,23 @@ pub struct Parameters {
     pub public_source_ranges: Vec<String>,
     /// Buckets served publicly on purpose: listed, not failed.
     pub intentionally_public_buckets: Vec<String>,
+    /// Cloud Audit Logs `AuditLogConfig.LogType` values required for Data Access audit logging.
+    pub required_audit_log_types: Vec<String>,
+    /// Protocol-ports permitted in public ingress firewall rules (`proto`, `proto:port`, or
+    /// `proto:low-high`).
+    pub allowed_public_protocol_ports: Vec<String>,
+    /// Firewall rule names explicitly exempted from public ingress checks.
+    pub exempt_firewall_rules: Vec<String>,
+    /// Cloud Run services served publicly on purpose: listed, not failed.
+    pub intentionally_public_services: Vec<String>,
+    /// Cloud Run v2 `IngressTraffic` values treated as non-public.
+    pub cloud_run_non_public_ingress: Vec<String>,
+    /// Cloud Functions served publicly on purpose: listed, not failed.
+    pub intentionally_public_functions: Vec<String>,
+    /// Cloud Functions `IngressSettings` values treated as non-public.
+    pub functions_non_public_ingress: Vec<String>,
+    /// Optional minimum number of retained Cloud SQL automated backups.
+    pub min_retained_sql_backups: Option<u32>,
     /// Approved backup administrator IAM principals (ISM-1705/1706/1707/1812/1813/1814).
     pub approved_backup_admin_principals: Option<Vec<String>>,
     /// Designated VM Manager OS Policy Assignment IDs enforcing application control (ISM-1490/1656).
@@ -88,6 +137,26 @@ impl Default for Parameters {
                 .map(|range| (*range).to_owned())
                 .collect(),
             intentionally_public_buckets: Vec::new(),
+            required_audit_log_types: DEFAULT_REQUIRED_AUDIT_LOG_TYPES
+                .iter()
+                .map(|log_type| (*log_type).to_owned())
+                .collect(),
+            allowed_public_protocol_ports: DEFAULT_ALLOWED_PUBLIC_PROTOCOL_PORTS
+                .iter()
+                .map(|entry| (*entry).to_owned())
+                .collect(),
+            exempt_firewall_rules: Vec::new(),
+            intentionally_public_services: Vec::new(),
+            cloud_run_non_public_ingress: DEFAULT_CLOUD_RUN_NON_PUBLIC_INGRESS
+                .iter()
+                .map(|ingress| (*ingress).to_owned())
+                .collect(),
+            intentionally_public_functions: Vec::new(),
+            functions_non_public_ingress: DEFAULT_FUNCTIONS_NON_PUBLIC_INGRESS
+                .iter()
+                .map(|ingress| (*ingress).to_owned())
+                .collect(),
+            min_retained_sql_backups: None,
             approved_backup_admin_principals: None,
             app_control_policy_assignment_ids: None,
             supported_os_releases: None,
@@ -154,6 +223,93 @@ fn parse_bool(value: &str, key: &str) -> io::Result<bool> {
     }
 }
 
+fn non_empty_enum_list(value: &str, key: &str, allowed: &[&str]) -> io::Result<Vec<String>> {
+    let mut items: Vec<String> = list(value)
+        .into_iter()
+        .map(|item| item.to_ascii_uppercase())
+        .collect();
+    items.sort_unstable();
+    items.dedup();
+    if items.is_empty() || !items.iter().all(|item| allowed.contains(&item.as_str())) {
+        return Err(io::Error::other(format!(
+            "OPEN_COMPLIANCE_GCP_{key} must list one or more of: {}",
+            allowed.join(", ")
+        )));
+    }
+    Ok(items)
+}
+
+fn normalize_iana_protocol(proto: &str) -> &str {
+    match proto {
+        "1" => "icmp",
+        "6" => "tcp",
+        "17" => "udp",
+        "132" => "sctp",
+        other => other,
+    }
+}
+
+fn is_valid_protocol_name(proto: &str) -> bool {
+    !proto.is_empty()
+        && !proto.starts_with('-')
+        && !proto.ends_with('-')
+        && proto
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn parse_port_u16(raw: &str) -> Option<u16> {
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<u16>().ok()
+}
+
+fn parse_protocol_port_entry(raw: &str) -> Option<String> {
+    let lower = raw.trim().to_ascii_lowercase();
+    match lower.split_once(':') {
+        None => {
+            let proto = normalize_iana_protocol(&lower);
+            is_valid_protocol_name(proto).then(|| proto.to_owned())
+        }
+        Some((raw_proto, raw_ports)) => {
+            let proto = normalize_iana_protocol(raw_proto);
+            if !is_valid_protocol_name(proto) {
+                return None;
+            }
+            if let Some((low, high)) = raw_ports.split_once('-') {
+                let low = parse_port_u16(low)?;
+                let high = parse_port_u16(high)?;
+                (low <= high).then(|| format!("{proto}:{low}-{high}"))
+            } else {
+                let port = parse_port_u16(raw_ports)?;
+                Some(format!("{proto}:{port}"))
+            }
+        }
+    }
+}
+
+fn parse_protocol_ports(value: &str, key: &str) -> io::Result<Vec<String>> {
+    let raw_items = list(value);
+    if raw_items.is_empty() {
+        return Err(io::Error::other(format!(
+            "OPEN_COMPLIANCE_GCP_{key} must list at least one protocol or protocol:port"
+        )));
+    }
+    let mut normalized = Vec::with_capacity(raw_items.len());
+    for item in raw_items {
+        let parsed = parse_protocol_port_entry(&item).ok_or_else(|| {
+            io::Error::other(format!(
+                "OPEN_COMPLIANCE_GCP_{key} contains malformed protocol/port entry: {item}"
+            ))
+        })?;
+        normalized.push(parsed);
+    }
+    normalized.sort_unstable();
+    normalized.dedup();
+    Ok(normalized)
+}
+
 pub(crate) fn valid_project_id(value: &str) -> bool {
     let bytes = value.as_bytes();
     (PROJECT_ID_MIN..=PROJECT_ID_MAX).contains(&bytes.len())
@@ -206,6 +362,17 @@ impl Config {
             credentials_file,
         ] = keys.map(&read);
         let optional = ["MAX_KEY_AGE_DAYS", "PUBLIC_SOURCE_RANGES", "PUBLIC_BUCKETS"].map(&read);
+        let critical_optional = [
+            "REQUIRED_AUDIT_LOG_TYPES",
+            "ALLOWED_PUBLIC_PROTOCOL_PORTS",
+            "EXEMPT_FIREWALL_RULES",
+            "PUBLIC_CLOUD_RUN_SERVICES",
+            "CLOUD_RUN_NON_PUBLIC_INGRESS",
+            "PUBLIC_FUNCTIONS",
+            "FUNCTIONS_NON_PUBLIC_INGRESS",
+            "SQL_MIN_RETAINED_BACKUPS",
+        ]
+        .map(&read);
         let e8_optional = [
             "APPROVED_BACKUP_ADMIN_PRINCIPALS",
             "APP_CONTROL_POLICY_ASSIGNMENT_IDS",
@@ -231,6 +398,7 @@ impl Config {
         ]
         .into_iter()
         .chain(optional.iter())
+        .chain(critical_optional.iter())
         .chain(e8_optional.iter())
         .all(Option::is_none)
         {
@@ -298,6 +466,16 @@ impl Config {
         };
         let [max_age, ranges, buckets] = optional;
         let [
+            required_audit_log_types,
+            allowed_public_protocol_ports,
+            exempt_firewall_rules,
+            public_cloud_run_services,
+            cloud_run_non_public_ingress,
+            public_functions,
+            functions_non_public_ingress,
+            sql_min_retained_backups,
+        ] = critical_optional;
+        let [
             approved_backup_admins,
             app_control_assignments,
             supported_os,
@@ -335,6 +513,50 @@ impl Config {
         }
         if let Some(buckets) = buckets {
             parameters.intentionally_public_buckets = list(&buckets);
+        }
+        if let Some(log_types) = required_audit_log_types {
+            parameters.required_audit_log_types = non_empty_enum_list(
+                &log_types,
+                "REQUIRED_AUDIT_LOG_TYPES",
+                DEFAULT_REQUIRED_AUDIT_LOG_TYPES,
+            )?;
+        }
+        if let Some(protocol_ports) = allowed_public_protocol_ports {
+            parameters.allowed_public_protocol_ports =
+                parse_protocol_ports(&protocol_ports, "ALLOWED_PUBLIC_PROTOCOL_PORTS")?;
+        }
+        if let Some(rules) = exempt_firewall_rules {
+            parameters.exempt_firewall_rules =
+                essential_eight_constants::normalize_list_lower(&list(&rules));
+        }
+        if let Some(services) = public_cloud_run_services {
+            parameters.intentionally_public_services =
+                essential_eight_constants::normalize_list_lower(&list(&services));
+        }
+        if let Some(ingress) = cloud_run_non_public_ingress {
+            parameters.cloud_run_non_public_ingress = non_empty_enum_list(
+                &ingress,
+                "CLOUD_RUN_NON_PUBLIC_INGRESS",
+                ALLOWED_CLOUD_RUN_INGRESS,
+            )?;
+        }
+        if let Some(functions) = public_functions {
+            parameters.intentionally_public_functions =
+                essential_eight_constants::normalize_list_lower(&list(&functions));
+        }
+        if let Some(ingress) = functions_non_public_ingress {
+            parameters.functions_non_public_ingress = non_empty_enum_list(
+                &ingress,
+                "FUNCTIONS_NON_PUBLIC_INGRESS",
+                ALLOWED_FUNCTIONS_INGRESS,
+            )?;
+        }
+        if let Some(backups) = sql_min_retained_backups {
+            parameters.min_retained_sql_backups = Some(positive_u32(
+                &backups,
+                "SQL_MIN_RETAINED_BACKUPS",
+                "backups",
+            )?);
         }
         if let Some(principals) = approved_backup_admins {
             parameters.approved_backup_admin_principals = Some(non_empty_normalized_list(

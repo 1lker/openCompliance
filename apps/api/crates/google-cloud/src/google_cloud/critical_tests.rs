@@ -1,0 +1,2598 @@
+//! The 8 critical Google Cloud tests added by IAN-218.
+//!
+//! Each rule evaluates one project's [`Snapshot`] against operator [`Parameters`] and produces an
+//! [`Evaluation`] through the connector contract. Incomplete coverage (disabled API, missing
+//! permission, rate limit, pagination gap, unreachable location, missing policy, unspecified
+//! Cloud Run ingress, or Cloud Functions v1/v2 cross-check mismatch) is always recorded as a
+//! coverage gap and never passes.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::{Ipv4Addr, Ipv6Addr},
+};
+
+use serde_json::Value;
+
+use super::{
+    Parameters,
+    collect::{InheritedPolicy, ResourceGap, ResourcePolicy, Snapshot},
+    essential_eight_constants::{
+        normalize_enum_upper, normalize_list_lower, normalize_token_lower, resource_location,
+    },
+    rules::{
+        Evaluation, FOLDER_POLICY_PERMISSION, Fact, ORGANIZATION_POLICY_PERMISSION, coverage,
+        listed, rule,
+    },
+    source::SourceError,
+};
+use crate::connector_contract::{
+    Outcome, RuleIdentity,
+    catalog::{CatalogRule, RuleVersion},
+};
+
+const RESOURCE_MANAGER_SOURCE: &str = "Cloud Resource Manager projects.getIamPolicy";
+const INHERITED_POLICY_SOURCE: &str =
+    "Cloud Resource Manager organizations.getIamPolicy and folders.getIamPolicy";
+const SA_ADMIN_SOURCE: &str = "Cloud Resource Manager getIamPolicy and IAM serviceAccounts.list";
+const FIREWALL_SOURCE: &str = "Compute Engine firewalls.list";
+const CLOUD_RUN_SOURCE: &str =
+    "Cloud Run v2 locations.list, services.list, and services.getIamPolicy";
+const CLOUD_FUNCTIONS_SOURCE: &str =
+    "Cloud Functions v2/v1 functions.list, getIamPolicy, and backing Cloud Run services";
+const SQL_SOURCE: &str = "Cloud SQL Admin instances.list";
+const KMS_SOURCE: &str =
+    "Cloud KMS locations.list, keyRings.list, cryptoKeys.list, and getIamPolicy";
+const BIGQUERY_SOURCE: &str = "BigQuery datasets.list and datasets.get";
+
+// =========================================================================
+// Rule identities (8 critical Google Cloud rules)
+// =========================================================================
+
+pub const AUDIT_LOGS_DATA_ACCESS: RuleIdentity = rule(
+    "google-cloud.audit-logs-data-access",
+    "google-cloud.audit-logs-data-access@1",
+    &[
+        "resourcemanager.projects.getIamPolicy",
+        FOLDER_POLICY_PERMISSION,
+        ORGANIZATION_POLICY_PERMISSION,
+    ],
+    "gcp-audit-logs-data-access",
+    "Data Access audit logs are on for all services",
+    "Data Access audit logs cover every required log type for allServices across the project allow policy and inherited folder and organization policies, with no exemptedMembers on any audit log configuration.",
+);
+
+pub const IAM_SA_NO_ADMIN_ROLES: RuleIdentity = rule(
+    "google-cloud.iam-sa-no-admin-roles",
+    "google-cloud.iam-sa-no-admin-roles@1",
+    &[
+        "resourcemanager.projects.getIamPolicy",
+        FOLDER_POLICY_PERMISSION,
+        ORGANIZATION_POLICY_PERMISSION,
+        "iam.serviceAccounts.list",
+    ],
+    "gcp-iam-sa-no-admin-roles",
+    "User-created service accounts do not hold Owner, Editor or admin roles",
+    "No user-created service account holds roles/owner, roles/editor, or any admin role in the project allow policy or inherited folder and organization policies.",
+);
+
+pub const FW_NO_PUBLIC_ALL_PORTS: RuleIdentity = rule(
+    "google-cloud.fw-no-public-all-ports",
+    "google-cloud.fw-no-public-all-ports@1",
+    &["compute.firewalls.list"],
+    "gcp-fw-no-public-all-ports",
+    "No firewall rule exposes ports to the whole internet beyond the allowed public ports",
+    "No enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or exposes all TCP or all UDP ports to any non-private source range.",
+);
+
+pub const RUN_NO_PUBLIC_INVOKER: RuleIdentity = rule(
+    "google-cloud.run-no-public-invoker",
+    "google-cloud.run-no-public-invoker@1",
+    &[
+        "run.locations.list",
+        "run.services.list",
+        "run.services.getIamPolicy",
+    ],
+    "gcp-run-no-public-invoker",
+    "No Cloud Run service can be invoked by the public",
+    "No Cloud Run service outside the intentionally public list permits public invocation (allUsers, allAuthenticatedUsers, or invokerIamDisabled) while reachable through public ingress.",
+);
+
+pub const FUNCTIONS_NO_PUBLIC_INVOKER: RuleIdentity = rule(
+    "google-cloud.functions-no-public-invoker",
+    "google-cloud.functions-no-public-invoker@1",
+    &[
+        "cloudfunctions.functions.list",
+        "cloudfunctions.functions.getIamPolicy",
+        "run.services.getIamPolicy",
+    ],
+    "gcp-functions-no-public-invoker",
+    "No Cloud Function (1st or 2nd gen) can be invoked by the public",
+    "No HTTP-triggered Cloud Function (1st or 2nd gen) outside the intentionally public list permits public invocation through its IAM policy or backing Cloud Run service while exposed to non-internal ingress.",
+);
+
+pub const SQL_AUTOMATED_BACKUPS: RuleIdentity = rule(
+    "google-cloud.sql-automated-backups",
+    "google-cloud.sql-automated-backups@1",
+    &["cloudsql.instances.list"],
+    "gcp-sql-automated-backups",
+    "Cloud SQL instances take automated backups",
+    "Every non-replica Cloud SQL instance in the project has automated backups enabled and meets any operator-configured minimum retained backup count.",
+);
+
+pub const KMS_KEY_NOT_PUBLIC: RuleIdentity = rule(
+    "google-cloud.kms-key-not-public",
+    "google-cloud.kms-key-not-public@1",
+    &[
+        "cloudkms.locations.list",
+        "cloudkms.keyRings.list",
+        "cloudkms.cryptoKeys.list",
+        "cloudkms.keyRings.getIamPolicy",
+        "cloudkms.cryptoKeys.getIamPolicy",
+    ],
+    "gcp-kms-key-not-public",
+    "Cloud KMS keys are not accessible to the public",
+    "No Cloud KMS key ring or crypto key in the project grants IAM access to allUsers or allAuthenticatedUsers.",
+);
+
+pub const BQ_DATASET_NOT_PUBLIC: RuleIdentity = rule(
+    "google-cloud.bq-dataset-not-public",
+    "google-cloud.bq-dataset-not-public@1",
+    &["bigquery.datasets.get"],
+    "gcp-bq-dataset-not-public",
+    "No BigQuery dataset is open to the public",
+    "No BigQuery dataset in the project grants access to allUsers or allAuthenticatedUsers through specialGroup or iamMember.",
+);
+
+// =========================================================================
+// Catalog definitions (8 critical Google Cloud rules)
+// =========================================================================
+
+pub const CATALOG_AUDIT_LOGS_DATA_ACCESS: CatalogRule = CatalogRule {
+    rule: AUDIT_LOGS_DATA_ACCESS,
+    resource_scope: "The auditConfigs of each Google Cloud project's allow policy. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
+    how_to_fix: "Enable Data Access audit logs (ADMIN_READ, DATA_READ, and DATA_WRITE by default) for allServices in IAM Audit Logs on the organization or project, and remove all exemptedMembers from every audit log configuration. When evidence is insufficient, grant the connector's service account Security Reviewer on the project or organization and run the tests again.",
+    versions: &[RuleVersion {
+        version: AUDIT_LOGS_DATA_ACCESS.version,
+        checks: "Reads auditConfigs from the project's allow policy and, when the connector reads an organization, from the organization and each folder above the project. Verifies that the union of log types configured under allServices covers every required audit log type (ADMIN_READ, DATA_READ, and DATA_WRITE by default) and checks every service and level for exemptedMembers. With a list of projects inherited policies are not read, and the result says so.",
+        passes_when: "Every required audit log type is enabled under allServices across the readable policies, no audit log configuration lists any exemptedMembers, and every policy in scope was read.",
+        fails_when: "Any audit log configuration at any level lists exemptedMembers, or, when all policies in scope were read, at least one required log type is missing from allServices.",
+        insufficient_when: "The project's allow policy could not be read, an inherited folder or organization allow policy could not be read (including when a missing log type might be covered by an unread ancestor), or no required audit log types are configured.",
+    }],
+};
+
+pub const CATALOG_IAM_SA_NO_ADMIN_ROLES: CatalogRule = CatalogRule {
+    rule: IAM_SA_NO_ADMIN_ROLES,
+    resource_scope: "User-created service accounts and IAM allow policies of each Google Cloud project the connector reads. When the connector reads an organization, also the allow policies of the organization and of each folder above the project.",
+    how_to_fix: "Replace Owner, Editor, and admin roles on user-created service accounts with narrow least-privilege predefined or custom roles. When evidence is insufficient, grant the connector's service account Security Reviewer on the project or organization and run the tests again.",
+    versions: &[RuleVersion {
+        version: IAM_SA_NO_ADMIN_ROLES.version,
+        checks: "Lists the project's service accounts and inspects allow policy bindings on the project (and inherited folders and organization when reading an organization) for user-created service accounts holding roles/owner, roles/editor, or any role whose name contains admin. Google-managed service agents are excluded. With a list of projects inherited policies are not read, and the result says so.",
+        passes_when: "No user-created service account holds roles/owner, roles/editor, or an admin role in any policy read, and both service accounts and all policies in scope were read in full.",
+        fails_when: "At least one user-created service account holds roles/owner, roles/editor, or an admin role on the project or an inherited folder or organization; each account, role, and resource is listed.",
+        insufficient_when: "The IAM API is not enabled, the project or an inherited allow policy could not be read, service accounts could not be listed to their last page, or the service account lacks a permission.",
+    }],
+};
+
+pub const CATALOG_FW_NO_PUBLIC_ALL_PORTS: CatalogRule = CatalogRule {
+    rule: FW_NO_PUBLIC_ALL_PORTS,
+    resource_scope: "Enabled ingress VPC firewall rules of each Google Cloud project the connector reads.",
+    how_to_fix: "Restrict firewall rules to the specific protocols, ports, and private CIDR ranges required, or remove overly permissive ingress rules. Documented exceptions can be listed in the exempt firewall rules parameter. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer and run the tests again.",
+    versions: &[RuleVersion {
+        version: FW_NO_PUBLIC_ALL_PORTS.version,
+        checks: "Inspects every enabled ingress firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range.",
+        passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range.",
+        fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
+        insufficient_when: "The Compute Engine API is not enabled, the service account lacks compute.firewalls.list, Google limited requests, or the firewall listing was incomplete.",
+    }],
+};
+
+pub const CATALOG_RUN_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
+    rule: RUN_NO_PUBLIC_INVOKER,
+    resource_scope: "Cloud Run v2 services and their IAM allow policies across all regions of each Google Cloud project the connector reads.",
+    how_to_fix: "Remove allUsers and allAuthenticatedUsers from Cloud Run service IAM policies, keep invoker IAM authentication enabled, or restrict ingress to INGRESS_TRAFFIC_INTERNAL_ONLY or INGRESS_TRAFFIC_NONE. Services meant to be public can be listed in the intentionally public services parameter. When evidence is insufficient, enable the Cloud Run Admin API and grant Security Reviewer on the project.",
+    versions: &[RuleVersion {
+        version: RUN_NO_PUBLIC_INVOKER.version,
+        checks: "Lists Cloud Run locations and services and reads each service's ingress setting, invokerIamDisabled flag, and IAM allow policy for grants to allUsers or allAuthenticatedUsers.",
+        passes_when: "Every Cloud Run service has a specified ingress setting, every service and region policy was read, and no service outside the intentionally public list permits public invocation with public ingress.",
+        fails_when: "At least one Cloud Run service outside the intentionally public list allows public invocation (allUsers, allAuthenticatedUsers, or invokerIamDisabled) with ingress outside the non-public ingress list.",
+        insufficient_when: "The Cloud Run Admin API is not enabled, any region or service IAM policy could not be read, a listing was incomplete, or a service reports INGRESS_TRAFFIC_UNSPECIFIED.",
+    }],
+};
+
+pub const CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
+    rule: FUNCTIONS_NO_PUBLIC_INVOKER,
+    resource_scope: "1st and 2nd generation HTTP-triggered Cloud Functions, their IAM allow policies, and backing Cloud Run services in each Google Cloud project the connector reads.",
+    how_to_fix: "Remove allUsers and allAuthenticatedUsers from invoker roles on the Cloud Function and (for 2nd gen) its backing Cloud Run service, keep invoker IAM authentication enabled, or restrict ingress to ALLOW_INTERNAL_ONLY. Functions meant to be public can be listed in the intentionally public functions parameter. When evidence is insufficient, enable the Cloud Functions and Cloud Run Admin APIs and grant Security Reviewer on the project.",
+    versions: &[RuleVersion {
+        version: FUNCTIONS_NO_PUBLIC_INVOKER.version,
+        checks: "Lists HTTP-triggered Cloud Functions via both the v2 and v1 APIs, cross-checks 1st gen coverage between them, reads each function's IAM allow policy, and for 2nd gen functions also reads the backing Cloud Run service and its IAM policy.",
+        passes_when: "The Cloud Functions API is enabled, v1 and v2 listings agree with no unreachable locations, all function and backing Cloud Run policies were read, and no HTTP function outside the intentionally public list permits public invocation with non-internal ingress.",
+        fails_when: "At least one HTTP-triggered Cloud Function outside the intentionally public list grants public invocation (allUsers, allAuthenticatedUsers, or backing Cloud Run invokerIamDisabled) while exposed to non-internal ingress.",
+        insufficient_when: "The Cloud Functions API is disabled, any listing has gaps or unreachable locations, v1 and v2 listings disagree on a 1st gen function, or a function or backing Cloud Run service or IAM policy could not be read.",
+    }],
+};
+
+pub const CATALOG_SQL_AUTOMATED_BACKUPS: CatalogRule = CatalogRule {
+    rule: SQL_AUTOMATED_BACKUPS,
+    resource_scope: "Non-replica Cloud SQL instances in each Google Cloud project the connector reads.",
+    how_to_fix: "Enable automated backups on every primary Cloud SQL instance and configure retained backup counts to meet your recovery policy. When evidence is insufficient, enable the Cloud SQL Admin API or grant the connector's service account Security Reviewer on the project and run the tests again.",
+    versions: &[RuleVersion {
+        version: SQL_AUTOMATED_BACKUPS.version,
+        checks: "Reads settings.backupConfiguration for every non-replica Cloud SQL instance in the project (read replicas are skipped) to verify automated backups are enabled and, when configured, that retainedBackups meets the operator minimum.",
+        passes_when: "Every non-replica Cloud SQL instance has automated backups enabled and meets any configured minimum retained backup count, or the project has no non-replica instances.",
+        fails_when: "At least one non-replica Cloud SQL instance has automated backups disabled, or retains fewer backups than the operator-configured minimum.",
+        insufficient_when: "The Cloud SQL Admin API is not enabled, the service account lacks cloudsql.instances.list, Google marked the instance listing incomplete, or retainedBackups is unreadable when a minimum count is configured.",
+    }],
+};
+
+pub const CATALOG_KMS_KEY_NOT_PUBLIC: CatalogRule = CatalogRule {
+    rule: KMS_KEY_NOT_PUBLIC,
+    resource_scope: "Cloud KMS key rings and crypto keys across all locations of each Google Cloud project the connector reads.",
+    how_to_fix: "Remove allUsers and allAuthenticatedUsers from IAM policies on all Cloud KMS key rings and crypto keys. When evidence is insufficient, enable the Cloud KMS API and grant the connector's service account Security Reviewer on the project and run the tests again.",
+    versions: &[RuleVersion {
+        version: KMS_KEY_NOT_PUBLIC.version,
+        checks: "Lists Cloud KMS locations, key rings, and crypto keys and inspects the IAM allow policy of every key ring and crypto key for grants to allUsers or allAuthenticatedUsers.",
+        passes_when: "All Cloud KMS locations, key rings, crypto keys, and IAM policies were read in full and none grants access to allUsers or allAuthenticatedUsers.",
+        fails_when: "At least one Cloud KMS key ring or crypto key grants IAM access to allUsers or allAuthenticatedUsers; each resource and public binding is listed.",
+        insufficient_when: "The Cloud KMS API is not enabled, the service account lacks a cloudkms list or getIamPolicy permission, any location, key ring, or key listing was incomplete, or any IAM policy could not be read.",
+    }],
+};
+
+pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
+    rule: BQ_DATASET_NOT_PUBLIC,
+    resource_scope: "BigQuery datasets and their access controls in each Google Cloud project the connector reads.",
+    how_to_fix: "Remove allUsers and allAuthenticatedUsers entries (both specialGroup and iamMember) from BigQuery dataset access controls. When evidence is insufficient, enable the BigQuery API and grant the connector's service account roles/bigquery.metadataViewer on the project and run the tests again.",
+    versions: &[RuleVersion {
+        version: BQ_DATASET_NOT_PUBLIC.version,
+        checks: "Lists BigQuery datasets in the project, reads each dataset's full access array, and checks every access entry for allUsers or allAuthenticatedUsers in specialGroup or iamMember.",
+        passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers.",
+        fails_when: "At least one BigQuery dataset grants access to allUsers or allAuthenticatedUsers via specialGroup or iamMember; each dataset and public access entry is listed.",
+        insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, or a dataset listing or get request was incomplete.",
+    }],
+};
+
+pub const CRITICAL_TESTS_CATALOG: &[CatalogRule] = &[
+    CATALOG_AUDIT_LOGS_DATA_ACCESS,
+    CATALOG_IAM_SA_NO_ADMIN_ROLES,
+    CATALOG_FW_NO_PUBLIC_ALL_PORTS,
+    CATALOG_RUN_NO_PUBLIC_INVOKER,
+    CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER,
+    CATALOG_SQL_AUTOMATED_BACKUPS,
+    CATALOG_KMS_KEY_NOT_PUBLIC,
+    CATALOG_BQ_DATASET_NOT_PUBLIC,
+];
+
+// =========================================================================
+// Shared evaluation helpers
+// =========================================================================
+
+fn finalize(
+    failed: bool,
+    undecided: bool,
+    observed_any: bool,
+    gaps: &[SourceError],
+    facts: Vec<Fact>,
+) -> Evaluation {
+    let outcome = if failed {
+        Outcome::Failed
+    } else if undecided || !gaps.is_empty() {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    Evaluation {
+        outcome,
+        coverage: coverage(observed_any, gaps),
+        facts,
+    }
+}
+
+fn push_unique_gap(target: &mut Vec<SourceError>, error: SourceError) {
+    if !target.contains(&error) {
+        target.push(error);
+    }
+}
+
+fn push_unique_gaps(target: &mut Vec<SourceError>, extra: &[SourceError]) {
+    for &gap in extra {
+        push_unique_gap(target, gap);
+    }
+}
+
+fn listing_gap_facts(prefix: &str, source: &'static str, gaps: &[SourceError]) -> Vec<Fact> {
+    gaps.iter()
+        .enumerate()
+        .map(|(index, gap)| Fact {
+            key: format!("{prefix}-gap-{index}"),
+            label: "Not read",
+            detail: format!("Part of the project could not be read: {}.", gap.describe()),
+            source,
+        })
+        .collect()
+}
+
+struct GapSink<'a> {
+    gaps: &'a mut Vec<SourceError>,
+    facts: &'a mut Vec<Fact>,
+}
+
+impl GapSink<'_> {
+    fn record_resource_gaps(
+        &mut self,
+        prefix: &str,
+        label: &'static str,
+        action: &str,
+        source: &'static str,
+        resource_gaps: &[ResourceGap],
+    ) {
+        for (index, gap) in resource_gaps.iter().enumerate() {
+            push_unique_gap(self.gaps, gap.error);
+            self.facts.push(Fact {
+                key: format!("{prefix}-{index}"),
+                label,
+                detail: format!(
+                    "{action} in {} could not be read: {}.",
+                    gap.resource,
+                    gap.error.describe()
+                ),
+                source,
+            });
+        }
+    }
+
+    fn record_unattributed_listing_gaps(
+        &mut self,
+        prefix: &str,
+        source: &'static str,
+        listing_gaps: &[SourceError],
+        attributed: &[ResourceGap],
+    ) {
+        push_unique_gaps(self.gaps, listing_gaps);
+        let unattributed: Vec<SourceError> = listing_gaps
+            .iter()
+            .copied()
+            .filter(|err| !attributed.iter().any(|gap| gap.error == *err))
+            .collect();
+        self.facts
+            .extend(listing_gap_facts(prefix, source, &unattributed));
+    }
+
+    fn record_unreachable(
+        &mut self,
+        prefix: &str,
+        label: &'static str,
+        context: &str,
+        source: &'static str,
+        unreachable: &[String],
+    ) {
+        for (index, location) in unreachable.iter().enumerate() {
+            push_unique_gap(self.gaps, SourceError::PartialListing);
+            self.facts.push(Fact {
+                key: format!("{prefix}-unreachable-{index}"),
+                label,
+                detail: format!("{context} reported unreachable location {location}."),
+                source,
+            });
+        }
+    }
+}
+
+fn normalize_list_upper(items: &[String]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item.trim().to_ascii_uppercase())
+        .filter(|item| !item.is_empty())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+fn find_resource_policy<'a>(
+    policies: &'a [ResourcePolicy],
+    resource: &str,
+) -> Option<&'a Result<Value, SourceError>> {
+    policies
+        .iter()
+        .find(|entry| entry.resource.trim() == resource)
+        .map(|entry| &entry.policy)
+}
+
+fn matches_named_resource(
+    list: &[String],
+    full_name: &str,
+    location: Option<&str>,
+    short_name: &str,
+) -> bool {
+    let full = normalize_token_lower(full_name);
+    let short = normalize_token_lower(short_name);
+    let loc_short = match (location.and_then(normalize_token_lower), &short) {
+        (Some(loc), Some(name)) => Some(format!("{loc}/{name}")),
+        _ => None,
+    };
+    list.iter().any(|entry| {
+        full.as_deref() == Some(entry.as_str())
+            || short.as_deref() == Some(entry.as_str())
+            || loc_short.as_deref() == Some(entry.as_str())
+    })
+}
+
+fn is_public_member(member: &str) -> bool {
+    normalize_token_lower(member)
+        .is_some_and(|value| value == "allusers" || value == "allauthenticatedusers")
+}
+
+fn format_condition(condition: &Value) -> Option<String> {
+    if !condition.is_object() {
+        return None;
+    }
+    let title = condition["title"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let expression = condition["expression"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    match (title, expression) {
+        (Some(t), Some(e)) => Some(format!("{t} ({e})")),
+        (Some(t), None) => Some(t.to_owned()),
+        (None, Some(e)) => Some(e.to_owned()),
+        (None, None) => None,
+    }
+}
+
+struct PublicBinding {
+    role: String,
+    member: String,
+    condition: Option<String>,
+}
+
+fn extract_public_bindings(
+    policy: &Value,
+    role_filter: Option<fn(&str) -> bool>,
+) -> Vec<PublicBinding> {
+    let mut bindings = Vec::new();
+    for binding in policy["bindings"].as_array().into_iter().flatten() {
+        let role = binding["role"]
+            .as_str()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+            .unwrap_or("unspecified role");
+        if let Some(filter) = role_filter
+            && !filter(role)
+        {
+            continue;
+        }
+        let condition = format_condition(&binding["condition"]);
+        for member in binding["members"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|m| is_public_member(m))
+        {
+            bindings.push(PublicBinding {
+                role: role.to_owned(),
+                member: member.to_owned(),
+                condition: condition.clone(),
+            });
+        }
+    }
+    bindings
+}
+
+fn format_public_bindings(bindings: &[PublicBinding]) -> String {
+    let mut formatted: Vec<String> = bindings
+        .iter()
+        .map(|binding| match &binding.condition {
+            Some(cond) => format!(
+                "{} via {} [condition: {cond}]",
+                binding.member, binding.role
+            ),
+            None => format!("{} via {}", binding.member, binding.role),
+        })
+        .collect();
+    formatted.sort_unstable();
+    formatted.dedup();
+    formatted.join(", ")
+}
+
+// =========================================================================
+// Rule 1: google-cloud.audit-logs-data-access
+// =========================================================================
+
+#[derive(Default)]
+struct AuditLogState {
+    covered_all_services: BTreeSet<String>,
+    exempt_index: usize,
+    exempted_fail: bool,
+    facts: Vec<Fact>,
+}
+
+impl AuditLogState {
+    fn inspect_policy(
+        &mut self,
+        resource: &str,
+        fact_key: String,
+        policy: &Value,
+        source: &'static str,
+    ) {
+        let configs = policy["auditConfigs"].as_array();
+        let mut summaries = Vec::new();
+
+        for config in configs.into_iter().flatten() {
+            let service = config["service"].as_str().map_or("", str::trim);
+            let service_display = if service.is_empty() {
+                "unknown-service"
+            } else {
+                service
+            };
+            let is_all_services = service == "allServices";
+            let mut log_summaries = Vec::new();
+
+            for log_cfg in config["auditLogConfigs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let log_type = log_cfg["logType"].as_str().and_then(normalize_enum_upper);
+                if is_all_services && let Some(lt) = &log_type {
+                    self.covered_all_services.insert(lt.clone());
+                }
+                let exempted: Vec<&str> = log_cfg["exemptedMembers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|member| !member.is_empty())
+                    .collect();
+                let lt_display = log_type.as_deref().unwrap_or("UNSPECIFIED");
+                if exempted.is_empty() {
+                    log_summaries.push(lt_display.to_owned());
+                } else {
+                    self.exempted_fail = true;
+                    let idx = self.exempt_index;
+                    self.exempt_index += 1;
+                    let joined = exempted.join(", ");
+                    log_summaries.push(format!("{lt_display} (exempted: {joined})"));
+                    self.facts.push(Fact {
+                        key: format!("exempt-{idx}"),
+                        label: "Audit log exemption",
+                        detail: format!(
+                            "{resource} exempts {joined} from {lt_display} audit logs on service {service_display}."
+                        ),
+                        source,
+                    });
+                }
+            }
+
+            if log_summaries.is_empty() {
+                summaries.push(format!("{service_display}: []"));
+            } else {
+                summaries.push(format!("{service_display}: [{}]", log_summaries.join(", ")));
+            }
+        }
+
+        let detail = if summaries.is_empty() {
+            format!("{resource} defines no auditConfigs.")
+        } else {
+            format!("{resource} auditConfigs: {}.", summaries.join("; "))
+        };
+        self.facts.push(Fact {
+            key: fact_key,
+            label: "Audit log configuration",
+            detail,
+            source,
+        });
+    }
+}
+
+fn audit_logs_data_access(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let project_resource = format!("projects/{}", snapshot.project.id);
+    let project_policy = match &snapshot.iam_policy {
+        Ok(policy) => policy,
+        Err(error) => {
+            return Evaluation {
+                outcome: Outcome::InsufficientEvidence,
+                coverage: coverage(false, &[*error]),
+                facts: vec![Fact {
+                    key: "project-policy-not-read".to_owned(),
+                    label: "Project allow policy not read",
+                    detail: format!(
+                        "The allow policy of {project_resource} could not be read: {}.",
+                        error.describe()
+                    ),
+                    source: RESOURCE_MANAGER_SOURCE,
+                }],
+            };
+        }
+    };
+
+    let mut state = AuditLogState::default();
+    let mut gaps = Vec::new();
+
+    state.inspect_policy(
+        &project_resource,
+        "audit-configs-project".to_owned(),
+        project_policy,
+        RESOURCE_MANAGER_SOURCE,
+    );
+
+    if let Some(inherited) = &snapshot.inherited_policies {
+        for (idx, InheritedPolicy { resource, policy }) in inherited.iter().enumerate() {
+            match policy {
+                Ok(anc_policy) => state.inspect_policy(
+                    resource,
+                    format!("audit-configs-ancestor-{idx}"),
+                    anc_policy,
+                    INHERITED_POLICY_SOURCE,
+                ),
+                Err(error) => {
+                    push_unique_gap(&mut gaps, *error);
+                    state.facts.push(Fact {
+                        key: format!("inherited-not-read-{idx}"),
+                        label: "Inherited allow policy not read",
+                        detail: format!(
+                            "The allow policy of {resource} could not be read: {}.",
+                            error.describe()
+                        ),
+                        source: INHERITED_POLICY_SOURCE,
+                    });
+                }
+            }
+        }
+    } else {
+        state.facts.push(Fact {
+            key: "inherited-not-read".to_owned(),
+            label: "Inherited policies not read",
+            detail: "Audit log configurations on a folder or the organization above the project were not read: with a list of projects the connector reads only each project's own allow policy.".to_owned(),
+            source: RESOURCE_MANAGER_SOURCE,
+        });
+    }
+
+    let required = normalize_list_upper(&parameters.required_audit_log_types);
+    if required.is_empty() {
+        state.facts.push(Fact {
+            key: "required-log-types-empty".to_owned(),
+            label: "Required audit log types unset",
+            detail: "No required Data Access audit log types were configured.".to_owned(),
+            source: RESOURCE_MANAGER_SOURCE,
+        });
+    }
+
+    let missing: Vec<&str> = required
+        .iter()
+        .map(String::as_str)
+        .filter(|lt| !state.covered_all_services.contains(*lt))
+        .collect();
+
+    if !missing.is_empty() {
+        if gaps.is_empty() {
+            state.facts.push(Fact {
+                key: "missing-log-types".to_owned(),
+                label: "Data Access audit log types missing",
+                detail: format!(
+                    "allServices is missing required Data Access audit log type(s): {}.",
+                    missing.join(", ")
+                ),
+                source: RESOURCE_MANAGER_SOURCE,
+            });
+        } else {
+            state.facts.push(Fact {
+                key: "missing-log-types-incomplete".to_owned(),
+                label: "Data Access audit log types incomplete",
+                detail: format!(
+                    "Readable policies are missing allServices Data Access audit log type(s): {}, and one or more inherited folder or organization allow policies could not be read.",
+                    missing.join(", ")
+                ),
+                source: INHERITED_POLICY_SOURCE,
+            });
+        }
+    }
+
+    let failed = state.exempted_fail || (!missing.is_empty() && gaps.is_empty());
+    let undecided = required.is_empty() || (!missing.is_empty() && !gaps.is_empty());
+    finalize(failed, undecided, true, &gaps, state.facts)
+}
+
+// =========================================================================
+// Rule 2: google-cloud.iam-sa-no-admin-roles
+// =========================================================================
+
+fn is_admin_role(role: &str) -> bool {
+    let normalized = role.trim().to_ascii_lowercase();
+    normalized == "roles/owner" || normalized == "roles/editor" || normalized.contains("admin")
+}
+
+fn is_google_managed_service_agent(email: &str) -> bool {
+    let normalized = email.trim().to_ascii_lowercase();
+    let Some((_, domain)) = normalized.split_once('@') else {
+        return false;
+    };
+    (domain.starts_with("gcp-sa-") && domain.ends_with(".iam.gserviceaccount.com"))
+        || matches!(
+            domain,
+            "containerregistry.iam.gserviceaccount.com"
+                | "security-center-api.iam.gserviceaccount.com"
+                | "cloudservices.gserviceaccount.com"
+                | "system.gserviceaccount.com"
+                | "compute-system.iam.gserviceaccount.com"
+                | "cloud-filer.iam.gserviceaccount.com"
+                | "cloudbuild.gserviceaccount.com"
+                | "serverless-robot-prod.iam.gserviceaccount.com"
+        )
+        || domain.ends_with("-robot.iam.gserviceaccount.com")
+}
+
+fn parse_service_account_member(member: &str) -> Option<String> {
+    let (prefix, rest) = member.trim().split_once(':')?;
+    if !prefix.eq_ignore_ascii_case("serviceaccount") {
+        return None;
+    }
+    let email = rest.trim().to_ascii_lowercase();
+    (!email.is_empty()).then_some(email)
+}
+
+fn is_user_created_sa(member: &str, listed_user_sas: &BTreeSet<String>) -> bool {
+    let Some(email) = parse_service_account_member(member) else {
+        return false;
+    };
+    !is_google_managed_service_agent(&email)
+        && (listed_user_sas.contains(&email) || email.ends_with(".iam.gserviceaccount.com"))
+}
+
+struct SaAdminState {
+    listed_user_sas: BTreeSet<String>,
+    finding_index: usize,
+    failed: bool,
+    facts: Vec<Fact>,
+}
+
+impl SaAdminState {
+    fn scan_bindings(&mut self, resource: &str, policy: &Value, source: &'static str) {
+        for binding in policy["bindings"].as_array().into_iter().flatten() {
+            let Some(role) = binding["role"]
+                .as_str()
+                .map(str::trim)
+                .filter(|r| !r.is_empty())
+            else {
+                continue;
+            };
+            if !is_admin_role(role) {
+                continue;
+            }
+            let cond_suffix = format_condition(&binding["condition"])
+                .map_or_else(String::new, |cond| format!(" [condition: {cond}]"));
+            for member in binding["members"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+            {
+                if is_user_created_sa(member, &self.listed_user_sas) {
+                    self.failed = true;
+                    let idx = self.finding_index;
+                    self.finding_index += 1;
+                    self.facts.push(Fact {
+                        key: format!("sa-admin-{idx}"),
+                        label: "Service account holds admin role",
+                        detail: format!("{member} holds {role} on {resource}{cond_suffix}."),
+                        source,
+                    });
+                }
+            }
+        }
+    }
+}
+
+fn iam_sa_no_admin_roles(snapshot: &Snapshot) -> Evaluation {
+    let listed_user_sas: BTreeSet<String> = listed(&snapshot.service_accounts)
+        .filter_map(|sa| sa["email"].as_str())
+        .filter_map(normalize_token_lower)
+        .filter(|email| !is_google_managed_service_agent(email))
+        .collect();
+
+    let mut gaps = Vec::new();
+    let mut state = SaAdminState {
+        listed_user_sas,
+        finding_index: 0,
+        failed: false,
+        facts: Vec::new(),
+    };
+
+    push_unique_gaps(&mut gaps, &snapshot.service_accounts.gaps);
+    state.facts.extend(listing_gap_facts(
+        "service-accounts",
+        SA_ADMIN_SOURCE,
+        &snapshot.service_accounts.gaps,
+    ));
+    GapSink {
+        gaps: &mut gaps,
+        facts: &mut state.facts,
+    }
+    .record_unreachable(
+        "service-accounts",
+        "Service accounts listing incomplete",
+        "IAM serviceAccounts.list",
+        SA_ADMIN_SOURCE,
+        &snapshot.service_accounts.unreachable,
+    );
+
+    let project_resource = format!("projects/{}", snapshot.project.id);
+    match &snapshot.iam_policy {
+        Ok(policy) => state.scan_bindings(&project_resource, policy, RESOURCE_MANAGER_SOURCE),
+        Err(error) => {
+            push_unique_gap(&mut gaps, *error);
+            state.facts.push(Fact {
+                key: "project-policy-not-read".to_owned(),
+                label: "Project allow policy not read",
+                detail: format!(
+                    "The allow policy of {project_resource} could not be read: {}.",
+                    error.describe()
+                ),
+                source: RESOURCE_MANAGER_SOURCE,
+            });
+        }
+    }
+
+    if let Some(inherited) = &snapshot.inherited_policies {
+        for (idx, InheritedPolicy { resource, policy }) in inherited.iter().enumerate() {
+            match policy {
+                Ok(anc_policy) => state.scan_bindings(resource, anc_policy, INHERITED_POLICY_SOURCE),
+                Err(error) => {
+                    push_unique_gap(&mut gaps, *error);
+                    state.facts.push(Fact {
+                        key: format!("inherited-not-read-{idx}"),
+                        label: "Inherited allow policy not read",
+                        detail: format!(
+                            "The allow policy of {resource} could not be read: {}.",
+                            error.describe()
+                        ),
+                        source: INHERITED_POLICY_SOURCE,
+                    });
+                }
+            }
+        }
+    } else {
+        state.facts.push(Fact {
+            key: "inherited-not-read".to_owned(),
+            label: "Inherited roles not read",
+            detail: "Roles granted on a folder or the organization above the project were not read: with a list of projects the connector reads only each project's own allow policy.".to_owned(),
+            source: RESOURCE_MANAGER_SOURCE,
+        });
+    }
+
+    let observed_any = snapshot.iam_policy.is_ok() || !snapshot.service_accounts.items.is_empty();
+    finalize(state.failed, false, observed_any, &gaps, state.facts)
+}
+
+// =========================================================================
+// Rule 3: google-cloud.fw-no-public-all-ports
+// =========================================================================
+
+const IPV4_PRIVATE_BLOCKS: &[(u32, u32)] = &[
+    // 10.0.0.0/8
+    (
+        u32::from_be_bytes([10, 0, 0, 0]),
+        u32::from_be_bytes([10, 255, 255, 255]),
+    ),
+    // 172.16.0.0/12
+    (
+        u32::from_be_bytes([172, 16, 0, 0]),
+        u32::from_be_bytes([172, 31, 255, 255]),
+    ),
+    // 192.168.0.0/16
+    (
+        u32::from_be_bytes([192, 168, 0, 0]),
+        u32::from_be_bytes([192, 168, 255, 255]),
+    ),
+    // 127.0.0.0/8
+    (
+        u32::from_be_bytes([127, 0, 0, 0]),
+        u32::from_be_bytes([127, 255, 255, 255]),
+    ),
+    // 169.254.0.0/16
+    (
+        u32::from_be_bytes([169, 254, 0, 0]),
+        u32::from_be_bytes([169, 254, 255, 255]),
+    ),
+    // 100.64.0.0/10
+    (
+        u32::from_be_bytes([100, 64, 0, 0]),
+        u32::from_be_bytes([100, 127, 255, 255]),
+    ),
+];
+
+const IPV6_PRIVATE_BLOCKS: &[(u128, u128)] = &[
+    // ::1/128
+    (1, 1),
+    // fc00::/7
+    (
+        0xfc00_0000_0000_0000_0000_0000_0000_0000,
+        0xfdff_ffff_ffff_ffff_ffff_ffff_ffff_ffff,
+    ),
+    // fe80::/10
+    (
+        0xfe80_0000_0000_0000_0000_0000_0000_0000,
+        0xfebf_ffff_ffff_ffff_ffff_ffff_ffff_ffff,
+    ),
+];
+
+fn ipv4_cidr_bounds(raw: &str) -> Option<(u32, u32)> {
+    let (addr_str, prefix_str) = raw.trim().split_once('/')?;
+    let addr: Ipv4Addr = addr_str.trim().parse().ok()?;
+    let prefix: u32 = prefix_str.trim().parse().ok()?;
+    if prefix > 32 {
+        return None;
+    }
+    let bits = u32::from(addr);
+    let mask = if prefix == 0 {
+        0u32
+    } else {
+        !0u32 << (32 - prefix)
+    };
+    let start = bits & mask;
+    let end = start | !mask;
+    Some((start, end))
+}
+
+fn ipv6_cidr_bounds(raw: &str) -> Option<(u128, u128)> {
+    let (addr_str, prefix_str) = raw.trim().split_once('/')?;
+    let addr: Ipv6Addr = addr_str.trim().parse().ok()?;
+    let prefix: u32 = prefix_str.trim().parse().ok()?;
+    if prefix > 128 {
+        return None;
+    }
+    let bits = u128::from(addr);
+    let mask = if prefix == 0 {
+        0u128
+    } else {
+        !0u128 << (128 - prefix)
+    };
+    let start = bits & mask;
+    let end = start | !mask;
+    Some((start, end))
+}
+
+/// Returns `true` only when `raw` parses as an IPv4 or IPv6 CIDR whose entire address span
+/// (both start and end) lies within a single private/reserved block. Unparseable inputs return
+/// `false` (treated conservatively as non-private).
+fn is_private_cidr(raw: &str) -> bool {
+    if let Some((start, end)) = ipv4_cidr_bounds(raw) {
+        return IPV4_PRIVATE_BLOCKS
+            .iter()
+            .any(|&(block_start, block_end)| start >= block_start && end <= block_end);
+    }
+    if let Some((start, end)) = ipv6_cidr_bounds(raw) {
+        return IPV6_PRIVATE_BLOCKS
+            .iter()
+            .any(|&(block_start, block_end)| start >= block_start && end <= block_end);
+    }
+    false
+}
+
+fn normalize_firewall_protocol(raw: &str) -> Option<String> {
+    let token = normalize_token_lower(raw)?;
+    Some(match token.as_str() {
+        "1" => "icmp".to_owned(),
+        "6" => "tcp".to_owned(),
+        "17" => "udp".to_owned(),
+        "132" => "sctp".to_owned(),
+        _ => token,
+    })
+}
+
+fn parse_port_spec(spec: &str) -> Option<(u16, u16)> {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match trimmed.split_once('-') {
+        Some((low, high)) => {
+            let low = low.trim().parse::<u16>().ok()?;
+            let high = high.trim().parse::<u16>().ok()?;
+            (low <= high).then_some((low, high))
+        }
+        None => {
+            let port = trimmed.parse::<u16>().ok()?;
+            Some((port, port))
+        }
+    }
+}
+
+fn merge_port_ranges(mut ranges: Vec<(u16, u16)>) -> Vec<(u16, u16)> {
+    if ranges.is_empty() {
+        return ranges;
+    }
+    ranges.sort_unstable();
+    let mut merged: Vec<(u16, u16)> = Vec::with_capacity(ranges.len());
+    for (start, end) in ranges {
+        if let Some(last) = merged.last_mut()
+            && u32::from(start) <= u32::from(last.1) + 1
+        {
+            if end > last.1 {
+                last.1 = end;
+            }
+        } else {
+            merged.push((start, end));
+        }
+    }
+    merged
+}
+
+fn merged_covers_range(merged: &[(u16, u16)], low: u16, high: u16) -> bool {
+    merged.iter().any(|&(a, b)| a <= low && high <= b)
+}
+
+#[derive(Debug, Default)]
+struct AllowedPublicSpecs {
+    bare_protocols: BTreeSet<String>,
+    protocol_port_ranges: BTreeMap<String, Vec<(u16, u16)>>,
+}
+
+impl AllowedPublicSpecs {
+    fn parse(specs: &[String]) -> Self {
+        let mut parsed = Self::default();
+        for raw in specs {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some((proto_raw, port_raw)) = trimmed.split_once(':') {
+                let Some(proto) = normalize_firewall_protocol(proto_raw) else {
+                    continue;
+                };
+                let Some(range) = parse_port_spec(port_raw) else {
+                    continue;
+                };
+                parsed
+                    .protocol_port_ranges
+                    .entry(proto)
+                    .or_default()
+                    .push(range);
+            } else if let Some(proto) = normalize_firewall_protocol(trimmed) {
+                parsed.bare_protocols.insert(proto);
+            }
+        }
+        for ranges in parsed.protocol_port_ranges.values_mut() {
+            let taken = std::mem::take(ranges);
+            *ranges = merge_port_ranges(taken);
+        }
+        parsed
+    }
+
+    fn allows_entry(&self, entry: &Value) -> bool {
+        let Some(proto) = entry["IPProtocol"]
+            .as_str()
+            .and_then(normalize_firewall_protocol)
+        else {
+            return false;
+        };
+        if proto == "all" {
+            return self.bare_protocols.contains("all");
+        }
+        if self.bare_protocols.contains("all") || self.bare_protocols.contains(&proto) {
+            return true;
+        }
+        let Some(ports) = entry["ports"].as_array().filter(|list| !list.is_empty()) else {
+            return false;
+        };
+        let Some(allowed_ranges) = self.protocol_port_ranges.get(&proto) else {
+            return false;
+        };
+        ports.iter().all(|port_val| {
+            port_val
+                .as_str()
+                .and_then(parse_port_spec)
+                .is_some_and(|(low, high)| merged_covers_range(allowed_ranges, low, high))
+        })
+    }
+}
+
+fn allows_all_tcp_or_udp_ports(allowed_entries: &[Value]) -> bool {
+    let mut tcp_ranges = Vec::new();
+    let mut udp_ranges = Vec::new();
+    for entry in allowed_entries {
+        let Some(proto) = entry["IPProtocol"]
+            .as_str()
+            .and_then(normalize_firewall_protocol)
+        else {
+            continue;
+        };
+        if proto == "all" {
+            return true;
+        }
+        let target = match proto.as_str() {
+            "tcp" => &mut tcp_ranges,
+            "udp" => &mut udp_ranges,
+            _ => continue,
+        };
+        match entry["ports"].as_array() {
+            None => return true,
+            Some(ports) if ports.is_empty() => return true,
+            Some(ports) => {
+                for port_val in ports {
+                    if let Some(range) = port_val.as_str().and_then(parse_port_spec) {
+                        target.push(range);
+                    }
+                }
+            }
+        }
+    }
+    let merged_tcp = merge_port_ranges(tcp_ranges);
+    if merged_covers_range(&merged_tcp, 1, 65_535) {
+        return true;
+    }
+    let merged_udp = merge_port_ranges(udp_ranges);
+    merged_covers_range(&merged_udp, 1, 65_535)
+}
+
+fn format_firewall_allowed(allowed_entries: &[Value]) -> String {
+    allowed_entries
+        .iter()
+        .map(|entry| {
+            let proto = entry["IPProtocol"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("unknown");
+            let ports: Vec<&str> = entry["ports"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            if ports.is_empty() {
+                proto.to_owned()
+            } else {
+                format!("{proto}:{}", ports.join(","))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut gaps = snapshot.firewalls.gaps.clone();
+    let mut facts = listing_gap_facts("firewalls", FIREWALL_SOURCE, &snapshot.firewalls.gaps);
+    GapSink {
+        gaps: &mut gaps,
+        facts: &mut facts,
+    }
+    .record_unreachable(
+        "firewalls",
+        "Firewall listing incomplete",
+        "Compute Engine firewalls.list",
+        FIREWALL_SOURCE,
+        &snapshot.firewalls.unreachable,
+    );
+
+    let public_ranges = normalize_list_lower(&parameters.public_source_ranges);
+    let allowed_specs = AllowedPublicSpecs::parse(&parameters.allowed_public_protocol_ports);
+    let exempt_rules = normalize_list_lower(&parameters.exempt_firewall_rules);
+    let mut failed = false;
+
+    for (index, fw_rule) in listed(&snapshot.firewalls).enumerate() {
+        let direction_raw = fw_rule["direction"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let Some(dir) = direction_raw
+            && normalize_enum_upper(dir).as_deref() != Some("INGRESS")
+        {
+            continue;
+        }
+        if fw_rule["disabled"] == Value::Bool(true) {
+            continue;
+        }
+        let Some(allowed_entries) = fw_rule["allowed"].as_array().filter(|list| !list.is_empty())
+        else {
+            continue;
+        };
+
+        let source_ranges: Vec<&str> = fw_rule["sourceRanges"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if source_ranges.is_empty() {
+            continue;
+        }
+
+        let has_public_range = source_ranges.iter().any(|range| {
+            normalize_token_lower(range).is_some_and(|norm| public_ranges.contains(&norm))
+        });
+        let has_non_private_range = source_ranges.iter().any(|range| !is_private_cidr(range));
+
+        let cond_a =
+            has_public_range && allowed_entries.iter().any(|e| !allowed_specs.allows_entry(e));
+        let cond_b = has_non_private_range && allows_all_tcp_or_udp_ports(allowed_entries);
+
+        if !cond_a && !cond_b {
+            continue;
+        }
+
+        let name = fw_rule["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("unnamed-rule");
+        let network = fw_rule["network"]
+            .as_str()
+            .and_then(|n| n.rsplit('/').next())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("unknown");
+        let direction = direction_raw.unwrap_or("INGRESS");
+        let tags: Vec<&str> = fw_rule["targetTags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let targets = if tags.is_empty() {
+            "all instances".to_owned()
+        } else {
+            tags.join(", ")
+        };
+        let allowed_desc = format_firewall_allowed(allowed_entries);
+        let is_exempt =
+            normalize_token_lower(name).is_some_and(|norm| exempt_rules.contains(&norm));
+
+        if is_exempt {
+            facts.push(Fact {
+                key: format!("exempt-firewall-{index}-{name}"),
+                label: "Exempt firewall rule",
+                detail: format!(
+                    "Rule {name} (network={network}, direction={direction}, disabled=false, sourceRanges=[{}], allowed=[{allowed_desc}], targetTags=[{targets}]) is exempt by operator configuration.",
+                    source_ranges.join(", ")
+                ),
+                source: FIREWALL_SOURCE,
+            });
+        } else {
+            failed = true;
+            let mut reasons = Vec::new();
+            if cond_a {
+                reasons.push("disallowed protocol/ports from a public source range");
+            }
+            if cond_b {
+                reasons.push("all TCP or UDP ports from a non-private source range");
+            }
+            facts.push(Fact {
+                key: format!("firewall-{index}-{name}"),
+                label: "Open firewall rule",
+                detail: format!(
+                    "Rule {name} (network={network}, direction={direction}, disabled=false, sourceRanges=[{}], allowed=[{allowed_desc}], targetTags=[{targets}]) matched: {}.",
+                    source_ranges.join(", "),
+                    reasons.join(" and ")
+                ),
+                source: FIREWALL_SOURCE,
+            });
+        }
+    }
+
+    let observed_any = !snapshot.firewalls.items.is_empty();
+    finalize(failed, false, observed_any, &gaps, facts)
+}
+
+// =========================================================================
+// Rule 4: google-cloud.run-no-public-invoker
+// =========================================================================
+
+fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut gaps = Vec::new();
+    let mut facts = Vec::new();
+
+    push_unique_gaps(&mut gaps, &snapshot.cloud_run_locations.gaps);
+    facts.extend(listing_gap_facts(
+        "run-locations",
+        CLOUD_RUN_SOURCE,
+        &snapshot.cloud_run_locations.gaps,
+    ));
+    {
+        let mut sink = GapSink {
+            gaps: &mut gaps,
+            facts: &mut facts,
+        };
+        sink.record_unreachable(
+            "run-locations",
+            "Cloud Run locations unreachable",
+            "Cloud Run locations.list",
+            CLOUD_RUN_SOURCE,
+            &snapshot.cloud_run_locations.unreachable,
+        );
+        sink.record_resource_gaps(
+            "run-location-gap",
+            "Cloud Run region not read",
+            "Cloud Run services",
+            CLOUD_RUN_SOURCE,
+            &snapshot.cloud_run_location_gaps,
+        );
+        sink.record_unattributed_listing_gaps(
+            "run-services",
+            CLOUD_RUN_SOURCE,
+            &snapshot.cloud_run_services.gaps,
+            &snapshot.cloud_run_location_gaps,
+        );
+        sink.record_unreachable(
+            "run-services",
+            "Cloud Run services listing incomplete",
+            "Cloud Run services.list",
+            CLOUD_RUN_SOURCE,
+            &snapshot.cloud_run_services.unreachable,
+        );
+    }
+
+    let non_public_ingress = normalize_list_upper(&parameters.cloud_run_non_public_ingress);
+    let intentionally_public = normalize_list_lower(&parameters.intentionally_public_services);
+    let mut failed = false;
+
+    for (index, service) in listed(&snapshot.cloud_run_services).enumerate() {
+        let name = service["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("unnamed-service");
+        let region = resource_location(name);
+        let short_name = name.rsplit('/').next().unwrap_or(name);
+        let ingress = service["ingress"]
+            .as_str()
+            .and_then(normalize_enum_upper)
+            .unwrap_or_else(|| "INGRESS_TRAFFIC_UNSPECIFIED".to_owned());
+        let invoker_iam_disabled = service["invokerIamDisabled"] == Value::Bool(true);
+        let iap_enabled = service["iapEnabled"].as_bool();
+        let default_uri_disabled = service["defaultUriDisabled"].as_bool();
+
+        let mut policy_read = false;
+        let mut policy_etag: Option<&str> = None;
+        let mut public_bindings = Vec::new();
+        match find_resource_policy(&snapshot.cloud_run_service_policies, name) {
+            Some(Ok(policy)) => {
+                policy_read = true;
+                policy_etag = policy["etag"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                public_bindings = extract_public_bindings(policy, None);
+            }
+            Some(Err(error)) => {
+                push_unique_gap(&mut gaps, *error);
+                facts.push(Fact {
+                    key: format!("run-service-policy-gap-{index}"),
+                    label: "Cloud Run service policy not read",
+                    detail: format!(
+                        "The IAM policy of Cloud Run service {name} could not be read: {}.",
+                        error.describe()
+                    ),
+                    source: CLOUD_RUN_SOURCE,
+                });
+            }
+            None => {
+                push_unique_gap(&mut gaps, SourceError::Unavailable);
+                facts.push(Fact {
+                    key: format!("run-service-policy-missing-{index}"),
+                    label: "Cloud Run service policy not read",
+                    detail: format!("The IAM policy of Cloud Run service {name} was not read."),
+                    source: CLOUD_RUN_SOURCE,
+                });
+            }
+        }
+
+        if ingress == "INGRESS_TRAFFIC_UNSPECIFIED" {
+            push_unique_gap(&mut gaps, SourceError::Unavailable);
+            facts.push(Fact {
+                key: format!("run-service-unspecified-{index}"),
+                label: "Cloud Run ingress unspecified",
+                detail: format!(
+                    "Cloud Run service {name} (region={}, ingress=INGRESS_TRAFFIC_UNSPECIFIED) cannot be judged because its ingress traffic setting is unspecified.",
+                    region.as_deref().unwrap_or("unknown")
+                ),
+                source: CLOUD_RUN_SOURCE,
+            });
+            continue;
+        }
+
+        let publicly_invokable = !public_bindings.is_empty() || invoker_iam_disabled;
+        let exposed = !non_public_ingress.contains(&ingress);
+
+        let mut meta = vec![
+            format!("region={}", region.as_deref().unwrap_or("unknown")),
+            format!("ingress={ingress}"),
+            format!("invokerIamDisabled={invoker_iam_disabled}"),
+        ];
+        if let Some(iap) = iap_enabled {
+            meta.push(format!("iapEnabled={iap}"));
+        }
+        if let Some(uri_off) = default_uri_disabled {
+            meta.push(format!("defaultUriDisabled={uri_off}"));
+        }
+        if !public_bindings.is_empty() {
+            meta.push(format!(
+                "publicBindings=[{}]",
+                format_public_bindings(&public_bindings)
+            ));
+        }
+        if let Some(etag) = policy_etag {
+            meta.push(format!("policyEtag={etag}"));
+        }
+        let summary = format!("Cloud Run service {name} ({}).", meta.join(", "));
+
+        if publicly_invokable && exposed {
+            if matches_named_resource(&intentionally_public, name, region.as_deref(), short_name) {
+                facts.push(Fact {
+                    key: format!("run-service-{index}"),
+                    label: "Public on purpose",
+                    detail: summary,
+                    source: CLOUD_RUN_SOURCE,
+                });
+            } else {
+                failed = true;
+                facts.push(Fact {
+                    key: format!("run-service-{index}"),
+                    label: "Public Cloud Run service",
+                    detail: summary,
+                    source: CLOUD_RUN_SOURCE,
+                });
+            }
+        } else if publicly_invokable {
+            facts.push(Fact {
+                key: format!("run-service-{index}"),
+                label: "Public invoker with internal ingress",
+                detail: summary,
+                source: CLOUD_RUN_SOURCE,
+            });
+        } else if policy_read {
+            facts.push(Fact {
+                key: format!("run-service-{index}"),
+                label: "Private Cloud Run service",
+                detail: summary,
+                source: CLOUD_RUN_SOURCE,
+            });
+        }
+    }
+
+    let observed_any =
+        !snapshot.cloud_run_locations.items.is_empty() || !snapshot.cloud_run_services.items.is_empty();
+    finalize(failed, false, observed_any, &gaps, facts)
+}
+
+// =========================================================================
+// Rule 5: google-cloud.functions-no-public-invoker
+// =========================================================================
+
+fn is_function_invoker_role(role: &str) -> bool {
+    let normalized = role.trim().to_ascii_lowercase();
+    matches!(
+        normalized.as_str(),
+        "roles/cloudfunctions.invoker" | "roles/run.invoker" | "roles/owner" | "roles/editor"
+    ) || normalized.contains("invoker")
+        || normalized.contains("admin")
+        || normalized.contains("developer")
+}
+
+fn resolve_v2_generation(v2_func: &Value, present_in_v1: bool) -> &'static str {
+    match v2_func["environment"]
+        .as_str()
+        .and_then(normalize_enum_upper)
+        .as_deref()
+    {
+        Some("GEN_1") => "GEN_1",
+        Some("GEN_2") => "GEN_2",
+        _ => {
+            if v2_func["serviceConfig"].is_object() || !present_in_v1 {
+                "GEN_2"
+            } else {
+                "GEN_1"
+            }
+        }
+    }
+}
+
+fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    if snapshot.cloud_functions_api_disabled {
+        return Evaluation {
+            outcome: Outcome::InsufficientEvidence,
+            coverage: coverage(false, &[SourceError::ApiDisabled]),
+            facts: vec![Fact {
+                key: "functions-api-disabled".to_owned(),
+                label: "Cloud Functions API disabled",
+                detail: "cloudfunctions.googleapis.com is not enabled in the project.".to_owned(),
+                source: CLOUD_FUNCTIONS_SOURCE,
+            }],
+        };
+    }
+
+    let mut gaps = Vec::new();
+    let mut facts = Vec::new();
+
+    push_unique_gaps(&mut gaps, &snapshot.cloud_functions.gaps);
+    facts.extend(listing_gap_facts(
+        "functions-v2",
+        CLOUD_FUNCTIONS_SOURCE,
+        &snapshot.cloud_functions.gaps,
+    ));
+    push_unique_gaps(&mut gaps, &snapshot.cloud_functions_v1.gaps);
+    facts.extend(listing_gap_facts(
+        "functions-v1",
+        CLOUD_FUNCTIONS_SOURCE,
+        &snapshot.cloud_functions_v1.gaps,
+    ));
+
+    {
+        let mut sink = GapSink {
+            gaps: &mut gaps,
+            facts: &mut facts,
+        };
+        sink.record_unreachable(
+            "functions-v2",
+            "Cloud Functions v2 location unreachable",
+            "Cloud Functions v2 functions.list",
+            CLOUD_FUNCTIONS_SOURCE,
+            &snapshot.cloud_functions.unreachable,
+        );
+        sink.record_unreachable(
+            "functions-v1",
+            "Cloud Functions v1 location unreachable",
+            "Cloud Functions v1 functions.list",
+            CLOUD_FUNCTIONS_SOURCE,
+            &snapshot.cloud_functions_v1.unreachable,
+        );
+    }
+
+    let mut v2_http: BTreeMap<String, &Value> = BTreeMap::new();
+    for (idx, func) in listed(&snapshot.cloud_functions).enumerate() {
+        if func["eventTrigger"].is_object() {
+            continue;
+        }
+        let Some(name) = func["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            push_unique_gap(&mut gaps, SourceError::Unavailable);
+            facts.push(Fact {
+                key: format!("functions-v2-unnamed-{idx}"),
+                label: "Cloud Function unreadable",
+                detail: "A Cloud Functions v2 entry lacked a readable name.".to_owned(),
+                source: CLOUD_FUNCTIONS_SOURCE,
+            });
+            continue;
+        };
+        v2_http.insert(name.to_owned(), func);
+    }
+
+    let mut v1_http: BTreeMap<String, &Value> = BTreeMap::new();
+    for (idx, func) in listed(&snapshot.cloud_functions_v1).enumerate() {
+        if func["eventTrigger"].is_object() && !func["httpsTrigger"].is_object() {
+            continue;
+        }
+        let Some(name) = func["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            push_unique_gap(&mut gaps, SourceError::Unavailable);
+            facts.push(Fact {
+                key: format!("functions-v1-unnamed-{idx}"),
+                label: "Cloud Function unreadable",
+                detail: "A Cloud Functions v1 entry lacked a readable name.".to_owned(),
+                source: CLOUD_FUNCTIONS_SOURCE,
+            });
+            continue;
+        };
+        v1_http.insert(name.to_owned(), func);
+    }
+
+    let mut missing_v1_idx = 0usize;
+    for (name, v2_func) in &v2_http {
+        let present_in_v1 = v1_http.contains_key(name);
+        if resolve_v2_generation(v2_func, present_in_v1) == "GEN_1" && !present_in_v1 {
+            push_unique_gap(&mut gaps, SourceError::PartialListing);
+            facts.push(Fact {
+                key: format!("functions-crosscheck-missing-v1-{missing_v1_idx}"),
+                label: "Cloud Functions v1/v2 cross-check mismatch",
+                detail: format!(
+                    "1st gen Cloud Function {name} appeared in the v2 listing but was missing from the v1 listing."
+                ),
+                source: CLOUD_FUNCTIONS_SOURCE,
+            });
+            missing_v1_idx += 1;
+        }
+    }
+
+    let mut missing_v2_idx = 0usize;
+    for name in v1_http.keys() {
+        if !v2_http.contains_key(name) {
+            push_unique_gap(&mut gaps, SourceError::PartialListing);
+            facts.push(Fact {
+                key: format!("functions-crosscheck-missing-v2-{missing_v2_idx}"),
+                label: "Cloud Functions v1/v2 cross-check mismatch",
+                detail: format!(
+                    "Cloud Function {name} appeared in the v1 listing but was missing from the v2 listing."
+                ),
+                source: CLOUD_FUNCTIONS_SOURCE,
+            });
+            missing_v2_idx += 1;
+        }
+    }
+
+    let all_names: BTreeSet<&String> = v2_http.keys().chain(v1_http.keys()).collect();
+    let non_public_ingress = normalize_list_upper(&parameters.functions_non_public_ingress);
+    let intentionally_public = normalize_list_lower(&parameters.intentionally_public_functions);
+    let mut failed = false;
+
+    for (index, name) in all_names.into_iter().enumerate() {
+        let v2_opt = v2_http.get(name).copied();
+        let v1_opt = v1_http.get(name).copied();
+        let location = resource_location(name);
+        let short_name = name.rsplit('/').next().unwrap_or(name);
+        let generation = match v2_opt {
+            Some(v2_func) => resolve_v2_generation(v2_func, v1_opt.is_some()),
+            None => "GEN_1",
+        };
+        let ingress = v2_opt
+            .and_then(|f| f["serviceConfig"]["ingressSettings"].as_str())
+            .and_then(normalize_enum_upper)
+            .filter(|val| val != "INGRESS_SETTINGS_UNSPECIFIED")
+            .or_else(|| {
+                v1_opt
+                    .and_then(|f| f["ingressSettings"].as_str())
+                    .and_then(normalize_enum_upper)
+                    .filter(|val| val != "INGRESS_SETTINGS_UNSPECIFIED")
+            })
+            .unwrap_or_else(|| "ALLOW_ALL".to_owned());
+
+        let mut all_policies_read = true;
+        let mut public_bindings = Vec::new();
+        let mut etags = Vec::new();
+
+        match find_resource_policy(&snapshot.cloud_function_policies, name) {
+            Some(Ok(policy)) => {
+                if let Some(etag) = policy["etag"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    etags.push(format!("function:{etag}"));
+                }
+                public_bindings.extend(extract_public_bindings(
+                    policy,
+                    Some(is_function_invoker_role),
+                ));
+            }
+            Some(Err(error)) => {
+                all_policies_read = false;
+                push_unique_gap(&mut gaps, *error);
+                facts.push(Fact {
+                    key: format!("function-policy-gap-{index}"),
+                    label: "Cloud Function policy not read",
+                    detail: format!(
+                        "The IAM policy of Cloud Function {name} could not be read: {}.",
+                        error.describe()
+                    ),
+                    source: CLOUD_FUNCTIONS_SOURCE,
+                });
+            }
+            None => {
+                all_policies_read = false;
+                push_unique_gap(&mut gaps, SourceError::Unavailable);
+                facts.push(Fact {
+                    key: format!("function-policy-missing-{index}"),
+                    label: "Cloud Function policy not read",
+                    detail: format!("The IAM policy of Cloud Function {name} was not read."),
+                    source: CLOUD_FUNCTIONS_SOURCE,
+                });
+            }
+        }
+
+        let mut backing_invoker_iam_disabled = false;
+        let mut backing_service_name = v2_opt
+            .and_then(|f| f["serviceConfig"]["service"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+
+        if generation == "GEN_2" {
+            let backing = snapshot
+                .cloud_function_backing_services
+                .iter()
+                .find(|entry| entry.function.trim() == name.as_str());
+            match backing {
+                None => {
+                    all_policies_read = false;
+                    push_unique_gap(&mut gaps, SourceError::Unavailable);
+                    facts.push(Fact {
+                        key: format!("function-backing-missing-{index}"),
+                        label: "Backing Cloud Run service not read",
+                        detail: format!(
+                            "The backing Cloud Run service ({}) of 2nd gen Cloud Function {name} was not read.",
+                            backing_service_name
+                                .as_deref()
+                                .unwrap_or("unspecified backing service")
+                        ),
+                        source: CLOUD_FUNCTIONS_SOURCE,
+                    });
+                }
+                Some(entry) => {
+                    if !entry.service_name.trim().is_empty() {
+                        backing_service_name = Some(entry.service_name.trim().to_owned());
+                    }
+                    let svc_label = backing_service_name
+                        .as_deref()
+                        .unwrap_or("unspecified backing service");
+                    match &entry.service {
+                        Ok(svc) => {
+                            backing_invoker_iam_disabled =
+                                svc["invokerIamDisabled"] == Value::Bool(true);
+                        }
+                        Err(error) => {
+                            all_policies_read = false;
+                            push_unique_gap(&mut gaps, *error);
+                            facts.push(Fact {
+                                key: format!("function-backing-service-gap-{index}"),
+                                label: "Backing Cloud Run service not read",
+                                detail: format!(
+                                    "Backing Cloud Run service {svc_label} of 2nd gen Cloud Function {name} could not be read: {}.",
+                                    error.describe()
+                                ),
+                                source: CLOUD_FUNCTIONS_SOURCE,
+                            });
+                        }
+                    }
+                    match &entry.policy {
+                        Ok(policy) => {
+                            if let Some(etag) = policy["etag"]
+                                .as_str()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                            {
+                                etags.push(format!("run:{etag}"));
+                            }
+                            public_bindings.extend(extract_public_bindings(
+                                policy,
+                                Some(is_function_invoker_role),
+                            ));
+                        }
+                        Err(error) => {
+                            all_policies_read = false;
+                            push_unique_gap(&mut gaps, *error);
+                            facts.push(Fact {
+                                key: format!("function-backing-policy-gap-{index}"),
+                                label: "Backing Cloud Run policy not read",
+                                detail: format!(
+                                    "IAM policy of backing Cloud Run service {svc_label} for 2nd gen Cloud Function {name} could not be read: {}.",
+                                    error.describe()
+                                ),
+                                source: CLOUD_FUNCTIONS_SOURCE,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        let publicly_invokable = !public_bindings.is_empty() || backing_invoker_iam_disabled;
+        let exposed = !non_public_ingress.contains(&ingress);
+
+        let mut meta = vec![
+            format!("location={}", location.as_deref().unwrap_or("unknown")),
+            format!("generation={generation}"),
+            "trigger=HTTP".to_owned(),
+            format!("ingress={ingress}"),
+        ];
+        if generation == "GEN_2" {
+            if let Some(svc_name) = &backing_service_name {
+                meta.push(format!("backingService={svc_name}"));
+            }
+            meta.push(format!("invokerIamDisabled={backing_invoker_iam_disabled}"));
+        }
+        if !public_bindings.is_empty() {
+            meta.push(format!(
+                "publicBindings=[{}]",
+                format_public_bindings(&public_bindings)
+            ));
+        }
+        if !etags.is_empty() {
+            meta.push(format!("policyEtag=[{}]", etags.join(", ")));
+        }
+        let summary = format!("Cloud Function {name} ({}).", meta.join(", "));
+
+        if publicly_invokable && exposed {
+            if matches_named_resource(&intentionally_public, name, location.as_deref(), short_name)
+            {
+                facts.push(Fact {
+                    key: format!("function-{index}"),
+                    label: "Public on purpose",
+                    detail: summary,
+                    source: CLOUD_FUNCTIONS_SOURCE,
+                });
+            } else {
+                failed = true;
+                facts.push(Fact {
+                    key: format!("function-{index}"),
+                    label: "Public Cloud Function",
+                    detail: summary,
+                    source: CLOUD_FUNCTIONS_SOURCE,
+                });
+            }
+        } else if publicly_invokable {
+            facts.push(Fact {
+                key: format!("function-{index}"),
+                label: "Public invoker with internal ingress",
+                detail: summary,
+                source: CLOUD_FUNCTIONS_SOURCE,
+            });
+        } else if all_policies_read {
+            facts.push(Fact {
+                key: format!("function-{index}"),
+                label: "Private Cloud Function",
+                detail: summary,
+                source: CLOUD_FUNCTIONS_SOURCE,
+            });
+        }
+    }
+
+    let observed_any =
+        !snapshot.cloud_functions.items.is_empty() || !snapshot.cloud_functions_v1.items.is_empty();
+    finalize(failed, false, observed_any, &gaps, facts)
+}
+
+// =========================================================================
+// Rule 6: google-cloud.sql-automated-backups
+// =========================================================================
+
+fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
+    let mut gaps = snapshot.sql_instances.gaps.clone();
+    let mut facts = listing_gap_facts("sql-instances", SQL_SOURCE, &snapshot.sql_instances.gaps);
+    GapSink {
+        gaps: &mut gaps,
+        facts: &mut facts,
+    }
+    .record_unreachable(
+        "sql-instances",
+        "Cloud SQL listing incomplete",
+        "Cloud SQL Admin instances.list",
+        SQL_SOURCE,
+        &snapshot.sql_instances.unreachable,
+    );
+    let mut failed = false;
+
+    for (index, instance) in listed(&snapshot.sql_instances).enumerate() {
+        if instance["instanceType"]
+            .as_str()
+            .and_then(normalize_enum_upper)
+            .as_deref()
+            == Some("READ_REPLICA_INSTANCE")
+        {
+            continue;
+        }
+        let name = instance["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("unnamed-instance");
+        let backup = &instance["settings"]["backupConfiguration"];
+        let enabled = backup["enabled"] == Value::Bool(true);
+        let start_time = backup["startTime"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let retention = &backup["backupRetentionSettings"];
+        let retained = retention["retainedBackups"].as_u64();
+        let retention_unit = retention["retentionUnit"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        let mut meta = vec![format!("enabled={enabled}")];
+        if let Some(count) = retained {
+            match retention_unit {
+                Some(unit) => meta.push(format!("retainedBackups={count} ({unit})")),
+                None => meta.push(format!("retainedBackups={count}")),
+            }
+        }
+        if let Some(start) = start_time {
+            meta.push(format!("startTime={start}"));
+        }
+
+        if !enabled {
+            failed = true;
+            facts.push(Fact {
+                key: format!("sql-backup-{index}"),
+                label: "Automated backups off",
+                detail: format!(
+                    "Cloud SQL instance {name} does not have automated backups enabled ({}).",
+                    meta.join(", ")
+                ),
+                source: SQL_SOURCE,
+            });
+        } else if let Some(min_retained) = parameters.min_retained_sql_backups {
+            match retained {
+                Some(count) if count < u64::from(min_retained) => {
+                    failed = true;
+                    facts.push(Fact {
+                        key: format!("sql-backup-{index}"),
+                        label: "Too few retained backups",
+                        detail: format!(
+                            "Cloud SQL instance {name} retains {count} backup(s), below the configured minimum of {min_retained} ({}).",
+                            meta.join(", ")
+                        ),
+                        source: SQL_SOURCE,
+                    });
+                }
+                Some(_) => {
+                    facts.push(Fact {
+                        key: format!("sql-backup-{index}"),
+                        label: "Automated backups enabled",
+                        detail: format!(
+                            "Cloud SQL instance {name} has automated backups enabled ({}, minimumRequired={min_retained}).",
+                            meta.join(", ")
+                        ),
+                        source: SQL_SOURCE,
+                    });
+                }
+                None => {
+                    push_unique_gap(&mut gaps, SourceError::Unavailable);
+                    facts.push(Fact {
+                        key: format!("sql-backup-{index}"),
+                        label: "Retention count unreadable",
+                        detail: format!(
+                            "Cloud SQL instance {name} has automated backups enabled, but backupRetentionSettings.retainedBackups could not be read to verify the configured minimum of {min_retained}."
+                        ),
+                        source: SQL_SOURCE,
+                    });
+                }
+            }
+        } else {
+            facts.push(Fact {
+                key: format!("sql-backup-{index}"),
+                label: "Automated backups enabled",
+                detail: format!(
+                    "Cloud SQL instance {name} has automated backups enabled ({}).",
+                    meta.join(", ")
+                ),
+                source: SQL_SOURCE,
+            });
+        }
+    }
+
+    let observed_any = !snapshot.sql_instances.items.is_empty();
+    finalize(failed, false, observed_any, &gaps, facts)
+}
+
+// =========================================================================
+// Rule 7: google-cloud.kms-key-not-public
+// =========================================================================
+
+fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
+    let mut gaps = Vec::new();
+    let mut facts = Vec::new();
+    let mut failed = false;
+
+    push_unique_gaps(&mut gaps, &snapshot.kms_locations.gaps);
+    facts.extend(listing_gap_facts(
+        "kms-locations",
+        KMS_SOURCE,
+        &snapshot.kms_locations.gaps,
+    ));
+    {
+        let mut sink = GapSink {
+            gaps: &mut gaps,
+            facts: &mut facts,
+        };
+        sink.record_unreachable(
+            "kms-locations",
+            "Cloud KMS locations unreachable",
+            "Cloud KMS locations.list",
+            KMS_SOURCE,
+            &snapshot.kms_locations.unreachable,
+        );
+        sink.record_resource_gaps(
+            "kms-keyring-list-gap",
+            "Cloud KMS key rings not read",
+            "Cloud KMS key rings",
+            KMS_SOURCE,
+            &snapshot.kms_key_ring_gaps,
+        );
+        sink.record_unattributed_listing_gaps(
+            "kms-keyrings",
+            KMS_SOURCE,
+            &snapshot.kms_key_rings.gaps,
+            &snapshot.kms_key_ring_gaps,
+        );
+        sink.record_unreachable(
+            "kms-keyrings",
+            "Cloud KMS key rings listing incomplete",
+            "Cloud KMS keyRings.list",
+            KMS_SOURCE,
+            &snapshot.kms_key_rings.unreachable,
+        );
+        sink.record_resource_gaps(
+            "kms-cryptokey-list-gap",
+            "Cloud KMS crypto keys not read",
+            "Cloud KMS crypto keys",
+            KMS_SOURCE,
+            &snapshot.kms_crypto_key_gaps,
+        );
+        sink.record_unattributed_listing_gaps(
+            "kms-cryptokeys",
+            KMS_SOURCE,
+            &snapshot.kms_crypto_keys.gaps,
+            &snapshot.kms_crypto_key_gaps,
+        );
+        sink.record_unreachable(
+            "kms-cryptokeys",
+            "Cloud KMS crypto keys listing incomplete",
+            "Cloud KMS cryptoKeys.list",
+            KMS_SOURCE,
+            &snapshot.kms_crypto_keys.unreachable,
+        );
+    }
+
+    for (index, key_ring) in listed(&snapshot.kms_key_rings).enumerate() {
+        let Some(name) = key_ring["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            push_unique_gap(&mut gaps, SourceError::Unavailable);
+            facts.push(Fact {
+                key: format!("kms-keyring-unnamed-{index}"),
+                label: "KMS key ring unreadable",
+                detail: "A listed Cloud KMS key ring lacked a readable name.".to_owned(),
+                source: KMS_SOURCE,
+            });
+            continue;
+        };
+        match find_resource_policy(&snapshot.kms_key_ring_policies, name) {
+            Some(Ok(policy)) => {
+                let public = extract_public_bindings(policy, None);
+                if !public.is_empty() {
+                    failed = true;
+                    facts.push(Fact {
+                        key: format!("kms-keyring-{index}"),
+                        label: "Public KMS key ring",
+                        detail: format!(
+                            "Cloud KMS key ring {name} grants public access: {}.",
+                            format_public_bindings(&public)
+                        ),
+                        source: KMS_SOURCE,
+                    });
+                }
+            }
+            Some(Err(error)) => {
+                push_unique_gap(&mut gaps, *error);
+                facts.push(Fact {
+                    key: format!("kms-keyring-policy-gap-{index}"),
+                    label: "KMS key ring policy not read",
+                    detail: format!(
+                        "The IAM policy of Cloud KMS key ring {name} could not be read: {}.",
+                        error.describe()
+                    ),
+                    source: KMS_SOURCE,
+                });
+            }
+            None => {
+                push_unique_gap(&mut gaps, SourceError::Unavailable);
+                facts.push(Fact {
+                    key: format!("kms-keyring-policy-missing-{index}"),
+                    label: "KMS key ring policy not read",
+                    detail: format!("The IAM policy of Cloud KMS key ring {name} was not read."),
+                    source: KMS_SOURCE,
+                });
+            }
+        }
+    }
+
+    for (index, crypto_key) in listed(&snapshot.kms_crypto_keys).enumerate() {
+        let Some(name) = crypto_key["name"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            push_unique_gap(&mut gaps, SourceError::Unavailable);
+            facts.push(Fact {
+                key: format!("kms-cryptokey-unnamed-{index}"),
+                label: "KMS key unreadable",
+                detail: "A listed Cloud KMS crypto key lacked a readable name.".to_owned(),
+                source: KMS_SOURCE,
+            });
+            continue;
+        };
+        match find_resource_policy(&snapshot.kms_crypto_key_policies, name) {
+            Some(Ok(policy)) => {
+                let public = extract_public_bindings(policy, None);
+                if !public.is_empty() {
+                    failed = true;
+                    facts.push(Fact {
+                        key: format!("kms-cryptokey-{index}"),
+                        label: "Public KMS key",
+                        detail: format!(
+                            "Cloud KMS crypto key {name} grants public access: {}.",
+                            format_public_bindings(&public)
+                        ),
+                        source: KMS_SOURCE,
+                    });
+                }
+            }
+            Some(Err(error)) => {
+                push_unique_gap(&mut gaps, *error);
+                facts.push(Fact {
+                    key: format!("kms-cryptokey-policy-gap-{index}"),
+                    label: "KMS key policy not read",
+                    detail: format!(
+                        "The IAM policy of Cloud KMS crypto key {name} could not be read: {}.",
+                        error.describe()
+                    ),
+                    source: KMS_SOURCE,
+                });
+            }
+            None => {
+                push_unique_gap(&mut gaps, SourceError::Unavailable);
+                facts.push(Fact {
+                    key: format!("kms-cryptokey-policy-missing-{index}"),
+                    label: "KMS key policy not read",
+                    detail: format!("The IAM policy of Cloud KMS crypto key {name} was not read."),
+                    source: KMS_SOURCE,
+                });
+            }
+        }
+    }
+
+    let observed_any = !snapshot.kms_locations.items.is_empty()
+        || !snapshot.kms_key_rings.items.is_empty()
+        || !snapshot.kms_crypto_keys.items.is_empty();
+    finalize(failed, false, observed_any, &gaps, facts)
+}
+
+// =========================================================================
+// Rule 8: google-cloud.bq-dataset-not-public
+// =========================================================================
+
+fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
+    let mut gaps = snapshot.bq_datasets.gaps.clone();
+    let mut facts = listing_gap_facts("bq-datasets", BIGQUERY_SOURCE, &snapshot.bq_datasets.gaps);
+    GapSink {
+        gaps: &mut gaps,
+        facts: &mut facts,
+    }
+    .record_unreachable(
+        "bq-datasets",
+        "BigQuery datasets listing incomplete",
+        "BigQuery datasets.list",
+        BIGQUERY_SOURCE,
+        &snapshot.bq_datasets.unreachable,
+    );
+    let mut failed = false;
+
+    for (index, dataset) in listed(&snapshot.bq_datasets).enumerate() {
+        let Some(dataset_id) = dataset["datasetReference"]["datasetId"]
+            .as_str()
+            .or_else(|| dataset["id"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            push_unique_gap(&mut gaps, SourceError::Unavailable);
+            facts.push(Fact {
+                key: format!("bq-dataset-unnamed-{index}"),
+                label: "BigQuery dataset unreadable",
+                detail: "A listed BigQuery dataset lacked a readable datasetId.".to_owned(),
+                source: BIGQUERY_SOURCE,
+            });
+            continue;
+        };
+
+        let short_id = dataset_id
+            .rsplit_once(':')
+            .map_or(dataset_id, |(_, id)| id);
+        let detail = snapshot.bq_dataset_details.iter().find(|entry| {
+            let candidate = entry.dataset_id.trim();
+            candidate == dataset_id || candidate == short_id
+        });
+
+        match detail.map(|entry| &entry.dataset) {
+            None => {
+                push_unique_gap(&mut gaps, SourceError::Unavailable);
+                facts.push(Fact {
+                    key: format!("bq-dataset-missing-{index}"),
+                    label: "BigQuery dataset not read",
+                    detail: format!(
+                        "BigQuery dataset {dataset_id} in project {} was not read.",
+                        snapshot.project.id
+                    ),
+                    source: BIGQUERY_SOURCE,
+                });
+            }
+            Some(Err(error)) => {
+                push_unique_gap(&mut gaps, *error);
+                facts.push(Fact {
+                    key: format!("bq-dataset-gap-{index}"),
+                    label: "BigQuery dataset not read",
+                    detail: format!(
+                        "BigQuery dataset {dataset_id} in project {} could not be read: {}.",
+                        snapshot.project.id,
+                        error.describe()
+                    ),
+                    source: BIGQUERY_SOURCE,
+                });
+            }
+            Some(Ok(body)) => {
+                let mut public_entries = Vec::new();
+                for access in body["access"].as_array().into_iter().flatten() {
+                    let role = access["role"]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("unspecified role");
+                    let cond_suffix = format_condition(&access["condition"])
+                        .map_or_else(String::new, |cond| format!(" [condition: {cond}]"));
+                    if let Some(special) = access["specialGroup"]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|value| is_public_member(value))
+                    {
+                        public_entries.push(format!(
+                            "specialGroup={special} role={role}{cond_suffix}"
+                        ));
+                    }
+                    if let Some(iam_member) = access["iamMember"]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|value| is_public_member(value))
+                    {
+                        public_entries.push(format!(
+                            "iamMember={iam_member} role={role}{cond_suffix}"
+                        ));
+                    }
+                }
+                if !public_entries.is_empty() {
+                    failed = true;
+                    public_entries.sort_unstable();
+                    public_entries.dedup();
+                    facts.push(Fact {
+                        key: format!("bq-dataset-{index}"),
+                        label: "Public BigQuery dataset",
+                        detail: format!(
+                            "BigQuery dataset {dataset_id} in project {} grants public access: {}.",
+                            snapshot.project.id,
+                            public_entries.join(", ")
+                        ),
+                        source: BIGQUERY_SOURCE,
+                    });
+                }
+            }
+        }
+    }
+
+    let observed_any = !snapshot.bq_datasets.items.is_empty();
+    finalize(failed, false, observed_any, &gaps, facts)
+}
+
+// =========================================================================
+// Dispatch
+// =========================================================================
+
+pub(crate) fn evaluate(
+    rule: &RuleIdentity,
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+) -> Option<Evaluation> {
+    Some(match rule.id {
+        id if id == AUDIT_LOGS_DATA_ACCESS.id => audit_logs_data_access(snapshot, parameters),
+        id if id == IAM_SA_NO_ADMIN_ROLES.id => iam_sa_no_admin_roles(snapshot),
+        id if id == FW_NO_PUBLIC_ALL_PORTS.id => fw_no_public_all_ports(snapshot, parameters),
+        id if id == RUN_NO_PUBLIC_INVOKER.id => run_no_public_invoker(snapshot, parameters),
+        id if id == FUNCTIONS_NO_PUBLIC_INVOKER.id => {
+            functions_no_public_invoker(snapshot, parameters)
+        }
+        id if id == SQL_AUTOMATED_BACKUPS.id => sql_automated_backups(snapshot, parameters),
+        id if id == KMS_KEY_NOT_PUBLIC.id => kms_key_not_public(snapshot),
+        id if id == BQ_DATASET_NOT_PUBLIC.id => bq_dataset_not_public(snapshot),
+        _ => return None,
+    })
+}
+
+// =========================================================================
+// Unit tests (pure helper logic & catalog invariants)
+// =========================================================================
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use serde_json::json;
+
+    use super::{
+        AllowedPublicSpecs, CRITICAL_TESTS_CATALOG, allows_all_tcp_or_udp_ports, is_admin_role,
+        is_google_managed_service_agent, is_private_cidr, is_user_created_sa,
+        matches_named_resource, merge_port_ranges, merged_covers_range,
+        normalize_firewall_protocol, parse_port_spec,
+    };
+    use crate::connector_contract::Provider;
+
+    #[test]
+    fn cidr_private_and_non_private_classification() {
+        // Private IPv4 ranges
+        for cidr in [
+            "10.0.0.0/8",
+            "10.1.2.0/24",
+            "10.255.255.255/32",
+            "172.16.0.0/12",
+            "172.20.10.0/24",
+            "172.31.255.255/32",
+            "192.168.0.0/16",
+            "192.168.1.0/24",
+            "127.0.0.0/8",
+            "127.0.0.1/32",
+            "169.254.0.0/16",
+            "169.254.169.254/32",
+            "100.64.0.0/10",
+            "100.127.255.0/24",
+        ] {
+            assert!(is_private_cidr(cidr), "expected {cidr} to be private");
+        }
+
+        // Non-private IPv4 ranges (including supernets spanning past private blocks)
+        for cidr in [
+            "10.0.0.0/7",
+            "172.15.0.0/16",
+            "172.32.0.0/16",
+            "172.16.0.0/11",
+            "192.167.0.0/16",
+            "192.168.0.0/15",
+            "100.63.0.0/16",
+            "100.128.0.0/16",
+            "203.0.113.0/24",
+            "0.0.0.0/0",
+        ] {
+            assert!(!is_private_cidr(cidr), "expected {cidr} to be non-private");
+        }
+
+        // Private IPv6 ranges
+        for cidr in [
+            "::1/128",
+            "fc00::/7",
+            "fd12:3456:789a::/48",
+            "fe80::/10",
+            "febf::/16",
+        ] {
+            assert!(is_private_cidr(cidr), "expected {cidr} to be private");
+        }
+
+        // Non-private IPv6 ranges & malformed inputs
+        for cidr in [
+            "::/0",
+            "::1/127",
+            "fc00::/6",
+            "fe80::/9",
+            "2001:db8::/32",
+            "not-a-cidr",
+            "10.0.0.1",
+            "10.0.0.0/33",
+            "::1/129",
+            "",
+        ] {
+            assert!(!is_private_cidr(cidr), "expected {cidr} to be non-private");
+        }
+    }
+
+    #[test]
+    fn port_range_coverage_and_all_ports_detection() {
+        assert_eq!(parse_port_spec("443"), Some((443, 443)));
+        assert_eq!(parse_port_spec("1-1000"), Some((1, 1000)));
+        assert_eq!(parse_port_spec("0-65535"), Some((0, 65_535)));
+        assert_eq!(parse_port_spec("444-442"), None);
+        assert_eq!(parse_port_spec("not-a-port"), None);
+
+        let split = merge_port_ranges(vec![(1001, 65_535), (1, 1000)]);
+        assert_eq!(split, vec![(1, 65_535)]);
+        assert!(merged_covers_range(&split, 1, 65_535));
+
+        let gapped = merge_port_ranges(vec![(1, 1000), (1002, 65_535)]);
+        assert!(!merged_covers_range(&gapped, 1, 65_535));
+
+        // All-ports detection across 0-65535, 1-65535, split ranges, and omitted ports
+        assert!(allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "tcp", "ports": ["0-65535"] })
+        ]));
+        assert!(allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "tcp", "ports": ["1-65535"] })
+        ]));
+        assert!(allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "tcp", "ports": ["1-1000", "1001-65535"] })
+        ]));
+        assert!(allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "6", "ports": ["1-1000"] }),
+            json!({ "IPProtocol": "TCP", "ports": ["1001-65535"] }),
+        ]));
+        assert!(allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "udp" })
+        ]));
+        assert!(allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "all" })
+        ]));
+        assert!(!allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "tcp", "ports": ["443"] })
+        ]));
+        assert!(!allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "tcp", "ports": ["1-1000", "1002-65535"] })
+        ]));
+        assert!(!allows_all_tcp_or_udp_ports(&[
+            json!({ "IPProtocol": "icmp" })
+        ]));
+
+        // Allowed public protocol-ports matching
+        let specs = AllowedPublicSpecs::parse(&[
+            "icmp".to_owned(),
+            "sctp:22".to_owned(),
+            "tcp:22".to_owned(),
+            "tcp:443".to_owned(),
+            "tcp:3389".to_owned(),
+            "udp:3389".to_owned(),
+        ]);
+        assert!(specs.allows_entry(&json!({ "IPProtocol": "tcp", "ports": ["443"] })));
+        assert!(specs.allows_entry(&json!({ "IPProtocol": "6", "ports": ["22", "443"] })));
+        assert!(specs.allows_entry(&json!({ "IPProtocol": "icmp" })));
+        assert!(specs.allows_entry(&json!({ "IPProtocol": "1" })));
+        assert!(!specs.allows_entry(&json!({ "IPProtocol": "tcp", "ports": ["442-444"] })));
+        assert!(!specs.allows_entry(&json!({ "IPProtocol": "tcp", "ports": ["80"] })));
+        assert!(!specs.allows_entry(&json!({ "IPProtocol": "tcp" })));
+        assert!(!specs.allows_entry(&json!({ "IPProtocol": "all" })));
+        assert!(!specs.allows_entry(&json!({ "IPProtocol": "tcp", "ports": ["443-22"] })));
+
+        assert_eq!(normalize_firewall_protocol("1").as_deref(), Some("icmp"));
+        assert_eq!(normalize_firewall_protocol("6").as_deref(), Some("tcp"));
+        assert_eq!(normalize_firewall_protocol("17").as_deref(), Some("udp"));
+        assert_eq!(normalize_firewall_protocol("132").as_deref(), Some("sctp"));
+    }
+
+    #[test]
+    fn service_account_and_admin_role_classification() {
+        let mut listed = BTreeSet::new();
+        listed.insert("123456-compute@developer.gserviceaccount.com".to_owned());
+        listed.insert("app-worker@my-project.iam.gserviceaccount.com".to_owned());
+
+        // User-created service accounts (listed or .iam.gserviceaccount.com non-agent)
+        assert!(is_user_created_sa(
+            "serviceAccount:app-worker@my-project.iam.gserviceaccount.com",
+            &listed
+        ));
+        assert!(is_user_created_sa(
+            "SERVICEACCOUNT:cross-proj@other-project.iam.gserviceaccount.com",
+            &listed
+        ));
+        assert!(is_user_created_sa(
+            "serviceAccount:123456-compute@developer.gserviceaccount.com",
+            &listed
+        ));
+
+        // Google-managed service agents must not be treated as user-created SAs
+        for agent in [
+            "service-123@gcp-sa-compute.iam.gserviceaccount.com",
+            "service-123@gcp-sa-cloudasset.iam.gserviceaccount.com",
+            "123@containerregistry.iam.gserviceaccount.com",
+            "service-org-123@security-center-api.iam.gserviceaccount.com",
+            "123@cloudservices.gserviceaccount.com",
+            "service-123@system.gserviceaccount.com",
+            "service-123@compute-system.iam.gserviceaccount.com",
+            "service-123@cloud-filer.iam.gserviceaccount.com",
+            "123@cloudbuild.gserviceaccount.com",
+            "service-123@serverless-robot-prod.iam.gserviceaccount.com",
+            "service-123@container-engine-robot.iam.gserviceaccount.com",
+        ] {
+            assert!(
+                is_google_managed_service_agent(agent),
+                "expected {agent} to be Google-managed service agent"
+            );
+            assert!(
+                !is_user_created_sa(&format!("serviceAccount:{agent}"), &listed),
+                "expected {agent} not to be flagged as user-created SA"
+            );
+        }
+
+        // Non-service-account principals
+        assert!(!is_user_created_sa("user:alice@example.com", &listed));
+        assert!(!is_user_created_sa("group:admins@example.com", &listed));
+
+        // Admin role matching
+        assert!(is_admin_role("roles/owner"));
+        assert!(is_admin_role("roles/editor"));
+        assert!(is_admin_role("roles/iam.securityAdmin"));
+        assert!(is_admin_role("projects/my-proj/roles/customStorageAdmin"));
+        assert!(!is_admin_role("roles/viewer"));
+        assert!(!is_admin_role("roles/storage.objectViewer"));
+
+        // Resource name matching for Cloud Run / Cloud Functions allowlists
+        let allowed = vec![
+            "us-central1/public-api".to_owned(),
+            "health-check".to_owned(),
+        ];
+        assert!(matches_named_resource(
+            &allowed,
+            "projects/p/locations/us-central1/services/public-api",
+            Some("us-central1"),
+            "public-api"
+        ));
+        assert!(!matches_named_resource(
+            &allowed,
+            "projects/p/locations/europe-west1/services/public-api",
+            Some("europe-west1"),
+            "public-api"
+        ));
+        assert!(matches_named_resource(
+            &allowed,
+            "projects/p/locations/europe-west1/services/health-check",
+            Some("europe-west1"),
+            "health-check"
+        ));
+    }
+
+    #[test]
+    fn critical_tests_catalog_invariants() {
+        assert_eq!(CRITICAL_TESTS_CATALOG.len(), 8);
+        let mut ids = BTreeSet::new();
+        let mut prefixes = BTreeSet::new();
+
+        for entry in CRITICAL_TESTS_CATALOG {
+            assert_eq!(entry.rule.provider, Provider::GoogleCloud);
+            assert!(
+                entry.rule.id.starts_with("google-cloud."),
+                "rule id {} must start with google-cloud.",
+                entry.rule.id
+            );
+            assert!(
+                ids.insert(entry.rule.id),
+                "duplicate rule id {}",
+                entry.rule.id
+            );
+            assert_eq!(
+                entry.rule.version,
+                format!("{}@1", entry.rule.id),
+                "version must match <id>@1"
+            );
+            assert!(
+                entry.rule.check_prefix.starts_with("gcp-"),
+                "check prefix {} must start with gcp-",
+                entry.rule.check_prefix
+            );
+            assert!(
+                prefixes.insert(entry.rule.check_prefix),
+                "duplicate check prefix {}",
+                entry.rule.check_prefix
+            );
+            assert!(!entry.rule.title.trim().is_empty());
+            assert!(!entry.rule.statement.trim().is_empty());
+            assert!(!entry.resource_scope.trim().is_empty());
+            assert!(!entry.how_to_fix.trim().is_empty());
+            assert_eq!(entry.versions.len(), 1);
+            assert_eq!(entry.versions[0].version, entry.rule.version);
+            assert!(!entry.versions[0].checks.trim().is_empty());
+            assert!(!entry.versions[0].passes_when.trim().is_empty());
+            assert!(!entry.versions[0].fails_when.trim().is_empty());
+            assert!(!entry.versions[0].insufficient_when.trim().is_empty());
+            assert!(
+                !entry.rule.permissions.is_empty(),
+                "rule {} must declare read-only permissions",
+                entry.rule.id
+            );
+            for permission in entry.rule.permissions {
+                assert!(
+                    permission.ends_with(".list")
+                        || permission.ends_with(".get")
+                        || permission.ends_with(".getIamPolicy"),
+                    "permission {permission} on {} must be read-only",
+                    entry.rule.id
+                );
+            }
+        }
+    }
+}

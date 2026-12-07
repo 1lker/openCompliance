@@ -13,9 +13,10 @@ use super::{
         normalize_token_lower,
     },
     source::{
-        APP_ENGINE, BACKUP_DR, CLOUD_FUNCTIONS, COMPUTE, CONTAINER, Fetch, IAM, LOGGING, Listing,
-        OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER, SERVICE_USAGE, SQL_ADMIN, STORAGE,
-        SourceError, TokenScope, WEB_SECURITY_SCANNER, list_aggregated, list_all, list_post_until,
+        APP_ENGINE, BACKUP_DR, BIGQUERY, CLOUD_FUNCTIONS, CLOUD_FUNCTIONS_V1, CLOUD_KMS,
+        CLOUD_RUN_V1, CLOUD_RUN_V2, COMPUTE, CONTAINER, Fetch, IAM, LOGGING, Listing, OS_CONFIG,
+        RESOURCE_MANAGER, Request, SECURITY_CENTER, SERVICE_USAGE, SQL_ADMIN, STORAGE, SourceError,
+        TokenScope, WEB_SECURITY_SCANNER, list_aggregated, list_all, list_post_until,
     },
 };
 
@@ -180,6 +181,36 @@ pub(crate) struct ScanConfigRuns {
     pub(crate) runs: Listing,
 }
 
+/// One resource's IAM allow policy, or why it could not be read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ResourcePolicy {
+    pub(crate) resource: String,
+    pub(crate) policy: Result<Value, SourceError>,
+}
+
+/// A read coverage gap recorded against a specific location or parent resource.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ResourceGap {
+    pub(crate) resource: String,
+    pub(crate) error: SourceError,
+}
+
+/// The Cloud Run v2 backing service and IAM policy resolved for a 2nd gen HTTP Cloud Function.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BackingCloudRunService {
+    pub(crate) function: String,
+    pub(crate) service_name: String,
+    pub(crate) service: Result<Value, SourceError>,
+    pub(crate) policy: Result<Value, SourceError>,
+}
+
+/// One BigQuery dataset's full resource metadata, or why it could not be read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BigQueryDataset {
+    pub(crate) dataset_id: String,
+    pub(crate) dataset: Result<Value, SourceError>,
+}
+
 /// Everything the shipped tests read in one project.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
@@ -217,6 +248,24 @@ pub struct Snapshot {
     pub(crate) app_engine_services: Listing,
     pub(crate) app_engine_versions: Listing,
     pub(crate) gke_clusters: Listing,
+    // Critical security tests (Cloud Run, Cloud Functions, Cloud KMS, BigQuery).
+    pub(crate) cloud_run_locations: Listing,
+    pub(crate) cloud_run_services: Listing,
+    pub(crate) cloud_run_location_gaps: Vec<ResourceGap>,
+    pub(crate) cloud_run_service_policies: Vec<ResourcePolicy>,
+    pub(crate) cloud_functions_api_disabled: bool,
+    pub(crate) cloud_functions_v1: Listing,
+    pub(crate) cloud_function_policies: Vec<ResourcePolicy>,
+    pub(crate) cloud_function_backing_services: Vec<BackingCloudRunService>,
+    pub(crate) kms_locations: Listing,
+    pub(crate) kms_key_rings: Listing,
+    pub(crate) kms_key_ring_gaps: Vec<ResourceGap>,
+    pub(crate) kms_key_ring_policies: Vec<ResourcePolicy>,
+    pub(crate) kms_crypto_keys: Listing,
+    pub(crate) kms_crypto_key_gaps: Vec<ResourceGap>,
+    pub(crate) kms_crypto_key_policies: Vec<ResourcePolicy>,
+    pub(crate) bq_datasets: Listing,
+    pub(crate) bq_dataset_details: Vec<BigQueryDataset>,
 }
 
 impl Snapshot {
@@ -267,6 +316,12 @@ fn extend_listing(target: &mut Listing, page: Listing) {
             target.gaps.push(gap);
         }
     }
+    for entry in page.unreachable {
+        if !target.unreachable.contains(&entry) {
+            target.unreachable.push(entry);
+        }
+    }
+    target.unreachable.sort();
 }
 
 /// Validates a single provider-returned path segment before interpolating it into a follow-up
@@ -294,6 +349,466 @@ fn valid_project_child_resource<'a>(
     let prefix = format!("projects/{project_id}/{collection}/");
     let segment = trimmed.strip_prefix(&prefix)?;
     is_safe_path_segment(segment).then_some(trimmed)
+}
+
+fn raw_location_label(item: &Value) -> String {
+    item["locationId"]
+        .as_str()
+        .map(str::trim)
+        .filter(|loc| !loc.is_empty())
+        .or_else(|| {
+            item["name"]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+        })
+        .unwrap_or("unknown")
+        .to_owned()
+}
+
+/// Extracts and validates a location ID from `item["locationId"]` or the suffix of
+/// `projects/{project_id}/locations/{loc}` in `item["name"]`.
+fn valid_location_id(item: &Value, project_id: &str) -> Option<String> {
+    if let Some(raw_loc) = item["locationId"]
+        .as_str()
+        .map(str::trim)
+        .filter(|loc| !loc.is_empty())
+    {
+        return is_safe_path_segment(raw_loc).then(|| raw_loc.to_owned());
+    }
+    let prefix = format!("projects/{project_id}/locations/");
+    item["name"]
+        .as_str()
+        .map(str::trim)
+        .and_then(|raw| raw.strip_prefix(&prefix))
+        .filter(|loc| is_safe_path_segment(loc))
+        .map(str::to_owned)
+}
+
+/// Validates a provider-returned nested resource name of the exact form
+/// `projects/{project_id}/{segments[0]}/{val_0}/.../{segments[k]}/{val_k}`, ensuring every
+/// variable segment satisfies [`is_safe_path_segment`].
+fn valid_nested_resource<'a>(
+    raw: &'a str,
+    project_id: &str,
+    segments: &[&str],
+) -> Option<&'a str> {
+    let trimmed = raw.trim();
+    let mut parts = trimmed.split('/');
+    if parts.next() != Some("projects") || parts.next() != Some(project_id) {
+        return None;
+    }
+    for &collection in segments {
+        if parts.next() != Some(collection) {
+            return None;
+        }
+        let value = parts.next()?;
+        if !is_safe_path_segment(value) {
+            return None;
+        }
+    }
+    parts.next().is_none().then_some(trimmed)
+}
+
+fn is_http_function_v2(function: &Value) -> bool {
+    !function["eventTrigger"].is_object()
+}
+
+fn is_http_function_v1(function: &Value) -> bool {
+    function["httpsTrigger"].is_object() || !function["eventTrigger"].is_object()
+}
+
+fn is_gen2_function(function: &Value) -> bool {
+    let env = function["environment"]
+        .as_str()
+        .and_then(normalize_enum_upper);
+    env.as_deref() == Some("GEN_2") || (env.is_none() && function["serviceConfig"].is_object())
+}
+
+struct CloudRunData {
+    locations: Listing,
+    services: Listing,
+    location_gaps: Vec<ResourceGap>,
+    service_policies: Vec<ResourcePolicy>,
+}
+
+async fn collect_cloud_run(fetch: &impl Fetch, id: &str) -> CloudRunData {
+    let locations = list_all(
+        fetch,
+        &format!("{CLOUD_RUN_V1}/projects/{id}/locations"),
+        "locations",
+        TokenScope::Platform,
+    )
+    .await;
+    let mut services = Listing::default();
+    let mut location_gaps = Vec::new();
+    for location in &locations.items {
+        let Some(loc) = valid_location_id(location, id) else {
+            location_gaps.push(ResourceGap {
+                resource: raw_location_label(location),
+                error: SourceError::Unavailable,
+            });
+            extend_listing(&mut services, Listing::failed(SourceError::Unavailable));
+            continue;
+        };
+        let listed = list_all(
+            fetch,
+            &format!("{CLOUD_RUN_V2}/projects/{id}/locations/{loc}/services"),
+            "services",
+            TokenScope::Platform,
+        )
+        .await;
+        for gap in &listed.gaps {
+            location_gaps.push(ResourceGap {
+                resource: loc.clone(),
+                error: *gap,
+            });
+        }
+        extend_listing(&mut services, listed);
+    }
+    let mut service_policies = Vec::new();
+    for service in &services.items {
+        let raw_name = service["name"].as_str().unwrap_or_default();
+        let Some(name) = valid_nested_resource(raw_name, id, &["locations", "services"]) else {
+            service_policies.push(ResourcePolicy {
+                resource: raw_name.to_owned(),
+                policy: Err(SourceError::Unavailable),
+            });
+            continue;
+        };
+        let policy = fetch
+            .fetch(Request::Get {
+                url: format!(
+                    "{CLOUD_RUN_V2}/{name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                ),
+                scope: TokenScope::Platform,
+            })
+            .await;
+        service_policies.push(ResourcePolicy {
+            resource: name.to_owned(),
+            policy,
+        });
+    }
+    CloudRunData {
+        locations,
+        services,
+        location_gaps,
+        service_policies,
+    }
+}
+
+struct CloudFunctionsDetailData {
+    v1: Listing,
+    policies: Vec<ResourcePolicy>,
+    backing_services: Vec<BackingCloudRunService>,
+}
+
+async fn collect_cloud_functions_detail(
+    fetch: &impl Fetch,
+    id: &str,
+    api_disabled: bool,
+    cloud_functions_v2: &Listing,
+    cloud_run: &CloudRunData,
+) -> CloudFunctionsDetailData {
+    let v1 = if api_disabled {
+        Listing::failed(SourceError::ApiDisabled)
+    } else {
+        list_all(
+            fetch,
+            &format!("{CLOUD_FUNCTIONS_V1}/projects/{id}/locations/-/functions"),
+            "functions",
+            TokenScope::Platform,
+        )
+        .await
+    };
+
+    let mut policies = Vec::new();
+    let mut seen_fn_names = BTreeSet::new();
+    for function in &cloud_functions_v2.items {
+        if !is_http_function_v2(function) {
+            continue;
+        }
+        let raw_name = function["name"].as_str().unwrap_or_default();
+        let Some(name) = valid_nested_resource(raw_name, id, &["locations", "functions"]) else {
+            policies.push(ResourcePolicy {
+                resource: raw_name.to_owned(),
+                policy: Err(SourceError::Unavailable),
+            });
+            continue;
+        };
+        if !seen_fn_names.insert(name.to_owned()) {
+            continue;
+        }
+        let policy = fetch
+            .fetch(Request::Get {
+                url: format!(
+                    "{CLOUD_FUNCTIONS}/{name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                ),
+                scope: TokenScope::Platform,
+            })
+            .await;
+        policies.push(ResourcePolicy {
+            resource: name.to_owned(),
+            policy,
+        });
+    }
+    for function in &v1.items {
+        if !is_http_function_v1(function) {
+            continue;
+        }
+        let raw_name = function["name"].as_str().unwrap_or_default();
+        let Some(name) = valid_nested_resource(raw_name, id, &["locations", "functions"]) else {
+            policies.push(ResourcePolicy {
+                resource: raw_name.to_owned(),
+                policy: Err(SourceError::Unavailable),
+            });
+            continue;
+        };
+        if !seen_fn_names.insert(name.to_owned()) {
+            continue;
+        }
+        let policy = fetch
+            .fetch(Request::Get {
+                url: format!(
+                    "{CLOUD_FUNCTIONS_V1}/{name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                ),
+                scope: TokenScope::Platform,
+            })
+            .await;
+        policies.push(ResourcePolicy {
+            resource: name.to_owned(),
+            policy,
+        });
+    }
+
+    let mut backing_services = Vec::new();
+    for function in &cloud_functions_v2.items {
+        if !is_http_function_v2(function) || !is_gen2_function(function) {
+            continue;
+        }
+        let raw_fn_name = function["name"].as_str().unwrap_or_default();
+        let fn_name = valid_nested_resource(raw_fn_name, id, &["locations", "functions"])
+            .unwrap_or(raw_fn_name)
+            .to_owned();
+        let raw_svc = function["serviceConfig"]["service"]
+            .as_str()
+            .unwrap_or_default();
+        let Some(svc_name) = valid_nested_resource(raw_svc, id, &["locations", "services"]) else {
+            backing_services.push(BackingCloudRunService {
+                function: fn_name,
+                service_name: raw_svc.to_owned(),
+                service: Err(SourceError::Unavailable),
+                policy: Err(SourceError::Unavailable),
+            });
+            continue;
+        };
+        let cached_service = cloud_run.services.items.iter().find(|svc| {
+            svc["name"]
+                .as_str()
+                .map(str::trim)
+                .is_some_and(|name| name == svc_name)
+        });
+        let cached_policy = cloud_run
+            .service_policies
+            .iter()
+            .find(|entry| entry.resource == svc_name);
+        let (service, policy) = match (cached_service, cached_policy) {
+            (Some(svc), Some(pol)) => (Ok(svc.clone()), pol.policy.clone()),
+            _ => {
+                let service = fetch
+                    .fetch(Request::Get {
+                        url: format!("{CLOUD_RUN_V2}/{svc_name}"),
+                        scope: TokenScope::Platform,
+                    })
+                    .await;
+                let policy = fetch
+                    .fetch(Request::Get {
+                        url: format!(
+                            "{CLOUD_RUN_V2}/{svc_name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                        ),
+                        scope: TokenScope::Platform,
+                    })
+                    .await;
+                (service, policy)
+            }
+        };
+        backing_services.push(BackingCloudRunService {
+            function: fn_name,
+            service_name: svc_name.to_owned(),
+            service,
+            policy,
+        });
+    }
+
+    CloudFunctionsDetailData {
+        v1,
+        policies,
+        backing_services,
+    }
+}
+
+struct KmsData {
+    locations: Listing,
+    key_rings: Listing,
+    key_ring_gaps: Vec<ResourceGap>,
+    key_ring_policies: Vec<ResourcePolicy>,
+    crypto_keys: Listing,
+    crypto_key_gaps: Vec<ResourceGap>,
+    crypto_key_policies: Vec<ResourcePolicy>,
+}
+
+async fn collect_kms(fetch: &impl Fetch, id: &str) -> KmsData {
+    let locations = list_all(
+        fetch,
+        &format!("{CLOUD_KMS}/projects/{id}/locations"),
+        "locations",
+        TokenScope::Platform,
+    )
+    .await;
+    let mut key_rings = Listing::default();
+    let mut key_ring_gaps = Vec::new();
+    for location in &locations.items {
+        let Some(loc) = valid_location_id(location, id) else {
+            key_ring_gaps.push(ResourceGap {
+                resource: raw_location_label(location),
+                error: SourceError::Unavailable,
+            });
+            extend_listing(&mut key_rings, Listing::failed(SourceError::Unavailable));
+            continue;
+        };
+        let listed = list_all(
+            fetch,
+            &format!("{CLOUD_KMS}/projects/{id}/locations/{loc}/keyRings"),
+            "keyRings",
+            TokenScope::Platform,
+        )
+        .await;
+        for gap in &listed.gaps {
+            key_ring_gaps.push(ResourceGap {
+                resource: loc.clone(),
+                error: *gap,
+            });
+        }
+        extend_listing(&mut key_rings, listed);
+    }
+    let mut key_ring_policies = Vec::new();
+    let mut crypto_keys = Listing::default();
+    let mut crypto_key_gaps = Vec::new();
+    for key_ring in &key_rings.items {
+        let raw_name = key_ring["name"].as_str().unwrap_or_default();
+        let Some(kr_name) = valid_nested_resource(raw_name, id, &["locations", "keyRings"]) else {
+            key_ring_policies.push(ResourcePolicy {
+                resource: raw_name.to_owned(),
+                policy: Err(SourceError::Unavailable),
+            });
+            crypto_key_gaps.push(ResourceGap {
+                resource: raw_name.to_owned(),
+                error: SourceError::Unavailable,
+            });
+            extend_listing(&mut crypto_keys, Listing::failed(SourceError::Unavailable));
+            continue;
+        };
+        let policy = fetch
+            .fetch(Request::Get {
+                url: format!(
+                    "{CLOUD_KMS}/{kr_name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                ),
+                scope: TokenScope::Platform,
+            })
+            .await;
+        key_ring_policies.push(ResourcePolicy {
+            resource: kr_name.to_owned(),
+            policy,
+        });
+        let listed = list_all(
+            fetch,
+            &format!("{CLOUD_KMS}/{kr_name}/cryptoKeys"),
+            "cryptoKeys",
+            TokenScope::Platform,
+        )
+        .await;
+        for gap in &listed.gaps {
+            crypto_key_gaps.push(ResourceGap {
+                resource: kr_name.to_owned(),
+                error: *gap,
+            });
+        }
+        extend_listing(&mut crypto_keys, listed);
+    }
+    let mut crypto_key_policies = Vec::new();
+    for crypto_key in &crypto_keys.items {
+        let raw_name = crypto_key["name"].as_str().unwrap_or_default();
+        let Some(ck_name) =
+            valid_nested_resource(raw_name, id, &["locations", "keyRings", "cryptoKeys"])
+        else {
+            crypto_key_policies.push(ResourcePolicy {
+                resource: raw_name.to_owned(),
+                policy: Err(SourceError::Unavailable),
+            });
+            continue;
+        };
+        let policy = fetch
+            .fetch(Request::Get {
+                url: format!(
+                    "{CLOUD_KMS}/{ck_name}:getIamPolicy?options.requestedPolicyVersion={POLICY_VERSION}"
+                ),
+                scope: TokenScope::Platform,
+            })
+            .await;
+        crypto_key_policies.push(ResourcePolicy {
+            resource: ck_name.to_owned(),
+            policy,
+        });
+    }
+    KmsData {
+        locations,
+        key_rings,
+        key_ring_gaps,
+        key_ring_policies,
+        crypto_keys,
+        crypto_key_gaps,
+        crypto_key_policies,
+    }
+}
+
+async fn collect_bigquery(fetch: &impl Fetch, id: &str) -> (Listing, Vec<BigQueryDataset>) {
+    let datasets = list_all(
+        fetch,
+        &format!("{BIGQUERY}/projects/{id}/datasets"),
+        "datasets",
+        TokenScope::ReadOnly,
+    )
+    .await;
+    let mut details = Vec::new();
+    for item in &datasets.items {
+        let raw_id = item["datasetReference"]["datasetId"]
+            .as_str()
+            .map(str::trim)
+            .unwrap_or_default();
+        let project_ok = match &item["datasetReference"]["projectId"] {
+            Value::Null => true,
+            Value::String(project) => project.trim() == id,
+            _ => false,
+        };
+        if !project_ok || !is_safe_path_segment(raw_id) {
+            details.push(BigQueryDataset {
+                dataset_id: raw_id.to_owned(),
+                dataset: Err(SourceError::Unavailable),
+            });
+            continue;
+        }
+        let dataset = fetch
+            .fetch(Request::Get {
+                url: format!("{BIGQUERY}/projects/{id}/datasets/{raw_id}"),
+                scope: TokenScope::ReadOnly,
+            })
+            .await;
+        details.push(BigQueryDataset {
+            dataset_id: raw_id.to_owned(),
+            dataset,
+        });
+    }
+    (datasets, details)
 }
 
 fn service_is_enabled(enabled_services: &Listing, service_host: &str) -> bool {
@@ -776,6 +1291,27 @@ pub async fn snapshot(
         Listing::default()
     };
 
+    // Cloud Run (always queried so disabled APIs surface ApiDisabled / InsufficientEvidence).
+    let cloud_run = collect_cloud_run(fetch, &id).await;
+
+    // Cloud Functions (v1 cross-check, HTTP function IAM policies, 2nd gen backing services).
+    let cloud_functions_api_disabled =
+        services_readable && !service_is_enabled(&enabled_services, "cloudfunctions.googleapis.com");
+    let cloud_functions_detail = collect_cloud_functions_detail(
+        fetch,
+        &id,
+        cloud_functions_api_disabled,
+        &cloud_functions,
+        &cloud_run,
+    )
+    .await;
+
+    // Cloud KMS (locations, key rings, crypto keys, and IAM policies).
+    let kms = collect_kms(fetch, &id).await;
+
+    // BigQuery (datasets and per-dataset details).
+    let (bq_datasets, bq_dataset_details) = collect_bigquery(fetch, &id).await;
+
     Snapshot {
         project,
         iam_policy,
@@ -808,6 +1344,23 @@ pub async fn snapshot(
         app_engine_services,
         app_engine_versions,
         gke_clusters,
+        cloud_run_locations: cloud_run.locations,
+        cloud_run_services: cloud_run.services,
+        cloud_run_location_gaps: cloud_run.location_gaps,
+        cloud_run_service_policies: cloud_run.service_policies,
+        cloud_functions_api_disabled,
+        cloud_functions_v1: cloud_functions_detail.v1,
+        cloud_function_policies: cloud_functions_detail.policies,
+        cloud_function_backing_services: cloud_functions_detail.backing_services,
+        kms_locations: kms.locations,
+        kms_key_rings: kms.key_rings,
+        kms_key_ring_gaps: kms.key_ring_gaps,
+        kms_key_ring_policies: kms.key_ring_policies,
+        kms_crypto_keys: kms.crypto_keys,
+        kms_crypto_key_gaps: kms.crypto_key_gaps,
+        kms_crypto_key_policies: kms.crypto_key_policies,
+        bq_datasets,
+        bq_dataset_details,
     }
 }
 

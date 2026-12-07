@@ -821,7 +821,7 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
 #[test]
 fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
     assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 14);
-    assert_eq!(RULES.len(), 23);
+    assert_eq!(RULES.len(), 31);
     for entry in ESSENTIAL_EIGHT_CATALOG {
         assert!(entry.rule.id.starts_with("google-cloud."));
         assert_eq!(entry.rule.version, format!("{}@1", entry.rule.id));

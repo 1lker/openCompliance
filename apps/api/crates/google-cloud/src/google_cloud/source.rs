@@ -23,6 +23,11 @@ pub(crate) const WEB_SECURITY_SCANNER: &str = "https://websecurityscanner.google
 pub(crate) const SECURITY_CENTER: &str = "https://securitycenter.googleapis.com/v2";
 pub(crate) const LOGGING: &str = "https://logging.googleapis.com/v2";
 pub(crate) const CLOUD_FUNCTIONS: &str = "https://cloudfunctions.googleapis.com/v2";
+pub(crate) const CLOUD_FUNCTIONS_V1: &str = "https://cloudfunctions.googleapis.com/v1";
+pub(crate) const CLOUD_RUN_V1: &str = "https://run.googleapis.com/v1";
+pub(crate) const CLOUD_RUN_V2: &str = "https://run.googleapis.com/v2";
+pub(crate) const CLOUD_KMS: &str = "https://cloudkms.googleapis.com/v1";
+pub(crate) const BIGQUERY: &str = "https://bigquery.googleapis.com/bigquery/v2";
 pub(crate) const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
 pub(crate) const CONTAINER: &str = "https://container.googleapis.com/v1";
 
@@ -40,6 +45,9 @@ const ALLOWED_HOSTS: &[&str] = &[
     "securitycenter.googleapis.com",
     "logging.googleapis.com",
     "cloudfunctions.googleapis.com",
+    "run.googleapis.com",
+    "cloudkms.googleapis.com",
+    "bigquery.googleapis.com",
     "appengine.googleapis.com",
     "container.googleapis.com",
 ];
@@ -294,6 +302,7 @@ impl Fetch for Google {
 pub struct Listing {
     pub items: Vec<Value>,
     pub gaps: Vec<SourceError>,
+    pub unreachable: Vec<String>,
 }
 
 impl Listing {
@@ -301,6 +310,7 @@ impl Listing {
         Self {
             items: Vec::new(),
             gaps: vec![error],
+            unreachable: Vec::new(),
         }
     }
 }
@@ -313,6 +323,20 @@ const INCOMPLETE_LISTING_WARNINGS: &[&str] = &[
     "MAX_RESULTS_EXCEEDS_LIMIT",
     "UNREACHABLE",
 ];
+
+fn collect_unreachable(page: &Value, target: &mut Vec<String>) {
+    for field in ["unreachable", "unreachables"] {
+        if let Some(entries) = page[field].as_array() {
+            for entry in entries.iter().filter_map(Value::as_str) {
+                let trimmed = entry.trim();
+                if !trimmed.is_empty() && !target.iter().any(|existing| existing == trimmed) {
+                    target.push(trimmed.to_owned());
+                }
+            }
+        }
+    }
+    target.sort();
+}
 
 fn marked_incomplete(page: &Value) -> bool {
     let has_warning = page["warnings"]
@@ -362,6 +386,7 @@ pub async fn list_all(
         if let Some(items) = page[items_key].as_array() {
             listing.items.extend(items.iter().cloned());
         }
+        collect_unreachable(&page, &mut listing.unreachable);
         if marked_incomplete(&page) && !listing.gaps.contains(&SourceError::PartialListing) {
             listing.gaps.push(SourceError::PartialListing);
         }
@@ -429,6 +454,7 @@ pub(crate) async fn list_aggregated(
                 }
             }
         }
+        collect_unreachable(&page, &mut listing.unreachable);
         if marked_incomplete(&page) && !listing.gaps.contains(&SourceError::PartialListing) {
             listing.gaps.push(SourceError::PartialListing);
         }

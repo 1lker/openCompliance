@@ -763,6 +763,14 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 | `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS` | Optional. Buckets served publicly on purpose; they are listed, not failed |
+| `OPEN_COMPLIANCE_GCP_REQUIRED_AUDIT_LOG_TYPES` | Optional comma-separated Data Access audit log types required for `allServices`; default `ADMIN_READ,DATA_READ,DATA_WRITE` (from Google's Security Health Analytics `AUDIT_LOGGING_DISABLED` remediation) |
+| `OPEN_COMPLIANCE_GCP_ALLOWED_PUBLIC_PROTOCOL_PORTS` | Optional comma-separated protocols or `protocol:port` entries allowed from public source ranges without failing `google-cloud.fw-no-public-all-ports`; default `icmp,sctp:22,tcp:22,tcp:443,tcp:3389,udp:3389` (Google's `OPEN_FIREWALL` first condition) |
+| `OPEN_COMPLIANCE_GCP_EXEMPT_FIREWALL_RULES` | Optional comma-separated firewall rule names accepted by the organization (for example GKE-managed rules); listed in evidence, not failed (no default) |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_CLOUD_RUN_SERVICES` | Optional comma-separated Cloud Run services served publicly on purpose (full resource name, `<location>/<service>`, or `<service>`); listed in evidence, not failed (no default) |
+| `OPEN_COMPLIANCE_GCP_CLOUD_RUN_NON_PUBLIC_INGRESS` | Optional comma-separated Cloud Run `IngressTraffic` values treated as not reachable from the internet; default `INGRESS_TRAFFIC_INTERNAL_ONLY,INGRESS_TRAFFIC_NONE` |
+| `OPEN_COMPLIANCE_GCP_PUBLIC_FUNCTIONS` | Optional comma-separated HTTP Cloud Functions served publicly on purpose (full resource name, `<location>/<function>`, or `<function>`); listed in evidence, not failed (no default) |
+| `OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS` | Optional comma-separated Cloud Functions ingress settings treated as not reachable from the internet; default `ALLOW_INTERNAL_ONLY` |
+| `OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS` | Optional positive integer minimum retained automated backups required on primary Cloud SQL instances; leave unset to check only that automated backups are enabled (no default) |
 | `OPEN_COMPLIANCE_GCP_APPROVED_BACKUP_ADMIN_PRINCIPALS` | Optional comma-separated IAM members approved to hold backup administration roles on Backup and DR vaults, for example `group:backup-admins@example.com` (no default) |
 | `OPEN_COMPLIANCE_GCP_APP_CONTROL_POLICY_ASSIGNMENT_IDS` | Optional comma-separated VM Manager OS Policy Assignment IDs enforcing application control (no default) |
 | `OPEN_COMPLIANCE_GCP_SUPPORTED_OS_RELEASES` | Optional comma-separated vendor-supported `<shortName>:<version>` releases, for example `debian:12,windows:2022` (no default) |
@@ -781,16 +789,17 @@ Set exactly one of the projects or the organization, and exactly one of the serv
 
 ### Access the tests need
 
-The service account receives **seven predefined non-data viewer roles** plus **one narrow custom metadata role (`openComplianceReadOnly`)** on each project or on the organization — no basic role, no write role, and no data-access role:
+The service account receives **eight predefined non-data viewer roles** plus **one narrow custom metadata role (`openComplianceReadOnly`)** on each project or on the organization — no basic role, no write role, and no data-access role:
 
 - **Predefined non-data viewer roles:**
-  - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, and `cloudsql.instances.list`, plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited roles are not read, and the basic-roles result says so.
+  - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, `cloudsql.instances.list`, `run.locations.list`, `run.services.list`, `run.services.getIamPolicy`, `cloudfunctions.functions.getIamPolicy`, `cloudkms.locations.list`, `cloudkms.keyRings.list`, `cloudkms.cryptoKeys.list`, `cloudkms.keyRings.getIamPolicy`, and `cloudkms.cryptoKeys.getIamPolicy`, plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited roles are not read, and the basic-roles result says so.
   - `roles/osconfig.viewer` — `osconfig.vulnerabilityReports.list`, `osconfig.inventories.list`, `osconfig.osPolicyAssignments.list`, and `osconfig.osPolicyAssignmentReports.list`.
   - `roles/securitycenter.findingsViewer` — `securitycenter.findings.list`.
   - `roles/serviceusage.serviceUsageViewer` — `serviceusage.services.list`.
   - `roles/cloudfunctions.viewer` — `cloudfunctions.functions.list`.
   - `roles/appengine.appViewer` — `appengine.services.list` and `appengine.versions.list`.
   - `roles/container.clusterViewer` — `container.clusters.list`.
+  - `roles/bigquery.metadataViewer` — grants `bigquery.datasets.get` (and `resourcemanager.projects.list`) to inspect BigQuery dataset metadata and ACLs for `google-cloud.bq-dataset-not-public` without table data access (`roles/iam.securityReviewer` does not include `bigquery.datasets.get`).
 - **Custom role `openComplianceReadOnly` (9 exact read-only `.list` permissions where no non-data predefined viewer role fits):**
   - `backupdr.backupVaults.list`, `backupdr.backupPlans.list`, `backupdr.backupPlanAssociations.list`, `backupdr.locations.list`, `backupdr.operations.list` — `roles/backupdr.viewer` includes backup object access and is flagged as a restricted backup role by `google-cloud.backupdr-vault-iam-controls`.
   - `cloudsecurityscanner.scans.list`, `cloudsecurityscanner.scanruns.list` — Web Security Scanner has no read-only predefined viewer role (`roles/cloudsecurityscanner.runner` can start and stop scans).
@@ -798,11 +807,11 @@ The service account receives **seven predefined non-data viewer roles** plus **o
   - `logging.sinks.list` — `roles/logging.viewer` grants opt-in log-content reading and `roles/logging.configWriter` grants write access.
 - **Opt-in log-content reading (`logging.logEntries.list`, excluded from the default setup):** Reading log entry contents is opt-in and is not granted by `deploy/gcp/setup-read-only.sh`. **Verify connection** probes `logging.logEntries.list` and runs call `entries:list` only when `OPEN_COMPLIANCE_GCP_APP_CONTROL_LOG_WINDOW_HOURS` is configured. Missing `logging.logEntries.list` makes only `google-cloud.cloud-logging-app-control-events` insufficient evidence and never degrades connector health. To opt in, create a custom role granting `logging.logEntries.list` (or bind `roles/logging.viewer` if your policy allows reading project logs) on the target projects or organization.
 
-The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them; IAM, Cloud SQL Admin, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
+The identity that runs Open Compliance needs only **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that one service account. Tokens are scoped to `cloud-platform.read-only` and `compute.readonly` where the API accepts them (Resource Manager, Cloud Storage, Compute Engine, and BigQuery); IAM, Cloud SQL Admin, Cloud Run Admin, Cloud KMS, Backup and DR, OS Config, Service Usage, Security Command Center, Web Security Scanner, Cloud Functions, App Engine, GKE, and Cloud Logging accept `cloud-platform`, and the IAM roles keep every call read-only. [Security Reviewer](https://cloud.google.com/iam/docs/roles-permissions/iam#iam.securityReviewer) · [BigQuery Metadata Viewer](https://cloud.google.com/iam/docs/roles-permissions/bigquery#bigquery.metadataViewer) · [Service account impersonation](https://cloud.google.com/iam/docs/service-account-impersonation) · [generateAccessToken](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/generateAccessToken)
 
 ### Set up with the script
 
-`deploy/gcp/setup-read-only.sh` does every step below — enabling the base read APIs, creating the service account, creating or updating the narrow custom role `openComplianceReadOnly`, binding the seven predefined viewer roles plus `openComplianceReadOnly`, and granting impersonation — and prints the settings to add. Run it as someone who may change IAM and custom roles on the projects or the organization. It is safe to run again.
+`deploy/gcp/setup-read-only.sh` does every step below — enabling the base read APIs, creating the service account, creating or updating the narrow custom role `openComplianceReadOnly`, binding the eight predefined viewer roles plus `openComplianceReadOnly`, and granting impersonation — and prints the settings to add. Run it as someone who may change IAM and custom roles on the projects or the organization. It is safe to run again.
 
 ```sh
 deploy/gcp/setup-read-only.sh --projects my-project --operator you@example.com \
@@ -816,8 +825,17 @@ With `--organization`, the script enables the base APIs only in the host project
 
 ```sh
 gcloud services enable serviceusage.googleapis.com storage.googleapis.com \
-  sqladmin.googleapis.com logging.googleapis.com --project OTHER_PROJECT
+  sqladmin.googleapis.com logging.googleapis.com run.googleapis.com \
+  cloudfunctions.googleapis.com cloudkms.googleapis.com \
+  bigquery.googleapis.com --project OTHER_PROJECT
 ```
+
+In addition to the core project APIs (`serviceusage.googleapis.com`, `storage.googleapis.com`, `sqladmin.googleapis.com`, and `logging.googleapis.com`), every project read needs these four APIs enabled so the critical exposure tests do not report insufficient evidence:
+
+- `run.googleapis.com` (Cloud Run Admin API) — needed by `google-cloud.run-no-public-invoker` and to inspect the backing Cloud Run services of 2nd gen Cloud Functions for `google-cloud.functions-no-public-invoker`.
+- `cloudfunctions.googleapis.com` (Cloud Functions API) — needed by `google-cloud.functions-no-public-invoker` (and `google-cloud.unsupported-online-service-runtimes`).
+- `cloudkms.googleapis.com` (Cloud KMS API) — needed by `google-cloud.kms-key-not-public` to inspect key ring and key IAM policies.
+- `bigquery.googleapis.com` (BigQuery API) — needed by `google-cloud.bq-dataset-not-public` to list datasets and read dataset ACLs.
 
 ### The same steps with gcloud
 
@@ -829,7 +847,9 @@ CUSTOM_PERMS="backupdr.backupVaults.list,backupdr.backupPlans.list,backupdr.back
 
 gcloud services enable iamcredentials.googleapis.com iam.googleapis.com \
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com \
-  storage.googleapis.com sqladmin.googleapis.com logging.googleapis.com --project "$HOST"
+  storage.googleapis.com sqladmin.googleapis.com logging.googleapis.com \
+  run.googleapis.com cloudfunctions.googleapis.com \
+  cloudkms.googleapis.com bigquery.googleapis.com --project "$HOST"
 gcloud iam service-accounts create open-compliance-reader --project "$HOST" \
   --display-name "Open Compliance read-only"
 
@@ -849,6 +869,7 @@ for role in \
   roles/cloudfunctions.viewer \
   roles/appengine.appViewer \
   roles/container.clusterViewer \
+  roles/bigquery.metadataViewer \
   "projects/my-project/roles/$CUSTOM_ROLE"
 do
   gcloud projects add-iam-policy-binding my-project \
@@ -859,7 +880,7 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$HOST" \
   --member user:you@example.com --role roles/iam.serviceAccountTokenCreator
 ```
 
-The script and these steps leave Compute Engine and optional or paid workload APIs (App Engine, Cloud Functions, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner) as they are: enabling Compute Engine creates the default network in a project that has none, and enabling paid services can incur charges. Where an optional runtime API (Cloud Functions, App Engine, or GKE) is disabled, the runtime check skips it without degrading connector health; where Compute Engine is off, the network, firewall, and VM tests show insufficient evidence for that project.
+The script and these steps leave Compute Engine and optional or paid workload APIs (App Engine, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner) as they are: enabling Compute Engine creates the default network in a project that has none, and enabling paid services can incur charges. Cloud Run Admin (`run.googleapis.com`), Cloud Functions (`cloudfunctions.googleapis.com`), Cloud KMS (`cloudkms.googleapis.com`), and BigQuery (`bigquery.googleapis.com`) must be enabled in every project read, or their tests report insufficient evidence rather than passing. Where an optional runtime API (App Engine or GKE) is disabled, the runtime check skips it without degrading connector health; where Compute Engine is off, the network, firewall, and VM tests show insufficient evidence for that project.
 
 ### Connect the server
 

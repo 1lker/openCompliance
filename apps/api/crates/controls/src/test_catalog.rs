@@ -199,6 +199,14 @@ pub const SHIPPED: &[CatalogRule] = &[
     gcp::CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS,
     gcp::CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY,
     gcp::CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    gcp::CATALOG_AUDIT_LOGS_DATA_ACCESS,
+    gcp::CATALOG_IAM_SA_NO_ADMIN_ROLES,
+    gcp::CATALOG_FW_NO_PUBLIC_ALL_PORTS,
+    gcp::CATALOG_RUN_NO_PUBLIC_INVOKER,
+    gcp::CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER,
+    gcp::CATALOG_SQL_AUTOMATED_BACKUPS,
+    gcp::CATALOG_KMS_KEY_NOT_PUBLIC,
+    gcp::CATALOG_BQ_DATASET_NOT_PUBLIC,
     CatalogRule {
         rule: slack::ADMINS_TWO_FACTOR,
         resource_scope: "Active owners and admins of the connected Slack workspace.",
@@ -370,6 +378,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(google_directory::essential_eight::RULES)
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
     .chain(crate::azure::rules::RULES)
+    .chain(gcp::RULES.iter().copied())
     .chain(aws::ALL)
     .chain(crate::entra::rules::RULES)
     .chain([crate::okta_connector::rules::RULE])
