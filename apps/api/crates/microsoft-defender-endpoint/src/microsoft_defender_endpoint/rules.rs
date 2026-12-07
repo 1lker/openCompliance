@@ -673,10 +673,7 @@ fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
 }
 
 fn is_excludable_names(hostname: &Option<String>, serial_number: &Option<String>) -> bool {
-    hostname
-        .as_deref()
-        .and_then(normalize_hostname)
-        .is_some()
+    hostname.as_deref().and_then(normalize_hostname).is_some()
         || serial_number
             .as_deref()
             .and_then(normalize_serial)
@@ -823,6 +820,18 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
 
     let machines = latest_by_id(&inputs.machines, |machine| &machine.id);
     let roster_devices = latest_by_id(&recorded.roster.devices, |device| &device.id);
+    // Reserve every Entra device ID appearing anywhere on the roster (including excluded,
+    // ambiguous, unknown-platform, and non-computer devices) so Pass 2 hostname fallback can
+    // never steal a Defender machine belonging to another roster device.
+    let roster_aads: BTreeSet<String> = roster_devices
+        .iter()
+        .filter_map(|device| {
+            device
+                .entra_device_id
+                .as_deref()
+                .and_then(normalize_entra_device_id)
+        })
+        .collect();
 
     let (excluded_hostnames, excluded_serials) = match &settings.excluded_device_names {
         Some(list) => (
@@ -923,9 +932,20 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
         }
     }
 
+    // Reserve every Defender machine whose Entra device ID belongs to any roster device
+    // (including excluded, ambiguous, unknown-platform, and non-computer devices) before Pass 2
+    // hostname fallback runs.
+    let mut claimed_by_aad: BTreeSet<&str> = BTreeSet::new();
+    for aad in &roster_aads {
+        if let Some(candidates) = by_aad.get(aad) {
+            for machine in candidates {
+                claimed_by_aad.insert(machine.id.as_str());
+            }
+        }
+    }
+
     // Pass 1: primary exact match on Microsoft Entra device ID (`aadDeviceId`).
     let mut preliminary: Vec<Option<Preliminary<'_>>> = Vec::with_capacity(active_computers.len());
-    let mut claimed_by_aad: BTreeSet<&str> = BTreeSet::new();
     for device in &active_computers {
         let matched = device
             .entra_device_id
@@ -934,7 +954,6 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
             .and_then(|aad| {
                 by_aad.get(&aad).map(|candidates| {
                     if candidates.len() == 1 {
-                        claimed_by_aad.insert(candidates[0].id.as_str());
                         Preliminary::Matched(candidates[0], MatchedBy::EntraDeviceId)
                     } else {
                         Preliminary::Ambiguous {
@@ -952,7 +971,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
 
     // Pass 2: exact fallback match on normalized hostname (`computerDnsName`) without fuzzy
     // short-name vs FQDN matching, refusing machines with a conflicting Entra device ID or
-    // already uniquely matched by Entra device ID to another computer.
+    // already reserved by any roster device's Entra device ID.
     for (index, device) in active_computers.iter().enumerate() {
         if preliminary[index].is_some() {
             continue;

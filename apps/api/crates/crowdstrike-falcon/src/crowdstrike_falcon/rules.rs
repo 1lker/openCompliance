@@ -683,6 +683,18 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         .map(String::as_str)
         .collect();
 
+    let roster_devices = latest_by_id(&recorded.roster.devices, |device| &device.id);
+    let mut roster_serials: BTreeSet<String> = BTreeSet::new();
+    for device in &roster_devices {
+        if let Some(serial) = device
+            .serial_number
+            .as_deref()
+            .and_then(device_roster::normalize_serial)
+        {
+            roster_serials.insert(serial);
+        }
+    }
+
     let mut judged = JudgedInputs {
         judged: true,
         ..JudgedInputs::default()
@@ -690,7 +702,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut computer_results: Vec<ComputerResult> = Vec::new();
     let mut candidates: Vec<NormalizedComputer<'_>> = Vec::new();
 
-    for device in latest_by_id(&recorded.roster.devices, |device| &device.id) {
+    for device in roster_devices {
         if device.platform.is_non_computer() {
             computer_results.push(ComputerResult {
                 device_id: device.id.clone(),
@@ -759,15 +771,25 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
         });
     }
 
+    // Reserve every Falcon host whose normalized serial matches ANY roster device (including
+    // excluded, ambiguous, Platform::Other and non-computer devices) so Pass 2 hostname fallback
+    // can never steal another roster device's host.
+    let mut serial_claimed_hosts: BTreeSet<&str> = BTreeSet::new();
+    for serial in &roster_serials {
+        if let Some(matched) = hosts_by_serial.get(serial) {
+            for host in matched {
+                serial_claimed_hosts.insert(host.device_id.as_str());
+            }
+        }
+    }
+
     // Pass 1: primary exact serial-number matching.
     let mut tentative: Vec<Option<MatchCandidate<'_>>> = vec![None; candidates.len()];
-    let mut serial_claimed_hosts: BTreeSet<&str> = BTreeSet::new();
     for (index, computer) in candidates.iter().enumerate() {
         if let Some(serial) = &computer.norm_serial
             && let Some(matched) = hosts_by_serial.get(serial)
         {
             if matched.len() == 1 {
-                serial_claimed_hosts.insert(matched[0].device_id.as_str());
                 tentative[index] = Some(MatchCandidate::Matched(matched[0], MatchedBy::Serial));
             } else {
                 tentative[index] = Some(MatchCandidate::Ambiguous(
@@ -819,7 +841,9 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut host_match_counts: BTreeMap<&str, usize> = BTreeMap::new();
     for entry in tentative.iter().flatten() {
         if let MatchCandidate::Matched(host, _) = *entry {
-            *host_match_counts.entry(host.device_id.as_str()).or_default() += 1;
+            *host_match_counts
+                .entry(host.device_id.as_str())
+                .or_default() += 1;
         }
     }
     for slot in &mut tentative {
@@ -1126,7 +1150,12 @@ fn computer_observation(computer: &ComputerResult, observed_at: DateTime<Utc>) -
         .serial_number
         .as_deref()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| computer.hostname.as_deref().filter(|s| !s.trim().is_empty()))
+        .or_else(|| {
+            computer
+                .hostname
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+        })
         .unwrap_or(&computer.device_id);
     let matched = match (&computer.matched_falcon_device_id, computer.matched_by) {
         (Some(falcon_id), Some(MatchedBy::Serial)) => format!("Falcon host {falcon_id} (serial)"),
@@ -1202,7 +1231,10 @@ pub fn result(
     } else if !assessment.roster_complete {
         format!(
             "The latest device roster from {} is incomplete, so managed computers cannot be judged.",
-            assessment.roster_source.as_deref().unwrap_or("the device connector")
+            assessment
+                .roster_source
+                .as_deref()
+                .unwrap_or("the device connector")
         )
     } else {
         format!(

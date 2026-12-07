@@ -232,18 +232,18 @@ async fn read_connection(
             interval_hours,
         })
     });
-    let disconnected =
-        connector_inventory::collection_state(tx, &workspace, PROVIDER, true).await?
-            == CollectionState::Disconnected;
+    let disconnected = connector_inventory::collection_state(tx, &workspace, PROVIDER, true)
+        .await?
+        == CollectionState::Disconnected;
     let resolved = test_settings::resolve(tx, &workspace, &rules::PARAMETERS).await?;
     let settings = Settings::from_test_settings(&resolved).unwrap_or_default();
     let latest = latest_receipt(tx, &workspace, config.tenant_id()).await?;
     let mut permissions = unread_permissions();
     let latest_run = latest.map(|row| {
         let Stored(receipt) = row.receipt;
-        let failure: Option<Failure> = row.failure.and_then(|value| {
-            serde_json::from_value(serde_json::Value::String(value)).ok()
-        });
+        let failure: Option<Failure> = row
+            .failure
+            .and_then(|value| serde_json::from_value(serde_json::Value::String(value)).ok());
         let granted = rules::permission_granted(&receipt.inputs, failure);
         for permission in &mut permissions {
             if permission.permission == rules::MACHINE_READ_ALL_PERMISSION {

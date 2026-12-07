@@ -2,7 +2,11 @@
 //! paginated GET listings of `/devices/combined/devices/v1`. Client secrets and bearer access
 //! tokens stay in memory only: they are never stored, returned or logged.
 
-use std::{collections::BTreeSet, fmt, time::Duration};
+use std::{
+    collections::{BTreeSet, HashSet},
+    fmt,
+    time::Duration,
+};
 
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
@@ -567,6 +571,7 @@ impl Falcon {
     pub async fn hosts(&self, token: &AccessToken, deadline: Instant) -> Listing<Host> {
         let mut offset: Option<String> = None;
         let mut seen_cursors = BTreeSet::new();
+        let mut seen_ids = HashSet::new();
         let mut items = Vec::new();
         let mut expected_total: Option<usize> = None;
         let mut page_number = 0usize;
@@ -649,6 +654,7 @@ impl Falcon {
                         }),
                     };
                 }
+                seen_ids.insert(host.device_id.clone());
                 items.push(Host {
                     device_id: host.device_id,
                     serial_number: host.serial_number,
@@ -667,14 +673,23 @@ impl Falcon {
                 expected_total = Some(total);
             }
             let next_cursor = pagination.and_then(|meta| {
-                meta.next.clone().or_else(|| {
-                    if page_empty && expected_total == Some(0) && meta.offset.as_deref() == Some("0")
-                    {
-                        None
-                    } else {
-                        meta.offset.clone()
-                    }
-                })
+                if let Some(next) = meta.next.clone() {
+                    return Some(next);
+                }
+                let offset = meta.offset.as_deref()?;
+                if page_empty && offset == "0" && expected_total.is_none_or(|total| total == 0) {
+                    return None;
+                }
+                if page_empty && expected_total.is_some_and(|total| seen_ids.len() >= total) {
+                    return None;
+                }
+                if let Some(total) = expected_total
+                    && seen_ids.len() >= total
+                    && ((first && offset == "0") || offset.parse::<usize>().ok() == Some(total))
+                {
+                    return None;
+                }
+                Some(offset.to_owned())
             });
             match next_cursor {
                 Some(cursor) => {
@@ -687,7 +702,7 @@ impl Falcon {
                     offset = Some(cursor);
                 }
                 None => {
-                    if expected_total.is_some_and(|total| items.len() < total) {
+                    if expected_total.is_some_and(|total| seen_ids.len() < total) {
                         return Listing {
                             items,
                             error: Some(SourceError::PaginationGap),

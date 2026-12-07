@@ -2,7 +2,7 @@
 //! (`microsoft-defender-endpoint-sensor-coverage@1`). No test calls live Microsoft services.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     io,
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -17,13 +17,15 @@ use open_compliance_google_workspace::{
     portable::{MAX_BYTES, digest},
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::fmt::MakeWriter;
+use url::Url;
 
 use super::{
     Config, Failure, FixtureCredentials,
     auth::{self, AccessToken, AuthError, CredentialSource, Credentials, DEFENDER_SCOPE},
-    client::{DefenderClient, retry_after},
+    client::{API_ORIGIN, DefenderClient, resolve_next_link, retry_after},
     deadline, observe,
     rules::{
         self, DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL, EXCLUDED_DEVICE_NAMES,
@@ -59,6 +61,13 @@ fn verify_portable(check: &CheckResult) -> portable::Verification {
     assert!(bytes.len() <= MAX_BYTES, "export exceeded 64 KiB");
     let expected = digest(&bytes);
     portable::verify_judged(bytes.as_slice(), &expected, [RULE], &[JUDGE]).unwrap()
+}
+
+fn readdress_bundle(bundle: &mut portable::Bundle) {
+    let mut document = bundle.record.clone();
+    document.sort_all_objects();
+    let address = Sha256::digest(serde_json::to_vec(&document).unwrap());
+    bundle.check_id = format!("{}-{address:x}", RULE.check_prefix);
 }
 
 fn check_from(collected: &super::Collected) -> CheckResult {
@@ -267,7 +276,13 @@ async fn all_onboarded_and_recent_within_seven_day_default_passes_even_with_unse
     fake.all_onboarded();
     let (_dir, secret) = secret_file();
     let config = secret_config(&fake, secret);
-    let collected = observe(&config, Some(healthy_roster()), &default_settings(), deadline()).await;
+    let collected = observe(
+        &config,
+        Some(healthy_roster()),
+        &default_settings(),
+        deadline(),
+    )
+    .await;
 
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Verified);
@@ -357,7 +372,10 @@ async fn northwind_fixture_gives_each_stated_per_computer_standing_and_fails() {
             (DEV_UNSUPPORTED.to_owned(), Standing::NotOnboarded),
             (DEV_STALE.to_owned(), Standing::Stale),
             (DEV_UNMATCHED.to_owned(), Standing::Unmatched),
-            (DEV_INSUFFICIENT_INFO.to_owned(), Standing::OnboardingUnknown),
+            (
+                DEV_INSUFFICIENT_INFO.to_owned(),
+                Standing::OnboardingUnknown
+            ),
             (DEV_PHONE.to_owned(), Standing::OutOfScope),
         ])
     );
@@ -427,7 +445,10 @@ fn individual_failure_stale_boundary_and_undecided_cases_give_stated_outcomes() 
     // CanBeOnboarded and Unsupported fail.
     for status in ["CanBeOnboarded", "Unsupported"] {
         let assessment = eval(
-            vec![make_machine(Some(status), Some(observed_at - ChronoDuration::hours(1)))],
+            vec![make_machine(
+                Some(status),
+                Some(observed_at - ChronoDuration::hours(1)),
+            )],
             &confirmed,
         );
         assert_eq!(assessment.outcome, Outcome::Failed, "{status}");
@@ -602,7 +623,10 @@ fn matching_enforces_exact_fqdn_conflict_safety_and_ambiguity_detection() {
         &confirmed,
     );
     assert_eq!(normalized.outcome, Outcome::Passed);
-    assert_eq!(normalized.computers[0].matched_by, Some(MatchedBy::Hostname));
+    assert_eq!(
+        normalized.computers[0].matched_by,
+        Some(MatchedBy::Hostname)
+    );
 
     // Hostname fallback refuses a machine carrying a different non-empty Entra device ID.
     let conflicting_aad = assess(
@@ -786,7 +810,11 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
     let inputs_excludable = Inputs {
         observed_at,
         roster: Some(recorded_roster(
-            vec![good_device.clone(), bad_by_host.clone(), bad_by_serial.clone()],
+            vec![
+                good_device.clone(),
+                bad_by_host.clone(),
+                bad_by_serial.clone(),
+            ],
             true,
         )),
         machines: vec![good_machine.clone()],
@@ -831,7 +859,10 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &none_settings,
         observed_at,
     );
-    assert_eq!(verify_portable(&check_none).outcome, ContractOutcome::Failed);
+    assert_eq!(
+        verify_portable(&check_none).outcome,
+        ContractOutcome::Failed
+    );
 
     // Operator excluding one by hostname and one by serial number -> remaining computer passes!
     let excluded_settings = settings_with(None, Some(&["KIOSK.corp.example.", "sn-lab-99"]));
@@ -850,15 +881,15 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &excluded_settings,
         observed_at,
     );
-    assert_eq!(verify_portable(&check_excl).outcome, ContractOutcome::Passed);
+    assert_eq!(
+        verify_portable(&check_excl).outcome,
+        ContractOutcome::Passed
+    );
 
     // Unexcludable failing computer (only entra_device_id, no hostname/serial) fails immediately even with State::Unset.
     let inputs_unexcludable = Inputs {
         observed_at,
-        roster: Some(recorded_roster(
-            vec![good_device, bad_unexcludable],
-            true,
-        )),
+        roster: Some(recorded_roster(vec![good_device, bad_unexcludable], true)),
         machines: vec![good_machine],
         machines_error: None,
         missing_permissions: Vec::new(),
@@ -877,7 +908,10 @@ fn excluded_device_names_unset_invariance_none_and_operator_matching_hostname_or
         &unset_settings,
         observed_at,
     );
-    assert_eq!(verify_portable(&check_unexcl).outcome, ContractOutcome::Failed);
+    assert_eq!(
+        verify_portable(&check_unexcl).outcome,
+        ContractOutcome::Failed
+    );
 }
 
 #[tokio::test]
@@ -904,7 +938,10 @@ async fn page_one_http_404_is_insufficient_evidence_never_pass_or_fail() {
         collected.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
-    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Unknown);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Unknown
+    );
     assert_eq!(
         collected.receipt.assessment.coverage_reasons,
         vec![CoverageReason::SourceUnavailable]
@@ -941,7 +978,10 @@ async fn page_two_http_404_and_invalid_or_cross_origin_or_looping_next_link_are_
         Some(SourceError::PaginationGap)
     );
     assert!(!collected.receipt.inputs.machines.is_empty());
-    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
     assert_eq!(
         collected.receipt.assessment.coverage_reasons,
         vec![CoverageReason::PaginationGap]
@@ -1438,7 +1478,13 @@ async fn rsa_ps256_certificate_auth_and_non_rsa_key_and_unreadable_file() {
         FixtureCredentials::ClientCertificate(ec_path),
         Duration::from_millis(1),
     );
-    let ec_run = observe(&ec_config, Some(healthy_roster()), &default_settings(), deadline()).await;
+    let ec_run = observe(
+        &ec_config,
+        Some(healthy_roster()),
+        &default_settings(),
+        deadline(),
+    )
+    .await;
     assert_eq!(ec_run.failure, Some(Failure::NotRsaKey));
     assert_eq!(ec_run.health.state, HealthState::Revoked);
     assert_eq!(ec_run.health.reason, None);
@@ -1574,11 +1620,33 @@ fn judged_inputs_tamper_and_overflow_rejection_and_400_computer_fleet_export() {
         &settings,
         observed_at,
     );
+    // 1. Mutating settings without re-addressing fails the SHA-256 content-address check.
     let mut tampered = portable::export(WORKSPACE, &check).unwrap();
     tampered.record["settings"][0]["value"]["days"] = json!(30);
     assert!(tampered.replay_judged([RULE], &[JUDGE]).is_err());
 
+    // 2. Re-addressing check_id passes the SHA-256 check, proving judge_machines itself rejects
+    //    the semantic mismatch (days = 30 judges Passed, contradicting recorded Failed); aligning
+    //    outcome to Passed confirms every structural check passed and only the judge rejected it.
+    readdress_bundle(&mut tampered);
+    assert!(tampered.replay_judged([RULE], &[JUDGE]).is_err());
+    tampered.record["outcome"] = json!("passed");
+    readdress_bundle(&mut tampered);
+    assert_eq!(
+        tampered.replay_judged([RULE], &[JUDGE]).unwrap().outcome,
+        ContractOutcome::Passed
+    );
+
     let judged_value = serde_json::to_value(JudgedInputs::of(&stale_inputs, &assessment)).unwrap();
+    let widened_settings = settings_with(Some(30), Some(&["exempt.corp.example"]));
+    assert_eq!(
+        (JUDGE.judge)(&portable::Judged {
+            settings: widened_settings,
+            judged: &judged_value,
+            finished_at: observed_at,
+        }),
+        Some(ContractOutcome::Passed)
+    );
     let bad_none_settings = TestSettings::defaults(PARAMETERS.parameters).with(
         EXCLUDED_DEVICE_NAMES.key,
         SettingValue::Names { names: Vec::new() },
@@ -1693,9 +1761,14 @@ async fn no_secret_private_key_assertion_or_bearer_token_leaks_to_logs_debug_rec
         .with_writer(sink.clone())
         .with_max_level(tracing::Level::TRACE)
         .finish();
-    let sec_run = observe(&sec_cfg, Some(healthy_roster()), &default_settings(), deadline())
-        .with_subscriber(subscriber)
-        .await;
+    let sec_run = observe(
+        &sec_cfg,
+        Some(healthy_roster()),
+        &default_settings(),
+        deadline(),
+    )
+    .with_subscriber(subscriber)
+    .await;
 
     let subscriber = tracing_subscriber::fmt()
         .with_writer(sink.clone())
@@ -1719,7 +1792,9 @@ async fn no_secret_private_key_assertion_or_bearer_token_leaks_to_logs_debug_rec
 
     let mut inspected = String::new();
     inspected.push_str(&format!("{sec_cfg:?}\n{cert_cfg:?}\n"));
-    inspected.push_str(&format!("{dummy_token:?}\n{dummy_client:?}\n{dummy_creds:?}\n"));
+    inspected.push_str(&format!(
+        "{dummy_token:?}\n{dummy_client:?}\n{dummy_creds:?}\n"
+    ));
     inspected.push_str(&String::from_utf8(sink.0.lock().unwrap().clone()).unwrap());
     inspected.push_str(&serde_json::to_string(&sec_run.receipt).unwrap());
     inspected.push_str(&serde_json::to_string(&cert_run.receipt).unwrap());
@@ -1755,4 +1830,748 @@ async fn no_secret_private_key_assertion_or_bearer_token_leaks_to_logs_debug_rec
             "secret material leaked into debug, log, receipt, or export"
         );
     }
+}
+
+#[test]
+fn hostname_fallback_never_steals_machine_from_excluded_or_ambiguous_roster_device() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
+    let recent = Some(observed_at - ChronoDuration::hours(1));
+
+    // Case A (excluded device protection): d1 is excluded by serial number and owns m1 via AAD_1.
+    // Hostname-only sibling d2 sharing the same hostname must NOT steal m1 -> Failed (not Passed).
+    let excluded_inputs = Inputs {
+        observed_at,
+        roster: Some(recorded_roster(
+            vec![
+                roster_device(
+                    "d1-excluded",
+                    Some("kiosk.corp.example"),
+                    Some("SN-EXEMPT"),
+                    Some(AAD_ONBOARDED),
+                    Platform::Windows,
+                ),
+                roster_device(
+                    "d2-unprotected",
+                    Some("kiosk.corp.example"),
+                    None,
+                    None,
+                    Platform::Windows,
+                ),
+            ],
+            true,
+        )),
+        machines: vec![Machine {
+            id: "m1-kiosk".to_owned(),
+            computer_dns_name: Some("kiosk.corp.example".to_owned()),
+            aad_device_id: Some(AAD_ONBOARDED.to_owned()),
+            os_platform: Some("Windows11".to_owned()),
+            version: None,
+            onboarding_status: Some("Onboarded".to_owned()),
+            health_status: Some("Active".to_owned()),
+            last_seen: recent,
+        }],
+        machines_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let excl_settings = Settings {
+        max_days_since_last_seen: 7,
+        excluded_device_names: Some(vec!["SN-EXEMPT".to_owned()]),
+    };
+    let excluded_assessment = assess(&excluded_inputs, &excl_settings);
+    assert_eq!(excluded_assessment.outcome, Outcome::Failed);
+    let excl_by_id: BTreeMap<&str, Standing> = excluded_assessment
+        .computers
+        .iter()
+        .map(|item| (item.device_id.as_str(), item.standing))
+        .collect();
+    assert_eq!(excl_by_id["d1-excluded"], Standing::Excluded);
+    assert_eq!(excl_by_id["d2-unprotected"], Standing::Unmatched);
+
+    // Case B (ambiguous device protection): d1 matches [m1, m2] ambiguously via AAD_1.
+    // Sibling d2 with entra_device_id = None sharing m1's hostname must NOT steal m1 -> Failed
+    // (not InsufficientEvidence).
+    let ambiguous_inputs = Inputs {
+        observed_at,
+        roster: Some(recorded_roster(
+            vec![
+                roster_device(
+                    "d1-ambiguous",
+                    Some("shared.corp.example"),
+                    Some("SN-1"),
+                    Some(AAD_ONBOARDED),
+                    Platform::Windows,
+                ),
+                roster_device(
+                    "d2-sibling",
+                    Some("shared.corp.example"),
+                    None,
+                    None,
+                    Platform::Windows,
+                ),
+            ],
+            true,
+        )),
+        machines: vec![
+            Machine {
+                id: "m1-shared".to_owned(),
+                computer_dns_name: Some("shared.corp.example".to_owned()),
+                aad_device_id: Some(AAD_ONBOARDED.to_owned()),
+                os_platform: Some("Windows11".to_owned()),
+                version: None,
+                onboarding_status: Some("Onboarded".to_owned()),
+                health_status: Some("Active".to_owned()),
+                last_seen: recent,
+            },
+            Machine {
+                id: "m2-dup-aad".to_owned(),
+                computer_dns_name: Some("old.corp.example".to_owned()),
+                aad_device_id: Some(AAD_ONBOARDED.to_owned()),
+                os_platform: Some("Windows11".to_owned()),
+                version: None,
+                onboarding_status: Some("Onboarded".to_owned()),
+                health_status: Some("Active".to_owned()),
+                last_seen: recent,
+            },
+        ],
+        machines_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let confirmed_none = Settings {
+        max_days_since_last_seen: 7,
+        excluded_device_names: Some(Vec::new()),
+    };
+    let amb_assessment = assess(&ambiguous_inputs, &confirmed_none);
+    assert_eq!(amb_assessment.outcome, Outcome::Failed);
+    let amb_by_id: BTreeMap<&str, Standing> = amb_assessment
+        .computers
+        .iter()
+        .map(|item| (item.device_id.as_str(), item.standing))
+        .collect();
+    assert_eq!(amb_by_id["d1-ambiguous"], Standing::Ambiguous);
+    assert_eq!(amb_by_id["d2-sibling"], Standing::Unmatched);
+
+    // Case C (Platform::Other & non-computer protection): hostname-only siblings cannot steal
+    // machines whose Entra device ID belongs to an Other or iOS device on the roster.
+    let other_ios_inputs = Inputs {
+        observed_at,
+        roster: Some(recorded_roster(
+            vec![
+                roster_device(
+                    "d-other",
+                    Some("other.corp.example"),
+                    None,
+                    Some(AAD_ONBOARDED),
+                    Platform::Other,
+                ),
+                roster_device(
+                    "d-ios",
+                    Some("ios.corp.example"),
+                    None,
+                    Some(AAD_STALE),
+                    Platform::Ios,
+                ),
+                roster_device(
+                    "d-win-1",
+                    Some("other.corp.example"),
+                    None,
+                    None,
+                    Platform::Windows,
+                ),
+                roster_device(
+                    "d-win-2",
+                    Some("ios.corp.example"),
+                    None,
+                    None,
+                    Platform::Windows,
+                ),
+            ],
+            true,
+        )),
+        machines: vec![
+            Machine {
+                id: "m-other".to_owned(),
+                computer_dns_name: Some("other.corp.example".to_owned()),
+                aad_device_id: Some(AAD_ONBOARDED.to_owned()),
+                os_platform: Some("Windows11".to_owned()),
+                version: None,
+                onboarding_status: Some("Onboarded".to_owned()),
+                health_status: Some("Active".to_owned()),
+                last_seen: recent,
+            },
+            Machine {
+                id: "m-ios".to_owned(),
+                computer_dns_name: Some("ios.corp.example".to_owned()),
+                aad_device_id: Some(AAD_STALE.to_owned()),
+                os_platform: Some("iOS".to_owned()),
+                version: None,
+                onboarding_status: Some("Onboarded".to_owned()),
+                health_status: Some("Active".to_owned()),
+                last_seen: recent,
+            },
+        ],
+        machines_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let other_ios_assessment = assess(&other_ios_inputs, &confirmed_none);
+    assert_eq!(other_ios_assessment.outcome, Outcome::Failed);
+    let other_by_id: BTreeMap<&str, Standing> = other_ios_assessment
+        .computers
+        .iter()
+        .map(|item| (item.device_id.as_str(), item.standing))
+        .collect();
+    assert_eq!(other_by_id["d-win-1"], Standing::Unmatched);
+    assert_eq!(other_by_id["d-win-2"], Standing::Unmatched);
+
+    // Case D (positive preservation): a hostname-only computer (e.g. Jamf Pro) still matches a
+    // Defender machine whose aadDeviceId is NOT owned by any device on the roster.
+    let jamf_inputs = Inputs {
+        observed_at,
+        roster: Some(recorded_roster(
+            vec![roster_device(
+                "d-jamf",
+                Some("jamf-mac.corp.example"),
+                Some("SN-JAMF"),
+                None,
+                Platform::Macos,
+            )],
+            true,
+        )),
+        machines: vec![Machine {
+            id: "m-jamf".to_owned(),
+            computer_dns_name: Some("jamf-mac.corp.example".to_owned()),
+            aad_device_id: Some(AAD_ONBOARDED.to_owned()),
+            os_platform: Some("macOS".to_owned()),
+            version: None,
+            onboarding_status: Some("Onboarded".to_owned()),
+            health_status: Some("Active".to_owned()),
+            last_seen: recent,
+        }],
+        machines_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let jamf_assessment = assess(&jamf_inputs, &confirmed_none);
+    assert_eq!(jamf_assessment.outcome, Outcome::Passed);
+    assert_eq!(jamf_assessment.computers[0].standing, Standing::Onboarded);
+    assert_eq!(
+        jamf_assessment.computers[0].matched_by,
+        Some(MatchedBy::Hostname)
+    );
+}
+
+#[tokio::test]
+async fn next_link_rejects_fragments_different_port_userinfo_http_downgrade_and_blank_machine_id() {
+    // 1. HTTPS -> HTTP downgrade rejected by resolve_next_link.
+    let https_origin = Url::parse(API_ORIGIN).unwrap();
+    let mut seen = BTreeSet::from([format!("{API_ORIGIN}/api/machines?$top=10000")]);
+    assert_eq!(
+        resolve_next_link(
+            &https_origin,
+            &mut seen,
+            "http://api.security.microsoft.com/api/machines?$top=10000&$skiptoken=p2",
+        ),
+        None
+    );
+
+    // 2. Fragment loop on page 1 (`#1`) fails immediately on attempt 1 (hits == 1) with
+    //    PaginationGap rather than looping until deadline.
+    let fake = FakeDefender::start().await;
+    let frag_page1 = format!("{}#1", fake.link("/api/machines?$top=10000"));
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                MDE_ONBOARDED_AAD,
+                Some("win-aad-01.corp.example"),
+                Some(AAD_ONBOARDED),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            Some(frag_page1),
+        ))],
+    );
+    let (_dir, secret) = secret_file();
+    let config = secret_config(&fake, secret.clone());
+    let frag_run = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        frag_run.receipt.inputs.machines_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(fake.hits("/api/machines?$top=10000"), 1);
+
+    // 3. Fragment cycle across page 2 (`p2#1` -> `p2#2`) stops after fetching page 2 once.
+    let fake = FakeDefender::start().await;
+    let p2_path = "/api/machines?$top=10000&$skiptoken=frag-p2";
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                MDE_ONBOARDED_AAD,
+                Some("win-aad-01.corp.example"),
+                Some(AAD_ONBOARDED),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            Some(format!("{}#1", fake.link(p2_path))),
+        ))],
+    );
+    fake.set(
+        p2_path,
+        vec![Page::ok(machines_page(
+            vec![machine(
+                MDE_ONBOARDED_HOST,
+                Some("mac-host-02.corp.example"),
+                None,
+                "macOS",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            Some(format!("{}#2", fake.link(p2_path))),
+        ))],
+    );
+    let config = secret_config(&fake, secret.clone());
+    let frag_p2 = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        frag_p2.receipt.inputs.machines_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(fake.hits(p2_path), 1);
+
+    // 4. Same-host different-port and same-host userinfo next links are rejected as PaginationGap.
+    let fake = FakeDefender::start().await;
+    let host = fake.origin.host_str().unwrap();
+    let port = fake.origin.port().unwrap();
+    let other_port = if port == u16::MAX { port - 1 } else { port + 1 };
+    for bad_link in [
+        format!("http://{host}:{other_port}/api/machines?$top=10000&$skiptoken=2"),
+        format!("http://user@{host}:{port}/api/machines?$top=10000&$skiptoken=2"),
+        format!("http://user:pass@{host}:{port}/api/machines?$top=10000&$skiptoken=2"),
+    ] {
+        fake.set(
+            "/api/machines?$top=10000",
+            vec![Page::ok(machines_page(
+                vec![machine(
+                    MDE_ONBOARDED_AAD,
+                    Some("win-aad-01.corp.example"),
+                    Some(AAD_ONBOARDED),
+                    "Windows11",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
+                )],
+                Some(bad_link.clone()),
+            ))],
+        );
+        let config = secret_config(&fake, secret.clone());
+        let collected = observe(
+            &config,
+            Some(healthy_roster()),
+            &confirmed_no_exclusions_settings(),
+            deadline(),
+        )
+        .await;
+        assert_eq!(
+            collected.receipt.inputs.machines_error,
+            Some(SourceError::PaginationGap),
+            "{bad_link}"
+        );
+    }
+
+    // 5. Blank machine.id on page 1 -> InvalidResponse; blank machine.id on page 2 -> PaginationGap.
+    let fake = FakeDefender::start().await;
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                "   ",
+                Some("win-aad-01.corp.example"),
+                Some(AAD_ONBOARDED),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            None,
+        ))],
+    );
+    let config = secret_config(&fake, secret.clone());
+    let blank_p1 = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        blank_p1.receipt.inputs.machines_error,
+        Some(SourceError::InvalidResponse)
+    );
+    assert!(blank_p1.receipt.inputs.machines.is_empty());
+    assert_eq!(blank_p1.receipt.assessment.coverage, CoverageState::Unknown);
+    assert_eq!(
+        blank_p1.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    let fake = FakeDefender::start().await;
+    let blank_p2_path = "/api/machines?$top=10000&$skiptoken=blank-id";
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                MDE_ONBOARDED_AAD,
+                Some("win-aad-01.corp.example"),
+                Some(AAD_ONBOARDED),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            Some(fake.link(blank_p2_path)),
+        ))],
+    );
+    fake.set(
+        blank_p2_path,
+        vec![Page::ok(machines_page(
+            vec![machine(
+                "",
+                Some("mac-host-02.corp.example"),
+                None,
+                "macOS",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            None,
+        ))],
+    );
+    let config = secret_config(&fake, secret);
+    let blank_p2 = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        blank_p2.receipt.inputs.machines_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(blank_p2.receipt.inputs.machines.len(), 1);
+    assert_eq!(blank_p2.receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        blank_p2.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn http_200_empty_fails_unlike_404_onboarding_casing_blank_token_and_retry_after() {
+    let (_dir, secret) = secret_file();
+
+    // 1. HTTP 200 {"value": []} is a clean empty listing -> Failed against non-empty roster
+    //    (unlike HTTP 404 which stays InsufficientEvidence).
+    let fake = FakeDefender::start().await;
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(Vec::new(), None))],
+    );
+    let config = secret_config(&fake, secret.clone());
+    let empty_ok = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(empty_ok.receipt.inputs.machines_error, None);
+    assert_eq!(empty_ok.receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(
+        empty_ok.receipt.assessment.coverage,
+        CoverageState::Complete
+    );
+    assert_eq!(empty_ok.receipt.assessment.unmatched, 2);
+    assert_eq!(
+        verify_portable(&check_from(&empty_ok)).outcome,
+        ContractOutcome::Failed
+    );
+
+    // 2. onboardingStatus case folding, blank, None, and unrecognized values.
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
+    let recent = Some(observed_at - ChronoDuration::hours(1));
+    let confirmed_none = Settings {
+        max_days_since_last_seen: 7,
+        excluded_device_names: Some(Vec::new()),
+    };
+    for (status, expected_standing, expected_outcome) in [
+        (Some("onboarded"), Standing::Onboarded, Outcome::Passed),
+        (Some("  ONBOARDED  "), Standing::Onboarded, Outcome::Passed),
+        (
+            Some("canbeonboarded"),
+            Standing::NotOnboarded,
+            Outcome::Failed,
+        ),
+        (Some("unsupported"), Standing::NotOnboarded, Outcome::Failed),
+        (
+            Some(""),
+            Standing::OnboardingUnknown,
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            Some("   "),
+            Standing::OnboardingUnknown,
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            None,
+            Standing::OnboardingUnknown,
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            Some("Pending"),
+            Standing::OnboardingUnknown,
+            Outcome::InsufficientEvidence,
+        ),
+    ] {
+        let inputs = Inputs {
+            observed_at,
+            roster: Some(recorded_roster(
+                vec![roster_device(
+                    "d1",
+                    Some("pc.corp.example"),
+                    None,
+                    Some(AAD_ONBOARDED),
+                    Platform::Windows,
+                )],
+                true,
+            )),
+            machines: vec![Machine {
+                id: "m1".to_owned(),
+                computer_dns_name: Some("pc.corp.example".to_owned()),
+                aad_device_id: Some(AAD_ONBOARDED.to_owned()),
+                os_platform: Some("Windows11".to_owned()),
+                version: None,
+                onboarding_status: status.map(str::to_owned),
+                health_status: Some("Active".to_owned()),
+                last_seen: recent,
+            }],
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let assessment = assess(&inputs, &confirmed_none);
+        assert_eq!(
+            assessment.computers[0].standing, expected_standing,
+            "{status:?}"
+        );
+        assert_eq!(assessment.outcome, expected_outcome, "{status:?}");
+    }
+
+    // 3. Token endpoint returning 200 with blank access_token -> TokenUnavailable (Degraded).
+    let fake = FakeDefender::start().await;
+    fake.set_token_behavior(TokenBehavior::Sequence(vec![Page::ok(json!({
+        "token_type": "Bearer",
+        "expires_in": 3599,
+        "access_token": "   ",
+    }))]));
+    let blank_token = observe(
+        &secret_config(&fake, secret.clone()),
+        Some(healthy_roster()),
+        &default_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(blank_token.failure, Some(Failure::TokenUnavailable));
+    assert_eq!(blank_token.health.state, HealthState::Degraded);
+    assert_eq!(
+        blank_token.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+
+    // 4. Retry-After exceeding remaining deadline stops immediately on attempt 1 with RateLimited.
+    let fake = FakeDefender::start().await;
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("Retry-After", "3600")],
+    );
+    let short_deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let too_long = observe(
+        &secret_config(&fake, secret),
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        short_deadline,
+    )
+    .await;
+    assert_eq!(fake.hits("/api/machines?$top=10000"), 1);
+    assert_eq!(
+        too_long.receipt.inputs.machines_error,
+        Some(SourceError::RateLimited)
+    );
+    assert_eq!(
+        too_long.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[test]
+fn zero_in_scope_complete_rosters_verify_portably() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
+    let cases = [
+        (
+            "empty roster",
+            Vec::new(),
+            confirmed_no_exclusions_settings(),
+        ),
+        (
+            "mobile only",
+            vec![roster_device(
+                DEV_PHONE,
+                Some("iphone-08"),
+                Some("SN-PHONE"),
+                None,
+                Platform::Ios,
+            )],
+            confirmed_no_exclusions_settings(),
+        ),
+        (
+            "all excluded",
+            vec![
+                roster_device(
+                    "d1",
+                    Some("kiosk-1.corp.example"),
+                    Some("SN-1"),
+                    None,
+                    Platform::Windows,
+                ),
+                roster_device(
+                    "d2",
+                    Some("kiosk-2.corp.example"),
+                    Some("SN-2"),
+                    None,
+                    Platform::Macos,
+                ),
+            ],
+            settings_with(None, Some(&["kiosk-1.corp.example", "SN-2"])),
+        ),
+    ];
+
+    for (label, devices, test_settings) in cases {
+        let inputs = Inputs {
+            observed_at,
+            roster: Some(recorded_roster(devices, true)),
+            machines: Vec::new(),
+            machines_error: None,
+            missing_permissions: Vec::new(),
+        };
+        let settings = Settings::from_test_settings(&test_settings).unwrap();
+        let assessment = assess(&inputs, &settings);
+        assert_eq!(assessment.in_scope, 0, "{label}");
+        assert_eq!(assessment.outcome, Outcome::InsufficientEvidence, "{label}");
+        assert_eq!(assessment.coverage, CoverageState::Complete, "{label}");
+        let check = rules::result(
+            WORKSPACE,
+            TENANT_ID,
+            &inputs,
+            &assessment,
+            &test_settings,
+            observed_at,
+        );
+        assert_eq!(
+            verify_portable(&check).outcome,
+            ContractOutcome::InsufficientEvidence,
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn receipt_replay_detects_settings_regression_from_decided_to_undecided() {
+    let observed_at = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
+
+    // 1. Failing run with State::None -> clearing exclusions to State::Unset makes replay
+    //    InsufficientEvidence.
+    let failing_inputs = Inputs {
+        observed_at,
+        roster: Some(recorded_roster(
+            vec![roster_device(
+                "d1",
+                Some("kiosk.corp.example"),
+                Some("SN-1"),
+                None,
+                Platform::Windows,
+            )],
+            true,
+        )),
+        machines: Vec::new(),
+        machines_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let receipt = Receipt::new(
+        failing_inputs,
+        Settings {
+            max_days_since_last_seen: 7,
+            excluded_device_names: Some(Vec::new()),
+        },
+    );
+    assert_eq!(receipt.assessment.outcome, Outcome::Failed);
+    let unset = Settings::from_test_settings(&default_settings()).unwrap();
+    assert_eq!(
+        receipt.replay(&unset).outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. Passing run with max_days = 30 and State::Unset (10-day-old excludable machine) ->
+    //    tightening max_days to 7 with State::Unset makes replay InsufficientEvidence.
+    let stale_after_tighten = Inputs {
+        observed_at,
+        roster: Some(recorded_roster(
+            vec![roster_device(
+                "d1",
+                Some("laptop.corp.example"),
+                Some("SN-1"),
+                Some(AAD_ONBOARDED),
+                Platform::Windows,
+            )],
+            true,
+        )),
+        machines: vec![Machine {
+            id: "m1".to_owned(),
+            computer_dns_name: Some("laptop.corp.example".to_owned()),
+            aad_device_id: Some(AAD_ONBOARDED.to_owned()),
+            os_platform: Some("Windows11".to_owned()),
+            version: None,
+            onboarding_status: Some("Onboarded".to_owned()),
+            health_status: Some("Active".to_owned()),
+            last_seen: Some(observed_at - ChronoDuration::days(10)),
+        }],
+        machines_error: None,
+        missing_permissions: Vec::new(),
+    };
+    let wide_receipt = Receipt::new(
+        stale_after_tighten,
+        Settings {
+            max_days_since_last_seen: 30,
+            excluded_device_names: None,
+        },
+    );
+    assert_eq!(wide_receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(
+        wide_receipt.replay(&unset).outcome,
+        Outcome::InsufficientEvidence
+    );
 }

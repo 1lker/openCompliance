@@ -17,20 +17,24 @@ use tower::ServiceExt;
 use super::{
     Config, FixtureCredentials, RunError, claim_due, deadline,
     rules::{
-        DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL, MACHINE_READ_ALL_PERMISSION,
-        Outcome, RULE, Receipt,
+        DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL, EXCLUDED_DEVICE_NAMES,
+        MACHINE_READ_ALL_PERMISSION, MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt,
     },
     run_scheduled,
     test_support::{
-        ACCESS_TOKEN_PREFIX, CLIENT_ID, CLIENT_SECRET, FakeDefender, Page, TENANT_ID,
-        TokenBehavior, healthy_roster, rsa_certificate_file, secret_file,
+        AAD_ONBOARDED, ACCESS_TOKEN_PREFIX, CLIENT_ID, CLIENT_SECRET, FakeDefender,
+        MDE_ONBOARDED_AAD, MDE_ONBOARDED_HOST, Page, TENANT_ID, TokenBehavior, healthy_roster,
+        machine, machines_page, rsa_certificate_file, secret_file,
     },
 };
 use crate::{
     access::{self, Role},
     connector_contract::{Provider, portable},
     control_register::starter_controls::library,
-    rippling::{self, test_support::{FakeRippling, Page as RipplingPage}},
+    rippling::{
+        self,
+        test_support::{FakeRippling, Page as RipplingPage},
+    },
     test_catalog::{
         replay_judges, replayable_rules,
         tests::{app, get, post, sign_in},
@@ -57,6 +61,27 @@ async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+async fn put(deployment: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = deployment
+        .clone()
+        .oneshot(
+            Request::put(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ROUTER_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 async fn export_check(
@@ -241,8 +266,12 @@ async fn end_to_end_device_roster_to_defender_passes_replays_covers_and_pins_to_
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
-    let (status, before_adopt) =
-        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    let (status, before_adopt) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{before_adopt}");
     assert_eq!(
         before_adopt["starterControls"][0]["entryId"],
@@ -308,13 +337,19 @@ async fn end_to_end_device_roster_to_defender_passes_replays_covers_and_pins_to_
     assert_eq!(connection["tenantId"], TENANT_ID);
     assert_eq!(connection["credentialSource"], "client_secret");
     assert_eq!(connection["health"], "verified");
-    assert_eq!(connection["permissions"][0]["permission"], MACHINE_READ_ALL_PERMISSION);
+    assert_eq!(
+        connection["permissions"][0]["permission"],
+        MACHINE_READ_ALL_PERMISSION
+    );
     assert_eq!(connection["permissions"][0]["granted"], true);
     assert_eq!(connection["latestRun"]["outcome"], "passed");
     assert_eq!(connection["latestRun"]["trigger"], "manual");
     assert_eq!(connection["latestRun"]["assessment"]["inScope"], 2);
     assert_eq!(connection["latestRun"]["assessment"]["onboarded"], 2);
-    assert_eq!(connection["latestRun"]["assessment"]["rosterSource"], "Rippling");
+    assert_eq!(
+        connection["latestRun"]["assessment"]["rosterSource"],
+        "Rippling"
+    );
     let check_id = connection["latestRun"]["checkId"]
         .as_str()
         .unwrap()
@@ -375,8 +410,12 @@ async fn end_to_end_device_roster_to_defender_passes_replays_covers_and_pins_to_
     assert_eq!(status, StatusCode::CREATED, "{link}");
     assert_eq!(link["link"]["result"], "passed");
 
-    let (_, after_pin) =
-        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    let (_, after_pin) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
     assert_eq!(after_pin["controls"][0]["controlId"], control_id.as_str());
     assert_eq!(after_pin["controls"][0]["checkId"], check_id.as_str());
 
@@ -458,7 +497,10 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
     .await;
     assert_eq!(run1["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(run1["health"], "verified");
-    assert_eq!(defender_coverage_test(&deployment, &operator).await["covers"], false);
+    assert_eq!(
+        defender_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
     let (bytes, digest) = export_check(
         &deployment,
         &operator,
@@ -472,6 +514,11 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
             .outcome
             .as_str(),
         "insufficient_evidence"
+    );
+    let run1_text = String::from_utf8(bytes).unwrap();
+    assert!(
+        run1_text.to_ascii_lowercase().contains("device roster"),
+        "{run1_text}"
     );
 
     // Run 2: real Rippling run (serial-only device) -> NoMatchKey -> insufficient_evidence.
@@ -507,7 +554,10 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
         "no_match_key"
     );
     assert_eq!(run2["health"], "verified");
-    assert_eq!(defender_coverage_test(&deployment, &operator).await["covers"], false);
+    assert_eq!(
+        defender_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
 
     // Run 3: failed Rippling /devices/ -> incomplete roster -> insufficient_evidence.
     fake_rippling.set(
@@ -541,6 +591,26 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
     .await;
     assert_eq!(run3["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(run3["health"], "verified");
+    let (bytes, digest) = export_check(
+        &deployment,
+        &operator,
+        &workspace,
+        run3["latestRun"]["checkId"].as_str().unwrap(),
+    )
+    .await;
+    assert_eq!(
+        portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
+            .unwrap()
+            .outcome
+            .as_str(),
+        "insufficient_evidence"
+    );
+    let run3_text = String::from_utf8(bytes).unwrap();
+    assert!(run3_text.contains("Rippling"), "{run3_text}");
+    assert!(
+        run3_text.to_ascii_lowercase().contains("incomplete"),
+        "{run3_text}"
+    );
 
     // Seed complete healthy roster, then exercise every Defender API/auth failure mode.
     let mut conn = pool.acquire().await.unwrap();
@@ -572,7 +642,10 @@ async fn rippling_serial_only_roster_missing_incomplete_404_permission_and_429_a
     .await;
     assert_eq!(run4["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(run4["health"], "degraded");
-    assert_eq!(defender_coverage_test(&deployment, &operator).await["covers"], false);
+    assert_eq!(
+        defender_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
     let (bytes, digest) = export_check(
         &deployment,
         &operator,
@@ -945,6 +1018,24 @@ async fn permissions_cross_workspace_disconnect_cert_and_secret_auth_and_redacti
         cert_path.display().to_string()
     );
 
+    // Invalid schedule intervals outside 1..=168 are refused with 400.
+    for hours in [0, 169] {
+        let (status, err) = post(
+            &deployment,
+            "/api/connectors/microsoft-defender-endpoint/schedule",
+            &priya,
+            json!({
+                "workspaceId": owner,
+                "memberId": "priya",
+                "intervalHours": hours,
+                "enabled": true,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{hours}");
+        assert_eq!(err["error"], "invalid_schedule_interval", "{hours}");
+    }
+
     let (status, scheduled) = post(
         &deployment,
         "/api/connectors/microsoft-defender-endpoint/schedule",
@@ -1187,11 +1278,143 @@ async fn permissions_cross_workspace_disconnect_cert_and_secret_auth_and_redacti
     let mut secret_sentinels = fake_secret.observed_secrets();
     secret_sentinels.push(CLIENT_SECRET.to_owned());
     secret_sentinels.push(ACCESS_TOKEN_PREFIX.to_owned());
-    let mut secret_haystacks = vec![
-        after_secret_pass.to_string(),
-        after_expired.to_string(),
-    ];
+    let mut secret_haystacks = vec![after_secret_pass.to_string(), after_expired.to_string()];
     secret_haystacks.extend(secret_receipts.into_iter().map(|value| value.to_string()));
     secret_haystacks.extend(secret_records.into_iter().map(|value| value.to_string()));
     assert_no_secrets_leaked(&secret_haystacks, &secret_sentinels);
+}
+
+/// Connector coverage re-evaluates the latest Defender run under current settings: tightening
+/// `max_days_since_last_seen` so a covered computer becomes stale while `excluded_device_names`
+/// is unset flips coverage to false; confirming no exclusions decides the run (covers true), and
+/// clearing exclusions back to unset flips coverage to false again.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn connector_coverage_re_evaluates_latest_defender_run_under_current_settings() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeDefender::start().await;
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![
+                machine(
+                    MDE_ONBOARDED_AAD,
+                    Some("win-aad-01.corp.example"),
+                    Some(AAD_ONBOARDED),
+                    "Windows11",
+                    "Onboarded",
+                    "Active",
+                    Some(1),
+                ),
+                machine(
+                    MDE_ONBOARDED_HOST,
+                    Some("mac-host-02.corp.example"),
+                    None,
+                    "macOS",
+                    "Onboarded",
+                    "Active",
+                    Some(4),
+                ),
+            ],
+            None,
+        ))],
+    );
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(
+        &workspace,
+        TENANT_ID,
+        CLIENT_ID,
+        fake.origin.clone(),
+        fake.origin.clone(),
+        FixtureCredentials::ClientSecret(secret_path),
+    );
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    device_roster::record(
+        &mut conn,
+        &workspace,
+        Provider::Rippling,
+        &healthy_roster().roster,
+    )
+    .await
+    .unwrap();
+
+    // Run 1: both computers onboarded within the 7-day default window -> Passed -> covers true.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint/runs",
+        &operator,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_defender_runs(&pool, &workspace, 1).await;
+    let (_, run1) = get(
+        &deployment,
+        "/api/connectors/microsoft-defender-endpoint",
+        &operator,
+    )
+    .await;
+    assert_eq!(run1["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        defender_coverage_test(&deployment, &operator).await["covers"],
+        true
+    );
+
+    let days_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, MAX_DAYS_SINCE_LAST_SEEN.key
+    );
+    let excluded_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, EXCLUDED_DEVICE_NAMES.key
+    );
+
+    // Tightening max_days_since_last_seen to 2 days makes 4-day-old mac-host-02 stale while
+    // excluded_device_names is unset -> replayed outcome is InsufficientEvidence -> covers false.
+    let (status, _) = put(
+        &deployment,
+        &days_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 2}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        defender_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
+
+    // Confirming excluded_device_names as none decides the run as Failed -> covers true.
+    let (status, _) = put(
+        &deployment,
+        &excluded_path,
+        &operator,
+        json!({"state": "none"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        defender_coverage_test(&deployment, &operator).await["covers"],
+        true
+    );
+
+    // Clearing excluded_device_names back to unset flips coverage to false again.
+    let (status, _) = put(
+        &deployment,
+        &excluded_path,
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        defender_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
 }

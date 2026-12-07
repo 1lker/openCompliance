@@ -152,6 +152,30 @@ fn classify_forbidden(bytes: &[u8]) -> SourceError {
     }
 }
 
+/// Validates and normalizes an OData `@odata.nextLink` against `api_origin` and the set of
+/// already-visited page URLs. Strips any `#fragment` before cycle detection so `#1`/`#2`
+/// fragments cannot bypass loop rejection, and rejects cross-origin, different-port, HTTP
+/// downgrade, relative, or userinfo-bearing URLs.
+pub(crate) fn resolve_next_link(
+    api_origin: &Url,
+    seen: &mut BTreeSet<String>,
+    raw: &str,
+) -> Option<Url> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut next_url = Url::parse(trimmed).ok()?;
+    if next_url.origin() != api_origin.origin()
+        || !next_url.username().is_empty()
+        || next_url.password().is_some()
+    {
+        return None;
+    }
+    next_url.set_fragment(None);
+    seen.insert(next_url.to_string()).then_some(next_url)
+}
+
 /// Client for Microsoft Entra token acquisition and Microsoft Defender for Endpoint reads.
 pub struct DefenderClient {
     client: Client,
@@ -292,6 +316,16 @@ impl DefenderClient {
             let error = match self.fetch(&url, token, first, deadline).await {
                 Ok(bytes) => match serde_json::from_slice::<MachinesPage>(&bytes) {
                     Ok(page) => {
+                        if page.value.iter().any(|raw| raw.id.trim().is_empty()) {
+                            return Listing {
+                                items,
+                                error: Some(if first {
+                                    SourceError::InvalidResponse
+                                } else {
+                                    SourceError::PaginationGap
+                                }),
+                            };
+                        }
                         items.extend(page.value.into_iter().map(|raw| Machine {
                             id: raw.id,
                             computer_dns_name: raw.computer_dns_name,
@@ -307,21 +341,14 @@ impl DefenderClient {
                                 return Listing { items, error: None };
                             }
                             Some(serde_json::Value::String(next)) => {
-                                let trimmed = next.trim();
-                                match Url::parse(trimmed) {
-                                    Ok(next_url)
-                                        if !trimmed.is_empty()
-                                            && next_url.origin() == self.api_origin.origin()
-                                            && next_url.username().is_empty()
-                                            && next_url.password().is_none()
-                                            && seen.insert(next_url.to_string()) =>
-                                    {
-                                        url = next_url;
-                                        page_index += 1;
-                                        continue;
-                                    }
-                                    _ => SourceError::PaginationGap,
+                                if let Some(next_url) =
+                                    resolve_next_link(&self.api_origin, &mut seen, &next)
+                                {
+                                    url = next_url;
+                                    page_index += 1;
+                                    continue;
                                 }
+                                SourceError::PaginationGap
                             }
                             Some(_) => SourceError::PaginationGap,
                         }

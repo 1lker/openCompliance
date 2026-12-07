@@ -48,8 +48,13 @@ async fn run_fixture(
     settings: &Settings,
 ) -> super::Collected {
     let (_dir, file) = secret_file();
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), CLIENT_ID, file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        file,
+        FAST_BACKOFF,
+    );
     observe(&config, roster, settings, super::deadline()).await
 }
 
@@ -187,11 +192,7 @@ fn last_seen_boundary_and_forward_clock_skew_are_accepted() {
         roster: Some(roster),
         hosts: vec![
             make_host("aid-exact", "SN-EXACT", observed - ChronoDuration::days(7)),
-            make_host(
-                "aid-skew",
-                "SN-SKEW",
-                observed + ChronoDuration::minutes(2),
-            ),
+            make_host("aid-skew", "SN-SKEW", observed + ChronoDuration::minutes(2)),
         ],
         hosts_error: None,
         missing_scopes: Vec::new(),
@@ -203,8 +204,7 @@ fn last_seen_boundary_and_forward_clock_skew_are_accepted() {
 
     // One second past the 7-day window fails as stale.
     let mut past = inputs;
-    past.hosts[0].last_seen =
-        Some(observed - ChronoDuration::days(7) - ChronoDuration::seconds(1));
+    past.hosts[0].last_seen = Some(observed - ChronoDuration::days(7) - ChronoDuration::seconds(1));
     let stale_assessment = assess(&past, &settings);
     assert_eq!(stale_assessment.outcome, Outcome::Failed);
     assert_eq!(stale_assessment.stale, 1);
@@ -241,7 +241,10 @@ async fn northwind_mixed_fleet_gives_stated_standings_and_unmatched_lists_on_bot
     assert_eq!(receipt.assessment.excluded, 1);
     assert_eq!(receipt.assessment.unmatched_computers, [UNMATCHED]);
     assert_eq!(receipt.assessment.unmatched_hosts.len(), 1);
-    assert_eq!(receipt.assessment.unmatched_hosts[0].device_id, "aid-extra-99");
+    assert_eq!(
+        receipt.assessment.unmatched_hosts[0].device_id,
+        "aid-extra-99"
+    );
 }
 
 #[tokio::test]
@@ -277,7 +280,10 @@ async fn unmatched_computer_and_empty_falcon_tenant_fail() {
     let collected = run_fixture(&fake, Some(roster.clone()), &settings).await;
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Failed);
     assert_eq!(collected.receipt.assessment.unmatched, 1);
-    assert_eq!(collected.receipt.assessment.unmatched_computers, [UNMATCHED]);
+    assert_eq!(
+        collected.receipt.assessment.unmatched_computers,
+        [UNMATCHED]
+    );
 
     // Clean empty tenant (`total: Some(0)`, `resources: []`) with in-scope computers -> Failed.
     let empty_fake = FakeFalcon::start().await;
@@ -317,8 +323,18 @@ async fn stale_host_alone_fails() {
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
             vec![
-                host("aid-1", Some("SN-1"), None, Some(now - ChronoDuration::hours(1))),
-                host("aid-2", Some("SN-2"), None, Some(now - ChronoDuration::days(15))),
+                host(
+                    "aid-1",
+                    Some("SN-1"),
+                    None,
+                    Some(now - ChronoDuration::hours(1)),
+                ),
+                host(
+                    "aid-2",
+                    Some("SN-2"),
+                    None,
+                    Some(now - ChronoDuration::days(15)),
+                ),
             ],
             None,
             None,
@@ -400,10 +416,12 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
         &over_collected.settings,
         over_collected.started_at,
     );
-    assert!(over_check
-        .observations()
-        .iter()
-        .any(|obs| obs.key == "computers-without-serial-limit"));
+    assert!(
+        over_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "computers-without-serial-limit")
+    );
     verify_portable(&cfg, &over_collected);
 
     // Invalid range min > 0 fails closed as InsufficientEvidence (both when without_serial == 1
@@ -423,10 +441,12 @@ async fn missing_serial_limit_unset_over_limit_min_gt_zero_and_hostname_fallback
         &bad_min_1.settings,
         bad_min_1.started_at,
     );
-    assert!(bad_min_check
-        .observations()
-        .iter()
-        .any(|obs| obs.detail.contains("min = 0")));
+    assert!(
+        bad_min_check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("min = 0"))
+    );
     verify_portable(&cfg, &bad_min_1);
 
     let all_have_serial = complete_roster(
@@ -563,7 +583,12 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
-                vec![roster_device("d1", Some("SN-DUP"), Some("h1"), Platform::Macos)],
+                vec![roster_device(
+                    "d1",
+                    Some("SN-DUP"),
+                    Some("h1"),
+                    Platform::Macos,
+                )],
             )),
             hosts: vec![
                 make_host("aid-a", Some("SN-DUP"), Some("h1")),
@@ -584,7 +609,12 @@ fn ambiguous_serial_hostname_and_cross_computer_collisions_stay_undecided() {
             roster: Some(complete_roster(
                 Provider::Rippling,
                 now,
-                vec![roster_device("d1", None, Some("shared.example"), Platform::Linux)],
+                vec![roster_device(
+                    "d1",
+                    None,
+                    Some("shared.example"),
+                    Platform::Linux,
+                )],
             )),
             hosts: vec![
                 make_host("aid-a", None, Some("shared.example")),
@@ -766,7 +796,12 @@ fn excluded_serial_numbers_unset_invariance_none_and_operator_list() {
         roster: Some(complete_roster(
             Provider::Rippling,
             now,
-            vec![roster_device("c-nosn", None, Some("ghost.example"), Platform::Linux)],
+            vec![roster_device(
+                "c-nosn",
+                None,
+                Some("ghost.example"),
+                Platform::Linux,
+            )],
         )),
         hosts: Vec::new(),
         hosts_error: None,
@@ -834,8 +869,13 @@ async fn missing_and_incomplete_device_rosters_are_insufficient_with_verified_fa
     let fake = FakeFalcon::start().await;
     fake.serve_all_covered(now);
     let (_dir, file) = secret_file();
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), CLIENT_ID, file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        file,
+        FAST_BACKOFF,
+    );
     let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
 
     // 1. Missing device roster (`None`).
@@ -882,10 +922,12 @@ async fn missing_and_incomplete_device_rosters_are_insufficient_with_verified_fa
         &incomplete.settings,
         incomplete.started_at,
     );
-    assert!(check
-        .observations()
-        .iter()
-        .any(|obs| obs.detail.contains("Rippling") && obs.detail.contains("incomplete")));
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("Rippling") && obs.detail.contains("incomplete"))
+    );
     verify_portable(&config, &incomplete);
 }
 
@@ -895,8 +937,13 @@ async fn missing_hosts_read_scope_names_hosts_read_and_degrades_health() {
     let fake = FakeFalcon::start().await;
     fake.deny_hosts_scope();
     let (_dir, file) = secret_file();
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), CLIENT_ID, file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        file,
+        FAST_BACKOFF,
+    );
     let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
 
     let collected = observe(
@@ -934,10 +981,12 @@ async fn missing_hosts_read_scope_names_hosts_read_and_degrades_health() {
         &collected.settings,
         collected.started_at,
     );
-    assert!(check
-        .observations()
-        .iter()
-        .any(|obs| obs.detail.contains(HOSTS_SCOPE)));
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(HOSTS_SCOPE))
+    );
     verify_portable(&config, &collected);
 
     // Token endpoint returning 403 mentioning scope also maps to ScopeDenied naming Hosts: READ.
@@ -1013,7 +1062,13 @@ async fn expired_client_and_unreadable_secret_revoke_health_with_reason_none() {
         CLIENT_ID,
         dir.path().join("does-not-exist"),
     );
-    let collected = observe(&config, Some(northwind_roster(now)), &settings, super::deadline()).await;
+    let collected = observe(
+        &config,
+        Some(northwind_roster(now)),
+        &settings,
+        super::deadline(),
+    )
+    .await;
     assert_eq!(collected.failure, Some(Failure::SecretUnreadable));
     assert_eq!(collected.health.state, HealthState::Revoked);
     assert_eq!(collected.health.reason, None);
@@ -1212,7 +1267,12 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
         vec![Page::ok(hosts_page(
             vec![
                 // Stale on page 1, refreshed on page 3 -> last occurrence wins.
-                host("aid-1", Some("SN-1"), None, Some(now - ChronoDuration::days(30))),
+                host(
+                    "aid-1",
+                    Some("SN-1"),
+                    None,
+                    Some(now - ChronoDuration::days(30)),
+                ),
             ],
             Some(json!("cursor-page-2")),
             Some(json!("ignored-offset")),
@@ -1223,7 +1283,12 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
     fake.set(
         "/devices/combined/devices/v1?limit=10000&offset=cursor-page-2",
         vec![Page::ok(hosts_page(
-            vec![host("aid-2", Some("SN-2"), None, Some(now - ChronoDuration::hours(1)))],
+            vec![host(
+                "aid-2",
+                Some("SN-2"),
+                None,
+                Some(now - ChronoDuration::hours(1)),
+            )],
             None,
             Some(json!("cursor-page-3")),
             Some(3),
@@ -1234,8 +1299,18 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
         "/devices/combined/devices/v1?limit=10000&offset=cursor-page-3",
         vec![Page::ok(hosts_page(
             vec![
-                host("aid-1", Some("SN-1"), None, Some(now - ChronoDuration::hours(1))),
-                host("aid-3", Some("SN-3"), None, Some(now - ChronoDuration::hours(1))),
+                host(
+                    "aid-1",
+                    Some("SN-1"),
+                    None,
+                    Some(now - ChronoDuration::hours(1)),
+                ),
+                host(
+                    "aid-3",
+                    Some("SN-3"),
+                    None,
+                    Some(now - ChronoDuration::hours(1)),
+                ),
             ],
             None,
             None,
@@ -1253,7 +1328,12 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
     int_fake.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
-            vec![host("aid-1", Some("SN-1"), None, Some(now - ChronoDuration::hours(1)))],
+            vec![host(
+                "aid-1",
+                Some("SN-1"),
+                None,
+                Some(now - ChronoDuration::hours(1)),
+            )],
             None,
             Some(json!(1)),
             Some(3),
@@ -1264,8 +1344,18 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
         "/devices/combined/devices/v1?limit=10000&offset=1",
         vec![Page::ok(hosts_page(
             vec![
-                host("aid-2", Some("SN-2"), None, Some(now - ChronoDuration::hours(1))),
-                host("aid-3", Some("SN-3"), None, Some(now - ChronoDuration::hours(1))),
+                host(
+                    "aid-2",
+                    Some("SN-2"),
+                    None,
+                    Some(now - ChronoDuration::hours(1)),
+                ),
+                host(
+                    "aid-3",
+                    Some("SN-3"),
+                    None,
+                    Some(now - ChronoDuration::hours(1)),
+                ),
             ],
             None,
             None,
@@ -1282,7 +1372,12 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
     broken_p2.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
-            vec![host("aid-1", Some("SN-1"), None, Some(now - ChronoDuration::hours(1)))],
+            vec![host(
+                "aid-1",
+                Some("SN-1"),
+                None,
+                Some(now - ChronoDuration::hours(1)),
+            )],
             Some(json!("p2")),
             None,
             Some(3),
@@ -1299,7 +1394,10 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
         Some(SourceError::PaginationGap)
     );
     assert_eq!(collected.receipt.inputs.hosts.len(), 1);
-    assert_eq!(collected.receipt.assessment.coverage, CoverageState::Partial);
+    assert_eq!(
+        collected.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
     assert_eq!(
         collected.receipt.assessment.coverage_reasons,
         [CoverageReason::PaginationGap]
@@ -1316,7 +1414,12 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
     loop_fake.set(
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
-            vec![host("aid-1", Some("SN-1"), None, Some(now - ChronoDuration::hours(1)))],
+            vec![host(
+                "aid-1",
+                Some("SN-1"),
+                None,
+                Some(now - ChronoDuration::hours(1)),
+            )],
             Some(json!("loop-token")),
             None,
             Some(3),
@@ -1326,7 +1429,12 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
     loop_fake.set(
         "/devices/combined/devices/v1?limit=10000&offset=loop-token",
         vec![Page::ok(hosts_page(
-            vec![host("aid-2", Some("SN-2"), None, Some(now - ChronoDuration::hours(1)))],
+            vec![host(
+                "aid-2",
+                Some("SN-2"),
+                None,
+                Some(now - ChronoDuration::hours(1)),
+            )],
             Some(json!("loop-token")),
             None,
             Some(3),
@@ -1353,8 +1461,18 @@ async fn multipage_cursor_paging_string_and_integer_offsets_dedup_loops_and_trun
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
             vec![
-                host("aid-1", Some("SN-1"), None, Some(now - ChronoDuration::hours(1))),
-                host("aid-2", Some("SN-2"), None, Some(now - ChronoDuration::hours(1))),
+                host(
+                    "aid-1",
+                    Some("SN-1"),
+                    None,
+                    Some(now - ChronoDuration::hours(1)),
+                ),
+                host(
+                    "aid-2",
+                    Some("SN-2"),
+                    None,
+                    Some(now - ChronoDuration::hours(1)),
+                ),
             ],
             None,
             None,
@@ -1560,7 +1678,13 @@ async fn offline_receipt_replay_and_portable_verify_judged_across_outcomes_and_t
         file,
         FAST_BACKOFF,
     );
-    let collected = observe(&config, Some(northwind_roster(now)), &all_set, super::deadline()).await;
+    let collected = observe(
+        &config,
+        Some(northwind_roster(now)),
+        &all_set,
+        super::deadline(),
+    )
+    .await;
     let (bundle, _) = verify_portable(&config, &collected);
     let base_record = bundle.record;
 
@@ -1817,11 +1941,22 @@ async fn no_client_secret_token_or_secret_path_reaches_logs_debug_receipt_or_rec
     fake.serve_all_covered(now);
     let (_dir, file) = secret_file();
     let file_path = file.display().to_string();
-    let config =
-        Config::fixture_with_backoff(WORKSPACE, fake.origin.clone(), CLIENT_ID, file, FAST_BACKOFF);
+    let config = Config::fixture_with_backoff(
+        WORKSPACE,
+        fake.origin.clone(),
+        CLIENT_ID,
+        file,
+        FAST_BACKOFF,
+    );
     let settings = settings_with(Some(7), Some((0, 1)), Some(vec!["SN-LOANER-05"]));
 
-    let collected = observe(&config, Some(northwind_roster(now)), &settings, super::deadline()).await;
+    let collected = observe(
+        &config,
+        Some(northwind_roster(now)),
+        &settings,
+        super::deadline(),
+    )
+    .await;
     let secret = ClientSecret::new(CLIENT_SECRET).unwrap();
     let token = super::client::Falcon::new(fake.origin.clone())
         .unwrap()
@@ -1923,7 +2058,10 @@ fn deployment_config_validates_official_cloud_origins_and_security_boundaries() 
         assert_eq!(cfg.workspace(), "northwind");
         assert_eq!(cfg.base_url(), expected_base);
         assert_eq!(cfg.cloud_label(), expected_label);
-        assert_eq!(cfg.target_name(), format!("CrowdStrike Falcon ({expected_label})"));
+        assert_eq!(
+            cfg.target_name(),
+            format!("CrowdStrike Falcon ({expected_label})")
+        );
         assert!(!format!("{cfg:?}").contains("/run/secrets"));
     }
 
@@ -1988,4 +2126,350 @@ fn deployment_config_validates_official_cloud_origins_and_security_boundaries() 
     assert!(EXCLUDED_SERIAL_NUMBERS.accepts(&SettingValue::Names {
         names: vec!["SN-1".to_owned()],
     }));
+}
+
+fn verify_inputs_portable(inputs: Inputs, settings: &Settings) -> Receipt {
+    let observed_at = inputs.observed_at;
+    let receipt = Receipt::new(inputs, settings);
+    let check = rules::result(
+        WORKSPACE,
+        "https://api.crowdstrike.com",
+        "CrowdStrike Falcon (us-1)",
+        &receipt.inputs,
+        &receipt.assessment,
+        settings,
+        observed_at,
+    );
+    assert!(portable::fits(WORKSPACE, &check));
+    let bundle = portable::export(WORKSPACE, &check).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    let expected = digest(&bytes);
+    let verified =
+        portable::verify_judged(bytes.as_slice(), &expected, [rules::RULE], &[rules::JUDGE])
+            .unwrap();
+    assert_eq!(verified.outcome, check.outcome());
+    receipt
+}
+
+#[test]
+fn hostname_fallback_never_steals_host_from_excluded_ambiguous_or_other_roster_device() {
+    let observed = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
+    let recent = observed - ChronoDuration::hours(1);
+    let make_host = |id: &str, serial: Option<&str>, hostname: Option<&str>| rules::Host {
+        device_id: id.to_owned(),
+        serial_number: serial.map(str::to_owned),
+        hostname: hostname.map(str::to_owned),
+        platform_name: Some("Mac".to_owned()),
+        os_version: None,
+        agent_version: Some("7.18.0".to_owned()),
+        last_seen: Some(recent),
+        status: Some("normal".to_owned()),
+        reduced_functionality_mode: Some("no".to_owned()),
+    };
+
+    // Case A: excluded computer's Falcon host cannot be stolen by a serial-less sibling sharing
+    // the same hostname -> Failed (not Passed).
+    let excluded_roster = complete_roster(
+        Provider::Rippling,
+        observed,
+        vec![
+            roster_device("d1", Some("SN-EX"), Some("k.example"), Platform::Macos),
+            roster_device("d2", None, Some("k.example"), Platform::Macos),
+        ],
+    );
+    let excluded_inputs = Inputs {
+        observed_at: observed,
+        roster: Some(excluded_roster),
+        hosts: vec![make_host("aid-1", Some("SN-EX"), Some("k.example"))],
+        hosts_error: None,
+        missing_scopes: Vec::new(),
+    };
+    let excluded_settings = settings_with(Some(7), Some((0, 1)), Some(vec!["SN-EX"]));
+    let excluded_receipt = Receipt::new(excluded_inputs, &excluded_settings);
+    let excluded_map = standings_by_id(&excluded_receipt);
+    assert_eq!(excluded_map["d1"], Standing::Excluded);
+    assert_eq!(excluded_map["d2"], Standing::Unmatched);
+    assert_eq!(excluded_receipt.assessment.outcome, Outcome::Failed);
+
+    // Case B: ambiguous computer's serial-matched hosts are all reserved so a serial-less sibling
+    // sharing one of those hostnames stays Unmatched -> Failed (not InsufficientEvidence).
+    let ambiguous_roster = complete_roster(
+        Provider::Rippling,
+        observed,
+        vec![
+            roster_device("d1", Some("SN-1"), Some("s.example"), Platform::Macos),
+            roster_device("d2", None, Some("s.example"), Platform::Macos),
+        ],
+    );
+    let ambiguous_inputs = Inputs {
+        observed_at: observed,
+        roster: Some(ambiguous_roster),
+        hosts: vec![
+            make_host("aid-1", Some("SN-1"), Some("s.example")),
+            make_host("aid-2", Some("SN-1"), Some("o.example")),
+        ],
+        hosts_error: None,
+        missing_scopes: Vec::new(),
+    };
+    let none_excluded = settings_with(Some(7), Some((0, 2)), Some(vec![]));
+    let ambiguous_receipt = Receipt::new(ambiguous_inputs, &none_excluded);
+    let ambiguous_map = standings_by_id(&ambiguous_receipt);
+    assert_eq!(ambiguous_map["d1"], Standing::Ambiguous);
+    assert_eq!(ambiguous_map["d2"], Standing::Unmatched);
+    assert_eq!(ambiguous_receipt.assessment.outcome, Outcome::Failed);
+
+    // Case C: Platform::Other and non-computer roster devices also reserve their serial-matched
+    // Falcon hosts against Pass 2 hostname fallback.
+    let other_roster = complete_roster(
+        Provider::Rippling,
+        observed,
+        vec![
+            roster_device("d-oth", Some("SN-O"), Some("o.example"), Platform::Other),
+            roster_device("d-ios", Some("SN-I"), Some("i.example"), Platform::Ios),
+            roster_device("d2", None, Some("o.example"), Platform::Linux),
+            roster_device("d3", None, Some("i.example"), Platform::Linux),
+        ],
+    );
+    let other_inputs = Inputs {
+        observed_at: observed,
+        roster: Some(other_roster),
+        hosts: vec![
+            make_host("aid-oth", Some("SN-O"), Some("o.example")),
+            make_host("aid-ios", Some("SN-I"), Some("i.example")),
+        ],
+        hosts_error: None,
+        missing_scopes: Vec::new(),
+    };
+    let other_receipt = Receipt::new(other_inputs, &none_excluded);
+    let other_map = standings_by_id(&other_receipt);
+    assert_eq!(other_map["d-oth"], Standing::PlatformUnknown);
+    assert_eq!(other_map["d-ios"], Standing::OutOfScope);
+    assert_eq!(other_map["d2"], Standing::Unmatched);
+    assert_eq!(other_map["d3"], Standing::Unmatched);
+    assert_eq!(other_receipt.assessment.outcome, Outcome::Failed);
+}
+
+#[tokio::test]
+async fn pagination_zero_offset_integer_final_page_and_duplicate_id_truncation() {
+    let now = Utc::now();
+    let recent = Some(now - ChronoDuration::hours(1));
+    let settings = settings_with(Some(7), None, Some(vec![]));
+    let two_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![
+            roster_device("d1", Some("SN-1"), None, Platform::Macos),
+            roster_device("d2", Some("SN-2"), None, Platform::Windows),
+        ],
+    );
+    let one_roster = complete_roster(
+        Provider::Rippling,
+        now,
+        vec![roster_device("d1", Some("SN-1"), None, Platform::Macos)],
+    );
+
+    // 1. Empty tenant returning `offset: 0` with `total: None` finishes cleanly.
+    let empty_zero = FakeFalcon::start().await;
+    let body = hosts_page(Vec::new(), None, Some(json!(0)), None, Vec::new());
+    empty_zero.set(HOSTS_FIRST_PAGE, vec![Page::ok(body)]);
+    let collected = run_fixture(&empty_zero, Some(two_roster.clone()), &settings).await;
+    let inputs = &collected.receipt.inputs;
+    let assessment = &collected.receipt.assessment;
+    assert_eq!(inputs.hosts_error, None);
+    assert_eq!(assessment.coverage, CoverageState::Complete);
+    assert_eq!(assessment.outcome, Outcome::Failed);
+    assert_eq!(assessment.unmatched, 2);
+
+    // 2. Single-page echo `offset: 0` when `seen_ids.len() >= total` finishes without looping.
+    let single_zero = FakeFalcon::start().await;
+    let h1 = host("aid-1", Some("SN-1"), None, recent);
+    let body = hosts_page(vec![h1], None, Some(json!(0)), Some(1), Vec::new());
+    single_zero.set(HOSTS_FIRST_PAGE, vec![Page::ok(body)]);
+    let collected = run_fixture(&single_zero, Some(one_roster), &settings).await;
+    assert_eq!(collected.receipt.inputs.hosts_error, None);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(single_zero.hits(HOSTS_FIRST_PAGE), 1);
+
+    // 3. Final page echoing integer `offset == total` finishes cleanly.
+    let int_final = FakeFalcon::start().await;
+    let p1 = hosts_page(
+        vec![host("aid-1", Some("SN-1"), None, recent)],
+        None,
+        Some(json!(1)),
+        Some(2),
+        Vec::new(),
+    );
+    let p2 = hosts_page(
+        vec![host("aid-2", Some("SN-2"), None, recent)],
+        None,
+        Some(json!(2)),
+        Some(2),
+        Vec::new(),
+    );
+    int_final.set(HOSTS_FIRST_PAGE, vec![Page::ok(p1)]);
+    int_final.set(
+        "/devices/combined/devices/v1?limit=10000&offset=1",
+        vec![Page::ok(p2)],
+    );
+    let collected = run_fixture(&int_final, Some(two_roster.clone()), &settings).await;
+    assert_eq!(collected.receipt.inputs.hosts_error, None);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+
+    // 4. Cross-page duplicate `device_id`: 3 raw rows but only 2 distinct IDs vs `total: 3`
+    //    -> PaginationGap.
+    let dup_fake = FakeFalcon::start().await;
+    let p1 = hosts_page(
+        vec![
+            host("aid-1", Some("SN-1"), None, recent),
+            host("aid-2", Some("SN-2"), None, recent),
+        ],
+        Some(json!("p2")),
+        None,
+        Some(3),
+        Vec::new(),
+    );
+    let p2 = hosts_page(
+        vec![host("aid-1", Some("SN-1"), None, recent)],
+        None,
+        None,
+        Some(3),
+        Vec::new(),
+    );
+    dup_fake.set(HOSTS_FIRST_PAGE, vec![Page::ok(p1)]);
+    dup_fake.set(
+        "/devices/combined/devices/v1?limit=10000&offset=p2",
+        vec![Page::ok(p2)],
+    );
+    let collected = run_fixture(&dup_fake, Some(two_roster), &settings).await;
+    let inputs = &collected.receipt.inputs;
+    let assessment = &collected.receipt.assessment;
+    assert_eq!(inputs.hosts_error, Some(SourceError::PaginationGap));
+    assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn blank_access_token_on_200_fails_as_token_unavailable_degraded() {
+    let now = Utc::now();
+    let roster = northwind_roster(now);
+    let settings = settings_with(Some(7), Some((0, 1)), Some(vec![]));
+
+    for raw_token in ["", "   \t\n "] {
+        let fake = FakeFalcon::start().await;
+        let page = Page::ok(json!({"access_token": raw_token, "expires_in": 1799}));
+        fake.set_token_pages(vec![page]);
+        let collected = run_fixture(&fake, Some(roster.clone()), &settings).await;
+        let health = &collected.health;
+        let assessment = &collected.receipt.assessment;
+        assert_eq!(collected.failure, Some(Failure::TokenUnavailable));
+        assert_eq!(health.state, HealthState::Degraded);
+        assert_eq!(health.reason, Some(CoverageReason::SourceUnavailable));
+        assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+        assert_eq!(fake.hits(HOSTS_FIRST_PAGE), 0);
+    }
+}
+
+#[test]
+fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
+    let observed = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
+    let make_host = |id: &str, serial: &str, last_seen| rules::Host {
+        device_id: id.to_owned(),
+        serial_number: Some(serial.to_owned()),
+        hostname: None,
+        platform_name: Some("Mac".to_owned()),
+        os_version: None,
+        agent_version: Some("7.18.0".to_owned()),
+        last_seen: Some(last_seen),
+        status: Some("normal".to_owned()),
+        reduced_functionality_mode: Some("no".to_owned()),
+    };
+
+    // 1. Complete rosters with zero in-scope computers (empty, mobile-only, and all-excluded)
+    //    yield InsufficientEvidence with Complete coverage and verify portably.
+    let zero_cases = [
+        (
+            complete_roster(Provider::Rippling, observed, Vec::new()),
+            settings_with(Some(7), Some((0, 0)), Some(vec![])),
+            0u32,
+        ),
+        (
+            complete_roster(
+                Provider::Rippling,
+                observed,
+                vec![roster_device("p1", Some("SN-P1"), None, Platform::Ios)],
+            ),
+            settings_with(Some(7), Some((0, 0)), Some(vec![])),
+            0u32,
+        ),
+        (
+            complete_roster(
+                Provider::Rippling,
+                observed,
+                vec![
+                    roster_device("e1", Some("SN-E1"), None, Platform::Macos),
+                    roster_device("e2", Some("SN-E2"), None, Platform::Windows),
+                ],
+            ),
+            settings_with(Some(7), Some((0, 0)), Some(vec!["SN-E1", "SN-E2"])),
+            2u32,
+        ),
+    ];
+    for (roster, settings, expected_excluded) in zero_cases {
+        let inputs = Inputs {
+            observed_at: observed,
+            roster: Some(roster),
+            hosts: Vec::new(),
+            hosts_error: None,
+            missing_scopes: Vec::new(),
+        };
+        let receipt = verify_inputs_portable(inputs, &settings);
+        let assessment = &receipt.assessment;
+        assert_eq!(assessment.coverage, CoverageState::Complete);
+        assert_eq!(assessment.in_scope, 0);
+        assert_eq!(assessment.excluded, expected_excluded);
+        assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+    }
+
+    // 2. `0..=0` missing-serial range with `without_serial == 0` passes and verifies portably,
+    //    and replaying that receipt under unset settings reverts to InsufficientEvidence.
+    let one_device = complete_roster(
+        Provider::Rippling,
+        observed,
+        vec![roster_device("d1", Some("SN-1"), None, Platform::Macos)],
+    );
+    let zero_serial_inputs = Inputs {
+        observed_at: observed,
+        roster: Some(one_device.clone()),
+        hosts: vec![make_host("aid-1", "SN-1", observed - ChronoDuration::hours(1))],
+        hosts_error: None,
+        missing_scopes: Vec::new(),
+    };
+    let zero_serial_settings = settings_with(Some(7), Some((0, 0)), Some(vec![]));
+    let passed = verify_inputs_portable(zero_serial_inputs, &zero_serial_settings);
+    assert_eq!(passed.assessment.outcome, Outcome::Passed);
+    assert_eq!(passed.assessment.without_serial, 0);
+    let replayed = passed.replay(&unset_settings());
+    assert_eq!(replayed.outcome, Outcome::InsufficientEvidence);
+
+    // 3. `maxDaysSinceLastSeen = 0`: `last_seen == observed` passes; 1 second older fails.
+    let zero_days_settings = settings_with(Some(0), Some((0, 0)), Some(vec![]));
+    let at_zero = Inputs {
+        observed_at: observed,
+        roster: Some(one_device.clone()),
+        hosts: vec![make_host("aid-1", "SN-1", observed)],
+        hosts_error: None,
+        missing_scopes: Vec::new(),
+    };
+    let at_zero_receipt = verify_inputs_portable(at_zero, &zero_days_settings);
+    assert_eq!(at_zero_receipt.assessment.outcome, Outcome::Passed);
+
+    let past_zero = Inputs {
+        observed_at: observed,
+        roster: Some(one_device),
+        hosts: vec![make_host("aid-1", "SN-1", observed - ChronoDuration::seconds(1))],
+        hosts_error: None,
+        missing_scopes: Vec::new(),
+    };
+    let past_zero_receipt = verify_inputs_portable(past_zero, &zero_days_settings);
+    assert_eq!(past_zero_receipt.assessment.outcome, Outcome::Failed);
+    assert_eq!(past_zero_receipt.assessment.stale, 1);
 }

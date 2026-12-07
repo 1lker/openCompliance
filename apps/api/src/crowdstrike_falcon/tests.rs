@@ -9,15 +9,15 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
     Config, RunError, claim_due, deadline,
-    rules::{MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt},
-    run_scheduled,
+    rules::{EXCLUDED_SERIAL_NUMBERS, MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt},
+    run_scheduled, schedule,
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, FakeFalcon, HOSTS_FIRST_PAGE, Page, host,
         hosts_page, secret_file,
@@ -277,8 +277,18 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
         HOSTS_FIRST_PAGE,
         vec![Page::ok(hosts_page(
             vec![
-                host("aid-mac-1", Some("sn-dev-mac"), Some("mac.corp"), Some(recent)),
-                host("aid-win-2", Some("SN-DEV-WIN"), Some("win.corp"), Some(recent)),
+                host(
+                    "aid-mac-1",
+                    Some("sn-dev-mac"),
+                    Some("mac.corp"),
+                    Some(recent),
+                ),
+                host(
+                    "aid-win-2",
+                    Some("SN-DEV-WIN"),
+                    Some("win.corp"),
+                    Some(recent),
+                ),
             ],
             None,
             None,
@@ -287,8 +297,12 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
         ))],
     );
     let (_falcon_dir, falcon_secret) = secret_file();
-    let falcon_config =
-        Config::fixture(&workspace, fake_falcon.origin.clone(), CLIENT_ID, falcon_secret);
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
 
     let deployment = app(&pool, None)
         .layer(Extension(rippling_config))
@@ -296,8 +310,12 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
-    let (status, before_adopt) =
-        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    let (status, before_adopt) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{before_adopt}");
     assert_eq!(
         before_adopt["starterControls"][0]["entryId"],
@@ -374,8 +392,14 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
     assert_eq!(connection["latestRun"]["trigger"], "manual");
     assert_eq!(connection["latestRun"]["assessment"]["inScope"], 2);
     assert_eq!(connection["latestRun"]["assessment"]["covered"], 2);
-    assert_eq!(connection["latestRun"]["assessment"]["rosterSource"], "Rippling");
-    assert_eq!(connection["latestRun"]["assessment"]["rosterComplete"], true);
+    assert_eq!(
+        connection["latestRun"]["assessment"]["rosterSource"],
+        "Rippling"
+    );
+    assert_eq!(
+        connection["latestRun"]["assessment"]["rosterComplete"],
+        true
+    );
     let check_id = connection["latestRun"]["checkId"]
         .as_str()
         .unwrap()
@@ -435,8 +459,12 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
     assert_eq!(status, StatusCode::CREATED, "{link}");
     assert_eq!(link["link"]["result"], "passed");
 
-    let (_, after_pin) =
-        get(&deployment, &format!("/api/test-catalog/{}", RULE.id), &operator).await;
+    let (_, after_pin) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
     assert_eq!(after_pin["controls"][0]["controlId"], control_id.as_str());
     assert_eq!(after_pin["controls"][0]["checkId"], check_id.as_str());
 
@@ -496,8 +524,12 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
         ))],
     );
     let (_falcon_dir, falcon_secret) = secret_file();
-    let falcon_config =
-        Config::fixture(&workspace, fake_falcon.origin.clone(), CLIENT_ID, falcon_secret);
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
 
     let deployment = app(&pool, None)
         .layer(Extension(rippling_config))
@@ -533,8 +565,14 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
 
     let (_, no_roster) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
     assert_eq!(no_roster["latestRun"]["outcome"], "insufficient_evidence");
-    assert_eq!(no_roster["latestRun"]["assessment"]["rosterSource"], Value::Null);
-    assert_eq!(no_roster["latestRun"]["assessment"]["rosterComplete"], false);
+    assert_eq!(
+        no_roster["latestRun"]["assessment"]["rosterSource"],
+        Value::Null
+    );
+    assert_eq!(
+        no_roster["latestRun"]["assessment"]["rosterComplete"],
+        false
+    );
     assert_eq!(no_roster["health"], "verified");
     let no_roster_check = no_roster["latestRun"]["checkId"].as_str().unwrap();
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, no_roster_check).await;
@@ -547,7 +585,10 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
             .to_ascii_lowercase()
             .contains("device roster")
     );
-    assert_eq!(falcon_coverage_test(&deployment, &operator).await["covers"], false);
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
 
     // Populate a complete Rippling device roster, then clear max_days_since_last_seen.
     let (status, _) = post(
@@ -592,7 +633,10 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
-    assert_eq!(falcon_coverage_test(&deployment, &operator).await["covers"], false);
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
 
     // Restore max_days_since_last_seen = 7, then break Rippling /devices/ -> incomplete roster.
     let (status, _) = put(
@@ -630,8 +674,14 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
 
     let (_, incomplete) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
     assert_eq!(incomplete["latestRun"]["outcome"], "insufficient_evidence");
-    assert_eq!(incomplete["latestRun"]["assessment"]["rosterSource"], "Rippling");
-    assert_eq!(incomplete["latestRun"]["assessment"]["rosterComplete"], false);
+    assert_eq!(
+        incomplete["latestRun"]["assessment"]["rosterSource"],
+        "Rippling"
+    );
+    assert_eq!(
+        incomplete["latestRun"]["assessment"]["rosterComplete"],
+        false
+    );
     assert_eq!(incomplete["health"], "verified");
     let incomplete_check = incomplete["latestRun"]["checkId"].as_str().unwrap();
     let (bytes, digest) = export_check(&deployment, &operator, &workspace, incomplete_check).await;
@@ -640,7 +690,10 @@ async fn missing_or_incomplete_roster_and_unset_settings_are_insufficient_eviden
     assert_eq!(verified.outcome.as_str(), "insufficient_evidence");
     let text = String::from_utf8(bytes).unwrap();
     assert!(text.contains("Rippling"), "{text}");
-    assert_eq!(falcon_coverage_test(&deployment, &operator).await["covers"], false);
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
 
     // Run 4: missing Hosts: READ (HTTP 403) -> degraded health, names Hosts: READ, replays offline.
     fake_falcon.deny_hosts_scope();
@@ -679,7 +732,13 @@ async fn permissions_cross_workspace_disconnect_schedule_and_secret_redaction_bo
     let fake = FakeFalcon::start().await;
     fake.set(
         HOSTS_FIRST_PAGE,
-        vec![Page::ok(hosts_page(Vec::new(), None, None, Some(0), Vec::new()))],
+        vec![Page::ok(hosts_page(
+            Vec::new(),
+            None,
+            None,
+            Some(0),
+            Vec::new(),
+        ))],
     );
     let (_dir, secret_path) = secret_file();
     let config = Config::fixture(&owner, fake.origin.clone(), CLIENT_ID, secret_path.clone());
@@ -812,6 +871,24 @@ async fn permissions_cross_workspace_disconnect_schedule_and_secret_redaction_bo
         secret_path.display().to_string()
     );
     assert!(!inventory.to_string().contains(CLIENT_SECRET));
+
+    // Invalid schedule intervals outside 1..=168 are refused with 400.
+    for hours in [0, 169] {
+        let (status, err) = post(
+            &deployment,
+            "/api/connectors/crowdstrike-falcon/schedule",
+            &priya,
+            json!({
+                "workspaceId": owner,
+                "memberId": "priya",
+                "intervalHours": hours,
+                "enabled": true,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{hours}");
+        assert_eq!(err["error"], "invalid_schedule_interval", "{hours}");
+    }
 
     // Save schedule and record one manual run before disconnecting.
     let (status, scheduled) = post(
@@ -967,4 +1044,319 @@ async fn permissions_cross_workspace_disconnect_schedule_and_secret_redaction_bo
     haystacks.extend(receipts.into_iter().map(|value| value.to_string()));
     haystacks.extend(records.into_iter().map(|value| value.to_string()));
     assert_no_secrets_leaked(&haystacks, &[CLIENT_SECRET, ACCESS_TOKEN]);
+}
+
+/// Connector coverage re-evaluates the latest CrowdStrike Falcon run under current settings:
+/// clearing excluded serial numbers back to unset on a failing run, or tightening the last-seen
+/// window so a covered computer becomes stale while exclusions are unset, flips coverage to false.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn connector_coverage_re_evaluates_latest_falcon_run_under_current_settings() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake_rippling = FakeRippling::start().await;
+    fake_rippling.set(
+        "/devices/?limit=100",
+        vec![RipplingPage::ok(listing(
+            vec![
+                device("dev-mac", "MACOS", Some(true), Some(1), ANA),
+                device("dev-win", "WINDOWS", Some(true), Some(1), ANA),
+            ],
+            None,
+        ))],
+    );
+    let (_rippling_dir, rippling_token) = rippling::test_support::token_file();
+    let rippling_config =
+        rippling::Config::fixture(&workspace, fake_rippling.origin.clone(), rippling_token);
+
+    let fake_falcon = FakeFalcon::start().await;
+    let three_days_ago = Utc::now() - Duration::days(3);
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![host(
+                "aid-mac-1",
+                Some("SN-dev-mac"),
+                Some("mac.corp"),
+                Some(three_days_ago),
+            )],
+            None,
+            None,
+            Some(1),
+            Vec::new(),
+        ))],
+    );
+    let (_falcon_dir, falcon_secret) = secret_file();
+    let falcon_config = Config::fixture(
+        &workspace,
+        fake_falcon.origin.clone(),
+        CLIENT_ID,
+        falcon_secret,
+    );
+
+    let deployment = app(&pool, None)
+        .layer(Extension(rippling_config))
+        .layer(Extension(falcon_config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
+    let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/rippling/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_rippling_runs(&pool, &workspace, 1).await;
+
+    let days_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, MAX_DAYS_SINCE_LAST_SEEN.key
+    );
+    let excluded_path = format!(
+        "/api/test-catalog/{}/settings/{}",
+        RULE.id, EXCLUDED_SERIAL_NUMBERS.key
+    );
+    let (status, _) = put(
+        &deployment,
+        &days_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 7}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = put(
+        &deployment,
+        &excluded_path,
+        &operator,
+        json!({"state": "none"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Run 1: dev-win is unmatched with exclusions confirmed empty -> decided Failed -> covers true.
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+    let (_, run1) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(run1["latestRun"]["outcome"], "failed");
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        true
+    );
+
+    // Clearing excluded_serial_numbers back to unset makes the failing computer await exclusions.
+    let (status, _) = put(
+        &deployment,
+        &excluded_path,
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
+
+    // Excluding dev-win decides the latest run as Passed again under current settings.
+    let (status, _) = put(
+        &deployment,
+        &excluded_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "names", "names": ["SN-dev-win"]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        true
+    );
+
+    // Run 2: both computers covered within 7 days with exclusions unset -> Passed -> covers true.
+    let one_hour_ago = Utc::now() - Duration::hours(1);
+    fake_falcon.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![
+                host(
+                    "aid-mac-1",
+                    Some("SN-dev-mac"),
+                    Some("mac.corp"),
+                    Some(three_days_ago),
+                ),
+                host(
+                    "aid-win-2",
+                    Some("SN-dev-win"),
+                    Some("win.corp"),
+                    Some(one_hour_ago),
+                ),
+            ],
+            None,
+            None,
+            Some(2),
+            Vec::new(),
+        ))],
+    );
+    let (status, _) = put(
+        &deployment,
+        &excluded_path,
+        &operator,
+        json!({"state": "cleared"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/runs",
+        &operator,
+        member_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_falcon_runs(&pool, &workspace, 2).await;
+    let (_, run2) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(run2["latestRun"]["outcome"], "passed");
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        true
+    );
+
+    // Tightening max_days_since_last_seen to 1 day makes 3-day-old dev-mac stale while exclusions
+    // are unset, flipping coverage to false.
+    let (status, _) = put(
+        &deployment,
+        &days_path,
+        &operator,
+        json!({"state": "operator", "value": {"kind": "days", "days": 1}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        falcon_coverage_test(&deployment, &operator).await["covers"],
+        false
+    );
+}
+
+/// Disconnecting CrowdStrike Falcon via the connector inventory prevents the background schedule
+/// loop from claiming or advancing `next_due_at`, and reconnecting allows the due run to fire.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn disconnected_falcon_schedule_leaves_next_due_at_unchanged_until_reconnected() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+
+    let fake = FakeFalcon::start().await;
+    fake.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            Vec::new(),
+            None,
+            None,
+            Some(0),
+            Vec::new(),
+        ))],
+    );
+    let (_dir, secret_path) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), CLIENT_ID, secret_path);
+    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/crowdstrike-falcon/schedule",
+        &operator,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "intervalHours": 24,
+            "enabled": true,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/inventory/crowdstrike_falcon/disconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    sqlx::query(
+        "UPDATE crowdstrike_falcon_check_schedules
+         SET next_due_at = statement_timestamp() - interval '1 hour', lease_until = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before_due: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT next_due_at FROM crowdstrike_falcon_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let worker = tokio::spawn(schedule(pool.clone(), config.clone()));
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    worker.abort();
+
+    let (after_due, lease_until): (DateTime<Utc>, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT next_due_at, lease_until
+         FROM crowdstrike_falcon_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(after_due, before_due);
+    assert_eq!(lease_until, None);
+    assert_eq!(fake.token_hits(), 0);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM crowdstrike_falcon_runs WHERE workspace_id = $1",
+            &workspace,
+        )
+        .await,
+        0
+    );
+
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/inventory/crowdstrike_falcon/reconnect",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let worker = tokio::spawn(schedule(pool.clone(), config));
+    recorded_falcon_runs(&pool, &workspace, 1).await;
+    worker.abort();
+
+    let after_reconnect_due: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT next_due_at FROM crowdstrike_falcon_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(after_reconnect_due > before_due);
+    let (_, after_run) = get(&deployment, "/api/connectors/crowdstrike-falcon", &operator).await;
+    assert_eq!(after_run["latestRun"]["trigger"], "scheduled");
 }

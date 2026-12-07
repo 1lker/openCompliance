@@ -353,11 +353,9 @@ pub(crate) async fn sources(
     };
     // Microsoft Defender for Endpoint is configured by the deployment for one workspace; before
     // its first run it reads as configured.
-    let defender_configured = microsoft_defender_endpoint::routes::configured_for(
-        microsoft_defender_endpoint,
-        workspace,
-    )
-    .is_some();
+    let defender_configured =
+        microsoft_defender_endpoint::routes::configured_for(microsoft_defender_endpoint, workspace)
+            .is_some();
     let microsoft_defender_endpoint = if defender_configured {
         match connector_inventory::collection_state(
             tx,

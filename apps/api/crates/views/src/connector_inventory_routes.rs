@@ -233,8 +233,7 @@ fn bootstraps(
             secret_problem: None,
         });
     }
-    if let Some(config) =
-        crowdstrike_falcon::routes::configured_for(crowdstrike_falcon, workspace)
+    if let Some(config) = crowdstrike_falcon::routes::configured_for(crowdstrike_falcon, workspace)
     {
         items.push(Bootstrap {
             provider: Provider::CrowdstrikeFalcon,

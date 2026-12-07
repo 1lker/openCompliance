@@ -30,7 +30,7 @@ use crate::{
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store,
     },
-    connector_inventory::{self, SecretReference},
+    connector_inventory::{self, CollectionState, SecretReference},
     device_roster,
     test_settings::{self, Settings},
 };
@@ -228,9 +228,7 @@ impl Config {
             cloud_label,
             client_id: client_id.to_owned(),
             client_secret_file,
-            falcon: Falcon::new(origin)
-                .unwrap()
-                .with_backoff_unit(backoff_unit),
+            falcon: Falcon::new(origin).unwrap().with_backoff_unit(backoff_unit),
         })
     }
 }
@@ -478,20 +476,16 @@ pub async fn store_run(
 }
 
 /// Whether the latest recorded run for `(workspace, base_url)` reached a decided outcome
-/// (`passed` or `failed`) AND current resolved settings still keep required parameters valid
-/// (honoring `without_serial == 0` unset invariance for `maxComputersWithoutSerial`).
+/// (`passed` or `failed`) AND replaying that run's stored receipt under current resolved settings
+/// still reaches a decided outcome (`passed` or `failed`).
 pub async fn latest_run_decided(
     connection: &mut PgConnection,
     workspace: &str,
     base_url: &str,
     settings: &Settings,
 ) -> Result<bool, sqlx::Error> {
-    let current = rules::Parameters::from_settings(settings);
-    if current.max_days_since_last_seen.is_none() || current.serial_range_min_invalid() {
-        return Ok(false);
-    }
-    let row = sqlx::query_as::<_, (String, Option<i64>)>(
-        "SELECT outcome, (receipt #>> '{assessment,withoutSerial}')::bigint
+    let row = sqlx::query_as::<_, (String, Json<serde_json::Value>)>(
+        "SELECT outcome, receipt
          FROM crowdstrike_falcon_runs
          WHERE workspace_id = $1 AND base_url = $2
          ORDER BY id DESC LIMIT 1",
@@ -500,22 +494,19 @@ pub async fn latest_run_decided(
     .bind(base_url)
     .fetch_optional(connection)
     .await?;
-    let Some((outcome, without_serial)) = row else {
+    let Some((outcome, Json(raw_receipt))) = row else {
         return Ok(false);
     };
     if outcome != "passed" && outcome != "failed" {
         return Ok(false);
     }
-    let without_serial = without_serial.unwrap_or(0);
-    if without_serial > 0 {
-        let Some(max_allowed) = current.max_computers_without_serial else {
-            return Ok(false);
-        };
-        if without_serial > i64::from(max_allowed) {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    let Ok(receipt) = serde_json::from_value::<Receipt>(raw_receipt) else {
+        return Ok(false);
+    };
+    Ok(matches!(
+        receipt.replay(settings).outcome,
+        Outcome::Passed | Outcome::Failed
+    ))
 }
 
 /// The enabled schedule interval in hours for `workspace`, if any.
@@ -560,7 +551,7 @@ pub async fn run(
             true,
         )
         .await?;
-        if state == connector_inventory::CollectionState::Disconnected {
+        if state == CollectionState::Disconnected {
             return Err(RunError::Disconnected);
         }
         drop(connection);
@@ -595,7 +586,15 @@ pub async fn run_now(
     deadline: tokio::time::Instant,
     member: &str,
 ) -> Result<RunSummary, RunError> {
-    run(pool, config, claim, deadline, RunTrigger::Manual, Some(member)).await
+    run(
+        pool,
+        config,
+        claim,
+        deadline,
+        RunTrigger::Manual,
+        Some(member),
+    )
+    .await
 }
 
 /// Executes a claimed scheduled run.
@@ -706,6 +705,25 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     loop {
         tick.tick().await;
+        let disconnected = match pool.acquire().await {
+            Ok(mut connection) => connector_inventory::collection_state(
+                &mut connection,
+                &config.workspace,
+                PROVIDER,
+                true,
+            )
+            .await
+            .map(|state| state == CollectionState::Disconnected),
+            Err(error) => Err(error),
+        };
+        match disconnected {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(_) => {
+                tracing::error!("CrowdStrike Falcon connection state could not be read");
+                continue;
+            }
+        }
         let deadline = deadline();
         match claim_due(&pool, &config.workspace).await {
             Ok(Some(claim)) => {

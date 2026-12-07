@@ -159,7 +159,8 @@ pub fn normalize_serial(value: &str) -> Option<String> {
 /// Normalizes a hostname or DNS name for exact matching: trims whitespace and trailing DNS root
 /// dots, lowercases ASCII, and preserves full domain qualification without fuzzy shortening.
 pub fn normalize_hostname(value: &str) -> Option<String> {
-    let trimmed = value.trim().trim_end_matches('.');
+    let trimmed = value.trim_end_matches(|ch: char| ch == '.' || ch.is_whitespace());
+    let trimmed = trimmed.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_ascii_lowercase())
 }
 
@@ -342,12 +343,18 @@ mod tests {
             normalize_hostname("  Laptop-01.Corp.Example.  "),
             Some("laptop-01.corp.example".into())
         );
+        assert_eq!(
+            normalize_hostname("laptop-01.corp.example ."),
+            Some("laptop-01.corp.example".into())
+        );
         assert_eq!(normalize_hostname("LAPTOP-01.."), Some("laptop-01".into()));
         assert_ne!(
             normalize_hostname("laptop-01"),
             normalize_hostname("laptop-01.corp.example")
         );
+        assert_eq!(normalize_hostname(". ."), None);
         assert_eq!(normalize_hostname(" ... "), None);
+        assert_eq!(normalize_hostname("..."), None);
         assert_eq!(normalize_hostname(""), None);
 
         assert_eq!(

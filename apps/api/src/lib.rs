@@ -510,7 +510,6 @@ use route_guard::{
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
-pub use open_compliance_connectors::device_roster;
 pub use route_guard_app::app;
 
 const DEFAULT_BIND: &str = "127.0.0.1:3000";

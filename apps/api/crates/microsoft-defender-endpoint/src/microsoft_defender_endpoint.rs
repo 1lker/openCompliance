@@ -18,12 +18,12 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use url::Url;
 use utoipa::ToSchema;
 
+pub use self::rules::{CATALOG, COLLECTOR_VERSION, JUDGE, PARAMETERS, PROVIDER, RULE};
 use self::{
     auth::{AuthError, CredentialSource, Credentials},
     client::DefenderClient,
     rules::{Inputs, Outcome, Receipt, SourceError},
 };
-pub use self::rules::{CATALOG, COLLECTOR_VERSION, JUDGE, PARAMETERS, PROVIDER, RULE};
 use crate::{
     access,
     config::setting,
@@ -201,9 +201,8 @@ impl Config {
         )?;
         let login_origin = Url::parse(auth::LOGIN_ORIGIN).map_err(io::Error::other)?;
         let api_origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
-        let defender = DefenderClient::new(login_origin, api_origin).map_err(|_| {
-            io::Error::other("no HTTPS client for Microsoft Defender for Endpoint")
-        })?;
+        let defender = DefenderClient::new(login_origin, api_origin)
+            .map_err(|_| io::Error::other("no HTTPS client for Microsoft Defender for Endpoint"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             tenant_id,
@@ -364,11 +363,9 @@ pub async fn observe(
                     SourceError::Authentication,
                     Vec::new(),
                 ),
-                AuthError::NotRsaKey => (
-                    Failure::NotRsaKey,
-                    SourceError::Authentication,
-                    Vec::new(),
-                ),
+                AuthError::NotRsaKey => {
+                    (Failure::NotRsaKey, SourceError::Authentication, Vec::new())
+                }
                 AuthError::ConsentMissing => (
                     Failure::ConsentMissing,
                     SourceError::ConsentMissing,
@@ -379,11 +376,9 @@ pub async fn observe(
                     SourceError::Authentication,
                     Vec::new(),
                 ),
-                AuthError::RateLimited => (
-                    Failure::RateLimited,
-                    SourceError::RateLimited,
-                    Vec::new(),
-                ),
+                AuthError::RateLimited => {
+                    (Failure::RateLimited, SourceError::RateLimited, Vec::new())
+                }
                 AuthError::Unavailable => (
                     Failure::TokenUnavailable,
                     SourceError::Unavailable,
@@ -570,7 +565,15 @@ pub async fn run_now(
     deadline: tokio::time::Instant,
     member: &str,
 ) -> Result<RunSummary, RunError> {
-    run(pool, config, claim, deadline, RunTrigger::Manual, Some(member)).await
+    run(
+        pool,
+        config,
+        claim,
+        deadline,
+        RunTrigger::Manual,
+        Some(member),
+    )
+    .await
 }
 
 /// Executes a scheduled run under `claim`.
@@ -606,7 +609,8 @@ pub async fn run_logged(
 }
 
 /// Whether the latest run recorded for `workspace` and `tenant_id` decided the test (`passed` or
-/// `failed`) and current resolved `settings` remain valid. False before any run for that tenant.
+/// `failed`) and still replays to a decided outcome under current resolved `settings`. False
+/// before any run for that tenant.
 pub async fn latest_run_decided(
     connection: &mut PgConnection,
     workspace: &str,
@@ -616,8 +620,11 @@ pub async fn latest_run_decided(
     if !settings.conforms(rules::PARAMETERS.parameters) {
         return Ok(false);
     }
-    let outcome = sqlx::query_scalar::<_, String>(
-        "SELECT outcome FROM microsoft_defender_endpoint_runs
+    let Some(rule_settings) = rules::Settings::from_test_settings(settings) else {
+        return Ok(false);
+    };
+    let row = sqlx::query_as::<_, (String, Json<Receipt>)>(
+        "SELECT outcome, receipt FROM microsoft_defender_endpoint_runs
          WHERE workspace_id = $1 AND tenant_id = $2
          ORDER BY id DESC LIMIT 1",
     )
@@ -625,7 +632,16 @@ pub async fn latest_run_decided(
     .bind(tenant_id)
     .fetch_optional(connection)
     .await?;
-    Ok(matches!(outcome.as_deref(), Some("passed" | "failed")))
+    let Some((outcome, Json(receipt))) = row else {
+        return Ok(false);
+    };
+    if !matches!(outcome.as_str(), "passed" | "failed") {
+        return Ok(false);
+    }
+    Ok(matches!(
+        receipt.replay(&rule_settings).outcome,
+        Outcome::Passed | Outcome::Failed
+    ))
 }
 
 /// Enabled schedule cadence in hours for `workspace`, if any.
