@@ -182,7 +182,6 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             isRequired
             status={submitted && ownerProblem ? { type: "error", message: ownerProblem } : undefined}
             isDisabled={busy}
-            width="100%"
           />
         </>
       )}

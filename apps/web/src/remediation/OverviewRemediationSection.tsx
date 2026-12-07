@@ -1,19 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { evidenceHref } from "../WorkspaceOverview";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, Region, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { evidenceHref } from "../WorkspaceOverview";
 import { reachesSection } from "../workspace-session/capabilities";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
 import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
@@ -21,7 +17,6 @@ import { RemediationProofPanel } from "./RemediationProofPanel";
 import { selectEligibleProofCandidates } from "./selectors";
 import type { RemediationCheckRef } from "./types";
 import { useOverviewRemediations } from "./useOverviewRemediations";
-import "./remediation.css";
 
 export interface OverviewRemediationSectionProps {
   access: WorkspaceAccess;
@@ -74,13 +69,11 @@ export function OverviewRemediationSection({
       mark={{ kind: "connector", id: "github" }}
       headingId="github-remediations-heading"
       isFocusTarget
-      className="workspace-overview remediation-section overview-workflow-section"
       actions={(
-        <HStack gap={2} wrap="wrap">
+        <>
           <Button
             label="Refresh"
             variant="secondary"
-            className="remediation-action-button"
             isLoading={reloading}
             isDisabled={state.kind === "loading" || reloading || busyAction !== undefined}
             onClick={reload}
@@ -89,25 +82,15 @@ export function OverviewRemediationSection({
             <Button
               label={showAssignForm ? "Close assignment" : "Assign failed run"}
               variant="secondary"
-              className="remediation-action-button"
               isDisabled={busyAction !== undefined || reloading}
               onClick={toggleAssignForm}
             />
           )}
-        </HStack>
+        </>
       )}
     >
-
       {state.kind === "loading" && (
-        <>
-          <VisuallyHidden role="status">Loading GitHub remediations</VisuallyHidden>
-          <Panel aria-busy="true">
-            <VStack gap={3} aria-hidden="true">
-              <Skeleton width="45%" height="var(--spacing-5)" />
-              <Skeleton width="85%" height="var(--spacing-8)" />
-            </VStack>
-          </Panel>
-        </>
+        <RegionSkeleton label="Loading GitHub remediations" rows={2} />
       )}
 
       {state.kind === "error" && (
@@ -124,7 +107,6 @@ export function OverviewRemediationSection({
             <Button
               label="Retry"
               variant="secondary"
-              className="remediation-action-button"
               onClick={reload}
             />
           }
@@ -174,8 +156,8 @@ export function OverviewRemediationSection({
             description="Choose Assign failed run to give a failed scheduled run an owner."
           />
         ) : (
-          <VStack gap={3}>
-            <Panel layout="rows">
+          <ContentStack>
+            <DividerRows>
               {ready.page.tasks.map((task) => {
                 const isVerified = task.proof != null;
                 const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
@@ -187,27 +169,30 @@ export function OverviewRemediationSection({
                 const failedCheck = checks.find((entry) => entry.id === task.failureCheckId);
 
                 return (
-                  <VStack key={task.id} gap={3} className="remediation-card">
-                    <VStack gap={1}>
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        <Link href={evidenceHref(task.failureCheckId)} hasUnderline>
-                          {failedCheck?.title ?? "Failed check"}
-                        </Link>
-                        <CheckResultBadge result="failed" />
-                        <RemediationStatusText status={isVerified ? "verified" : "open"} />
-                      </HStack>
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        <Text type="supporting" color="secondary">Task {task.id}</Text>
-                        {task.historyTruncated && (
-                          <>
-                            <Text type="supporting" color="secondary" aria-hidden>·</Text>
-                            <Text type="supporting" color="secondary">Latest 30 history entries</Text>
-                          </>
-                        )}
-                      </HStack>
-                    </VStack>
+                  <ContentStack key={task.id}>
+                    <ItemLines
+                      lead={(
+                        <InlineRow>
+                          <Link href={evidenceHref(task.failureCheckId)} hasUnderline>
+                            {failedCheck?.title ?? "Failed check"}
+                          </Link>
+                          <CheckResultBadge result="failed" />
+                          <RemediationStatusText status={isVerified ? "verified" : "open"} />
+                        </InlineRow>
+                      )}
+                      supporting={(
+                        <InlineFacts
+                          items={[
+                            <Text key="id" type="supporting" color="secondary">Task {task.id}</Text>,
+                            task.historyTruncated && (
+                              <Text key="trunc" type="supporting" color="secondary">Latest 30 history entries</Text>
+                            ),
+                          ]}
+                        />
+                      )}
+                    />
 
-                    <MetadataList label={{ position: "top" }} orientation="horizontal">
+                    <Facts>
                       <MetadataListItem label="Observed">
                         <TabularTimestamp value={task.observedAt} />
                       </MetadataListItem>
@@ -221,34 +206,33 @@ export function OverviewRemediationSection({
                       )}
                       {task.proof && (
                         <MetadataListItem label="Verified">
-                          <VStack gap={0.5}>
+                          <TightStack>
                             <TabularTimestamp value={task.proof.verifiedAt} />
                             <Link href={evidenceHref(task.proof.checkId)} hasUnderline>
                               <Text type="supporting">Later passing check</Text>
                             </Link>
-                          </VStack>
+                          </TightStack>
                         </MetadataListItem>
                       )}
                       <MetadataListItem label="History entries">
-                        <Text type="body" hasTabularNumbers>
+                        <Text hasTabularNumbers>
                           {task.historyTruncated
                             ? `${task.history.length}+ retained`
                             : String(task.history.length)}
                         </Text>
                       </MetadataListItem>
-                    </MetadataList>
+                    </Facts>
 
                     {!isVerified && readsRuns && (
-                      <HStack justify="end">
+                      <Actions align="end" stretchBelow="narrow">
                         <Button
                           label={verifyingThis ? "Hide proof picker" : "Verify with passing run"}
                           variant="secondary"
                           size="sm"
-                          className="remediation-action-button"
                           isDisabled={busyAction !== undefined || reloading}
                           onClick={() => toggleVerifyTask(task.id)}
                         />
-                      </HStack>
+                      </Actions>
                     )}
 
                     {verifyingThis &&
@@ -279,18 +263,17 @@ export function OverviewRemediationSection({
                           onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
                         />
                       ))}
-                  </VStack>
+                  </ContentStack>
                 );
               })}
-            </Panel>
+            </DividerRows>
 
             {(ready.older || ready.page.nextBefore) && (
-              <HStack gap={2} wrap="wrap">
+              <Actions>
                 {ready.older && (
                   <Button
                     label="Latest remediations"
                     size="sm"
-                    className="remediation-action-button"
                     isLoading={busyPage === "latest"}
                     isDisabled={busyPage !== undefined || reloading}
                     onClick={() => void changePage("latest")}
@@ -300,15 +283,14 @@ export function OverviewRemediationSection({
                   <Button
                     label="Older remediations"
                     size="sm"
-                    className="remediation-action-button"
                     isLoading={busyPage === "older"}
                     isDisabled={busyPage !== undefined || reloading}
                     onClick={() => void changePage("older")}
                   />
                 )}
-              </HStack>
+              </Actions>
             )}
-          </VStack>
+          </ContentStack>
         ))}
     </Region>
   );

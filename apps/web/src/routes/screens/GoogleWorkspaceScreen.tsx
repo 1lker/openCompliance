@@ -5,12 +5,11 @@ import GoogleWorkspaceConnector from "../../google-workspace/GoogleWorkspaceConn
 import { consentErrorMessage } from "../../google-workspace/consentErrors";
 import { useActionToast } from "../../ui/feedback";
 import { WorkspacePending } from "../../WorkspaceFeedback";
-import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
+import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 export default function GoogleWorkspaceScreen() {
   const { access, sessionKey, verifyingNavigation, overview, onAccessChange } = useWorkspaceRoute();
-  const { onGoogleHeaderAction } = useShellActions();
   const toast = useActionToast();
   const { reason: consentError, shown } = useReturnedReason(CONNECTOR_RETURNS["google-workspace"].param, "google-workspace");
   useEffect(() => {
@@ -26,7 +25,6 @@ export default function GoogleWorkspaceScreen() {
       key={sessionKey}
       access={access}
       onAccessChange={onAccessChange}
-      onHeaderAction={onGoogleHeaderAction}
     />
   );
 }

@@ -1,12 +1,12 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type Ref } from "react";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
+import { Rows } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
@@ -49,7 +49,6 @@ export function EngagementTeamSection({
   onRemove: (reviewer: EngagementReviewer) => Promise<boolean>;
 }) {
   const [removing, setRemoving] = useState<EngagementReviewer>();
-  const narrow = useIsNarrow();
   const ordered = [...reviewers].sort((left, right) =>
     Number(left.removedAt !== null) - Number(right.removedAt !== null)
     || Number(right.lead) - Number(left.lead)
@@ -66,7 +65,6 @@ export function EngagementTeamSection({
       ref={inviteButtonRef}
       label="Invite reviewer"
       variant="secondary"
-      width={narrow ? "100%" : undefined}
       onClick={onInvite}
     />
   ) : undefined;
@@ -77,15 +75,14 @@ export function EngagementTeamSection({
       headingId="audit-team-heading"
       level={2}
       description={accessDescription}
-      actions={!narrow ? inviteAction : undefined}
+      actions={inviteAction}
     >
-      {narrow && inviteAction}
       {ordered.length === 0 ? (
         <Text as="p" color="secondary">
           {canManage ? "No reviewers yet. Invite the audit firm's reviewers to this engagement." : "No reviewers yet."}
         </Text>
       ) : (
-        <List hasDividers edge="flush" aria-labelledby="audit-team-heading">
+        <Rows aria-labelledby="audit-team-heading">
           {ordered.map((reviewer) => (
             <ListItem
               key={reviewer.memberId}
@@ -106,17 +103,16 @@ export function EngagementTeamSection({
               ) : undefined}
             />
           ))}
-        </List>
+        </Rows>
       )}
-      <AlertDialog
+      <ConfirmDialog
         isOpen={Boolean(removing)}
-        onOpenChange={(open) => { if (!open && !busy) setRemoving(undefined); }}
+        onClose={() => setRemoving(undefined)}
         title={removing ? `Remove ${memberInSentence(removing)} from ${engagement.title}?` : "Remove reviewer?"}
         description="They lose access to this engagement now. Their recorded dispositions stay."
         actionLabel="Remove reviewer"
-        actionVariant="destructive"
-        isActionLoading={busy}
-        onAction={() => {
+        isBusy={busy}
+        onConfirm={() => {
           if (!removing) return;
           void onRemove(removing).then((done) => { if (done) setRemoving(undefined); });
         }}

@@ -1,17 +1,14 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
+import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { engagementHref } from "./helpers";
@@ -73,129 +70,128 @@ export function EngagementList({
   onPeekEngagement: (engagement: AuditEngagement) => void;
   onPageChange: (target: number) => void;
 }) {
-  const narrow = useIsNarrow();
   const operator = access.role === "operator";
 
-  const titleLink = (engagement: AuditEngagement) => {
-    const selected = engagement.id === activePeekId;
-    if (narrow) {
-      return (
-        <Link href={engagementHref({ engagementId: engagement.id })} aria-current={selected ? "true" : undefined}>
-          {engagement.title}
-        </Link>
-      );
-    }
-    return (
-      <Link
-        href={engagementHref({ after, peekId: engagement.id })}
-        aria-current={selected ? "true" : undefined}
-        onClick={(event) => {
-          if (!isPlainClick(event)) return;
-          event.preventDefault();
-          onPeekEngagement(engagement);
-        }}
-      >
-        {engagement.title}
-      </Link>
-    );
-  };
-
-  const columns: TableColumn<AuditEngagement>[] = narrow
-    ? [
-      {
-        key: "engagement",
-        header: "Engagement",
-        width: proportional(1),
-        renderCell: (engagement) => (
-          <VStack gap={1}>
-            {titleLink(engagement)}
-            <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
-              {isAuditTypeStated(engagement.assuranceType) && <Fact>{assuranceLabel(engagement.assuranceType)}</Fact>}
-              <Fact><EngagementPeriodText engagement={engagement} /></Fact>
-              {operator && <Fact>{teamSummary(engagement)}</Fact>}
-            </Text>
-            <HStack gap={3} vAlign="center" wrap="wrap">
+  const narrowColumns: TableColumn<AuditEngagement>[] = [
+    {
+      key: "engagement",
+      header: "Engagement",
+      width: proportional(1),
+      renderCell: (engagement) => {
+        const selected = engagement.id === activePeekId;
+        return (
+          <TightStack>
+            <Link href={engagementHref({ engagementId: engagement.id })} aria-current={selected ? "true" : undefined}>
+              {engagement.title}
+            </Link>
+            <InlineFacts
+              items={[
+                isAuditTypeStated(engagement.assuranceType) && assuranceLabel(engagement.assuranceType),
+                <EngagementPeriodText engagement={engagement} />,
+                operator && teamSummary(engagement),
+              ]}
+            />
+            <InlineRow>
               <EngagementLifecycleState engagement={engagement} />
               <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
-            </HStack>
-          </VStack>
-        ),
+            </InlineRow>
+          </TightStack>
+        );
       },
-    ]
-    : [
-      {
-        key: "engagement",
-        header: "Engagement",
-        width: proportional(2),
-        renderCell: (engagement) => (
-          <VStack gap={0.5}>
-            {titleLink(engagement)}
+    },
+  ];
+
+  const columns: TableColumn<AuditEngagement>[] = [
+    {
+      key: "engagement",
+      header: "Engagement",
+      width: proportional(2),
+      renderCell: (engagement) => {
+        const selected = engagement.id === activePeekId;
+        return (
+          <TightStack>
+            <Link
+              href={engagementHref({ after, peekId: engagement.id })}
+              aria-current={selected ? "true" : undefined}
+              onClick={(event) => {
+                if (!isPlainClick(event)) return;
+                event.preventDefault();
+                onPeekEngagement(engagement);
+              }}
+            >
+              {engagement.title}
+            </Link>
             {isAuditTypeStated(engagement.assuranceType) && (
               <Text type="supporting" color="secondary">{assuranceLabel(engagement.assuranceType)}</Text>
             )}
-          </VStack>
-        ),
+          </TightStack>
+        );
       },
-      {
-        key: "period",
-        header: "Period",
-        width: proportional(1.3),
-        renderCell: (engagement) => (
-          <Text type="body" hasTabularNumbers><EngagementPeriodText engagement={engagement} /></Text>
-        ),
-      },
-      ...(operator ? [{
-        key: "team",
-        header: "Audit team",
-        width: proportional(1),
-        renderCell: (engagement: AuditEngagement) => (
-          <Text type="body" hasTabularNumbers>{teamSummary(engagement)}</Text>
-        ),
-      }] : []),
-      {
-        key: "status",
-        header: "Status",
-        width: proportional(1.3),
-        renderCell: (engagement) => (
-          <VStack gap={0.5}>
-            <EngagementLifecycleState engagement={engagement} />
-            <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
-          </VStack>
-        ),
-      },
-    ];
+    },
+    {
+      key: "period",
+      header: "Period",
+      width: proportional(1.3),
+      renderCell: (engagement) => (
+        <Text hasTabularNumbers><EngagementPeriodText engagement={engagement} /></Text>
+      ),
+    },
+    ...(operator ? [{
+      key: "team",
+      header: "Audit team",
+      width: proportional(1),
+      renderCell: (engagement: AuditEngagement) => (
+        <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
+      ),
+    }] : []),
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(1.3),
+      renderCell: (engagement) => (
+        <TightStack>
+          <EngagementLifecycleState engagement={engagement} />
+          <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
+        </TightStack>
+      ),
+    },
+  ];
 
-  return (
-    <VStack gap={3}>
-      {engagements.length === 0 ? (
+  const pagination = (page > 1 || hasMore) ? (
+    <Pagination
+      variant="none"
+      label="Audit engagement pages"
+      page={page}
+      hasMore={hasMore}
+      onChange={onPageChange}
+      isDisabled={loadingPage}
+    />
+  ) : undefined;
+
+  if (engagements.length === 0) {
+    return (
+      <ContentStack>
         <EmptyState
           isCompact
           headingLevel={2}
           title="No engagements on this page"
           description="The engagements changed since this page was read. Go back to the previous page."
         />
-      ) : (
-        <Table
-          aria-label="Engagements"
-          data={engagements}
-          idKey="id"
-          density="compact"
-          dividers="rows"
-          hasHover
-          verticalAlign="middle"
-          columns={columns}
-        />
-      )}
-      {(page > 1 || hasMore) && (
-        <Pagination
-          variant="none"
-          label="Audit engagement pages"
-          page={page}
-          hasMore={hasMore}
-          onChange={onPageChange}
-          isDisabled={loadingPage}
-        />
-      )}
-    </VStack>
+        {pagination}
+      </ContentStack>
+    );
+  }
+
+  return (
+    <RegisterTable
+      kind="records"
+      aria-label="Engagements"
+      data={engagements}
+      idKey="id"
+      verticalAlign="middle"
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
   );
 }

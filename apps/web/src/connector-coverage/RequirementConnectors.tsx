@@ -1,15 +1,12 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { DividerRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Region } from "../ui/Region";
 import { CONNECTOR_HEALTH_FORMS, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
-import { formOf } from "../ui/status/StatusMark";
+import { formOf, StatusMark } from "../ui/status/StatusMark";
 import { NO_AUTOMATED_TEST } from "./counting";
 import { CONNECTOR_STATES, coverageHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
@@ -24,20 +21,7 @@ type Tester = { connector: CoverageConnector; test: CoverageTest };
  */
 function SupportingConnectionHealth({ state, reason }: { state: ConnectionHealthState; reason?: string }) {
   const { label, form } = formOf(CONNECTOR_HEALTH_FORMS, state);
-  const muted = form === "on" || form === "plain";
-  const icon = form === "on" ? <Icon icon="check" size="xsm" color="secondary" />
-    : form === "attention" ? <Icon icon="warning" size="xsm" color="warning" />
-      : form === "failure" ? <Icon icon="error" size="xsm" color="error" />
-        : null;
-  return (
-    <HStack as="span" gap={1.5} vAlign="start" className="oc-status-text" data-status-form={form}>
-      {icon && <span className="oc-status-mark">{icon}</span>}
-      <Text type="supporting" color={muted ? "secondary" : "primary"}>
-        {label}
-        {reason && <Text type="supporting" color="secondary"> · {reason}</Text>}
-      </Text>
-    </HStack>
-  );
+  return <StatusMark form={form} label={label} detail={reason} size="supporting" />;
 }
 
 /**
@@ -67,11 +51,11 @@ export default function RequirementConnectors({ access, framework, edition, iden
       {testers.length === 0 ? (
         <Text type="supporting" color="secondary">{NO_AUTOMATED_TEST}, so it stays manual evidence.</Text>
       ) : (
-        <VStack gap={3} as="ul">
+        <DividerRows kind="log">
           {testers.map(({ connector, test }) => {
             const { health, detail } = CONNECTOR_STATES[connector.state];
             return (
-              <VStack gap={1} as="li" key={test.ruleId}>
+              <TightStack key={test.ruleId}>
                 <Mark kind="connector" id={connector.provider}>
                   <Text>
                     <Link href={coverageHref(connector.provider)} hasUnderline>{providerDisplay[connector.provider].label}</Link>
@@ -79,10 +63,10 @@ export default function RequirementConnectors({ access, framework, edition, iden
                   </Text>
                 </Mark>
                 <SupportingConnectionHealth state={health} reason={detail} />
-              </VStack>
+              </TightStack>
             );
           })}
-        </VStack>
+        </DividerRows>
       )}
     </Region>
   );

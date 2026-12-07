@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Typeahead, TypeaheadItem, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -56,31 +55,29 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
     );
   }
   return (
-    <VStack gap={2} hAlign="stretch">
-      <Typeahead<CatalogItem>
-        label="Start from a catalog vendor"
-        isOptional
-        description="Fills in the name, legal entity, service, country and links. You can change anything it fills in."
-        placeholder={vendors ? "Search the catalog" : "Loading the catalog"}
-        searchSource={source}
-        value={shown ? toItem(shown) : null}
-        onChange={(item) => {
-          const vendor = item ? byId.get(item.id) : undefined;
-          if (vendor) pick.choose(vendor);
-          else pick.clear();
-        }}
-        hasEntriesOnFocus
-        hasClear
-        maxMenuItems={EVERY_RESULT}
-        startIcon="search"
-        isDisabled={isDisabled || !vendors || pick.checking}
-        emptySearchText="No catalog vendor matches this search"
-        status={pick.failed ? { type: "error", message: `The register could not be checked for ${pick.failed.name}. Pick it again.` } : undefined}
-        renderItem={(item) => {
-          const vendor = byId.get(item.id);
-          return <TypeaheadItem item={item} description={vendor ? categoryLabels[vendor.category] : undefined} />;
-        }}
-      />
-    </VStack>
+    <Typeahead<CatalogItem>
+      label="Start from a catalog vendor"
+      isOptional
+      description="Fills in the name, legal entity, service, country and links. You can change anything it fills in."
+      placeholder={vendors ? "Search the catalog" : "Loading the catalog"}
+      searchSource={source}
+      value={shown ? toItem(shown) : null}
+      onChange={(item) => {
+        const vendor = item ? byId.get(item.id) : undefined;
+        if (vendor) pick.choose(vendor);
+        else pick.clear();
+      }}
+      hasEntriesOnFocus
+      hasClear
+      maxMenuItems={EVERY_RESULT}
+      startIcon="search"
+      isDisabled={isDisabled || !vendors || pick.checking}
+      emptySearchText="No catalog vendor matches this search"
+      status={pick.failed ? { type: "error", message: `The register could not be checked for ${pick.failed.name}. Pick it again.` } : undefined}
+      renderItem={(item) => {
+        const vendor = byId.get(item.id);
+        return <TypeaheadItem item={item} description={vendor ? categoryLabels[vendor.category] : undefined} />;
+      }}
+    />
   );
 }

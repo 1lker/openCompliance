@@ -1,17 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
+import { Facts } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { severities, type DueDateDefaults, type RemediationTask, type Severity } from "./transport";
 import type { Assignment, WriteFailure } from "./useConnectorRemediation";
 
@@ -138,19 +139,19 @@ export default function AssignTaskDrawer({
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <PersonPicker access={access} role="operator" label="Owner" value={owner}
-        onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%"
+        onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : undefined} />
       {fixedDue ? (
-        <MetadataList label={{ position: "top" }}>
+        <Facts placement="page">
           {task?.severity && (
             <MetadataListItem label="Severity">
-              <Text type="body">{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
+              <Text>{SEVERITY_LABEL[task.severity]} · fixed when the task was recorded</Text>
             </MetadataListItem>
           )}
           <MetadataListItem label="Due date">
-            <Text type="body"><DateText value={fixedDue} /> · fixed when the task was recorded</Text>
+            <Text><DateText value={fixedDue} /> · fixed when the task was recorded</Text>
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
       ) : (
         <>
           {defaults.phase === "error" && (

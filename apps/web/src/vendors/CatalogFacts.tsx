@@ -1,14 +1,13 @@
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useId, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
+import { ContentStack, DividerRows, Facts, InlineFacts, TightStack, type FactItem } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import {
   catalogMark,
@@ -21,16 +20,6 @@ import {
 import { catalogQuery } from "./queries";
 import type { CatalogCertification, CatalogLegalEntity, CatalogVendor } from "./transport";
 
-/** One fact of a supporting line. Facts that share a line are joined by "·"; the mark never begins or ends a line. */
-function Fact({ children }: { children: ReactNode }) {
-  return (
-    <span className="oc-fact">
-      <span className="oc-fact-mark" aria-hidden="true">·</span>
-      {children}
-    </span>
-  );
-}
-
 /** The page a fact was read from, at the supporting line's own size, named for what it is the source of. */
 function Source({ href, of }: { href: string; of: string }) {
   return <Link href={href} type="inherit" isExternalLink hasUnderline>Source<VisuallyHidden> of {of}</VisuallyHidden></Link>;
@@ -39,23 +28,25 @@ function Source({ href, of }: { href: string; of: string }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <VStack as="section" gap={2} aria-labelledby={id}>
+    <ContentStack as="section" aria-labelledby={id}>
       <Heading level={4} accessibilityLevel={3} id={id}>{title}</Heading>
       {children}
-    </VStack>
+    </ContentStack>
   );
 }
 
 function LegalEntity({ entity }: { entity: CatalogLegalEntity }) {
   return (
-    <VStack gap={1} as="li">
+    <TightStack>
       <Text>{entity.name}</Text>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>{entity.country ? countryName(entity.country.trim().toUpperCase()) : "Country not stated"}</Fact>
-        {entity.role && <Fact>{entity.role}</Fact>}
-        {entity.sourceUrl && isHttpsLink(entity.sourceUrl) && <Fact><Source href={entity.sourceUrl} of={entity.name} /></Fact>}
-      </Text>
-    </VStack>
+      <InlineFacts
+        items={[
+          entity.country ? countryName(entity.country.trim().toUpperCase()) : "Country not stated",
+          entity.role,
+          entity.sourceUrl && isHttpsLink(entity.sourceUrl) ? <Source key="src" href={entity.sourceUrl} of={entity.name} /> : false,
+        ]}
+      />
+    </TightStack>
   );
 }
 
@@ -65,17 +56,19 @@ function Certification({ certification }: { certification: CatalogCertification 
   const details = [certification.scope, certification.periodOrExpiry].filter(Boolean).join(", ");
   const access = certification.access ? certificationAccessLabels[certification.access] : undefined;
   return (
-    <VStack gap={1} as="li">
+    <TightStack>
       <Text>{name}</Text>
-      <Text type="supporting" color="secondary" className="oc-facts-line">
-        <Fact>Stated by the vendor on <DateText value={certification.dateRead} /></Fact>
-        {access && <Fact>{access}</Fact>}
-        {isHttpsLink(certification.sourceUrl) && (
-          <Fact><Source href={certification.sourceUrl} of={details ? `${name}, ${details}` : name} /></Fact>
-        )}
-      </Text>
+      <InlineFacts
+        items={[
+          <Text key="date" as="span" type="supporting" color="secondary">Stated by the vendor on <DateText value={certification.dateRead} /></Text>,
+          access,
+          isHttpsLink(certification.sourceUrl)
+            ? <Source key="src" href={certification.sourceUrl} of={details ? `${name}, ${details}` : name} />
+            : false,
+        ]}
+      />
       {details && <Text color="secondary">{details}</Text>}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -90,46 +83,45 @@ export function CatalogFacts({ access, vendor }: { access: WorkspaceAccess; vend
   const mark = catalogMark(vendor);
   const headingId = useId();
   const heading = <Heading level={3} accessibilityLevel={2} id={headingId}>{vendor.name}</Heading>;
-  const hasFacts = Boolean(parent || vendor.typicalDataAccess.length > 0);
+  const factItems: FactItem[] = [
+    ...(parent ? [{ label: "Part of", value: parent }] : []),
+    ...(vendor.typicalDataAccess.length > 0
+      ? [{
+        label: "Usually handles",
+        value: `${vendor.typicalDataAccess.map(sentenceFromToken).join(", ")}. A hint; it does not answer Data shared.`,
+      }]
+      : []),
+  ];
   return (
     <>
       <Divider />
-      <VStack gap={5} as="section" aria-labelledby={headingId}>
-        <VStack gap={1}>
+      <ContentStack as="section" aria-labelledby={headingId}>
+        <TightStack>
           {mark ? <Mark kind={mark.kind} id={mark.id} size="lg">{heading}</Mark> : heading}
           <Text as="p" type="supporting" color="secondary">
             From the starter catalog, checked on <DateText value={vendor.lastChecked} />. For reference; it is not saved
             with the vendor.
           </Text>
-        </VStack>
-        {hasFacts && (
-          <MetadataList label={{ position: "top" }}>
-            {parent && <MetadataListItem label="Part of">{parent}</MetadataListItem>}
-            {vendor.typicalDataAccess.length > 0 && (
-              <MetadataListItem label="Usually handles">
-                {vendor.typicalDataAccess.map(sentenceFromToken).join(", ")}. A hint; it does not answer Data shared.
-              </MetadataListItem>
-            )}
-          </MetadataList>
-        )}
+        </TightStack>
+        {factItems.length > 0 && <Facts placement="page" items={factItems} />}
         {vendor.legalEntities.length > 1 && (
           <Section title="Legal entities">
             <Text type="supporting" color="secondary">The form takes the first; change it to the one you contract with.</Text>
-            <VStack gap={4} as="ul">
+            <DividerRows>
               {vendor.legalEntities.map((entity, index) => <LegalEntity key={index} entity={entity} />)}
-            </VStack>
+            </DividerRows>
           </Section>
         )}
         <Section title="Certifications">
           {vendor.certifications.length > 0
             ? (
-              <VStack gap={4} as="ul">
+              <DividerRows>
                 {vendor.certifications.map((certification, index) => <Certification key={index} certification={certification} />)}
-              </VStack>
+              </DividerRows>
             )
             : <Text color="secondary">None listed</Text>}
         </Section>
-      </VStack>
+      </ContentStack>
     </>
   );
 }

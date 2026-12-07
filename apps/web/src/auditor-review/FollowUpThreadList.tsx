@@ -1,15 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { FollowUpResponseList } from "./FollowUpResponseList";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { FollowUpTargetText } from "./FollowUpTargetText";
 import { nextAttempt, resolveFollowUpTarget } from "./selectors";
 import { createReviewRequestId } from "./transport";
@@ -104,87 +105,83 @@ function FollowUpCard({
   }
 
   return (
-    <li className="auditor-followup-card">
-      <VStack gap={3}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <HStack gap={2} vAlign="center" wrap="wrap">
-            <LifecycleText kind="follow_up" state={followUp.status} />
-            <FollowUpTargetText target={target} />
-          </HStack>
-          <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              Requested <CheckTimestamp value={followUp.requestedAt} /> by
-            </Text>
-            {people(followUp.requestedBy)}
-          </HStack>
-        </HStack>
-
-        <Text as="p" className="auditor-prose">{followUp.prompt}</Text>
-
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Text as="p" type="supporting" color="secondary">
-            {isHistoricalDigest
-              ? "Bound to an earlier revision of this evidence."
-              : "Bound to the current revision of this evidence."}
+    <ContentStack>
+      <InlineRow justify="between">
+        <InlineRow>
+          <LifecycleText kind="follow_up" state={followUp.status} />
+          <FollowUpTargetText target={target} />
+        </InlineRow>
+        <InlineRow>
+          <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+            Requested <CheckTimestamp value={followUp.requestedAt} /> by
           </Text>
-          {isHistoricalDigest && (
-            <Button
-              ref={snapshotTriggerRef}
-              label={inspectedDigest === followUp.evidenceRevisionDigest ? "Hide snapshot" : "Inspect snapshot"}
-              aria-expanded={inspectedDigest === followUp.evidenceRevisionDigest}
-              variant="ghost"
-              size="sm"
-              onClick={() => onInspectSnapshot(followUp.evidenceRevisionDigest, snapshotTriggerRef.current)}
-            />
-          )}
-        </HStack>
+          {people(followUp.requestedBy)}
+        </InlineRow>
+      </InlineRow>
 
-        <FollowUpResponseList responses={followUp.responses} viewer={viewer} />
+      <WrittenText as="p">{followUp.prompt}</WrittenText>
 
-        {followUp.status === "resolved" && followUp.resolvedAt && (
-          <div className="auditor-followup-resolution">
-            <VStack gap={1}>
-              <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                  Resolved <CheckTimestamp value={followUp.resolvedAt} />
-                  {followUp.resolvedBy && " by"}
-                </Text>
-                {followUp.resolvedBy && people(followUp.resolvedBy)}
-              </HStack>
-              {followUp.resolutionNote && (
-                <Text as="p" type="supporting" className="auditor-prose">{followUp.resolutionNote}</Text>
-              )}
-            </VStack>
-          </div>
+      <InlineRow justify="between">
+        <Text as="p" type="supporting" color="secondary">
+          {isHistoricalDigest
+            ? "Bound to an earlier revision of this evidence."
+            : "Bound to the current revision of this evidence."}
+        </Text>
+        {isHistoricalDigest && (
+          <Button
+            ref={snapshotTriggerRef}
+            label={inspectedDigest === followUp.evidenceRevisionDigest ? "Hide snapshot" : "Inspect snapshot"}
+            aria-expanded={inspectedDigest === followUp.evidenceRevisionDigest}
+            variant="ghost"
+            size="sm"
+            onClick={() => onInspectSnapshot(followUp.evidenceRevisionDigest, snapshotTriggerRef.current)}
+          />
         )}
+      </InlineRow>
 
-        {followUp.status === "superseded" && (
-          <div className="auditor-followup-superseded">
-            <Text as="p" type="supporting" color="secondary">
-              Superseded by a newer evidence revision. This thread is read-only; open a new follow-up on the current revision if clarification is still needed.
+      <FollowUpResponseList responses={followUp.responses} viewer={viewer} />
+
+      {followUp.status === "resolved" && followUp.resolvedAt && (
+        <TightStack>
+          <InlineRow>
+            <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+              Resolved <CheckTimestamp value={followUp.resolvedAt} />
+              {followUp.resolvedBy && " by"}
             </Text>
-          </div>
-        )}
+            {followUp.resolvedBy && people(followUp.resolvedBy)}
+          </InlineRow>
+          {followUp.resolutionNote && (
+            <WrittenText as="p" type="supporting">{followUp.resolutionNote}</WrittenText>
+          )}
+        </TightStack>
+      )}
 
-        {isActionable && role === "operator" && responds && !replyOpen && (
-          <HStack gap={2} wrap="wrap" className="auditor-action-bar">
-            <Button
-              ref={replyTriggerRef}
-              label={followUp.responses.length > 0 ? "Add follow-up response" : "Respond to follow-up"}
-              variant="secondary"
-              size="sm"
-              isDisabled={busy}
-              onClick={() => {
-                replyRequestRef.current = { id: createReviewRequestId(), attempts: 0 };
-                setReplyOpen(true);
-              }}
-            />
-          </HStack>
-        )}
+      {followUp.status === "superseded" && (
+        <Text as="p" type="supporting" color="secondary">
+          Superseded by a newer evidence revision. This thread is read-only; open a new follow-up on the current revision if clarification is still needed.
+        </Text>
+      )}
 
-        {isActionable && role === "operator" && responds && replyOpen && (
-          <form className="auditor-form-surface" onSubmit={(event) => void submitReply(event)}>
-            <VStack gap={3}>
+      {isActionable && role === "operator" && responds && !replyOpen && (
+        <Actions>
+          <Button
+            ref={replyTriggerRef}
+            label={followUp.responses.length > 0 ? "Add follow-up response" : "Respond to follow-up"}
+            variant="secondary"
+            size="sm"
+            isDisabled={busy}
+            onClick={() => {
+              replyRequestRef.current = { id: createReviewRequestId(), attempts: 0 };
+              setReplyOpen(true);
+            }}
+          />
+        </Actions>
+      )}
+
+      {isActionable && role === "operator" && responds && replyOpen && (
+        <form onSubmit={(event) => void submitReply(event)}>
+          <ContentStack>
+            <FormLayout defaultOptionality="required">
               <TextArea
                 label="Operator response"
                 description="Share clarification or supporting context. Recorded connector observations remain unchanged."
@@ -194,7 +191,6 @@ function FollowUpCard({
                 maxLength={2000}
                 isRequired
                 isDisabled={busy}
-                width="100%"
                 hasAutoFocus
               />
               <TextInput
@@ -205,51 +201,52 @@ function FollowUpCard({
                 onChange={setSourceReference}
                 placeholder="https://tickets.example.internal/CHG-8841"
                 isDisabled={busy}
-                width="100%"
               />
-              <HStack gap={2} wrap="wrap" className="auditor-action-bar">
-                <Button
-                  type="submit"
-                  label="Post response"
-                  size="sm"
-                  isLoading={busy}
-                  isDisabled={!replyNote.trim() || busy}
-                />
-                <Button
-                  label="Cancel"
-                  variant="ghost"
-                  size="sm"
-                  isDisabled={busy}
-                  onClick={() => {
-                    replyRequestRef.current = undefined;
-                    setReplyOpen(false);
-                    window.requestAnimationFrame(() => replyTriggerRef.current?.focus());
-                  }}
-                />
-              </HStack>
-            </VStack>
-          </form>
-        )}
+            </FormLayout>
+            <Actions>
+              <Button
+                type="submit"
+                label="Post response"
+                size="sm"
+                isLoading={busy}
+                isDisabled={!replyNote.trim() || busy}
+              />
+              <Button
+                label="Cancel"
+                variant="ghost"
+                size="sm"
+                isDisabled={busy}
+                onClick={() => {
+                  replyRequestRef.current = undefined;
+                  setReplyOpen(false);
+                  window.requestAnimationFrame(() => replyTriggerRef.current?.focus());
+                }}
+              />
+            </Actions>
+          </ContentStack>
+        </form>
+      )}
 
-        {isActionable && role === "reviewer" && !resolveOpen && (
-          <HStack gap={2} wrap="wrap" className="auditor-action-bar">
-            <Button
-              ref={resolveTriggerRef}
-              label="Mark resolved"
-              variant="secondary"
-              size="sm"
-              isDisabled={busy}
-              onClick={() => {
-                resolveRequestRef.current = { id: createReviewRequestId(), attempts: 0 };
-                setResolveOpen(true);
-              }}
-            />
-          </HStack>
-        )}
+      {isActionable && role === "reviewer" && !resolveOpen && (
+        <Actions>
+          <Button
+            ref={resolveTriggerRef}
+            label="Mark resolved"
+            variant="secondary"
+            size="sm"
+            isDisabled={busy}
+            onClick={() => {
+              resolveRequestRef.current = { id: createReviewRequestId(), attempts: 0 };
+              setResolveOpen(true);
+            }}
+          />
+        </Actions>
+      )}
 
-        {isActionable && role === "reviewer" && resolveOpen && (
-          <form className="auditor-form-surface" onSubmit={(event) => void submitResolve(event)}>
-            <VStack gap={3}>
+      {isActionable && role === "reviewer" && resolveOpen && (
+        <form onSubmit={(event) => void submitResolve(event)}>
+          <ContentStack>
+            <FormLayout defaultOptionality="required">
               <TextInput
                 label="Resolution note"
                 isOptional
@@ -257,34 +254,33 @@ function FollowUpCard({
                 value={resolutionNote}
                 onChange={setResolutionNote}
                 isDisabled={busy}
-                width="100%"
                 hasAutoFocus
               />
-              <HStack gap={2} wrap="wrap" className="auditor-action-bar">
-                <Button
-                  type="submit"
-                  label="Confirm resolution"
-                  size="sm"
-                  isLoading={busy}
-                  isDisabled={busy}
-                />
-                <Button
-                  label="Cancel"
-                  variant="ghost"
-                  size="sm"
-                  isDisabled={busy}
-                  onClick={() => {
-                    resolveRequestRef.current = undefined;
-                    setResolveOpen(false);
-                    window.requestAnimationFrame(() => resolveTriggerRef.current?.focus());
-                  }}
-                />
-              </HStack>
-            </VStack>
-          </form>
-        )}
-      </VStack>
-    </li>
+            </FormLayout>
+            <Actions>
+              <Button
+                type="submit"
+                label="Confirm resolution"
+                size="sm"
+                isLoading={busy}
+                isDisabled={busy}
+              />
+              <Button
+                label="Cancel"
+                variant="ghost"
+                size="sm"
+                isDisabled={busy}
+                onClick={() => {
+                  resolveRequestRef.current = undefined;
+                  setResolveOpen(false);
+                  window.requestAnimationFrame(() => resolveTriggerRef.current?.focus());
+                }}
+              />
+            </Actions>
+          </ContentStack>
+        </form>
+      )}
+    </ContentStack>
   );
 }
 
@@ -328,7 +324,7 @@ export function FollowUpThreadList({
 }) {
   if (followUps.length === 0) return null;
   return (
-    <ul className="auditor-followup-list">
+    <DividerRows>
       {followUps.map((followUp) => (
         <FollowUpCard
           key={followUp.id}
@@ -346,6 +342,6 @@ export function FollowUpThreadList({
           onResolve={onResolve}
         />
       ))}
-    </ul>
+    </DividerRows>
   );
 }

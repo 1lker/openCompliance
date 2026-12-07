@@ -1,11 +1,9 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { formatBytes } from "../../evidence-documents/transport";
 import { DateText } from "../../ui/DateText";
-import { Fact } from "../../ui/Fact";
-import { Panel } from "../../ui/Panel";
+import { DividerRows, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { RowWithAction } from "../../ui/RowWithAction";
 import { WrittenText } from "../../ui/WrittenText";
@@ -32,32 +30,31 @@ export function PublicDocumentsSection({ documents }: { documents: readonly Publ
           description="No security documents have been published to this Trust Center yet."
         />
       ) : (
-        <Panel as="ul" layout="rows" aria-label="Published documents">
+        <DividerRows as="ul" aria-label="Published documents">
           {documents.map((doc) => (
-            <li key={doc.id}>
-              <RowWithAction
-                summary={(
-                  <VStack gap={1}>
-                    <Text weight="semibold">{doc.title}</Text>
-                    <Text type="supporting" color="secondary" className="oc-facts-line">
-                      <Fact><bdi>{doc.fileName}</bdi></Fact>
-                      <Fact>{formatBytes(doc.sizeBytes)}</Fact>
-                      <Fact>Published <DateText value={doc.publishedAt} /></Fact>
-                    </Text>
-                    {doc.summary && (
-                      <WrittenText color="secondary">{doc.summary}</WrittenText>
-                    )}
-                  </VStack>
-                )}
-                action={(
-                  <Link href={doc.downloadPath} download={doc.fileName} hasUnderline aria-label={`Download ${doc.title}`}>
-                    Download
-                  </Link>
-                )}
-              />
-            </li>
+            <RowWithAction
+              key={doc.id}
+              summary={(
+                <ItemLines
+                  lead={<Text weight="semibold">{doc.title}</Text>}
+                  supporting={(
+                    <InlineFacts>
+                      <InlineFact><bdi>{doc.fileName}</bdi></InlineFact>
+                      <InlineFact>{formatBytes(doc.sizeBytes)}</InlineFact>
+                      <InlineFact>Published <DateText value={doc.publishedAt} /></InlineFact>
+                    </InlineFacts>
+                  )}
+                  body={doc.summary ? <WrittenText color="secondary">{doc.summary}</WrittenText> : undefined}
+                />
+              )}
+              action={(
+                <Link href={doc.downloadPath} download={doc.fileName} hasUnderline aria-label={`Download ${doc.title}`}>
+                  Download
+                </Link>
+              )}
+            />
           ))}
-        </Panel>
+        </DividerRows>
       )}
     </Region>
   );

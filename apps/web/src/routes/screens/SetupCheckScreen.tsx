@@ -1,4 +1,3 @@
-import { VStack } from "@astryxdesign/core/VStack";
 import { SigningKeySection } from "../../handoff-package/SigningKeySection";
 import SetupCheck from "../../setup-check/SetupCheck";
 import { WorkspacePending } from "../../WorkspaceFeedback";
@@ -14,9 +13,8 @@ export default function SetupCheckScreen() {
   return verifyingNavigation ? (
     <WorkspacePending view="setup-check" />
   ) : (
-    <VStack gap={6}>
-      <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun} />
+    <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun}>
       {!firstCheck && <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />}
-    </VStack>
+    </SetupCheck>
   );
 }

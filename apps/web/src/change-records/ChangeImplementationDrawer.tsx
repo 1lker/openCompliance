@@ -2,15 +2,12 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api";
 import {
@@ -21,7 +18,9 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { ContentStack, DividerRows, FormRow, ItemLines } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
 import {
   ChangeApiError,
@@ -381,7 +380,7 @@ export function ChangeImplementationDrawer({
         </Text>
       )}
 
-      <HStack gap={3} wrap="wrap" vAlign="start">
+      <FormRow>
         <DateField
           label="Actual date (UTC)"
           description="Day the change was executed."
@@ -421,12 +420,11 @@ export function ChangeImplementationDrawer({
           onBlur={() => validateOnBlur("actualTime")}
           status={fieldStatus(problem, "actualTime")}
         />
-      </HStack>
+      </FormRow>
 
       <RadioList
         label="Outcome"
         value={outcome}
-        width="100%"
         isDisabled={busy}
         status={fieldStatus(problem, "outcome")}
         onChange={(next) => {
@@ -464,7 +462,7 @@ export function ChangeImplementationDrawer({
         status={fieldStatus(problem, "notes")}
       />
 
-      <VStack gap={3}>
+      <ContentStack>
         <TextInput
           label="Search evidence documents"
           description="Optional. Link existing Evidence documents such as before/after screenshots, audit logs, or config exports."
@@ -481,25 +479,24 @@ export function ChangeImplementationDrawer({
         />
 
         {selectedDocs.length > 0 && (
-          <VStack gap={1}>
+          <ItemLines>
             <Text type="supporting" color="secondary">
               {selectedDocs.length === 1 ? "1 evidence document selected" : `${selectedDocs.length} evidence documents selected`}
             </Text>
-            <HStack gap={2} wrap="wrap" role="list" aria-label="Selected evidence documents">
+            <DividerRows as="ul" kind="log" aria-label="Selected evidence documents">
               {selectedDocs.map((doc) => (
-                <VStack key={doc.id} role="listitem">
-                  <Token
-                    label={doc.title}
-                    isDisabled={busy}
-                    onRemove={() => {
-                      setSelectedDocs((current) => current.filter((item) => item.id !== doc.id));
-                      requestIdRef.current = newChangeRequestId();
-                    }}
-                  />
-                </VStack>
+                <Token
+                  key={doc.id}
+                  label={doc.title}
+                  isDisabled={busy}
+                  onRemove={() => {
+                    setSelectedDocs((current) => current.filter((item) => item.id !== doc.id));
+                    requestIdRef.current = newChangeRequestId();
+                  }}
+                />
               ))}
-            </HStack>
-          </VStack>
+            </DividerRows>
+          </ItemLines>
         )}
 
         {docsError && (
@@ -519,10 +516,7 @@ export function ChangeImplementationDrawer({
         )}
 
         {documents === null && loadingDocs && !docsError && (
-          <VStack gap={2} role="status" aria-label="Loading evidence documents">
-            <Skeleton width="100%" height="var(--spacing-8)" />
-            <Skeleton width="100%" height="var(--spacing-8)" />
-          </VStack>
+          <RegionSkeleton label="Loading evidence documents" rows={2} />
         )}
 
         {documents !== null && documents.length === 0 && !docsError && (
@@ -567,7 +561,7 @@ export function ChangeImplementationDrawer({
             onChange={handleDocumentPageChange}
           />
         )}
-      </VStack>
+      </ContentStack>
     </FormDrawer>
   );
 }

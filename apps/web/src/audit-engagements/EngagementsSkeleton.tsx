@@ -1,77 +1,16 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Divider } from "@astryxdesign/core/Divider";
-import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { workspaceHref } from "../routes/paths";
-
-function SkeletonBlock({
-  width = "100%",
-  height = 4,
-  radius = 1,
-}: {
-  width?: string;
-  height?: number;
-  radius?: SkeletonRadius;
-}) {
-  return (
-    <Skeleton
-      className="workspace-feedback-shape"
-      width={width}
-      height={`var(--spacing-${height})`}
-      radius={radius}
-    />
-  );
-}
+import { ContentStack } from "../ui/layout";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 
 /** Companion skeleton for the full-width audit engagements register list. */
 export function EngagementsSkeleton({ label = "Loading audit engagements" }: { label?: string }) {
-  return (
-    <div className="workspace-feedback">
-      <VisuallyHidden role="status">{label}</VisuallyHidden>
-      <div aria-busy="true">
-        <VStack aria-hidden="true" gap={3}>
-          {[0, 1, 2, 3].map((index) => (
-            <VStack key={index} gap={3}>
-              {index > 0 && <Divider />}
-              <VStack gap={1.5}>
-                <SkeletonBlock width={index % 2 === 0 ? "60%" : "48%"} height={4} />
-                <SkeletonBlock width={index % 2 === 0 ? "42%" : "36%"} height={3} />
-              </VStack>
-            </VStack>
-          ))}
-        </VStack>
-      </div>
-    </div>
-  );
+  return <PageSkeleton kind="register" label={label} rows={4} />;
 }
 
 /** Companion skeleton for an audit engagement record page: header, facts strip, and sections. */
 export function EngagementRecordSkeleton({ label = "Loading engagement details" }: { label?: string }) {
-  return (
-    <div className="workspace-feedback">
-      <VisuallyHidden role="status">{label}</VisuallyHidden>
-      <div aria-busy="true">
-        <VStack aria-hidden="true" gap={5}>
-          <VStack gap={2}>
-            <SkeletonBlock width="70%" height={6} />
-            <SkeletonBlock width="40%" height={4} />
-          </VStack>
-          <SkeletonBlock width="100%" height={12} radius={2} />
-          <Divider />
-          <VStack gap={2}>
-            <SkeletonBlock width="45%" height={5} />
-            <SkeletonBlock width="100%" height={10} radius={2} />
-          </VStack>
-          <Divider />
-          <VStack gap={2}>
-            <SkeletonBlock width="50%" height={5} />
-            <SkeletonBlock width="100%" height={10} radius={2} />
-          </VStack>
-        </VStack>
-      </div>
-    </div>
-  );
+  return <PageSkeleton kind="record" label={label} />;
 }
 
 /** Record-shaped loading shell (breadcrumbs + record skeleton) while verifying or loading an engagement record. */
@@ -83,12 +22,12 @@ export function EngagementRecordPending({
   title?: string;
 }) {
   return (
-    <VStack gap={4}>
+    <ContentStack>
       <Breadcrumbs label="Audit engagement navigation">
         <BreadcrumbItem href={workspaceHref("engagements")}>Audit engagements</BreadcrumbItem>
         <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
       </Breadcrumbs>
       <EngagementRecordSkeleton label={label} />
-    </VStack>
+    </ContentStack>
   );
 }

@@ -1,5 +1,5 @@
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { Facts } from "../ui/layout";
 import type { Requirement } from "./transport";
 
 /** The non-empty texts of a value the source gives as one text or a list; anything else gives none. */
@@ -27,10 +27,10 @@ export default function RequirementLevels({ requirement }: { requirement: Requir
   const facts = levelFacts(requirement);
   if (facts.length === 0) return null;
   return (
-    <MetadataList orientation="horizontal" aria-label="Requirement levels">
-      {facts.map((fact) => (
-        <MetadataListItem key={fact.label} label={fact.label}><Text>{fact.value}</Text></MetadataListItem>
-      ))}
-    </MetadataList>
+    <Facts
+      placement="peek"
+      aria-label="Requirement levels"
+      items={facts.map((fact) => ({ label: fact.label, value: <Text>{fact.value}</Text> }))}
+    />
   );
 }

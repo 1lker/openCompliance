@@ -3,19 +3,17 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import { formatBytes } from "../evidence-documents/transport";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
+import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -96,31 +94,31 @@ export function PinnedEvidencePanel({
     const parsedCheck = parsePinnedCheckEvidence(checkEvidence.evidence);
     if (!parsedCheck) {
       return (
-        <VStack as="section" gap={3} aria-labelledby="pinned-check-heading">
+        <ContentStack as="section" aria-labelledby="pinned-check-heading">
           <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
             Pinned check receipt
           </Heading>
           <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
-          <Text as="p" className="oc-written-text oc-machine-text">
-            {JSON.stringify(checkEvidence.evidence, null, 2)}
-          </Text>
-        </VStack>
+          <WrittenText as="p">
+            <MachineText>{JSON.stringify(checkEvidence.evidence, null, 2)}</MachineText>
+          </WrittenText>
+        </ContentStack>
       );
     }
 
     return (
-      <VStack as="section" gap={4} aria-labelledby="pinned-check-heading">
-        <VStack gap={2}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+      <ContentStack as="section" aria-labelledby="pinned-check-heading">
+        <TightStack>
+          <InlineRow>
             <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
               {parsedCheck.title}
             </Heading>
             <CheckResultBadge result={parsedCheck.status} />
-          </HStack>
+          </InlineRow>
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
-        </VStack>
+        </TightStack>
 
-        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <Facts placement="page">
           {parsedCheck.selfReported ? (
             <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
           ) : (
@@ -139,60 +137,62 @@ export function PinnedEvidencePanel({
               <Identifier value={checkEvidence.captureDigest} label="capture digest" />
             </MetadataListItem>
           )}
-        </MetadataList>
+        </Facts>
 
-        <VStack gap={1}>
+        <TightStack>
           <Heading level={3}>Rule</Heading>
           <Text as="p">{parsedCheck.rule}</Text>
-        </VStack>
+        </TightStack>
 
         {checkEvidence.exception
           ? <PinnedException exception={checkEvidence.exception} />
           : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
 
-        <VStack gap={2}>
+        <ContentStack>
           <Heading level={3}>Observations</Heading>
           {parsedCheck.observations.length > 0 ? (
-            <List hasDividers edge="flush" listStyle="decimal">
+            <Rows listStyle="decimal">
               {parsedCheck.observations.map((observation) => (
                 <ListItem
                   key={observation.id}
                   align="start"
-                  label={<Text type="body">{observation.label}</Text>}
+                  label={<Text>{observation.label}</Text>}
                   description={
-                    <VStack gap={1}>
-                      <Text type="supporting" color="secondary" className="oc-facts-line">
-                        <Fact><CheckTimestamp value={observation.recordedAt} /></Fact>
-                        <Fact><bdi>{observation.source}</bdi></Fact>
-                      </Text>
+                    <TightStack>
+                      <InlineFacts
+                        items={[
+                          <CheckTimestamp value={observation.recordedAt} />,
+                          <bdi>{observation.source}</bdi>,
+                        ]}
+                      />
                       <WrittenText>{observationDetail(observation.detail)}</WrittenText>
-                    </VStack>
+                    </TightStack>
                   }
                 />
               ))}
-            </List>
+            </Rows>
           ) : (
             <Text as="p" color="secondary">No observations were recorded for this check.</Text>
           )}
-        </VStack>
+        </ContentStack>
 
         <ObservationIdentifiers observations={parsedCheck.observations} title={<Heading level={3}>Details</Heading>} />
-      </VStack>
+      </ContentStack>
     );
   }
 
   if (selection.kind === "report" && reportEvidence) {
     const { report } = reportEvidence;
     return (
-      <VStack as="section" gap={4} aria-labelledby="pinned-report-heading">
-        <HStack gap={2} wrap="wrap" vAlign="center">
+      <ContentStack as="section" aria-labelledby="pinned-report-heading">
+        <InlineRow>
           <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>
             External report · Revision {report.revisionNumber}
           </Heading>
           <LifecycleText kind="finding" state={report.outcome} />
-        </HStack>
+        </InlineRow>
 
-        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <Facts placement="page">
           <MetadataListItem label="Assessed on (UTC)">
             <DateText value={report.assessedOn} />
           </MetadataListItem>
@@ -204,7 +204,7 @@ export function PinnedEvidencePanel({
           </MetadataListItem>
           {report.file ? (
             <MetadataListItem label="Report file">
-              <VStack gap={1}>
+              <TightStack>
                 <Link
                   href={`/api/audit-engagements/${encodeURIComponent(engagementId)}/findings/${encodeURIComponent(report.findingId)}/reports/${encodeURIComponent(report.id)}/file`}
                   download
@@ -214,7 +214,7 @@ export function PinnedEvidencePanel({
                 <Text type="supporting" color="secondary" hasTabularNumbers>
                   {formatBytes(report.file.sizeBytes)} · Uploaded <DateText value={report.file.uploadedAt} />
                 </Text>
-              </VStack>
+              </TightStack>
             </MetadataListItem>
           ) : (
             <MetadataListItem label="Document reference">
@@ -227,13 +227,13 @@ export function PinnedEvidencePanel({
               label={report.file ? "report fingerprint" : "document digest"}
             />
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
 
-        <VStack gap={1}>
+        <TightStack>
           <Heading level={3}>Summary</Heading>
           <WrittenText as="p">{report.summary}</WrittenText>
-        </VStack>
-      </VStack>
+        </TightStack>
+      </ContentStack>
     );
   }
 

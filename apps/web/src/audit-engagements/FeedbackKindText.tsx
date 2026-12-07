@@ -25,5 +25,5 @@ export function FeedbackKindText({ kind, disposition }: {
 }) {
   if (kind === "disposition" && disposition) return <DispositionText disposition={disposition} />;
   if (kind === "resolution") return <DispositionText disposition="follow_up_resolved" />;
-  return <Text type="body">{FEEDBACK_KINDS[kind]}</Text>;
+  return <Text>{FEEDBACK_KINDS[kind]}</Text>;
 }

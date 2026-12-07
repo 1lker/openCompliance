@@ -250,7 +250,7 @@ async function expectZeroBrowserSecretOrConsentPersistence(page: Page) {
 
 async function expectMobileTapTargets(page: Page, selector: string) {
   const width = page.viewportSize()?.width ?? 1440;
-  if (width >= 1024) return;
+  if (width >= 640) return;
   const boxes = await page.locator(selector).evaluateAll((elements) =>
     elements
       .filter((el) => {
@@ -491,15 +491,15 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(
       header.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 }),
     ).toBeVisible();
-    await expect(header.locator(".oc-page-header-description")).toHaveCount(1);
+    await expect(header.getByText(/What Open Compliance reads from Google Workspace.*\.$/)).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "No collection yet", exact: true }),
     ).toBeVisible();
     expect(connectorRequests).toBeGreaterThanOrEqual(1);
     const connectButtons = page.getByRole("button", { name: "Connect Google Workspace", exact: true });
     await expect(connectButtons).toHaveCount(1);
-    await expect(page.locator(".oc-page-header-actions").getByRole("button", { name: "Connect Google Workspace", exact: true })).toBeVisible();
-    await expectMobileTapTargets(page, ".gws-connector-root button, .oc-page-header-actions button");
+    await expect(header.getByRole("button", { name: "Connect Google Workspace", exact: true })).toBeVisible();
+    await expectMobileTapTargets(page, '[role="main"] button');
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 

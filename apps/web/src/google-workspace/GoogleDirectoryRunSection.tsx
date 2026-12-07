@@ -2,20 +2,15 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { testHref } from "../test-catalog/display";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { ContentStack, Facts, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -104,7 +99,7 @@ function partDetail(part: GoogleTwoStepPart): string {
   return `${part.satisfied} of ${part.total} active roster accounts`;
 }
 
-function TestsTable({ latest, narrow }: { latest: NarrowedGoogleRecordedRun | null; narrow: boolean }) {
+function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
   const row: TestRow = {
     ruleId: ADMIN_2SV_RULE_ID,
     title: ADMIN_2SV_TITLE,
@@ -112,61 +107,58 @@ function TestsTable({ latest, narrow }: { latest: NarrowedGoogleRecordedRun | nu
     checkedAt: latest?.recordedAt ?? null,
     checkId: latest?.checkId ?? null,
   };
-  const columns: TableColumn<TestRow>[] = narrow
-    ? [{
+  const narrowColumns: TableColumn<TestRow>[] = [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (item) => (
+      <TightStack>
+        <Link href={testHref(item.ruleId)} hasUnderline>{item.title}</Link>
+        <InlineRow>
+          <CheckResultBadge result={item.outcome} />
+          {item.checkedAt && <Text type="supporting" color="secondary"><DateText value={item.checkedAt} withTime /></Text>}
+          {item.checkId && <Link href={evidenceHref(item.checkId)} hasUnderline>Open check</Link>}
+        </InlineRow>
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<TestRow>[] = [
+    {
       key: "test",
       header: "Test",
-      width: proportional(1),
+      width: proportional(2.2, { minWidth: 0 }),
+      renderCell: (item) => <Link href={testHref(item.ruleId)} hasUnderline>{item.title}</Link>,
+    },
+    {
+      key: "result",
+      header: "Result",
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      renderCell: (item) => <CheckResultBadge result={item.outcome} />,
+    },
+    {
+      key: "checked",
+      header: "Checked",
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (item) => (
-        <VStack gap={1}>
-          <Link href={testHref(item.ruleId)} hasUnderline>{item.title}</Link>
-          <HStack gap={3} vAlign="center" wrap="wrap">
-            <CheckResultBadge result={item.outcome} />
-            {item.checkedAt && <Text type="supporting" color="secondary"><DateText value={item.checkedAt} withTime /></Text>}
+        item.checkedAt ? (
+          <TightStack>
+            <DateText value={item.checkedAt} withTime />
             {item.checkId && <Link href={evidenceHref(item.checkId)} hasUnderline>Open check</Link>}
-          </HStack>
-        </VStack>
+          </TightStack>
+        ) : (
+          <Text color="secondary">Not run yet</Text>
+        )
       ),
-    }]
-    : [
-      {
-        key: "test",
-        header: "Test",
-        width: proportional(2.2, { minWidth: 0 }),
-        renderCell: (item) => <Link href={testHref(item.ruleId)} hasUnderline>{item.title}</Link>,
-      },
-      {
-        key: "result",
-        header: "Result",
-        width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-        renderCell: (item) => <CheckResultBadge result={item.outcome} />,
-      },
-      {
-        key: "checked",
-        header: "Checked",
-        width: proportional(1, { minWidth: 0 }),
-        renderCell: (item) => (
-          item.checkedAt ? (
-            <VStack gap={0.5}>
-              <DateText value={item.checkedAt} withTime />
-              {item.checkId && <Link href={evidenceHref(item.checkId)} hasUnderline>Open check</Link>}
-            </VStack>
-          ) : (
-            <Text color="secondary">Not run yet</Text>
-          )
-        ),
-      },
-    ];
+    },
+  ];
   return (
-    <Table
+    <RegisterTable
+      kind="log"
       aria-label="Google Workspace tests"
       data={[row]}
       idKey="ruleId"
-      density="compact"
-      dividers="rows"
-      hasHover
-      verticalAlign="middle"
       columns={columns}
+      narrowColumns={narrowColumns}
     />
   );
 }
@@ -175,53 +167,51 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
   const unread = receipt.observations.length === 0;
   const coverage = receipt.coverage === "complete" ? "covered" : receipt.coverage === "partial" ? "partial" : "not_covered";
   return (
-    <Panel>
-      <MetadataList columns="multi" label={{ position: "top" }}>
-        <MetadataListItem label="Source coverage">
-          <VStack gap={1}>
-            <CoverageText coverage={coverage} detail={`${receipt.observations.length} of ${receipt.rosterUserIds.length} roster accounts read`} />
-            {receipt.coverageReasons.map((reason) => (
-              <Text key={reason} as="p" type="supporting" color="secondary">
-                {COVERAGE_REASONS[reason]}
-              </Text>
-            ))}
-          </VStack>
-        </MetadataListItem>
-        <MetadataListItem label="Enrolled in 2-Step Verification">
-          {unread ? (
-            <Text color="secondary">Not read</Text>
-          ) : (
-            <LifecycleText
-              kind="two_step_enrollment"
-              state={receipt.enrollment.total > 0 && receipt.enrollment.satisfied === receipt.enrollment.total ? "enrolled" : "not_enrolled"}
-              detail={partDetail(receipt.enrollment)}
-            />
-          )}
-        </MetadataListItem>
-        <MetadataListItem label="2-Step Verification enforced">
-          {unread ? (
-            <Text color="secondary">Not read</Text>
-          ) : (
-            <LifecycleText
-              kind="two_step_enforcement"
-              state={receipt.enforcement.total > 0 && receipt.enforcement.satisfied === receipt.enforcement.total ? "enforced" : "not_enforced"}
-              detail={partDetail(receipt.enforcement)}
-            />
-          )}
-        </MetadataListItem>
-        {(receipt.suspendedUserIds.length > 0 || receipt.archivedUserIds.length > 0) && (
-          <MetadataListItem label="Not evaluated">
-            <Text as="span" hasTabularNumbers>
-              {receipt.suspendedUserIds.length} suspended · {receipt.archivedUserIds.length} archived
+    <Facts placement="page">
+      <MetadataListItem label="Source coverage">
+        <TightStack>
+          <CoverageText coverage={coverage} detail={`${receipt.observations.length} of ${receipt.rosterUserIds.length} roster accounts read`} />
+          {receipt.coverageReasons.map((reason) => (
+            <Text key={reason} as="p" type="supporting" color="secondary">
+              {COVERAGE_REASONS[reason]}
             </Text>
-          </MetadataListItem>
+          ))}
+        </TightStack>
+      </MetadataListItem>
+      <MetadataListItem label="Enrolled in 2-Step Verification">
+        {unread ? (
+          <Text color="secondary">Not read</Text>
+        ) : (
+          <LifecycleText
+            kind="two_step_enrollment"
+            state={receipt.enrollment.total > 0 && receipt.enrollment.satisfied === receipt.enrollment.total ? "enrolled" : "not_enrolled"}
+            detail={partDetail(receipt.enrollment)}
+          />
         )}
-      </MetadataList>
-    </Panel>
+      </MetadataListItem>
+      <MetadataListItem label="2-Step Verification enforced">
+        {unread ? (
+          <Text color="secondary">Not read</Text>
+        ) : (
+          <LifecycleText
+            kind="two_step_enforcement"
+            state={receipt.enforcement.total > 0 && receipt.enforcement.satisfied === receipt.enforcement.total ? "enforced" : "not_enforced"}
+            detail={partDetail(receipt.enforcement)}
+          />
+        )}
+      </MetadataListItem>
+      {(receipt.suspendedUserIds.length > 0 || receipt.archivedUserIds.length > 0) && (
+        <MetadataListItem label="Not evaluated">
+          <Text as="span" hasTabularNumbers>
+            {receipt.suspendedUserIds.length} suspended · {receipt.archivedUserIds.length} archived
+          </Text>
+        </MetadataListItem>
+      )}
+    </Facts>
   );
 }
 
-function AdminAccounts({ receipt, narrow }: { receipt: NarrowedGoogleAdminReceipt; narrow: boolean }) {
+function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
   const differences = new Map(receipt.differences.map((difference) => [difference.userId, difference.kind]));
   if (receipt.observations.length === 0) {
     return (
@@ -251,42 +241,39 @@ function AdminAccounts({ receipt, narrow }: { receipt: NarrowedGoogleAdminReceip
     );
   };
   const twoStepCell = (account: GoogleDirectoryObservation) => (
-    <VStack gap={0.5}>
+    <TightStack>
       <LifecycleText kind="two_step_enrollment" state={account.isEnrolledIn2Sv ? "enrolled" : "not_enrolled"} />
       <LifecycleText kind="two_step_enforcement" state={account.isEnforcedIn2Sv ? "enforced" : "not_enforced"} />
-    </VStack>
+    </TightStack>
   );
-  const columns: TableColumn<GoogleDirectoryObservation>[] = narrow
-    ? [{
-      key: "id",
-      header: "Administrator",
-      width: proportional(1),
-      renderCell: (account) => (
-        <VStack gap={1.5}>
-          {accountCell(account)}
-          {twoStepCell(account)}
-        </VStack>
-      ),
-    }]
-    : [
-      { key: "id", header: "Administrator", width: proportional(1.4, { minWidth: 0 }), renderCell: accountCell },
-      { key: "twoStep", header: "2-Step Verification", width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
-    ];
+  const narrowColumns: TableColumn<GoogleDirectoryObservation>[] = [{
+    key: "id",
+    header: "Administrator",
+    width: proportional(1),
+    renderCell: (account) => (
+      <TightStack>
+        {accountCell(account)}
+        {twoStepCell(account)}
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<GoogleDirectoryObservation>[] = [
+    { key: "id", header: "Administrator", width: proportional(1.4, { minWidth: 0 }), renderCell: accountCell },
+    { key: "twoStep", header: "2-Step Verification", width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
+  ];
   return (
     <Region
       level={3}
       title="Accounts read"
       meta={`${receipt.observations.length} ${receipt.observations.length === 1 ? "account" : "accounts"}`}
     >
-      <Table
+      <RegisterTable
+        kind="log"
         aria-label="Accounts read"
-        data={[...receipt.observations]}
+        data={receipt.observations}
         idKey="id"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
         columns={columns}
+        narrowColumns={narrowColumns}
       />
     </Region>
   );
@@ -298,18 +285,18 @@ function SourceCoverage({ run }: { run: NarrowedGoogleSelectedListRun }) {
   const read = receipt.observations.length;
   const coverage = receipt.coverage === "complete" ? "covered" : read > 0 ? "partial" : "not_covered";
   return (
-    <VStack gap={1}>
+    <TightStack>
       <CoverageText coverage={coverage} detail={`${read} of ${selected} accounts read`} />
       {receipt.coverage === "incomplete" && (
         <Text as="p" type="supporting" color="secondary">
           {SOURCE_ERROR_DESCRIPTIONS[receipt.sourceError]}
         </Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
-function AccountObservationsSection({ run, narrow }: { run: NarrowedGoogleSelectedListRun; narrow: boolean }) {
+function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRun }) {
   const { receipt } = run;
 
   if (receipt.coverage === "incomplete") {
@@ -324,35 +311,34 @@ function AccountObservationsSection({ run, narrow }: { run: NarrowedGoogleSelect
 
   const observations: GoogleDirectoryObservation[] = [...receipt.observations];
   const userCell = (account: GoogleDirectoryObservation) => (
-    <VStack gap={0.5}>
+    <TightStack>
       <Identifier value={account.id} label="Google user ID" />
       <Text as="span" type="supporting" color="secondary">
         {account.isAdmin ? "Super-admin" : "Not a super-admin"} · {accountState(account)}
       </Text>
-    </VStack>
+    </TightStack>
   );
   const twoStepCell = (account: GoogleDirectoryObservation) => (
-    <VStack gap={0.5}>
+    <TightStack>
       <LifecycleText kind="two_step_enrollment" state={account.isEnrolledIn2Sv ? "enrolled" : "not_enrolled"} />
       <LifecycleText kind="two_step_enforcement" state={account.isEnforcedIn2Sv ? "enforced" : "not_enforced"} />
-    </VStack>
+    </TightStack>
   );
-  const columns: TableColumn<GoogleDirectoryObservation>[] = narrow
-    ? [{
-      key: "id",
-      header: "Google user",
-      width: proportional(1),
-      renderCell: (account) => (
-        <VStack gap={1.5}>
-          {userCell(account)}
-          {twoStepCell(account)}
-        </VStack>
-      ),
-    }]
-    : [
-      { key: "id", header: "Google user", width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
-      { key: "twoStep", header: "2-Step Verification", width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
-    ];
+  const narrowColumns: TableColumn<GoogleDirectoryObservation>[] = [{
+    key: "id",
+    header: "Google user",
+    width: proportional(1),
+    renderCell: (account) => (
+      <TightStack>
+        {userCell(account)}
+        {twoStepCell(account)}
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<GoogleDirectoryObservation>[] = [
+    { key: "id", header: "Google user", width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
+    { key: "twoStep", header: "2-Step Verification", width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
+  ];
 
   return (
     <Region
@@ -360,15 +346,13 @@ function AccountObservationsSection({ run, narrow }: { run: NarrowedGoogleSelect
       title="Selected accounts"
       meta={`${observations.length} ${observations.length === 1 ? "account" : "accounts"}`}
     >
-      <Table
+      <RegisterTable
+        kind="log"
         aria-label="Selected accounts"
         data={observations}
         idKey="id"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
         columns={columns}
+        narrowColumns={narrowColumns}
       />
     </Region>
   );
@@ -383,20 +367,16 @@ export default function GoogleDirectoryRunSection({
   exportState: GoogleExportState;
   onExport: (run: NarrowedGoogleSelectedListRun) => void;
 }) {
-  const narrow = useIsNarrow();
-
   if (!latest) {
     return (
       <Region title="Tests">
-        <VStack gap={4}>
-          <TestsTable latest={null} narrow={narrow} />
-          <EmptyState
-            title="No collection yet"
-            description="Connect Google Workspace to record the 2-Step Verification settings of the administrator roster and the check result."
-            headingLevel={3}
-            isCompact
-          />
-        </VStack>
+        <TestsTable latest={null} />
+        <EmptyState
+          title="No collection yet"
+          description="Connect Google Workspace to record the 2-Step Verification settings of the administrator roster and the check result."
+          headingLevel={3}
+          isCompact
+        />
       </Region>
     );
   }
@@ -407,14 +387,12 @@ export default function GoogleDirectoryRunSection({
         title="Tests"
         meta={`Collection ${latest.id}`}
       >
-        <VStack gap={4}>
-          <TestsTable latest={latest} narrow={narrow} />
-          <AdminSummary receipt={latest.receipt} />
-          <AdminAccounts receipt={latest.receipt} narrow={narrow} />
-          <Text as="p" type="supporting" color="secondary">
-            The check page exports this collection as a portable record that can be checked offline.
-          </Text>
-        </VStack>
+        <TestsTable latest={latest} />
+        <AdminSummary receipt={latest.receipt} />
+        <AdminAccounts receipt={latest.receipt} />
+        <Text as="p" type="supporting" color="secondary">
+          The check page exports this collection as a portable record that can be checked offline.
+        </Text>
       </Region>
     );
   }
@@ -428,7 +406,7 @@ export default function GoogleDirectoryRunSection({
       : undefined;
 
   return (
-    <ActionRegion
+    <Region
       title="Tests"
       meta={`Collection ${latest.id}`}
       actions={(
@@ -441,57 +419,50 @@ export default function GoogleDirectoryRunSection({
         />
       )}
     >
-      <VStack gap={4}>
-        <TestsTable latest={latest} narrow={narrow} />
+      <TestsTable latest={latest} />
 
-        {exportError && (
-          <Banner
-            status={exportError.status}
-            role="alert"
-            title={exportError.title}
-            description={exportError.description}
-          />
-        )}
+      {exportError && (
+        <Banner
+          status={exportError.status}
+          role="alert"
+          title={exportError.title}
+          description={exportError.description}
+        />
+      )}
 
-        {verifiedExport && (
-          <Panel>
-            <VStack gap={3}>
-              <MetadataList label={{ position: "top" }}>
-                <MetadataListItem label="Fingerprint check">
-                  <LifecycleText kind="download" state="matched" detail={verifiedExport.filename} />
-                </MetadataListItem>
-                <MetadataListItem label="File fingerprint">
-                  <Identifier value={verifiedExport.sha256} label="file fingerprint" />
-                </MetadataListItem>
-              </MetadataList>
-              <Text as="p" type="supporting" color="secondary">
-                To check the file offline, set expected_sha256 to the fingerprint and run:
-              </Text>
-              <CodeBlock
-                title="Check the file offline"
-                language="sh"
-                width="100%"
-                isWrapped
-                code={buildVerifierCommand()}
-              />
-            </VStack>
-          </Panel>
-        )}
-
-        <Panel>
-          <MetadataList columns="multi" label={{ position: "top" }}>
-            <MetadataListItem label="Source coverage">
-              <SourceCoverage run={latest} />
+      {verifiedExport && (
+        <ContentStack>
+          <Facts placement="page">
+            <MetadataListItem label="Fingerprint check">
+              <LifecycleText kind="download" state="matched" detail={verifiedExport.filename} />
             </MetadataListItem>
-          </MetadataList>
-        </Panel>
+            <MetadataListItem label="File fingerprint">
+              <Identifier value={verifiedExport.sha256} label="file fingerprint" />
+            </MetadataListItem>
+          </Facts>
+          <Text as="p" type="supporting" color="secondary">
+            To check the file offline, set expected_sha256 to the fingerprint and run:
+          </Text>
+          <CodeBlock
+            title="Check the file offline"
+            language="sh"
+            isWrapped
+            code={buildVerifierCommand()}
+          />
+        </ContentStack>
+      )}
 
-        <AccountObservationsSection run={latest} narrow={narrow} />
+      <Facts placement="page">
+        <MetadataListItem label="Source coverage">
+          <SourceCoverage run={latest} />
+        </MetadataListItem>
+      </Facts>
 
-        <Text as="p" type="supporting" color="secondary">
-          The export holds the customer and account IDs. Keep it in private evidence storage.
-        </Text>
-      </VStack>
-    </ActionRegion>
+      <AccountObservationsSection run={latest} />
+
+      <Text as="p" type="supporting" color="secondary">
+        The export holds the customer and account IDs. Keep it in private evidence storage.
+      </Text>
+    </Region>
   );
 }

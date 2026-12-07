@@ -1,32 +1,36 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch } from "../audit-engagements/helpers";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Fact } from "../ui/Fact";
-import { PageHeader } from "../ui/PageHeader";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  Page,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
+import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { NONCONFORMITY_SOURCE_LABELS, SEVERITY_LABELS } from "./constants";
@@ -50,10 +54,10 @@ function resolveTab(raw: string | null): NonconformityRecordTab {
 
 function ProseBlock({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <VStack gap={1}>
+    <TightStack>
       <Text type="label" color="secondary">{label}</Text>
       {children}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -103,7 +107,7 @@ function NonconformityHistory({
       {revisions.status === "unavailable" ? (
         <Banner status="warning" role="alert" title="Revision history is not available" />
       ) : (
-        <VStack gap={3}>
+        <ContentStack>
           {revisions.status === "error" && (
             <Banner
               status="error"
@@ -114,31 +118,29 @@ function NonconformityHistory({
             />
           )}
           {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
-            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading revision history">
-              {[0, 1].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-            </VStack>
+            <RegionSkeleton label="Loading revision history" rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <List aria-label="Corrective action revisions" hasDividers edge="flush">
+              <Rows kind="log" aria-label="Corrective action revisions">
                 {(revisions.revisions.length > 0 ? revisions.revisions : [nc]).map((rev) => (
                   <ListItem
                     key={rev.revision}
                     label={(
-                      <HStack gap={2} vAlign="center" wrap="wrap">
+                      <InlineRow>
                         <Text type="label">Revision {rev.revision}</Text>
                         <NonconformityStatusText status={rev.status} />
-                      </HStack>
+                      </InlineRow>
                     )}
                     description={(
-                      <Text type="supporting" color="secondary" className="oc-facts-line">
-                        <Fact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</Fact>
-                        <Fact><DateText value={rev.revisedAt} withTime /></Fact>
-                        <Fact>Due <DateText value={rev.dueOn} /></Fact>
-                      </Text>
+                      <InlineFacts>
+                        <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
+                        <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
+                        <InlineFact>Due <DateText value={rev.dueOn} /></InlineFact>
+                      </InlineFacts>
                     )}
                   />
                 ))}
-              </List>
+              </Rows>
               {revisions.totalPages > 1 && (
                 <Pagination
                   label="Corrective action revision pages"
@@ -158,7 +160,7 @@ function NonconformityHistory({
               actions={<Button label="Go to first page" variant="secondary" onClick={() => setPage(1)} />}
             />
           ) : null}
-        </VStack>
+        </ContentStack>
       )}
     </Region>
   );
@@ -173,6 +175,7 @@ export default function NonconformityRecord({
   canReadProgramRecords,
   canManageProgram,
   canUpdateNonconformity,
+  overlays,
   onBack,
   onTab,
   onEdit,
@@ -186,6 +189,7 @@ export default function NonconformityRecord({
   canReadProgramRecords: boolean;
   canManageProgram: boolean;
   canUpdateNonconformity: boolean;
+  overlays?: ReactNode;
   onBack: () => void;
   onTab: (tab: NonconformityRecordTab) => void;
   onEdit: (detail: NonconformityDetail) => void;
@@ -230,8 +234,8 @@ export default function NonconformityRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Layout height="auto" contentWidth={960} padding={0}>
-        <VStack gap={6} maxWidth={960}>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack>
           {crumbs}
           <EmptyState
             headingLevel={1}
@@ -239,15 +243,15 @@ export default function NonconformityRecord({
             description="It may not exist or may not be shared with you."
             actions={<Button label="Back to corrective actions" variant="secondary" onClick={onBack} />}
           />
-        </VStack>
-      </Layout>
+        </ContentStack>
+      </Page>
     );
   }
 
   if (!detail || !nc) {
     return (
-      <Layout height="auto" contentWidth={960} padding={0}>
-        <VStack gap={6} maxWidth={960}>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack>
           {crumbs}
           {detailQuery.isError ? (
             <Banner
@@ -257,14 +261,10 @@ export default function NonconformityRecord({
               endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
             />
           ) : (
-            <VStack gap={3} role="status" aria-busy="true" aria-label="Loading corrective action">
-              <Skeleton height="var(--spacing-8)" width="45%" />
-              <Skeleton height="var(--spacing-12)" width="100%" />
-              <Skeleton height="var(--spacing-12)" width="100%" />
-            </VStack>
+            <PageSkeleton kind="record" label="Loading corrective action" />
           )}
-        </VStack>
-      </Layout>
+        </ContentStack>
+      </Page>
     );
   }
 
@@ -274,289 +274,279 @@ export default function NonconformityRecord({
   );
   const canReviewEffectiveness = !isPinned && open && canManageProgram;
 
+  const noticeItems = [
+    isPinned ? (
+      <InlineRow key="pinned">
+        <Text color="secondary">
+          Viewing pinned revision {nc.revision} in read-only mode.
+        </Text>
+        <Link href={nonconformityHref(nc.id)} hasUnderline>
+          View latest revision
+        </Link>
+      </InlineRow>
+    ) : null,
+    detailQuery.isError ? (
+      <Banner
+        key="refresh"
+        status="warning"
+        role="status"
+        title="Corrective action could not be refreshed"
+        description="Showing the last loaded revision."
+        endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
+      />
+    ) : null,
+  ].filter(Boolean);
+
+  const tabs = (
+    <TabList
+      value={tab}
+      onChange={(value) => onTab(value as NonconformityRecordTab)}
+      aria-label="Corrective action sections"
+    >
+      <Tab value="details" label="Details" />
+      <Tab
+        value="effectiveness"
+        label={narrow ? "Reviews" : "Effectiveness reviews"}
+        endContent={<Text type="supporting">{detail.effectivenessReviews.length}</Text>}
+      />
+      <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+    </TabList>
+  );
+
+  const facts = (
+    <Facts placement="page">
+      <MetadataListItem label="Status">
+        <NonconformityStatusText status={nc.status} />
+      </MetadataListItem>
+      <MetadataListItem label="Owner">
+        <Person person={nc.owner} inline />
+      </MetadataListItem>
+      <MetadataListItem label="Severity">
+        <Text>{SEVERITY_LABELS[nc.severity]}</Text>
+      </MetadataListItem>
+      <MetadataListItem label="Due date">
+        {nc.status === "closed"
+          ? <DateText value={nc.dueOn} />
+          : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
+      </MetadataListItem>
+      <MetadataListItem label="Source">
+        <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
+      </MetadataListItem>
+    </Facts>
+  );
+
   return (
-    <Layout height="auto" contentWidth={960} padding={0}>
-      <VStack gap={6} maxWidth={960}>
-          <VStack gap={3}>
-            {crumbs}
-            <PageHeader
-              title={nc.title}
-              description={isPinned
-                ? `NC-${nc.id} · Pinned revision ${nc.revision}`
-                : `NC-${nc.id} · Revision ${nc.revision}`}
-              headingRef={headingRef}
-              primaryAction={canReviewEffectiveness ? (
-                <Button
-                  label="Record effectiveness review"
-                  variant="primary"
-                  onClick={() => onReviewEffectiveness(detail)}
-                />
-              ) : canEdit ? (
-                <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
-              ) : undefined}
-              secondaryActions={canReviewEffectiveness && canEdit ? (
-                <Button label="Edit details" variant="secondary" onClick={() => onEdit(detail)} />
-              ) : undefined}
-            />
-            {isPinned && (
-              <HStack gap={2} vAlign="center" wrap="wrap">
-                <Text color="secondary">
-                  Viewing pinned revision {nc.revision} in read-only mode.
-                </Text>
-                <Link href={nonconformityHref(nc.id)} hasUnderline>
-                  View latest revision
-                </Link>
-              </HStack>
-            )}
-          </VStack>
-
-          {detailQuery.isError && (
-            <Banner
-              status="warning"
-              role="status"
-              title="Corrective action could not be refreshed"
-              description="Showing the last loaded revision."
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />}
-            />
-          )}
-
-          <MetadataList
-            orientation="vertical"
-            columns="multi"
-            label={{ position: "top" }}
-          >
-            <MetadataListItem label="Status">
-              <NonconformityStatusText status={nc.status} />
-            </MetadataListItem>
-            <MetadataListItem label="Owner">
-              <Person person={nc.owner} inline />
-            </MetadataListItem>
-            <MetadataListItem label="Severity">
-              <Text>{SEVERITY_LABELS[nc.severity]}</Text>
-            </MetadataListItem>
-            <MetadataListItem label="Due date">
-              {nc.status === "closed"
-                ? <DateText value={nc.dueOn} />
-                : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
-            </MetadataListItem>
-            <MetadataListItem label="Source">
-              <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
-            </MetadataListItem>
-          </MetadataList>
-
-          <TabList
-            value={tab}
-            onChange={(value) => onTab(value as NonconformityRecordTab)}
-            hasDivider
-            aria-label="Corrective action sections"
-          >
-            <Tab value="details" label="Details" />
-            <Tab
-              value="effectiveness"
-              label={narrow ? "Reviews" : "Effectiveness reviews"}
-              endContent={<Text type="supporting">{detail.effectivenessReviews.length}</Text>}
-            />
-            <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
-          </TabList>
-
-          {tab === "details" && (
-            <VStack gap={6}>
-              <Region title="Nonconformity and corrective action">
-                <VStack gap={4}>
-                  <ProseBlock label="Description">
-                    <WrittenText as="p">{nc.description}</WrittenText>
-                  </ProseBlock>
-                  <ProseBlock label="Immediate correction">
-                    {nc.correction
-                      ? <WrittenText as="p">{nc.correction}</WrittenText>
-                      : <Text color="secondary">Not recorded yet</Text>}
-                  </ProseBlock>
-                  <ProseBlock label="Root cause">
-                    {nc.rootCause
-                      ? <WrittenText as="p">{nc.rootCause}</WrittenText>
-                      : <Text color="secondary">Not recorded yet</Text>}
-                  </ProseBlock>
-                  <ProseBlock label="Corrective action">
-                    {nc.correctiveAction
-                      ? <WrittenText as="p">{nc.correctiveAction}</WrittenText>
-                      : <Text color="secondary">Not recorded yet</Text>}
-                  </ProseBlock>
-                  {nc.dueReason && (
-                    <ProseBlock label="Due date note">
-                      <WrittenText as="p">{nc.dueReason}</WrittenText>
-                    </ProseBlock>
-                  )}
-                  <MetadataList
-                    orientation="vertical"
-                    columns="multi"
-                    label={{ position: "top" }}
-                  >
-                    <MetadataListItem label="Discovered on">
-                      <DateText value={nc.discoveredOn} />
-                    </MetadataListItem>
-                    {nc.controlId && (
-                      <MetadataListItem label="Related control">
-                        {canManageProgram ? (
-                          <Link href={workspaceHref("controls", { control: nc.controlId })} hasUnderline>
-                            {nc.controlTitle ?? `Control ${nc.controlId}`}
-                          </Link>
-                        ) : (
-                          <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
-                        )}
-                      </MetadataListItem>
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title={nc.title}
+      description={isPinned
+        ? `NC-${nc.id} · Pinned revision ${nc.revision}`
+        : `NC-${nc.id} · Revision ${nc.revision}`}
+      headingRef={headingRef}
+      primaryAction={canReviewEffectiveness ? (
+        <Button
+          label="Record effectiveness review"
+          variant="primary"
+          onClick={() => onReviewEffectiveness(detail)}
+        />
+      ) : canEdit ? (
+        <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
+      ) : undefined}
+      secondaryActions={canReviewEffectiveness && canEdit ? (
+        <Button label="Edit details" variant="secondary" onClick={() => onEdit(detail)} />
+      ) : undefined}
+      tabs={tabs}
+      notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
+      facts={facts}
+      overlays={overlays}
+    >
+      {tab === "details" && (
+        <>
+          <Region title="Nonconformity and corrective action">
+            <ContentStack>
+              <ProseBlock label="Description">
+                <WrittenText as="p">{nc.description}</WrittenText>
+              </ProseBlock>
+              <ProseBlock label="Immediate correction">
+                {nc.correction
+                  ? <WrittenText as="p">{nc.correction}</WrittenText>
+                  : <Text color="secondary">Not recorded yet</Text>}
+              </ProseBlock>
+              <ProseBlock label="Root cause">
+                {nc.rootCause
+                  ? <WrittenText as="p">{nc.rootCause}</WrittenText>
+                  : <Text color="secondary">Not recorded yet</Text>}
+              </ProseBlock>
+              <ProseBlock label="Corrective action">
+                {nc.correctiveAction
+                  ? <WrittenText as="p">{nc.correctiveAction}</WrittenText>
+                  : <Text color="secondary">Not recorded yet</Text>}
+              </ProseBlock>
+              {nc.dueReason && (
+                <ProseBlock label="Due date note">
+                  <WrittenText as="p">{nc.dueReason}</WrittenText>
+                </ProseBlock>
+              )}
+              <Facts placement="page">
+                <MetadataListItem label="Discovered on">
+                  <DateText value={nc.discoveredOn} />
+                </MetadataListItem>
+                {nc.controlId && (
+                  <MetadataListItem label="Related control">
+                    {canManageProgram ? (
+                      <Link href={workspaceHref("controls", { control: nc.controlId })} hasUnderline>
+                        {nc.controlTitle ?? `Control ${nc.controlId}`}
+                      </Link>
+                    ) : (
+                      <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
                     )}
-                  </MetadataList>
-                </VStack>
-              </Region>
+                  </MetadataListItem>
+                )}
+              </Facts>
+            </ContentStack>
+          </Region>
 
-              {(detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (
-                <>
-                  <Divider />
-                  <Region title="Linked source">
-                    <MetadataList
-                      orientation="vertical"
-                      columns="multi"
-                      label={{ position: "top" }}
-                    >
-                      {detail.internalAuditSource && (
-                        <MetadataListItem label="Internal audit">
-                          <VStack gap={1}>
-                            {canReadProgramRecords ? (
-                              <Link
-                                href={internalAuditHref(
-                                  detail.internalAuditSource.auditId,
-                                  pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
-                                )}
-                                hasUnderline
-                              >
-                                IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
-                              </Link>
-                            ) : (
-                              <Text>
-                                IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
-                              </Text>
-                            )}
-                            {detail.internalAuditSource.findingTitle && (
-                              <Text type="supporting" color="secondary">
-                                Finding: {detail.internalAuditSource.findingTitle}
-                              </Text>
-                            )}
-                          </VStack>
-                        </MetadataListItem>
-                      )}
-                      {detail.engagementSource && (
-                        <MetadataListItem label="Audit engagement exception">
-                          <VStack gap={1}>
-                            {canReadProgramRecords ? (
-                              <Link
-                                href={hrefForViewSearch(buildEngagementsSearch({ engagementId: detail.engagementSource.engagementId }))}
-                                hasUnderline
-                              >
-                                {detail.engagementSource.engagementTitle}
-                              </Link>
-                            ) : (
-                              <Text>{detail.engagementSource.engagementTitle}</Text>
-                            )}
-                            <Text type="supporting" color="secondary" className="oc-facts-line">
-                              <Fact>{detail.engagementSource.selectionLabel}</Fact>
-                              {detail.engagementSource.auditor && (
-                                <Fact>{personName(detail.engagementSource.auditor)}</Fact>
-                              )}
-                              {detail.engagementSource.recordedAt && (
-                                <Fact><DateText value={detail.engagementSource.recordedAt} withTime /></Fact>
-                              )}
-                            </Text>
-                          </VStack>
-                        </MetadataListItem>
-                      )}
-                      {detail.checkSource && (
-                        <MetadataListItem label="Failed check">
-                          <Link href={evidenceHref(detail.checkSource.checkId)} hasUnderline>
-                            {detail.checkSource.title ?? detail.checkSource.checkId}
-                          </Link>
-                        </MetadataListItem>
-                      )}
-                      {detail.managementReviewSource && (
-                        <MetadataListItem label="Management review">
-                          {canReadProgramRecords ? (
-                            <Link
-                              href={managementReviewHref(
-                                detail.managementReviewSource.reviewId,
-                                pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
-                              )}
-                              hasUnderline
-                            >
-                              MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
-                            </Link>
-                          ) : (
-                            <Text>
-                              MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
-                            </Text>
+          {(detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (
+            <Region title="Linked source">
+              <Facts placement="page">
+                {detail.internalAuditSource && (
+                  <MetadataListItem label="Internal audit">
+                    <TightStack>
+                      {canReadProgramRecords ? (
+                        <Link
+                          href={internalAuditHref(
+                            detail.internalAuditSource.auditId,
+                            pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
                           )}
-                        </MetadataListItem>
+                          hasUnderline
+                        >
+                          IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
+                        </Link>
+                      ) : (
+                        <Text>
+                          IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
+                        </Text>
                       )}
-                    </MetadataList>
-                  </Region>
-                </>
-              )}
-            </VStack>
-          )}
-
-          {tab === "effectiveness" && (
-            <Region
-              title="Effectiveness reviews"
-              meta={`${detail.effectivenessReviews.length}`}
-            >
-              {detail.effectivenessReviews.length === 0 ? (
-                <EmptyState
-                  isCompact
-                  headingLevel={3}
-                  title="No effectiveness review recorded"
-                  description={canReviewEffectiveness
-                    ? "A member other than the corrective action owner must verify effectiveness before closing this item."
-                    : "No effectiveness review has been recorded on the shared revisions."}
-                />
-              ) : (
-                <List aria-label="Effectiveness reviews" hasDividers edge="flush">
-                  {detail.effectivenessReviews.map((review) => (
-                    <ListItem
-                      key={review.id}
-                      label={(
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <EffectivenessOutcomeText outcome={review.outcome} />
-                          <Text type="supporting" color="secondary">
-                            Reviewed <DateText value={review.reviewedOn} />
-                          </Text>
-                        </HStack>
+                      {detail.internalAuditSource.findingTitle && (
+                        <Text type="supporting" color="secondary">
+                          Finding: {detail.internalAuditSource.findingTitle}
+                        </Text>
                       )}
-                      description={(
-                        <VStack gap={1}>
-                          <Text type="supporting" color="secondary" className="oc-facts-line">
-                            <Fact>Reviewer: {review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL}</Fact>
-                            <Fact><DateText value={review.recordedAt} withTime /></Fact>
-                            <Fact>Revision {review.nonconformityRevision}</Fact>
-                          </Text>
-                          <WrittenText as="p">{review.notes}</WrittenText>
-                        </VStack>
+                    </TightStack>
+                  </MetadataListItem>
+                )}
+                {detail.engagementSource && (
+                  <MetadataListItem label="Audit engagement exception">
+                    <TightStack>
+                      {canReadProgramRecords ? (
+                        <Link
+                          href={hrefForViewSearch(buildEngagementsSearch({ engagementId: detail.engagementSource.engagementId }))}
+                          hasUnderline
+                        >
+                          {detail.engagementSource.engagementTitle}
+                        </Link>
+                      ) : (
+                        <Text>{detail.engagementSource.engagementTitle}</Text>
                       )}
-                    />
-                  ))}
-                </List>
-              )}
+                      <InlineFacts>
+                        <InlineFact>{detail.engagementSource.selectionLabel}</InlineFact>
+                        {detail.engagementSource.auditor && (
+                          <InlineFact>{personName(detail.engagementSource.auditor)}</InlineFact>
+                        )}
+                        {detail.engagementSource.recordedAt && (
+                          <InlineFact><DateText value={detail.engagementSource.recordedAt} withTime /></InlineFact>
+                        )}
+                      </InlineFacts>
+                    </TightStack>
+                  </MetadataListItem>
+                )}
+                {detail.checkSource && (
+                  <MetadataListItem label="Failed check">
+                    <Link href={evidenceHref(detail.checkSource.checkId)} hasUnderline>
+                      {detail.checkSource.title ?? detail.checkSource.checkId}
+                    </Link>
+                  </MetadataListItem>
+                )}
+                {detail.managementReviewSource && (
+                  <MetadataListItem label="Management review">
+                    {canReadProgramRecords ? (
+                      <Link
+                        href={managementReviewHref(
+                          detail.managementReviewSource.reviewId,
+                          pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
+                        )}
+                        hasUnderline
+                      >
+                        MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
+                      </Link>
+                    ) : (
+                      <Text>
+                        MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
+                      </Text>
+                    )}
+                  </MetadataListItem>
+                )}
+              </Facts>
             </Region>
           )}
+        </>
+      )}
 
-          {tab === "history" && (
-            <NonconformityHistory
-              key={`${nc.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
-              access={access}
-              nc={nc}
-              pinned={pinned}
-              revisionCount={detail.revisionCount}
-              onAccessChange={onAccessChange}
+      {tab === "effectiveness" && (
+        <Region
+          title="Effectiveness reviews"
+          meta={`${detail.effectivenessReviews.length}`}
+        >
+          {detail.effectivenessReviews.length === 0 ? (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No effectiveness review recorded"
+              description={canReviewEffectiveness
+                ? "A member other than the corrective action owner must verify effectiveness before closing this item."
+                : "No effectiveness review has been recorded on the shared revisions."}
             />
+          ) : (
+            <Rows aria-label="Effectiveness reviews">
+              {detail.effectivenessReviews.map((review) => (
+                <ListItem
+                  key={review.id}
+                  label={(
+                    <InlineRow>
+                      <EffectivenessOutcomeText outcome={review.outcome} />
+                      <Text type="supporting" color="secondary">
+                        Reviewed <DateText value={review.reviewedOn} />
+                      </Text>
+                    </InlineRow>
+                  )}
+                  description={(
+                    <TightStack>
+                      <InlineFacts>
+                        <InlineFact>Reviewer: {review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL}</InlineFact>
+                        <InlineFact><DateText value={review.recordedAt} withTime /></InlineFact>
+                        <InlineFact>Revision {review.nonconformityRevision}</InlineFact>
+                      </InlineFacts>
+                      <WrittenText as="p">{review.notes}</WrittenText>
+                    </TightStack>
+                  )}
+                />
+              ))}
+            </Rows>
           )}
-      </VStack>
-    </Layout>
+        </Region>
+      )}
+
+      {tab === "history" && (
+        <NonconformityHistory
+          key={`${nc.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
+          access={access}
+          nc={nc}
+          pinned={pinned}
+          revisionCount={detail.revisionCount}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </Page>
   );
 }

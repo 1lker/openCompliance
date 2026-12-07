@@ -1,8 +1,6 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
@@ -11,12 +9,12 @@ import { useMyWork } from "../my-work/useMyWork";
 import { askedDescription, queueRows, WorkTable } from "../my-work/MyWork";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { useActionToast } from "../ui/feedback";
-import { Region } from "../ui/Region";
+import { Region } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "home-queue-heading";
-const PENDING_ROWS = [0, 1, 2];
 
 /** The first page of every group of My work, in the order My work lists them: the most urgent first. */
 function firstPage(work: MyWork) {
@@ -69,11 +67,9 @@ export default function HomeQueue({
     >
       {!data ? (
         failed ? (
-          <Text type="body" color="secondary">Not available</Text>
+          <Text color="secondary">Not available</Text>
         ) : (
-          <VStack gap={2} aria-busy="true" aria-label="Loading your work">
-            {PENDING_ROWS.map((row) => <Skeleton key={row} height="var(--spacing-10)" />)}
-          </VStack>
+          <RegionSkeleton label="Loading your work" rows={3} />
         )
       ) : (
         shown === 0 ? (

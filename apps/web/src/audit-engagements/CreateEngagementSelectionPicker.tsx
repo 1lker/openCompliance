@@ -1,20 +1,17 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ApiError, CheckSummary } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { formatDate } from "../ui/format";
+import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DateText } from "../ui/DateText";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
@@ -71,10 +68,10 @@ function isResult(value: string): value is CheckSummary["status"] {
 function trayWarning(answer: RecordPeriod | undefined, refused: RecordPeriod | undefined, failed: boolean): ReactNode {
   if (refused) {
     return (
-      <HStack gap={2} wrap="wrap" vAlign="center" className="engagements-period-line">
+      <InlineRow>
         <PeriodAnswerText answer={refused} failed={failed} />
         <RefusedMarker />
-      </HStack>
+      </InlineRow>
     );
   }
   if (answer?.status === "in_period") return undefined;
@@ -138,7 +135,6 @@ export function CreateEngagementSelectionPicker({
   refusals: ReadonlyMap<string, RecordPeriod>;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const narrow = useIsNarrow();
   const [pickerSource, setPickerSource] = useState<"checks" | "findings" | "manual" | "manual-evidence">("checks");
   const [manualKind, setManualKind] = useState<"check" | "report">("check");
   const [manualCheckId, setManualCheckId] = useState("");
@@ -209,11 +205,11 @@ export function CreateEngagementSelectionPicker({
         // Named as the Prowler picker names it, so two results of one check stay apart.
         label: `Prowler result ${item.selection.prowlerEvidenceId}`,
         detail: (
-          <HStack gap={1.5} wrap="wrap" vAlign="center">
+          <InlineRow>
             <ScannerVerdictText verdict={item.evidence.reportedVerdict} />
             <ScannerCoverageText coverage={item.evidence.reportedCoverage} />
             <ImportFreshnessText freshness={item.evidence.freshnessAtImport} />
-          </HStack>
+          </InlineRow>
         ),
         warning: tray(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
@@ -252,7 +248,7 @@ export function CreateEngagementSelectionPicker({
   }
 
   return (
-    <VStack as="section" gap={3} aria-labelledby="selection-picker-heading">
+    <ContentStack as="section" aria-labelledby="selection-picker-heading">
       <Heading level={3} accessibilityLevel={2} id="selection-picker-heading">
         Pin evidence selections
       </Heading>
@@ -260,7 +256,6 @@ export function CreateEngagementSelectionPicker({
         label="Evidence source"
         value={pickerSource}
         options={SOURCE_OPTIONS}
-        width="100%"
         onChange={(value) => {
           if (value === "checks" || value === "findings" || value === "manual" || value === "manual-evidence") {
             setPickerSource(value);
@@ -271,7 +266,7 @@ export function CreateEngagementSelectionPicker({
       {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
       {pickerSource === "checks" && (
-        <VStack gap={3}>
+        <ContentStack>
           <Text as="p" type="supporting" color="secondary">
             Selecting a check pins the exact evidence it shows today. GitHub captures use their UTC merge date when checked by the server.
           </Text>
@@ -313,11 +308,11 @@ export function CreateEngagementSelectionPicker({
             emptyText="No workspace checks are available."
             noMatchText="No checks match this search."
           />
-        </VStack>
+        </ContentStack>
       )}
 
       {pickerSource === "findings" && (
-        <VStack gap={3}>
+        <ContentStack>
           <Text as="p" type="supporting" color="secondary">
             Load reports for a finding to inspect assessed dates against the half-open UTC period.
           </Text>
@@ -326,103 +321,102 @@ export function CreateEngagementSelectionPicker({
           {!findingState.loading && findingState.findings.length === 0 && (
             <Text as="p" color="secondary">No external findings exist in this workspace.</Text>
           )}
-          {findingState.findings.map((finding, index) => {
-            const details = findingState.detailsByFinding[finding.id];
-            return (
-              <Fragment key={finding.id}>
-                {index > 0 && <Divider />}
-                <div className="engagements-picker-row">
-                  <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-                    <VStack gap={1}>
-                      <Text weight="semibold">{finding.title}</Text>
-                    </VStack>
-                    {!details && (
-                      <Button
-                        label={`Load reports for ${finding.title}`}
-                        variant="secondary"
-                        size="sm"
-                        className="engagements-wrap-action"
-                        width={narrow ? "100%" : undefined}
-                        isLoading={findingState.loadingFindingId === finding.id}
-                        onClick={() => onLoadFindingReports(finding.id)}
-                      />
-                    )}
-                  </HStack>
-                  {details && (
-                    <VStack gap={2}>
-                      {details.reports.length === 0 ? (
-                        <Text type="supporting" color="secondary">No reports recorded for this finding.</Text>
-                      ) : (
-                        details.reports.map((report) => {
-                          const selection: AuditSelection = {
-                            kind: "report",
-                            findingId: finding.id,
-                            reportId: report.id,
-                          };
-                          const checked = selections.some((entry) => selectionMatches(entry, selection));
-                          return (
-                            <HStack key={report.id} gap={2} justify="between" vAlign="start" wrap="wrap">
-                              <CheckboxInput
-                                label={`Revision ${report.revisionNumber} · ${formatDate(report.assessedOn)}`}
-                                description={`${report.file?.fileName ?? report.documentReference} · ${lifecycleEntry("finding", report.outcome).label}`}
-                                value={checked}
-                                isDisabled={submitting || (!checked && atLimit)}
-                                onChange={(nextChecked) => {
-                                  if (nextChecked) {
-                                    onAddSelection(selection, pinnedSelectionLabel({
-                                      ...selection, title: finding.title, revisionNumber: report.revisionNumber,
-                                    }));
-                                  } else onRemoveSelection(selection);
-                                }}
-                              />
-                              <HStack gap={1.5} wrap="wrap" vAlign="center">
-                                <LifecycleText kind="finding" state={report.outcome} />
-                                {preview.periodValid && (
-                                  <PeriodAnswerText
-                                    answer={answerFor({ kind: "report", findingId: finding.id, reportId: report.id })}
-                                    failed={preview.failed}
-                                  />
-                                )}
-                              </HStack>
-                            </HStack>
-                          );
-                        })
-                      )}
-                      {details.nextBeforeRevision !== null && details.nextBeforeRevision !== undefined && (
-                        <VStack hAlign={narrow ? "stretch" : "start"}>
+          {findingState.findings.length > 0 && (
+            <DividerRows>
+              {findingState.findings.map((finding) => {
+                const details = findingState.detailsByFinding[finding.id];
+                return (
+                  <ContentStack key={finding.id}>
+                    <InlineRow justify="between">
+                      <TightStack>
+                        <Text weight="semibold">{finding.title}</Text>
+                      </TightStack>
+                      {!details && (
+                        <Actions stretchBelow="narrow">
                           <Button
-                            label="Load older reports"
-                            variant="ghost"
+                            label={`Load reports for ${finding.title}`}
+                            variant="secondary"
                             size="sm"
-                            width={narrow ? "100%" : undefined}
                             isLoading={findingState.loadingFindingId === finding.id}
-                            onClick={() => onLoadFindingReports(finding.id, details.nextBeforeRevision ?? undefined)}
+                            onClick={() => onLoadFindingReports(finding.id)}
                           />
-                        </VStack>
+                        </Actions>
                       )}
-                    </VStack>
-                  )}
-                </div>
-              </Fragment>
-            );
-          })}
+                    </InlineRow>
+                    {details && (
+                      <ContentStack>
+                        {details.reports.length === 0 ? (
+                          <Text type="supporting" color="secondary">No reports recorded for this finding.</Text>
+                        ) : (
+                          details.reports.map((report) => {
+                            const selection: AuditSelection = {
+                              kind: "report",
+                              findingId: finding.id,
+                              reportId: report.id,
+                            };
+                            const checked = selections.some((entry) => selectionMatches(entry, selection));
+                            return (
+                              <InlineRow key={report.id} justify="between" vAlign="start">
+                                <CheckboxInput
+                                  label={`Revision ${report.revisionNumber} · ${formatDate(report.assessedOn)}`}
+                                  description={`${report.file?.fileName ?? report.documentReference} · ${lifecycleEntry("finding", report.outcome).label}`}
+                                  value={checked}
+                                  isDisabled={submitting || (!checked && atLimit)}
+                                  onChange={(nextChecked) => {
+                                    if (nextChecked) {
+                                      onAddSelection(selection, pinnedSelectionLabel({
+                                        ...selection, title: finding.title, revisionNumber: report.revisionNumber,
+                                      }));
+                                    } else onRemoveSelection(selection);
+                                  }}
+                                />
+                                <InlineRow>
+                                  <LifecycleText kind="finding" state={report.outcome} />
+                                  {preview.periodValid && (
+                                    <PeriodAnswerText
+                                      answer={answerFor({ kind: "report", findingId: finding.id, reportId: report.id })}
+                                      failed={preview.failed}
+                                    />
+                                  )}
+                                </InlineRow>
+                              </InlineRow>
+                            );
+                          })
+                        )}
+                        {details.nextBeforeRevision !== null && details.nextBeforeRevision !== undefined && (
+                          <Actions stretchBelow="narrow">
+                            <Button
+                              label="Load older reports"
+                              variant="ghost"
+                              size="sm"
+                              isLoading={findingState.loadingFindingId === finding.id}
+                              onClick={() => onLoadFindingReports(finding.id, details.nextBeforeRevision ?? undefined)}
+                            />
+                          </Actions>
+                        )}
+                      </ContentStack>
+                    )}
+                  </ContentStack>
+                );
+              })}
+            </DividerRows>
+          )}
           {findingState.nextAfter && (
-            <VStack hAlign={narrow ? "stretch" : "start"}>
+            <Actions stretchBelow="narrow">
               <Button
                 label="Load more findings"
                 variant="secondary"
                 size="sm"
-                width={narrow ? "100%" : undefined}
                 isLoading={findingState.loadingMore}
                 onClick={onLoadMoreFindings}
               />
-            </VStack>
+            </Actions>
           )}
-        </VStack>
+        </ContentStack>
       )}
 
       {pickerSource === "manual" && (
-        <VStack gap={3}>
+        <ContentStack>
           <SegmentedControl
             label="Selection kind"
             value={manualKind}
@@ -472,16 +466,15 @@ export function CreateEngagementSelectionPicker({
             </>
           )}
           {manualError && <Banner status="error" role="alert" title={manualError} />}
-          <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Actions stretchBelow="narrow">
             <Button
               label="Add exact selection"
               variant="secondary"
-              width={narrow ? "100%" : undefined}
               isDisabled={submitting || atLimit}
               onClick={addManualSelection}
             />
-          </VStack>
-        </VStack>
+          </Actions>
+        </ContentStack>
       )}
 
       {pickerSource === "manual-evidence" && manualEvidencePicker}
@@ -489,6 +482,6 @@ export function CreateEngagementSelectionPicker({
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selectionCount} limit={MAX_ENGAGEMENT_SELECTIONS} isDisabled={submitting} />
       </FormDrawerFooterContent>
-    </VStack>
+    </ContentStack>
   );
 }

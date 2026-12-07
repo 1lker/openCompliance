@@ -2,26 +2,38 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { VStack } from "@astryxdesign/core/VStack";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useActionToast } from "../ui/feedback";
-import { PageHeader } from "../ui/PageHeader";
+import { Actions, Page } from "../ui/layout";
 import { changesControl } from "../workspace-session/capabilities";
 import ControlDefinitionForm from "./ControlDefinitionForm";
-import ControlDetailSection, { useStaleControlPins } from "./ControlDetailSection";
+import ControlDetailSection, { ControlFactsStrip, useStaleControlPins } from "./ControlDetailSection";
 import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
-  controlLegacyRecordSearch, controlRecordSearch, controlsBackHref, isControlTab, sanitizeControlsFrom, type ControlTab,
+  CONTROL_TAB_LABELS,
+  CONTROL_TABS,
+  controlLegacyRecordSearch,
+  controlRecordSearch,
+  controlsBackHref,
+  isControlTab,
+  sanitizeControlsFrom,
+  type ControlTab,
 } from "./links";
 import { ControlSectionLevel } from "./outline";
 import { confirmWriteScope, readAfterReplay } from "./revisionWrites";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import {
-  CONTROL_REQUEST_TIMEOUT_MS, ControlScopeError, listControlRevisions, reviseControl, type Control, type ControlDefinition,
+  CONTROL_REQUEST_TIMEOUT_MS,
+  ControlScopeError,
+  listControlRevisions,
+  reviseControl,
+  type Control,
+  type ControlDefinition,
 } from "./transport";
 
 /** The control a link opens. A link that names no revision opens the current one. */
@@ -138,12 +150,10 @@ export default function FocusedControl({
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
   const [editing, setEditing] = useState<Control>();
-  /** A replayed save's receipt while the page reads the control's current revision, and whether that read failed. */
   const [receiptRefresh, setReceiptRefresh] = useState<{ kind: "loading" | "error"; receipt: Control }>();
   const toast = useActionToast();
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
-  /** The title takes focus after a save once the edit drawer has gone: while the modal drawer is open, the page is inert. */
   const pendingFocus = useRef(false);
   const pendingReceipt = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -157,7 +167,6 @@ export default function FocusedControl({
     return () => controller.abort();
   }, []);
 
-  /** The control's current revision, the first of its revision history. */
   const readCurrent = useCallback(async (id: string, signal: AbortSignal) => {
     if (access.role !== "operator" || access.workspaceId === "demo") {
       throw new ControlScopeError();
@@ -178,7 +187,6 @@ export default function FocusedControl({
     return true;
   }, [onAccessChange]);
 
-  /** Withdraws the control when the read that confirms a write's scope fails for a reason other than access. */
   const recheckScope = useCallback(() => {
     setControl(undefined);
     setStatus("unavailable");
@@ -216,7 +224,6 @@ export default function FocusedControl({
     });
 
     return () => controller.abort();
-    // The link's revision and tab are not dependencies: switching tabs or following a saved revision keeps the loaded control.
   }, [controlId, attempt, readCurrent, onAccessChange]);
 
   useLayoutEffect(() => {
@@ -276,7 +283,6 @@ export default function FocusedControl({
         setEditing(latest);
       }
     } catch (failure) {
-      // A lost session, access or control ends the page's view of the control, not just the form.
       if (signal.aborted || handleAccessError(failure)) return;
       throw failure;
     }
@@ -290,10 +296,6 @@ export default function FocusedControl({
     onNavigateSearch(nextSearch, { replace: true, settled: true });
   }
 
-  /**
-   * A page opened from a link that named a revision follows the revisions saved on it: the link names the revision
-   * the page shows, so neither the page nor a reload says the control changed since the operator's own save.
-   */
   function follow(revision: number) {
     if (!controlId || expectedRevision === undefined || expectedRevision === revision) return;
     navigateRecord({ tab: focus?.hasExplicitTab ? activeTab : undefined, revision });
@@ -330,10 +332,7 @@ export default function FocusedControl({
     }
   }
 
-  // A link that names a revision newer than the control's current one names no revision the control has.
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
-  // While loading a valid control or showing it, the control page owns its header (companion skeleton while loading,
-  // control title once ready). When unavailable, failed, or waiting on a replayed-save refresh, the Controls header stays.
   useOwnPageHeader(
     focus !== null
     && !ahead
@@ -347,17 +346,22 @@ export default function FocusedControl({
       <BreadcrumbItem isCurrent>{receiptRefresh ? "Control" : control?.title ?? "Control"}</BreadcrumbItem>
     </Breadcrumbs>
   );
-  const back = <VStack hAlign="start"><Link href={backHref} hasUnderline>Back to controls</Link></VStack>;
+  const back = <Actions><Link href={backHref} hasUnderline>Back to controls</Link></Actions>;
   const openedFrom = control && expectedRevision !== undefined && control.revision > expectedRevision
     ? expectedRevision
     : undefined;
 
-  let content: ReactNode;
   if (!focus || status === "unavailable" || ahead) {
-    content = <>{back}<Banner status="warning" role="alert" title="Control unavailable." /></>;
-  } else if (status === "error") {
-    content = (
-      <>
+    return (
+      <Page type="record" title="Controls">
+        {back}
+        <Banner status="warning" role="alert" title="Control unavailable." />
+      </Page>
+    );
+  }
+  if (status === "error") {
+    return (
+      <Page type="record" title="Controls">
         {back}
         <Banner
           status="error"
@@ -365,75 +369,92 @@ export default function FocusedControl({
           title="Could not load the control."
           endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((n) => n + 1)} />}
         />
-      </>
+      </Page>
     );
-  } else if (status === "loading" || !control) {
-    content = <ControlRecordSkeleton />;
-  } else if (receiptRefresh) {
-    content = (
-      <>
-        {crumbs}
-        <SavedRevisionNotice receipt={receiptRefresh.receipt} failed={receiptRefresh.kind === "error"}
-          onRetry={() => void refreshReplayed(receiptRefresh.receipt)} />
-      </>
-    );
-  } else {
-    content = (
-      <>
-        {crumbs}
-        <PageHeader
-          title={control.title}
-          description={control.objective}
-          headingRef={detailHeading}
-          primaryAction={changesControl(access, control)
-            ? <Button label="Edit control" variant="primary" isDisabled={Boolean(editing)} onClick={() => setEditing(control)} />
-            : undefined}
+  }
+  if (status === "loading" || !control) {
+    return <ControlRecordSkeleton />;
+  }
+  if (receiptRefresh) {
+    return (
+      <Page type="record" title="Controls" breadcrumbs={crumbs}>
+        <SavedRevisionNotice
+          receipt={receiptRefresh.receipt}
+          failed={receiptRefresh.kind === "error"}
+          onRetry={() => void refreshReplayed(receiptRefresh.receipt)}
         />
-        {editing && (
-          <ControlDefinitionForm
-            key={`${editing.id}:${editing.revision}`}
-            access={access}
-            initial={editing}
-            onAccessChange={onAccessChange}
-            save={revise}
-            onLoadLatest={loadLatestForEdit}
-            onSaved={({ status: saved, control: receipt }) => {
-              setEditing(undefined);
-              // A replayed request answers with the revision it saved then, which a later save may have replaced.
-              if (saved === 200) void refreshReplayed(receipt);
-              else showSaved(receipt);
-            }}
-            onCancel={() => setEditing(undefined)}
-          />
-        )}
-        <ControlSectionLevel value={2}>
-          <ControlDetailSection
-            access={access}
-            control={control}
-            openedFromRevision={openedFrom}
-            activeTab={activeTab}
-            onTabChange={selectTab}
-            titleInPageHeader
-            stalePins={stalePins}
-            onAccessError={handleAccessError}
-            onReloadControl={reloadSelectedControl}
-            onControlChange={(change) => {
-              setControl((current) => current && { ...current, ...change });
-              if ("revision" in change) follow(change.revision);
-            }}
-            banner={openedFrom !== undefined ? (
-              <Banner
-                status="warning"
-                role="alert"
-                title="The control revision changed."
-                description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
-              />
-            ) : undefined}
-          />
-        </ControlSectionLevel>
-      </>
+      </Page>
     );
   }
 
-  return <VStack gap={4}>{content}</VStack>;
+  const tabs = (
+    <TabList
+      value={activeTab}
+      onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
+      aria-label="Control sections"
+    >
+      {CONTROL_TABS.map((item) => (
+        <Tab key={item} value={item} label={CONTROL_TAB_LABELS[item]} />
+      ))}
+    </TabList>
+  );
+
+  return (
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title={control.title}
+      description={control.objective}
+      headingRef={detailHeading}
+      primaryAction={changesControl(access, control)
+        ? <Button label="Edit control" variant="primary" isDisabled={Boolean(editing)} onClick={() => setEditing(control)} />
+        : undefined}
+      tabs={tabs}
+      facts={<ControlFactsStrip control={control} />}
+      notice={openedFrom !== undefined ? (
+        <Banner
+          status="warning"
+          role="alert"
+          title="The control revision changed."
+          description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
+        />
+      ) : undefined}
+      overlays={editing ? (
+        <ControlDefinitionForm
+          key={`${editing.id}:${editing.revision}`}
+          access={access}
+          initial={editing}
+          onAccessChange={onAccessChange}
+          save={revise}
+          onLoadLatest={loadLatestForEdit}
+          onSaved={({ status: saved, control: receipt }) => {
+            setEditing(undefined);
+            if (saved === 200) void refreshReplayed(receipt);
+            else showSaved(receipt);
+          }}
+          onCancel={() => setEditing(undefined)}
+        />
+      ) : undefined}
+    >
+      <ControlSectionLevel value={2}>
+        <ControlDetailSection
+          access={access}
+          control={control}
+          openedFromRevision={openedFrom}
+          activeTab={activeTab}
+          onTabChange={selectTab}
+          titleInPageHeader
+          tabsInPageHeader
+          factsInPageHeader
+          stalePins={stalePins}
+          onAccessError={handleAccessError}
+          onReloadControl={reloadSelectedControl}
+          onControlChange={(change) => {
+            setControl((current) => current && { ...current, ...change });
+            if ("revision" in change) follow(change.revision);
+          }}
+        />
+      </ControlSectionLevel>
+    </Page>
+  );
 }

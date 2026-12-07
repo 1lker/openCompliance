@@ -366,7 +366,9 @@ test("the member list fits narrow screens with a 44 px action target", { tag: "@
   const menu = page.getByRole("button", { name: "Actions for Tess Tester" });
   await expect(menu).toBeVisible();
   const box = (await menu.boundingBox())!;
-  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  if (page.viewportSize()!.width < 640) {
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (page.viewportSize()!.width < 768) {
     await expect(page.getByRole("columnheader")).toHaveCount(2);

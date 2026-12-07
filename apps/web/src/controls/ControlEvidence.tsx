@@ -2,22 +2,28 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText, SELF_REPORTED, SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
+import {
+  Actions,
+  ContentStack,
+  DividerRows,
+  Facts,
+  InlineFacts,
+  InlineRow,
+  Region,
+  Rows,
+  RowWithAction,
+  TightStack,
+} from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
-import { RowWithAction } from "../ui/RowWithAction";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -82,20 +88,12 @@ export default function ControlEvidence({
           error={vm.error || undefined}
         >
           {vm.stage === "choose" && (
-            <VStack gap={3}>
+            <ContentStack>
               {vm.busy && !vm.choices && (
-                <VStack gap={2} aria-busy>
-                  <Text type="supporting" color="secondary" role="status">Loading check evidence</Text>
-                  {[0, 1, 2].map((row) => (
-                    <VStack key={row} gap={1}>
-                      <Skeleton height="var(--spacing-5)" width="60%" />
-                      <Skeleton height="var(--spacing-4)" width="45%" />
-                    </VStack>
-                  ))}
-                </VStack>
+                <RegionSkeleton label="Loading check evidence" rows={3} />
               )}
               {vm.choices?.checks.length ? (
-                <List hasDividers edge="flush" aria-label="Available checks">
+                <Rows aria-label="Available checks">
                   {vm.choices.checks.map((check) => (
                     <ListItem
                       key={check.id}
@@ -110,37 +108,37 @@ export default function ControlEvidence({
                       endContent={<CheckResultBadge result={check.status} />}
                     />
                   ))}
-                </List>
+                </Rows>
               ) : vm.choices && <Text as="p" color="secondary">No checks available to link.</Text>}
               {vm.choices?.nextCursor && (
-                <HStack>
+                <Actions>
                   <Button
                     label="Load older checks"
                     variant="secondary"
                     isDisabled={vm.busy}
                     onClick={() => void vm.choose(vm.choices?.nextCursor)}
                   />
-                </HStack>
+                </Actions>
               )}
               {!vm.choices && vm.error && (
-                <HStack>
+                <Actions>
                   <Button
                     label="Retry"
                     variant="secondary"
                     onClick={() => void vm.choose()}
                   />
-                </HStack>
+                </Actions>
               )}
-            </VStack>
+            </ContentStack>
           )}
           {vm.stage === "confirm" && vm.preview && (
-            <MetadataList orientation="horizontal" columns="multi">
+            <Facts>
               <MetadataListItem label="Check">{vm.preview.title}</MetadataListItem>
               {vm.preview.selfReported ? (
                 <SelfReportedSubject subject={vm.preview.repository} source={vm.preview.selfReported} />
               ) : (
                 <MetadataListItem label="Repository">
-                  <Code size="inherit" className="oc-break-at-separators">
+                  <Code size="inherit">
                     <bdi><BreakAtSeparators value={vm.preview.repository} /></bdi>
                   </Code>
                 </MetadataListItem>
@@ -155,7 +153,7 @@ export default function ControlEvidence({
                 <Identifier value={vm.preview.digest} label="revision fingerprint" />
               </MetadataListItem>
               <MetadataListItem label="Control revision">{control.revision}</MetadataListItem>
-            </MetadataList>
+            </Facts>
           )}
           {vm.stage === "stale-evidence" && (
             <Banner
@@ -191,14 +189,7 @@ export default function ControlEvidence({
       )}
 
       {vm.listBusy && !vm.page && (
-        <Panel layout="rows" aria-busy>
-          {[0, 1].map((row) => (
-            <VStack key={row} gap={1.5}>
-              <Skeleton height="var(--spacing-5)" width="50%" />
-              <Skeleton height="var(--spacing-4)" width="65%" />
-            </VStack>
-          ))}
-        </Panel>
+        <RegionSkeleton label="Loading linked evidence" rows={2} />
       )}
       {vm.listError && (
         <Banner
@@ -215,43 +206,42 @@ export default function ControlEvidence({
         />
       )}
       {vm.page?.links.length ? (
-        <Panel as="ul" layout="rows" aria-label="Evidence linked to this control">
+        <DividerRows aria-label="Evidence linked to this control">
           {vm.page.links.map((link) => {
             const linkCaptionId = `control-evidence-link-${link.id}`;
             return (
-              <li key={link.id}>
-                <RowWithAction
-                  summary={(
-                    <VStack gap={1}>
-                      <HStack gap={2} wrap="wrap" vAlign="center">
-                        <Text id={linkCaptionId} weight="semibold">
-                          {link.checkTitle}
-                        </Text>
-                        <CheckResultBadge result={link.result} />
-                      </HStack>
-                      <Text type="supporting" color="secondary" className="oc-facts-line">
-                        <Fact>Control revision {link.controlRevision}</Fact>
-                        {link.controlRevision < latestControlRevision && (
-                          <Fact>Historic control revision · Current revision {latestControlRevision}</Fact>
-                        )}
-                        <Fact>Checked <DateText value={link.checkedAt} withTime /></Fact>
-                        {link.selfReported && <Fact>{SELF_REPORTED}</Fact>}
+              <RowWithAction
+                key={link.id}
+                summary={(
+                  <TightStack>
+                    <InlineRow>
+                      <Text id={linkCaptionId} weight="semibold">
+                        {link.checkTitle}
                       </Text>
-                    </VStack>
-                  )}
-                  action={(
-                    <Button
-                      label="Inspect receipt"
-                      aria-describedby={linkCaptionId}
-                      variant="ghost"
-                      onClick={() => void receipt.openReceipt(link)}
+                      <CheckResultBadge result={link.result} />
+                    </InlineRow>
+                    <InlineFacts
+                      items={[
+                        `Control revision ${link.controlRevision}`,
+                        link.controlRevision < latestControlRevision && `Historic control revision · Current revision ${latestControlRevision}`,
+                        <>Checked <DateText value={link.checkedAt} withTime /></>,
+                        link.selfReported && SELF_REPORTED,
+                      ]}
                     />
-                  )}
-                />
-              </li>
+                  </TightStack>
+                )}
+                action={(
+                  <Button
+                    label="Inspect receipt"
+                    aria-describedby={linkCaptionId}
+                    variant="ghost"
+                    onClick={() => void receipt.openReceipt(link)}
+                  />
+                )}
+              />
             );
           })}
-        </Panel>
+        </DividerRows>
       ) : vm.page && (
         <EmptyState
           isCompact
@@ -261,14 +251,14 @@ export default function ControlEvidence({
         />
       )}
       {vm.page?.nextBefore && (
-        <HStack>
+        <Actions>
           <Button
             label="Load older links"
             variant="secondary"
             isDisabled={vm.listBusy}
             onClick={() => void vm.loadLinks(vm.page?.nextBefore)}
           />
-        </HStack>
+        </Actions>
       )}
       <PinnedEvidenceReceiptReader
         state={receipt.state}

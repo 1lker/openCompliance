@@ -1,20 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { Facts, InlineFact, InlineFacts, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
 import { statementPageHref } from "./route";
 import StatementExportAction from "./StatementExportAction";
@@ -24,28 +22,16 @@ function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
-function PeekSkeleton() {
-  return (
-    <VStack gap={3} aria-busy="true" aria-label="Loading statement">
-      <Skeleton width="75%" height="var(--spacing-5)" />
-      <Skeleton width="55%" height="var(--spacing-4)" />
-      <Skeleton width="100%" height="var(--spacing-10)" />
-      <Skeleton width="100%" height="var(--spacing-10)" />
-    </VStack>
-  );
-}
-
 /**
  * Heavy-record peek for an applicability statement (DESIGN.md 1.2 & 1.3), built on the shared `InfoDrawer`.
  * Summarizes the statement's facts and first controls, with `Open full record` and `Export statement` in the footer.
  */
 export default function StatementPeek({
-  access, statementId, initialStatement, narrow, onClose, onOpenRecord, onAccessChange, onScopeError,
+  access, statementId, initialStatement, onClose, onOpenRecord, onAccessChange, onScopeError,
 }: {
   access: WorkspaceAccess;
   statementId: string;
   initialStatement?: Statement;
-  narrow: boolean;
   onClose: () => void;
   onOpenRecord: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -107,7 +93,7 @@ export default function StatementPeek({
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       ) : detail.loading && !statement ? (
-        <PeekSkeleton />
+        <PeekSkeleton label="Loading statement" />
       ) : detail.failure && !statement ? (
         <Banner
           status="error"
@@ -116,23 +102,21 @@ export default function StatementPeek({
           endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
         />
       ) : statement ? (
-        <VStack gap={4}>
-          <MetadataList orientation="vertical" label={{ position: narrow ? "top" : "start" }}>
+        <>
+          <Facts placement="peek">
             <MetadataListItem label="Recorded by">
               {statement.createdBy
                 ? <Person person={statement.createdBy} />
                 : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>}
             </MetadataListItem>
             <MetadataListItem label="Recorded">
-              <Text className="oc-whole-times"><DateText value={statement.createdAt} withTime /></Text>
+              <DateText value={statement.createdAt} withTime />
             </MetadataListItem>
             <MetadataListItem label="Controls">
               <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
             </MetadataListItem>
-          </MetadataList>
-          <Divider />
-          <VStack as="section" gap={2} aria-labelledby="statement-peek-controls-heading">
-            <Heading id="statement-peek-controls-heading" level={3} accessibilityLevel={2}>Controls</Heading>
+          </Facts>
+          <PeekBlock title="Controls">
             {detail.failure && (
               <Banner
                 status="error"
@@ -142,24 +126,24 @@ export default function StatementPeek({
               />
             )}
             {detail.loading && !entries ? (
-              <PeekSkeleton />
+              <PeekSkeleton label="Loading statement" />
             ) : entries && (
               <>
-                <List aria-label="Pinned controls preview" hasDividers edge="flush">
+                <Rows aria-label="Pinned controls preview">
                   {entries.map((entry) => (
                     <ListItem
                       key={entry.controlId}
                       label={<Text>{entry.controlTitle}</Text>}
                       description={(
-                        <Text type="supporting" color="secondary" className="oc-facts-line">
-                          <Fact>Revision {entry.controlRevision}</Fact>
-                          <Fact>{applicabilityLabels[entry.applicability]}</Fact>
-                          <Fact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</Fact>
-                        </Text>
+                        <InlineFacts>
+                          <InlineFact>Revision {entry.controlRevision}</InlineFact>
+                          <InlineFact>{applicabilityLabels[entry.applicability]}</InlineFact>
+                          <InlineFact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</InlineFact>
+                        </InlineFacts>
                       )}
                     />
                   ))}
-                </List>
+                </Rows>
                 {detail.hasMore && (
                   <Link
                     href={statementPageHref(statement.id)}
@@ -171,8 +155,8 @@ export default function StatementPeek({
                 )}
               </>
             )}
-          </VStack>
-        </VStack>
+          </PeekBlock>
+        </>
       ) : null}
     </InfoDrawer>
   );

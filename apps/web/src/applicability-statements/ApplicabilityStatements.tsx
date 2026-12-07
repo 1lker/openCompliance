@@ -3,19 +3,16 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { useActionToast } from "../ui/feedback";
-import { PageHeaderActions } from "../ui/PageHeader";
+import { InlineFact, InlineFacts, ItemLines, Page, RegisterTable } from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { useStatementRegister } from "./queries";
@@ -41,7 +38,6 @@ export default function ApplicabilityStatements({
 }) {
   const route = useMemo(() => parseStatementRoute(search), [search]);
   const register = useStatementRegister(access, onAccessChange, route.kind === "list");
-  const narrow = useIsNarrow();
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +53,6 @@ export default function ApplicabilityStatements({
         access={access}
         statementId={route.statementId}
         initialStatement={cached}
-        narrow={narrow}
         onAccessChange={onAccessChange}
       />
     );
@@ -122,11 +117,13 @@ export default function ApplicabilityStatements({
 
   if (register.unavailable) {
     return (
-      <EmptyState
-        title="Applicability statements unavailable"
-        headingLevel={2}
-        actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-      />
+      <Page type="register">
+        <EmptyState
+          title="Applicability statements unavailable"
+          headingLevel={2}
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
     );
   }
 
@@ -138,13 +135,13 @@ export default function ApplicabilityStatements({
   const peekId = !formOpen ? route.peekId : null;
   const peekInitial = peekId ? register.findCached(peekId) : undefined;
 
-  const columns: TableColumn<Statement>[] = narrow
-    ? [{
-      key: "statement",
-      header: "Statement",
-      width: proportional(1),
-      renderCell: (statement) => (
-        <VStack gap={1}>
+  const narrowColumns: TableColumn<Statement>[] = [{
+    key: "statement",
+    header: "Statement",
+    width: proportional(1),
+    renderCell: (statement) => (
+      <ItemLines
+        lead={(
           <Link
             href={statementPageHref(statement.id)}
             hasUnderline
@@ -156,117 +153,74 @@ export default function ApplicabilityStatements({
           >
             {statement.title}
           </Link>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Fact>
-            <Fact>{personInSentence(statement.createdBy ?? statement.createdByMemberId)}</Fact>
-            <Fact><DateText value={statement.createdAt} withTime /></Fact>
-          </Text>
-        </VStack>
-      ),
-    }]
-    : [
-      {
-        key: "statement",
-        header: "Statement",
-        width: proportional(2),
-        renderCell: (statement) => (
-          <Link
-            href={statementPeekHref(statement.id)}
-            hasUnderline
-            aria-current={peekId === statement.id ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLeftClick(event)) return;
-              event.preventDefault();
-              openPeek(statement.id);
-            }}
-          >
-            {statement.title}
-          </Link>
-        ),
-      },
-      {
-        key: "controls",
-        header: "Controls",
-        width: proportional(1),
-        renderCell: (statement) => (
-          <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
-        ),
-      },
-      {
-        key: "author",
-        header: "Recorded by",
-        width: proportional(1),
-        renderCell: (statement) => (
-          statement.createdBy
-            ? <Person person={statement.createdBy} />
-            : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>
-        ),
-      },
-      {
-        key: "recorded",
-        header: "Recorded",
-        width: proportional(1),
-        renderCell: (statement) => (
-          <Text><DateText value={statement.createdAt} withTime /></Text>
-        ),
-      },
-    ];
+        )}
+        supporting={(
+          <InlineFacts>
+            <InlineFact>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</InlineFact>
+            <InlineFact>{personInSentence(statement.createdBy ?? statement.createdByMemberId)}</InlineFact>
+            <InlineFact><DateText value={statement.createdAt} withTime /></InlineFact>
+          </InlineFacts>
+        )}
+      />
+    ),
+  }];
 
-  return (
-    <VStack gap={4}>
-      {register.data && (
-        <PageHeaderActions>
-          <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
-        </PageHeaderActions>
-      )}
-      {register.failure && (
-        <Banner
-          status="error"
-          role="alert"
-          title="Could not load applicability statements."
-          description={register.data ? "Showing the last loaded page." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={register.retry} />}
-        />
-      )}
-      {register.data && (
-        items.length > 0 || register.page > 1 ? (
-          <VStack gap={3} className="oc-whole-times">
-            <Table
-              aria-label="Applicability statements"
-              data={items}
-              columns={columns}
-              idKey="id"
-              density="compact"
-              dividers="rows"
-              hasHover
-              verticalAlign="middle"
-            />
-            {(register.page > 1 || register.hasMore) && (
-              <Pagination
-                variant="none"
-                label="Applicability statement pages"
-                page={register.page}
-                hasMore={register.hasMore}
-                isDisabled={!register.settled}
-                onChange={register.goTo}
-              />
-            )}
-          </VStack>
-        ) : (
-          <EmptyState
-            title="No applicability statements yet"
-            headingLevel={2}
-            description="Use New statement to record which controls apply to the program and why others are excluded."
-          />
-        )
-      )}
+  const columns: TableColumn<Statement>[] = [
+    {
+      key: "statement",
+      header: "Statement",
+      width: proportional(2),
+      renderCell: (statement) => (
+        <Link
+          href={statementPeekHref(statement.id)}
+          hasUnderline
+          aria-current={peekId === statement.id ? "true" : undefined}
+          onClick={(event) => {
+            if (!isPlainLeftClick(event)) return;
+            event.preventDefault();
+            openPeek(statement.id);
+          }}
+        >
+          {statement.title}
+        </Link>
+      ),
+    },
+    {
+      key: "controls",
+      header: "Controls",
+      width: proportional(1),
+      renderCell: (statement) => (
+        <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
+      ),
+    },
+    {
+      key: "author",
+      header: "Recorded by",
+      width: proportional(1),
+      renderCell: (statement) => (
+        statement.createdBy
+          ? <Person person={statement.createdBy} />
+          : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>
+      ),
+    },
+    {
+      key: "recorded",
+      header: "Recorded",
+      width: proportional(1),
+      renderCell: (statement) => (
+        <Text><DateText value={statement.createdAt} withTime /></Text>
+      ),
+    },
+  ];
+
+  const overlays = (
+    <>
       {peekId && (
         <StatementPeek
           key={peekId}
           access={access}
           statementId={peekId}
           initialStatement={peekInitial}
-          narrow={narrow}
           onClose={closePeek}
           onOpenRecord={openRecord}
           onAccessChange={onAccessChange}
@@ -283,6 +237,54 @@ export default function ApplicabilityStatements({
           cancel={() => setFormOpen(false)}
         />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      primaryAction={register.data ? (
+        <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
+      ) : undefined}
+      notice={register.failure ? (
+        <Banner
+          status="error"
+          role="alert"
+          title="Could not load applicability statements."
+          description={register.data ? "Showing the last loaded page." : undefined}
+          endContent={<Button label="Retry" variant="secondary" onClick={register.retry} />}
+        />
+      ) : undefined}
+      overlays={overlays}
+    >
+      {register.data && (
+        items.length > 0 || register.page > 1 ? (
+          <RegisterTable
+            kind="records"
+            aria-label="Applicability statements"
+            data={items}
+            columns={columns}
+            narrowColumns={narrowColumns}
+            idKey="id"
+            pagination={(register.page > 1 || register.hasMore) ? (
+              <Pagination
+                variant="none"
+                label="Applicability statement pages"
+                page={register.page}
+                hasMore={register.hasMore}
+                isDisabled={!register.settled}
+                onChange={register.goTo}
+              />
+            ) : undefined}
+          />
+        ) : (
+          <EmptyState
+            title="No applicability statements yet"
+            headingLevel={2}
+            description="Use New statement to record which controls apply to the program and why others are excluded."
+          />
+        )
+      )}
+    </Page>
   );
 }

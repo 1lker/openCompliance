@@ -3,12 +3,11 @@ import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Code } from "@astryxdesign/core/Code";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
@@ -17,6 +16,7 @@ import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
+import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
@@ -50,24 +50,26 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
   const choices = catalogue.page?.items.filter((evidence) => evidence.controlRevision === request.controlRevision) ?? [];
   const cursor = catalogue.page?.nextBefore ?? null;
   return (
-    <VStack gap={2}>
+    <ContentStack>
       {choices.length ? (
-        <List aria-label="Existing evidence for this revision" hasDividers density="compact">
+        <Rows kind="log" aria-label="Existing evidence for this revision">
           {choices.map((item) => (
             <ListItem key={item.id} label={item.title} description={(
-              <VStack gap={2} hAlign="start">
+              <TightStack>
                 <EvidenceDates evidence={item} />
                 <Text type="supporting"><Code>{item.documentReference}</Code></Text>
-                <Button label={selected?.id === item.id ? `Evidence ${item.id} chosen` : `Choose evidence ${item.id}`}
-                  variant="secondary" aria-pressed={selected?.id === item.id} onClick={() => onSelect(item)} />
-              </VStack>
+                <Actions>
+                  <Button label={selected?.id === item.id ? `Evidence ${item.id} chosen` : `Choose evidence ${item.id}`}
+                    variant="secondary" aria-pressed={selected?.id === item.id} onClick={() => onSelect(item)} />
+                </Actions>
+              </TightStack>
             )} />
           ))}
-        </List>
+        </Rows>
       ) : catalogue.page && <Text as="p" color="secondary">No evidence for this revision in the loaded records.</Text>}
       <ScopePageActions label="existing evidence" status={catalogue.status} hasOlder={cursor !== null}
         load={() => void catalogue.load(cursor)} />
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -131,7 +133,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} · Revision ${request.controlRevision}`}
       onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
-      <VStack gap={1}>
+      <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
         <Text type="supporting">Due <DateText value={request.dueOn} /></Text>
         {request.period && (
@@ -140,17 +142,17 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
         {returned && (
           <WrittenText as="p" type="supporting">Returned for changes: {returned.reason}</WrittenText>
         )}
-      </VStack>
+      </TightStack>
       <RadioList label="Evidence" value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
         <RadioListItem value="file" label="Upload a file" />
         <RadioListItem value="reference" label="Reference a document kept elsewhere" />
         {reachesSection(access, "controlEvidence") && <RadioListItem value="existing" label="Use evidence already on this control" />}
       </RadioList>
       {method === "existing" ? (
-        <VStack gap={1}>
+        <TightStack>
           <ExistingEvidence access={access} request={request} selected={existing} onSelect={setExisting} onScopeError={onScopeError} />
           {problems.existing && <Banner status="error" role="alert" title={problems.existing} />}
-        </VStack>
+        </TightStack>
       ) : (
         <>
           {method === "file" && (

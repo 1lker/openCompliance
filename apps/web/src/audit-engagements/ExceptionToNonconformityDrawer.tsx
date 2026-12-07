@@ -191,7 +191,6 @@ export default function ExceptionToNonconformityDrawer({
         onChange={setTitle}
         status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
-        width="100%"
       />
       <TextArea
         label="Description"
@@ -213,7 +212,6 @@ export default function ExceptionToNonconformityDrawer({
           }
         }}
         isDisabled={busy}
-        width="100%"
       />
       <PersonPicker
         access={access}
@@ -235,7 +233,6 @@ export default function ExceptionToNonconformityDrawer({
           setDueOn(value ?? "");
         }}
         isDisabled={busy}
-        width="100%"
       />
       {needsDueReason && (
         <TextArea

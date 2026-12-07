@@ -7,6 +7,7 @@ import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
 import { parseEvidenceRoute } from "../../evidence/route";
+import { Page } from "../../ui/layout";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
 import { reachesSection } from "../../workspace-session/capabilities";
@@ -19,6 +20,8 @@ export default function EvidenceScreen() {
   // A member whose work is only what is assigned to them reads the checks their tasks name, and no documents.
   const readsDocuments = access?.role === "operator" && reachesSection(access, "evidenceDocuments");
   const documentsAvailable = readsDocuments && access.workspaceId !== "demo";
+  const checksTabs = documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined;
+
   if (session.evidenceDocuments && readsDocuments) {
     return (
       <EvidenceDocuments key={sessionKey} access={access} search={search}
@@ -39,46 +42,42 @@ export default function EvidenceScreen() {
   }
   if (session.unavailable) {
     return (
-      <>
-        {documentsAvailable && <EvidenceSections current="checks" />}
+      <Page type="register" tabs={checksTabs}>
         <EmptyState
           title="Check unavailable"
           description="This check could not be found in the current workspace."
           headingLevel={2}
           actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
         />
-      </>
+      </Page>
     );
   }
   if (session.selected || session.openingId !== null) {
     return (
-      <>
-        {documentsAvailable && <EvidenceSections current="checks" />}
-        <EvidenceWorkspace
-          checks={session.checks}
-          cursor={parseEvidenceRoute(search).cursor}
-          nextCursor={session.nextCursor}
-          check={session.selected}
-          openingId={session.openingId ?? undefined}
-          access={access}
-          confirmedReview404={session.confirmedReview404}
-          openDetail={session.requested !== undefined}
-          restoreSelectionFocus={session.restoreSelectionFocus}
-          onFocusRestored={session.clearSelectionFocus}
-          onEvidenceSynced={session.syncReviewedEvidence}
-          onReviewNotFound={session.handleReviewNotFound}
-          onAccessChange={onAccessChange}
-          onSelect={session.selectCheck}
-        />
-      </>
+      <EvidenceWorkspace
+        checks={session.checks}
+        cursor={parseEvidenceRoute(search).cursor}
+        nextCursor={session.nextCursor}
+        check={session.selected}
+        openingId={session.openingId ?? undefined}
+        access={access}
+        confirmedReview404={session.confirmedReview404}
+        openDetail={session.requested !== undefined}
+        restoreSelectionFocus={session.restoreSelectionFocus}
+        tabs={checksTabs}
+        onFocusRestored={session.clearSelectionFocus}
+        onEvidenceSynced={session.syncReviewedEvidence}
+        onReviewNotFound={session.handleReviewNotFound}
+        onAccessChange={onAccessChange}
+        onSelect={session.selectCheck}
+      />
     );
   }
-  if (documentsAvailable) {
+  if (documentsAvailable || !session.overview) {
     return (
-      <>
-        <EvidenceSections current="checks" />
+      <Page type="register" tabs={checksTabs}>
         <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
-      </>
+      </Page>
     );
   }
   return <OverviewFallback overview={session.overview} />;
