@@ -600,7 +600,7 @@ test("a refresh failure keeps loaded results visible and Retry recovers", async 
   failing = true;
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   const main = page.getByRole("main");
-  const notice = main.getByRole("status");
+  const notice = main.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
   const retry = main.getByRole("button", { name: "Retry" });
   await expect(notice).toBeVisible();
   await expect(retry).toBeVisible();
