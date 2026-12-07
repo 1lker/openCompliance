@@ -49,6 +49,9 @@ fn member(id: &str, name: &str, email: Option<&str>, deleted: bool) -> Member {
         real_name: Some(name.to_owned()),
         deleted,
         is_bot: false,
+        is_app_user: false,
+        is_workflow_bot: false,
+        is_stranger: false,
         is_admin: false,
         is_owner: false,
         is_primary_owner: false,
@@ -70,6 +73,9 @@ fn admin_user(
         email: email.map(str::to_owned),
         is_active,
         is_bot: false,
+        is_app_user: false,
+        is_workflow_bot: false,
+        is_stranger: false,
         deactivated_ts,
         has_2fa: Some(true),
         has_sso: Some(false),
@@ -373,6 +379,147 @@ fn email_matching_ignores_case_and_whitespace_and_ignores_bots_and_duplicate_pag
     assert_eq!(result.outcome(), Outcome::Failed);
     assert_eq!(person(&result, "w-ana").unwrap().0, "Account still active");
     assert_eq!(replayed(&result), Outcome::Failed);
+}
+
+#[test]
+fn non_human_and_stranger_accounts_without_email_do_not_degrade_coverage_or_block_passing() {
+    let priya = member(
+        "U0PRIYA",
+        "Priya Shah",
+        Some("priya@northwind.example"),
+        false,
+    );
+    let cleo = member("U0CLEO", "Cleo Patel", Some("cleo@northwind.example"), true);
+    let cleo_leaver = leaver("w-cleo", Some("cleo@northwind.example"), Some(ago(30)));
+
+    let mut bot = member("U0BOT", "Deploy Bot", None, false);
+    bot.is_bot = true;
+    let mut app_user = member("U0APP", "Jira App", None, false);
+    app_user.is_app_user = true;
+    let mut workflow_bot = member("U0WORKFLOW", "Intake Workflow", None, false);
+    workflow_bot.is_workflow_bot = true;
+    let mut stranger = member("U0STRANGER", "Partner User", None, false);
+    stranger.is_stranger = true;
+    let slackbot = member("USLACKBOT", "Slackbot", None, false);
+
+    // Each non-person account kind individually without an email must neither degrade coverage
+    // nor prevent a passing leaver check.
+    for (kind, excluded) in [
+        ("bot", bot.clone()),
+        ("app_user", app_user.clone()),
+        ("workflow_bot", workflow_bot.clone()),
+        ("stranger", stranger.clone()),
+        ("slackbot", slackbot.clone()),
+    ] {
+        let result = check(
+            vec![priya.clone(), cleo.clone(), excluded],
+            vec![cleo_leaver.clone()],
+            Some(14),
+        );
+        assert_eq!(result.outcome(), Outcome::Passed, "{kind}");
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete,
+            "{kind}"
+        );
+        assert!(result.collection().coverage.reasons().is_empty(), "{kind}");
+        assert!(
+            fact(&result, "evidence-gap-member-emails").is_none(),
+            "{kind}"
+        );
+        assert_eq!(replayed(&result), Outcome::Passed, "{kind}");
+    }
+
+    // Active non-person accounts carrying a leaver's email do not shadow or ambiguously match.
+    let mut same_email_kinds = vec![bot, app_user, workflow_bot, stranger, slackbot];
+    for excluded in &mut same_email_kinds {
+        excluded.profile = Some(Profile {
+            email: Some("cleo@northwind.example".to_owned()),
+        });
+    }
+    let mut members = vec![priya, cleo];
+    members.extend(same_email_kinds);
+    let result = check(members, vec![cleo_leaver], Some(14));
+    assert_eq!(result.outcome(), Outcome::Passed);
+    assert_eq!(
+        result.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert_eq!(person(&result, "w-cleo").unwrap().0, "Account deactivated");
+    assert_eq!(replayed(&result), Outcome::Passed);
+}
+
+#[test]
+fn enterprise_merge_does_not_reinsert_non_person_ids_excluded_by_users_list() {
+    let granted = scopes(ENTERPRISE_SCOPES);
+    let mut bot = member("U0BOT", "Deploy Bot", None, false);
+    bot.is_bot = true;
+    let mut app_user = member("U0APP", "Jira App", None, false);
+    app_user.is_app_user = true;
+    let mut workflow_bot = member("U0WORKFLOW", "Intake Workflow", None, false);
+    workflow_bot.is_workflow_bot = true;
+    let mut stranger = member("U0STRANGER", "Partner User", None, false);
+    stranger.is_stranger = true;
+
+    let listing = Listing {
+        members: vec![
+            member(
+                "U0PRIYA",
+                "Priya Shah",
+                Some("priya@northwind.example"),
+                false,
+            ),
+            member("U0CLEO", "Cleo Patel", Some("cleo@northwind.example"), true),
+            bot,
+            app_user,
+            workflow_bot,
+            stranger,
+            member("USLACKBOT", "Slackbot", None, false),
+        ],
+        error: None,
+    };
+    // admin.users.list returns the same excluded IDs with all non-person flags omitted and no
+    // email, plus an admin-only workflow bot flagged directly on AdminUser.
+    let mut admin_only_workflow = admin_user("U0ADMINWF", None, Some(true), None);
+    admin_only_workflow.is_workflow_bot = true;
+    let admin = AdminListing {
+        users: vec![
+            admin_user("U0PRIYA", Some("priya@northwind.example"), Some(true), None),
+            admin_user("U0BOT", None, Some(true), None),
+            admin_user("U0APP", None, None, None),
+            admin_user("U0WORKFLOW", None, Some(true), None),
+            admin_user("U0STRANGER", None, Some(true), None),
+            admin_only_workflow,
+        ],
+        error: None,
+    };
+    let deactivated_admin = AdminListing {
+        users: vec![admin_user(
+            "U0CLEO",
+            Some("cleo@northwind.example"),
+            Some(false),
+            Some(1_762_387_200),
+        )],
+        error: None,
+    };
+    let read = Reading {
+        deactivated_admin: Some(&deactivated_admin),
+        ..reading(&listing, Some(&admin), Some(Plan::Enterprise), &granted)
+    };
+    let cleo_roster = roster(vec![leaver(
+        "w-cleo",
+        Some("cleo@northwind.example"),
+        Some(ago(30)),
+    )]);
+    let result = leavers_result(&read, WORKSPACE, Some(&cleo_roster), &grace(Some(14)));
+    assert_eq!(result.outcome(), Outcome::Passed);
+    assert_eq!(
+        result.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(result.collection().coverage.reasons().is_empty());
+    assert!(fact(&result, "evidence-gap-member-emails").is_none());
+    assert_eq!(replayed(&result), Outcome::Passed);
 }
 
 #[test]
@@ -742,6 +889,10 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
     );
     assert_eq!(blocked.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
+        blocked.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
         blocked.collection().coverage.reasons(),
         [CoverageReason::MissingPermission, CoverageReason::RateLimit]
     );
@@ -766,6 +917,10 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
     );
     assert_eq!(throttled.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
+        throttled.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
         throttled.collection().coverage.reasons(),
         [CoverageReason::RateLimit]
     );
@@ -789,7 +944,153 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
         &grace(Some(14)),
     );
     assert_eq!(failed_despite_admin_gap.outcome(), Outcome::Failed);
+    assert_eq!(
+        failed_despite_admin_gap.collection().coverage.state(),
+        CoverageState::Partial
+    );
     assert_eq!(replayed(&failed_despite_admin_gap), Outcome::Failed);
+}
+
+#[test]
+fn enterprise_admin_errors_keep_partial_coverage_and_report_both_listings_in_either_order() {
+    let granted = scopes(ENTERPRISE_SCOPES);
+    let listing = Listing {
+        members: vec![
+            member(
+                "U0PRIYA",
+                "Priya Shah",
+                Some("priya@northwind.example"),
+                false,
+            ),
+            member("U0CLEO", "Cleo Patel", Some("cleo@northwind.example"), true),
+        ],
+        error: None,
+    };
+    let ok_admin = AdminListing {
+        users: vec![admin_user(
+            "U0PRIYA",
+            Some("priya@northwind.example"),
+            Some(true),
+            None,
+        )],
+        error: None,
+    };
+    let missing_scope = AdminListing {
+        users: Vec::new(),
+        error: Some(SlackError::MissingScope),
+    };
+    let rate_limited = AdminListing {
+        users: Vec::new(),
+        error: Some(SlackError::RateLimited),
+    };
+    let plan_error = AdminListing {
+        users: Vec::new(),
+        error: Some(SlackError::Plan),
+    };
+
+    // Active leaver past grace + page-1 admin error keeps CoverageState::Partial (never Unknown).
+    let active_leaver = roster(vec![leaver(
+        "w-priya",
+        Some("priya@northwind.example"),
+        Some(ago(30)),
+    )]);
+    for (label, admin_listing, deactivated_listing) in [
+        ("deactivated page-1 rate limit", &ok_admin, &rate_limited),
+        ("both admin page-1 refused", &missing_scope, &missing_scope),
+    ] {
+        let read = Reading {
+            deactivated_admin: Some(deactivated_listing),
+            ..reading(
+                &listing,
+                Some(admin_listing),
+                Some(Plan::Enterprise),
+                &granted,
+            )
+        };
+        let result = leavers_result(&read, WORKSPACE, Some(&active_leaver), &grace(Some(14)));
+        assert_eq!(result.outcome(), Outcome::Failed, "{label}");
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Partial,
+            "{label}"
+        );
+        assert_eq!(replayed(&result), Outcome::Failed, "{label}");
+    }
+
+    // Distinct errors on active and deactivated admin listings are both reported in either order,
+    // so permission remediation is never hidden behind a transient rate limit.
+    let cleo_roster = roster(vec![leaver(
+        "w-cleo",
+        Some("cleo@northwind.example"),
+        Some(ago(30)),
+    )]);
+    for (order, active_listing, deactivated_listing) in [
+        ("missing_scope then rate_limited", &missing_scope, &rate_limited),
+        ("rate_limited then missing_scope", &rate_limited, &missing_scope),
+    ] {
+        let read = Reading {
+            deactivated_admin: Some(deactivated_listing),
+            ..reading(
+                &listing,
+                Some(active_listing),
+                Some(Plan::Enterprise),
+                &granted,
+            )
+        };
+        let result = leavers_result(&read, WORKSPACE, Some(&cleo_roster), &grace(Some(14)));
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence, "{order}");
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Partial,
+            "{order}"
+        );
+        assert_eq!(
+            result.collection().coverage.reasons(),
+            [CoverageReason::MissingPermission, CoverageReason::RateLimit],
+            "{order}"
+        );
+        let (_, detail) = fact(&result, "evidence-gap-admin").unwrap();
+        assert!(detail.contains(ADMIN_USERS_READ), "{order}: {detail}");
+        assert!(
+            detail.contains(&SlackError::MissingScope.to_string()),
+            "{order}: {detail}"
+        );
+        assert!(
+            detail.contains(&SlackError::RateLimited.to_string()),
+            "{order}: {detail}"
+        );
+        assert!(detail.contains("is_active=false"), "{order}: {detail}");
+        assert_eq!(replayed(&result), Outcome::InsufficientEvidence, "{order}");
+    }
+
+    // A plan error on admin.users.list records OutOfLicence and names the Enterprise plan.
+    let read_plan = Reading {
+        deactivated_admin: Some(&plan_error),
+        ..reading(
+            &listing,
+            Some(&plan_error),
+            Some(Plan::Enterprise),
+            &granted,
+        )
+    };
+    let plan_result = leavers_result(&read_plan, WORKSPACE, Some(&cleo_roster), &grace(Some(14)));
+    assert_eq!(plan_result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        plan_result.collection().coverage.state(),
+        CoverageState::Partial
+    );
+    assert_eq!(
+        plan_result.collection().coverage.reasons(),
+        [CoverageReason::OutOfLicence]
+    );
+    let (_, plan_detail) = fact(&plan_result, "evidence-gap-admin").unwrap();
+    assert!(
+        plan_detail.contains(&SlackError::Plan.to_string())
+            && plan_detail.contains("Enterprise plan")
+            && !plan_detail.contains(ADMIN_USERS_READ),
+        "{plan_detail}"
+    );
+    assert_eq!(replayed(&plan_result), Outcome::InsufficientEvidence);
 }
 
 #[test]

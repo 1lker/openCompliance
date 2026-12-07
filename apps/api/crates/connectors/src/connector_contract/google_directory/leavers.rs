@@ -11,9 +11,7 @@
 //! The grace days are a test setting ([`LEAVER_GRACE_DAYS`]) the record carries with what the rule
 //! judged, so replay judges the record again with the recorded value, never the live one.
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use chrono::{Days, NaiveDate};
+use chrono::NaiveDate;
 use open_compliance_google_workspace::{READ_SCOPE, Reading, users::User};
 
 use super::{Run, SOURCE, reason, unit};
@@ -21,10 +19,11 @@ use crate::{
     connector_contract::{
         CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, RuleIdentity,
         catalog::{CatalogRule, RuleVersion},
-        portable::{self, Judge, Judged},
+        leavers as shared,
+        portable::{Judge, Judged},
     },
-    hr_roster::{MatchKey, Person, Recorded, Status},
-    test_settings::{Kind, Parameter, RuleParameters, Settings},
+    hr_roster::{Person, Recorded},
+    test_settings::{Parameter, RuleParameters, Settings},
 };
 
 pub const LEAVERS_SUSPENDED: RuleIdentity = RuleIdentity {
@@ -53,16 +52,9 @@ pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
 
 /// The days after a person's end date that the account of someone who left may still sign in.
 /// The research states no value for this exact parameter, so it has no default.
-pub const LEAVER_GRACE_DAYS: Parameter = Parameter {
-    key: "leaver_grace_days",
-    label: "Leaver grace days",
-    description: "The whole days after a person's end date that the account of someone who left may still sign in. 0 means the day after the end date.",
-    kind: Kind::Days,
-    default: None,
-    valid_name: crate::test_settings::any_name,
-    name_hint: "",
-    ignore_case: false,
-};
+pub const LEAVER_GRACE_DAYS: Parameter = shared::grace_days_parameter(
+    "The whole days after a person's end date that the account of someone who left may still sign in. 0 means the day after the end date.",
+);
 
 /// The settings of the leaver test.
 pub const LEAVERS_PARAMETERS: RuleParameters = RuleParameters {
@@ -76,6 +68,38 @@ pub const LEAVERS_JUDGE: Judge = Judge {
     rule_version: LEAVERS_SUSPENDED.version,
     judge: judge_leavers,
 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Inactive {
+    Suspended,
+    Archived,
+}
+
+impl shared::Account for User {
+    type Inactive = Inactive;
+
+    fn id(&self) -> &str {
+        self.user_id.as_str()
+    }
+
+    fn emails(&self) -> impl Iterator<Item = &str> {
+        self.primary_email
+            .iter()
+            .chain(&self.aliases)
+            .chain(&self.non_editable_aliases)
+            .map(String::as_str)
+    }
+
+    fn inactive(&self) -> Option<Inactive> {
+        if self.suspended {
+            Some(Inactive::Suspended)
+        } else if self.archived {
+            Some(Inactive::Archived)
+        } else {
+            None
+        }
+    }
+}
 
 /// What the rule established for one person the roster records as having left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,27 +125,33 @@ pub enum Standing {
 }
 
 impl Standing {
-    fn passes(self) -> bool {
-        matches!(self, Self::NoAccount | Self::Suspended | Self::Archived)
+    fn to_shared(self) -> shared::Standing<Inactive> {
+        match self {
+            Self::NoAccount => shared::Standing::NoAccount,
+            Self::Suspended => shared::Standing::Inactive(Inactive::Suspended),
+            Self::Archived => shared::Standing::Inactive(Inactive::Archived),
+            Self::ActiveAfterGrace => shared::Standing::ActiveAfterGrace,
+            Self::NotDue => shared::Standing::NotDue,
+            Self::GraceNotSet => shared::Standing::GraceNotSet,
+            Self::NoEndDate => shared::Standing::NoEndDate,
+            Self::NoWorkEmail => shared::Standing::NoWorkEmail,
+            Self::Ambiguous => shared::Standing::Ambiguous,
+        }
     }
+}
 
-    fn undecided(self) -> bool {
-        matches!(
-            self,
-            Self::GraceNotSet | Self::NoEndDate | Self::NoWorkEmail | Self::Ambiguous
-        )
-    }
-
-    /// Where the record lists a person: failures first, then the undecided, then the rest.
-    fn order(self) -> u8 {
-        if self == Self::ActiveAfterGrace {
-            0
-        } else if self.undecided() {
-            1
-        } else if self == Self::NotDue {
-            2
-        } else {
-            3
+impl From<shared::Standing<Inactive>> for Standing {
+    fn from(standing: shared::Standing<Inactive>) -> Self {
+        match standing {
+            shared::Standing::NoAccount => Self::NoAccount,
+            shared::Standing::Inactive(Inactive::Suspended) => Self::Suspended,
+            shared::Standing::Inactive(Inactive::Archived) => Self::Archived,
+            shared::Standing::ActiveAfterGrace => Self::ActiveAfterGrace,
+            shared::Standing::NotDue => Self::NotDue,
+            shared::Standing::GraceNotSet => Self::GraceNotSet,
+            shared::Standing::NoEndDate => Self::NoEndDate,
+            shared::Standing::NoWorkEmail => Self::NoWorkEmail,
+            shared::Standing::Ambiguous => Self::Ambiguous,
         }
     }
 }
@@ -141,59 +171,6 @@ pub struct Leavers<'a> {
     pub leavers: Vec<Leaver<'a>>,
 }
 
-impl Leavers<'_> {
-    fn count(&self, test: impl Fn(Standing) -> bool) -> usize {
-        self.leavers
-            .iter()
-            .filter(|leaver| test(leaver.standing))
-            .count()
-    }
-}
-
-fn email(value: &str) -> String {
-    value.trim().to_ascii_lowercase()
-}
-
-/// Whether `end` plus `grace` days is before `today`. A sum past the last date the calendar
-/// holds never is.
-fn due(end: NaiveDate, grace: u32, today: NaiveDate) -> bool {
-    end.checked_add_days(Days::new(u64::from(grace)))
-        .is_some_and(|last| last < today)
-}
-
-/// What the rule establishes for a person who left whose account can still sign in, from their
-/// end date and the grace days. With the grace days unset, a person whose end date itself has not
-/// passed is not due with any value, and anyone else waits for the setting.
-fn still_active(end: Option<NaiveDate>, grace: Option<u32>, today: NaiveDate) -> Standing {
-    match (end, grace) {
-        (None, _) => Standing::NoEndDate,
-        (Some(end), Some(days)) if due(end, days, today) => Standing::ActiveAfterGrace,
-        (Some(_), Some(_)) => Standing::NotDue,
-        (Some(end), None) if !due(end, 0, today) => Standing::NotDue,
-        (Some(_), None) => Standing::GraceNotSet,
-    }
-}
-
-/// The verdict over the standings of every person who left: a failure stands whatever else is
-/// undecided, and nobody due is not applicable.
-fn verdict(standings: impl IntoIterator<Item = Standing>) -> Outcome {
-    let (mut failed, mut undecided, mut passed) = (false, false, false);
-    for standing in standings {
-        failed |= standing == Standing::ActiveAfterGrace;
-        undecided |= standing.undecided();
-        passed |= standing.passes();
-    }
-    if failed {
-        Outcome::Failed
-    } else if undecided {
-        Outcome::InsufficientEvidence
-    } else if passed {
-        Outcome::Passed
-    } else {
-        Outcome::NotApplicable
-    }
-}
-
 /// The rule over a complete user list and a complete roster, judged on `today`. The grace days
 /// decide only an account that can still sign in after the end date: with them unset, such a
 /// person is undecided, and every other person is judged as with any value.
@@ -203,184 +180,23 @@ pub fn evaluate<'a>(
     grace: Option<u32>,
     today: NaiveDate,
 ) -> Leavers<'a> {
-    let mut accounts: BTreeMap<String, Vec<&User>> = BTreeMap::new();
-    for user in users {
-        let addresses: BTreeSet<String> = user
-            .primary_email
-            .iter()
-            .chain(&user.aliases)
-            .chain(&user.non_editable_aliases)
-            .map(|address| email(address))
-            .filter(|address| !address.is_empty())
-            .collect();
-        for address in addresses {
-            accounts.entry(address).or_default().push(user);
-        }
+    let evaluation = shared::evaluate(users, people, grace, today);
+    Leavers {
+        outcome: evaluation.outcome,
+        leavers: evaluation
+            .leavers
+            .into_iter()
+            .map(|leaver| Leaver {
+                person: leaver.person,
+                account: leaver.account,
+                standing: Standing::from(leaver.standing),
+            })
+            .collect(),
     }
-    // How many people of the roster reach each account, through any of its addresses.
-    let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
-    for person in people {
-        if let Some(key) = person.key(MatchKey::WorkEmail)
-            && let Some([account]) = accounts.get(&key).map(Vec::as_slice)
-        {
-            *holders.entry(account.user_id.as_str()).or_default() += 1;
-        }
-    }
-    let mut leavers: Vec<Leaver<'a>> = people
-        .iter()
-        .filter(|person| person.status == Status::Leaver)
-        .map(|person| {
-            let Some(key) = person.key(MatchKey::WorkEmail) else {
-                return Leaver {
-                    person,
-                    account: None,
-                    standing: Standing::NoWorkEmail,
-                };
-            };
-            let account = match accounts.get(&key).map(Vec::as_slice).unwrap_or_default() {
-                [] => None,
-                [account] => Some(*account),
-                _ => {
-                    return Leaver {
-                        person,
-                        account: None,
-                        standing: Standing::Ambiguous,
-                    };
-                }
-            };
-            let standing = match account {
-                None => Standing::NoAccount,
-                Some(account) if account.suspended => Standing::Suspended,
-                Some(account) if account.archived => Standing::Archived,
-                Some(account)
-                    if holders
-                        .get(account.user_id.as_str())
-                        .copied()
-                        .unwrap_or_default()
-                        > 1 =>
-                {
-                    Standing::Ambiguous
-                }
-                Some(_) => still_active(person.end_date, grace, today),
-            };
-            Leaver {
-                person,
-                account,
-                standing,
-            }
-        })
-        .collect();
-    leavers.sort_by(|a, b| {
-        (
-            a.standing.order(),
-            a.person.end_date,
-            &a.person.work_email,
-            &a.person.id,
-        )
-            .cmp(&(
-                b.standing.order(),
-                b.person.end_date,
-                &b.person.work_email,
-                &b.person.id,
-            ))
-    });
-    let outcome = if users.is_empty() {
-        Outcome::InsufficientEvidence
-    } else {
-        verdict(leavers.iter().map(|leaver| leaver.standing))
-    };
-    Leavers { outcome, leavers }
-}
-
-/// What the rule judged, in the shape replay judges again with the recorded grace days: the
-/// people whom no grace days decide, counted, and the end dates of those whose account can still
-/// sign in.
-#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LeaverInputs {
-    /// People who left with no account, or a suspended or archived one.
-    passed: usize,
-    /// People who left that no grace days decide: no work email, no end date, or an account that
-    /// is not theirs alone.
-    undecided: usize,
-    /// The people who left whose account can still sign in, counted by their end date.
-    still_active: BTreeMap<NaiveDate, usize>,
-}
-
-impl LeaverInputs {
-    fn of(leavers: &Leavers<'_>) -> Self {
-        let mut inputs = Self::default();
-        for leaver in &leavers.leavers {
-            match leaver.standing {
-                Standing::NoAccount | Standing::Suspended | Standing::Archived => {
-                    inputs.passed += 1;
-                }
-                Standing::NoWorkEmail | Standing::Ambiguous | Standing::NoEndDate => {
-                    inputs.undecided += 1;
-                }
-                Standing::ActiveAfterGrace | Standing::NotDue | Standing::GraceNotSet => {
-                    if let Some(end) = leaver.person.end_date {
-                        *inputs.still_active.entry(end).or_default() += 1;
-                    }
-                }
-            }
-        }
-        inputs
-    }
-
-    /// Whether one roster could give these inputs: each end date counts at least one person, and
-    /// every person can be counted together.
-    fn consistent(&self) -> bool {
-        self.still_active.values().all(|&count| count > 0)
-            && self
-                .still_active
-                .values()
-                .try_fold(self.passed, |total, &count| total.checked_add(count))
-                .and_then(|total| total.checked_add(self.undecided))
-                .is_some()
-    }
-
-    fn outcome(&self, grace: Option<u32>, today: NaiveDate) -> Outcome {
-        let passed = (self.passed > 0).then_some(Standing::NoAccount);
-        let undecided = (self.undecided > 0).then_some(Standing::NoEndDate);
-        verdict(
-            passed.into_iter().chain(undecided).chain(
-                self.still_active
-                    .keys()
-                    .map(|&end| still_active(Some(end), grace, today)),
-            ),
-        )
-    }
-}
-
-/// The grace days a record was judged with, `None` while they were unset.
-fn grace_days(settings: &Settings) -> Option<u32> {
-    settings.days(LEAVER_GRACE_DAYS.key).map(u32::from)
 }
 
 fn judge_leavers(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged.settings.conforms(LEAVERS_PARAMETERS.parameters) {
-        return None;
-    }
-    let inputs = serde_json::from_value::<LeaverInputs>(judged.judged.clone())
-        .ok()
-        .filter(LeaverInputs::consistent)?;
-    Some(inputs.outcome(
-        grace_days(&judged.settings),
-        judged.finished_at.date_naive(),
-    ))
-}
-
-/// The HR system a roster came from, as operators name it.
-fn source_name(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Rippling => "Rippling",
-        other => other.as_str(),
-    }
-}
-
-fn day(value: NaiveDate) -> String {
-    value.format("%-d %b %Y").to_string()
+    shared::judge_leavers(judged, LEAVERS_PARAMETERS.parameters)
 }
 
 fn leaver_fact(
@@ -388,13 +204,14 @@ fn leaver_fact(
     source: &str,
     grace: Option<u32>,
     today: NaiveDate,
-    leaver: &Leaver<'_>,
+    leaver: &shared::EvaluatedLeaver<'_, User, Inactive>,
 ) -> Observation {
     let person = leaver.person;
+    let standing = Standing::from(leaver.standing);
     let name = person.work_email.as_deref().unwrap_or("no work email");
     let left = person.end_date.map_or_else(
         || "with no end date recorded".to_owned(),
-        |end| format!("on {}", day(end)),
+        |end| format!("on {}", shared::day(end)),
     );
     // The work email already names the account, so only the account's own name is added.
     let account = leaver
@@ -405,7 +222,7 @@ fn leaver_fact(
             || "Their account".to_owned(),
             |full| format!("Their account ({full})"),
         );
-    let (label, detail) = match leaver.standing {
+    let (label, detail) = match standing {
         Standing::ActiveAfterGrace => (
             "Account still active",
             format!(
@@ -463,46 +280,13 @@ fn leaver_fact(
         ),
         None => format!("{source} person {}", person.id),
     };
-    run.observation(
-        leaver_key(leaver.standing, &person.id),
-        label,
-        detail,
-        source,
-    )
+    run.observation(leaver_key(standing, &person.id), label, detail, source)
 }
 
 /// The key of a person's observation. Every person sorts after the roster, the setting and the
 /// summary, failures first, then the undecided, the people not due yet and those who pass.
 pub fn leaver_key(standing: Standing, person: &str) -> String {
-    format!("who-left-{}-{person}", standing.order())
-}
-
-/// The roster a result was judged against: where it came from and when it was read.
-fn roster_fact(run: &Run<'_>, recorded: &Recorded) -> Observation {
-    let source = source_name(recorded.provider);
-    let leavers = recorded
-        .roster
-        .people
-        .iter()
-        .filter(|person| person.status == Status::Leaver)
-        .count();
-    run.observation(
-        "roster".to_owned(),
-        "People roster",
-        if recorded.roster.complete {
-            format!(
-                "Read from {source} on {}: {} people, {leavers} of them recorded as having left.",
-                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-                recorded.roster.people.len(),
-            )
-        } else {
-            format!(
-                "Read from {source} on {}, not in full.",
-                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            )
-        },
-        format!("{source} people roster"),
-    )
+    shared::leaver_key(standing.to_shared().order(), person)
 }
 
 /// A result that judged nobody: insufficient evidence with `coverage`, the gap that says why and,
@@ -516,14 +300,14 @@ fn not_judged(
     description: String,
 ) -> CheckResult {
     let mut facts = vec![gap];
-    facts.extend(roster.map(|recorded| roster_fact(run, recorded)));
+    facts.extend(roster.map(|recorded| shared::roster_fact(recorded, run.finished_at)));
     CheckResult::new(
         run.collection(LEAVERS_SUSPENDED, coverage),
         Outcome::InsufficientEvidence,
         facts,
         description,
     )
-    .with_judged(serde_json::to_value(LeaverInputs::default()).unwrap_or_default())
+    .with_judged(serde_json::to_value(shared::LeaverInputs::default()).unwrap_or_default())
     .with_settings(settings.clone())
 }
 
@@ -556,24 +340,10 @@ pub fn leavers_result(
         }
     };
     let Some(recorded) = roster.filter(|recorded| recorded.roster.complete) else {
-        let detail = match roster {
-            None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
-            Some(recorded) => format!(
-                "The latest people roster, read from {} on {}, was not read in full, so it lists nobody. Run {} again once it can read the whole roster, and run this check again.",
-                source_name(recorded.provider),
-                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-                source_name(recorded.provider),
-            ),
-        };
         return not_judged(
             run,
             Coverage::interrupted(false, CoverageReason::SourceUnavailable),
-            run.observation(
-                "evidence-gap-roster".to_owned(),
-                "Evidence gap",
-                detail,
-                "Open Compliance people roster".to_owned(),
-            ),
+            shared::missing_roster_gap(roster, run.finished_at),
             roster,
             settings,
             format!(
@@ -581,7 +351,7 @@ pub fn leavers_result(
             ),
         );
     };
-    let source = source_name(recorded.provider);
+    let source = shared::source_name(recorded.provider);
     // An empty list is no evidence that a person has no account: nobody is judged.
     if users.is_empty() {
         return not_judged(
@@ -600,14 +370,15 @@ pub fn leavers_result(
             not_judged_description,
         );
     }
-    let grace = grace_days(settings);
+    let grace = shared::grace_days(settings);
     let today = run.finished_at.date_naive();
-    let evaluation = evaluate(users, &recorded.roster.people, grace, today);
-    let count = |standing: Standing| evaluation.count(|found| found == standing);
+    let evaluation = shared::evaluate(users, &recorded.roster.people, grace, today);
+    let count = |standing: shared::Standing<Inactive>| evaluation.count(|found| found == standing);
     let total = evaluation.leavers.len();
-    let undecided = evaluation.count(Standing::undecided);
-    let judged = evaluation.count(Standing::passes) + count(Standing::ActiveAfterGrace);
-    let waiting = count(Standing::GraceNotSet);
+    let undecided = evaluation.count(shared::Standing::undecided);
+    let judged =
+        evaluation.count(shared::Standing::passes) + count(shared::Standing::ActiveAfterGrace);
+    let waiting = count(shared::Standing::GraceNotSet);
     // A person left undecided for want of the grace days was not judged: coverage is partial.
     let coverage = if waiting > 0 {
         Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
@@ -615,16 +386,17 @@ pub fn leavers_result(
         Coverage::complete()
     };
     let mut facts = vec![
-        roster_fact(run, recorded),
+        shared::roster_fact(recorded, run.finished_at),
         run.observation(
             "summary".to_owned(),
             "People who left",
             format!(
                 "{judged} of {total} people who left were judged. No account: {}. Suspended or archived account: {}. Account that can still sign in after the grace days: {}. Not due yet: {}. Undecided: {undecided}.",
-                count(Standing::NoAccount),
-                count(Standing::Suspended) + count(Standing::Archived),
-                count(Standing::ActiveAfterGrace),
-                count(Standing::NotDue),
+                count(shared::Standing::NoAccount),
+                count(shared::Standing::Inactive(Inactive::Suspended))
+                    + count(shared::Standing::Inactive(Inactive::Archived)),
+                count(shared::Standing::ActiveAfterGrace),
+                count(shared::Standing::NotDue),
             ),
             format!("{SOURCE} and the {source} people roster"),
         ),
@@ -643,18 +415,13 @@ pub fn leavers_result(
         ));
     }
     if total == 0 {
-        facts.push(run.observation(
-            "summary-nobody-left".to_owned(),
-            "Nothing to check",
-            format!("The {source} roster records nobody who has left."),
-            format!("{source} people roster"),
-        ));
+        facts.push(shared::nobody_left_fact(source, run.finished_at));
     }
     let description = format!(
         "Google Workspace accounts of the {total} people who left, from the {source} roster, in Google Workspace {customer}."
     );
-    let inputs = serde_json::to_value(LeaverInputs::of(&evaluation)).unwrap_or_default();
-    let keeping = |kept: usize| {
+    let inputs = serde_json::to_value(shared::LeaverInputs::of(&evaluation)).unwrap_or_default();
+    shared::fit_within_export(run.workspace, total, |kept| {
         let mut observations = facts.clone();
         observations.extend(
             evaluation.leavers[..kept]
@@ -662,14 +429,10 @@ pub fn leavers_result(
                 .map(|leaver| leaver_fact(run, source, grace, today, leaver)),
         );
         if kept < total {
-            observations.push(run.observation(
-                "unlisted-leavers".to_owned(),
-                "Not listed",
-                format!(
-                    "{} more people who left are counted in the summary and not listed here, so that the record fits in one export.",
-                    total - kept
-                ),
-                format!("{source} people roster"),
+            observations.push(shared::unlisted_leavers_fact(
+                total - kept,
+                source,
+                run.finished_at,
             ));
         }
         CheckResult::new(
@@ -680,21 +443,7 @@ pub fn leavers_result(
         )
         .with_judged(inputs.clone())
         .with_settings(settings.clone())
-    };
-    let whole = keeping(total);
-    if total == 0 || portable::fits(run.workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, total);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(run.workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    })
 }
 
 #[cfg(test)]

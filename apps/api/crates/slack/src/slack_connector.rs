@@ -2,7 +2,7 @@
 //! at rest, and the Slack tests that run on its schedule.
 
 pub mod client;
-pub mod leavers;
+mod leavers;
 pub mod routes;
 pub mod rules;
 pub mod schedule;
