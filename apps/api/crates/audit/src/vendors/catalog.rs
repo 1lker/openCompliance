@@ -2307,7 +2307,10 @@ mod tests {
             assert!(cf_kinds.contains(required), "cloudflare missing {required}");
         }
         for omitted in ["SOC 1 Type II", "SOC 3", "CSA STAR (Level 1)", "CSA STAR"] {
-            assert!(!cf_kinds.contains(omitted), "cloudflare must omit {omitted}");
+            assert!(
+                !cf_kinds.contains(omitted),
+                "cloudflare must omit {omitted}"
+            );
         }
 
         // Netlify (IAN-395)
@@ -2386,7 +2389,12 @@ mod tests {
             render.subprocessors_url.as_deref(),
             Some("https://render.com/security")
         );
-        for gated in ["SOC 2 Type II", "SOC 3", "ISO/IEC 27001", "HIPAA BAA offered"] {
+        for gated in [
+            "SOC 2 Type II",
+            "SOC 3",
+            "ISO/IEC 27001",
+            "HIPAA BAA offered",
+        ] {
             assert_eq!(
                 cert_by_kind(render, gated).access,
                 Some(CertificationAccess::Gated),
