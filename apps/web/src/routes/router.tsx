@@ -170,6 +170,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("peek", "risk", "tab"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
+  const incidentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.incidents,
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "before", "peek", "new"),
+    ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
+  });
+  const incidentDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.incidents}/$incidentId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("incidents", () => import("./screens/IncidentDetailScreen")),
+  });
   const applicabilityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["applicability-statements"],
@@ -223,6 +235,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.vendors,
     validateSearch: searchParams("list", "q", "status", "tier", "owner", "before", "peek", "vendor", "tab", "item"),
     ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
+  });
+  const changesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.changes,
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "after", "page", "peek"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
+  });
+  const changeDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.changes}/$changeId`,
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "after", "page"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
   });
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -395,6 +419,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       controlRecordRoute,
       programScopeRoute,
       riskRegisterRoute,
+      incidentsRoute,
+      incidentDetailRoute,
       applicabilityRoute,
       policiesRoute,
       assignedPoliciesRoute,
@@ -404,6 +430,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       githubRoute,
       myWorkRoute,
       vendorsRoute,
+      changesRoute,
+      changeDetailRoute,
       frameworksRoute,
       googleWorkspaceRoute,
       googleCloudRoute,

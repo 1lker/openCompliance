@@ -3558,6 +3558,1437 @@
         "x-required-capability": "public"
       }
     },
+    "/api/changes": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "listChangeRecords",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Start UTC date of the period (inclusive, YYYY-MM-DD).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "End UTC date of the period (inclusive, YYYY-MM-DD).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "awaiting_approval",
+                "approved",
+                "implemented",
+                "implemented_without_approval",
+                "closed",
+                "rejected"
+              ]
+            }
+          },
+          {
+            "name": "changeType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "normal",
+                "emergency"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cloud-console-and-iam",
+                "idp-and-sso-policies",
+                "saas-security-configuration",
+                "dns-tls-and-email-auth",
+                "production-database-manual",
+                "endpoint-mdm-and-edr-policies"
+              ]
+            }
+          },
+          {
+            "name": "systemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "csv_import",
+                "automation_api"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period, filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change records could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant | reviewer"
+      },
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "createChangeRecord",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChangeRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original change record for an identical replayed requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Change record created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid change record fields or requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_system: systemScopeEntryId does not belong to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
+    "/api/changes/imports": {
+      "post": {
+        "tags": [
+          "change_records::csv_import"
+        ],
+        "operationId": "commitChangeCsvImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitCsvImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent re-import (0 new rows created) or exact requestId replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvImportCommitResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "CSV imported with source and date recorded; duplicates were skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvImportCommitResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV, empty_csv, missing_required_columns or csv_has_invalid_rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CSV import failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/imports/preview": {
+      "post": {
+        "tags": [
+          "change_records::csv_import"
+        ],
+        "operationId": "previewChangeCsvImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewCsvImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Validated CSV preview classifying each row as new, duplicate or invalid without writing to the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV, empty_csv or missing_required_columns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CSV preview failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/settings": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "getChangeSettings",
+        "responses": {
+          "200": {
+            "description": "Workspace emergency post-implementation approval window setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Settings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant | reviewer"
+      },
+      "put": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "updateChangeSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChangeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace emergency post-implementation approval window setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Window must be a positive whole number of hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Settings could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/systems": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "listChangeSystemChoices",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active Program Scope entries selectable as target systems for change records, by ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSystemsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Systems could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
+    "/api/changes/{id}": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "getChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Copy nextHistoryBefore from the preceding detail response to page older history events.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Change record detail with linked evidence documents and newest page of history events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid history cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant | reviewer"
+      },
+      "put": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "updateChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChangeRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change record updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "emergency_type_permanent or invalid_state_transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
+    "/api/changes/{id}/approve": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "approveChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change approved by an independent approver (normal -> approved; implemented emergency stays emergency + implemented with both times recorded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused, role_not_allowed, or self_approval_not_allowed (requester cannot approve their own change); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Approval could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/changes/{id}/close": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "closeChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "emergency_approval_required, invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/{id}/implement": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "implementChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImplementChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Implementation recorded. A normal change implemented before approval lands in implemented_without_approval; an unapproved emergency change starts its post-implementation approval window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeImplementationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or evidence document IDs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_evidence_document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Implementation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/{id}/reject": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "rejectChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change rejected with reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or missing/invalid reason (reason_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Rejection could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/changes/{id}/submit": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "submitChangeForApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change submitted (standard -> approved; normal/emergency -> awaiting_approval)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
     "/api/check-summaries": {
       "get": {
         "tags": [],
@@ -18970,6 +20401,1816 @@
         "x-required-capability": "public"
       }
     },
+    "/api/incidents": {
+      "get": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "listIncidents",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor from nextBefore on the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive substring search (title and reference for reviewers; also description for operators)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Comma-separated incident kinds: security, personal_data_breach, both",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "Comma-separated severities: critical, high, medium, low",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Comma-separated states: open, investigating, contained, resolved, closed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exercises",
+            "in": "query",
+            "description": "exclude (default, real incidents only), only (drills only), or include",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExerciseFilter"
+            }
+          },
+          {
+            "name": "breachStatus",
+            "in": "query",
+            "description": "Comma-separated breach filters: open_breach, decision_pending, due_soon, past_deadline, notified_on_time, notified_late, not_required",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Filter by owner member ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "Filter to incidents pinned to this audit engagement",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incidents unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incidents could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "createIncident",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIncident"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original incident returned for an identical idempotent request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Incident recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid incident fields or breach fields provided on a security-only incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace, owner, reporter, or linked record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused with different inputs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incident could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/follow-ups": {
+      "get": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "listIncidentFollowUps",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor from nextBefore on the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Filter by owner member ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by status: open or completed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "incidentId",
+            "in": "query",
+            "description": "Filter to follow-up items of one incident",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned follow-up items created from incident closing reviews, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentFollowUpPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Follow-ups unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Follow-ups could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/settings": {
+      "get": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "getIncidentSettings",
+        "responses": {
+          "200": {
+            "description": "Editable severity tiers, breach due-soon window, and GDPR Art. 33/34 checklists for the workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident settings unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Settings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "put": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "updateIncidentSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIncidentSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace incident severity tiers and breach due-soon window updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid severity tiers or due-soon hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Settings could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}": {
+      "get": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "getIncident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Incident record with linked items, breach assessment, follow-ups, engagements, and latest timeline entries; restricted breach fields are redacted by default for reviewers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid incident ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace or not selected in an open engagement of the reviewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incident could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "put": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "updateIncident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIncident"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Incident updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid incident fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident, member, or linked record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incident could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/activity": {
+      "get": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "listIncidentActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor from nextBefore on the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Activity trail events recorded for this incident, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentActivityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid incident ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace or not selected in an open engagement of the reviewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Activity could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/incidents/{id}/breach": {
+      "put": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "upsertIncidentBreach",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertBreachAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Personal data breach assessment saved with server-computed 72-hour deadline and clock state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid breach fields, security-only incident without flagAsBreach, missing decision reasoning, invalid notification timestamp order, or missing delay reason for a late notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incident is closed or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Breach assessment could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/close": {
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "closeIncident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseIncident"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Incident closed with closing review and owned follow-up items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid closing review, missing breach notification decision/reasoning, or missing delay reason for late breach notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or follow-up owner not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incident already closed or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incident could not be closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/engagements": {
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "pinIncidentToEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinIncidentEngagement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Existing engagement pin updated or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Incident pinned to audit engagement with restricted breach fields redacted by default",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid incident or engagement ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or audit engagement not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incident could not be pinned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/engagements/{engagement_id}": {
+      "delete": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "unpinIncidentFromEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Incident unpinned from audit engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid incident or engagement ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or engagement pin not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incident could not be unpinned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/follow-ups/{follow_up_id}/complete": {
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "completeIncidentFollowUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "follow_up_id",
+            "in": "path",
+            "description": "Follow-up item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteFollowUp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Follow-up item marked completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentFollowUpResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or follow-up item not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Follow-up already completed or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Follow-up could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/owner": {
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "changeIncidentOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeIncidentOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Incident owner updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner member ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or owner not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incident is closed or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Owner could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/severity": {
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "changeIncidentSeverity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeIncidentSeverity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Incident severity updated and recorded on the timeline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid severity or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incident is closed or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Severity could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/state": {
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "changeIncidentState",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeIncidentState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Incident state updated and recorded on the timeline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid state transition, closed asked via state route instead of close route, or missing reopen reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "State could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/timeline": {
+      "get": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "listIncidentTimeline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Cursor from nextBefore on the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 append-only timeline entries, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentTimelinePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid incident ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace or not selected in an open engagement of the reviewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Timeline could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "incidents::routes"
+        ],
+        "operationId": "appendIncidentTimeline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppendTimelineEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original entry returned for an identical idempotent request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentTimelineEntryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Immutable timeline entry appended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentTimelineEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid timeline entry fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or corrected timeline entry not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused with different inputs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Timeline entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/members": {
       "get": {
         "tags": [
@@ -30190,6 +33431,143 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/v1/changes": {
+      "post": {
+        "tags": [
+          "change_records::automation"
+        ],
+        "operationId": "recordAutomationChange",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Lowercase letters, digits, hyphens and underscores, at most 64. Repeating the key with the same request returns the recorded change and creates nothing",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAutomationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay of a previously recorded change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedAutomationChange"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Non-code change recorded through the API token and logged in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedAutomationChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, repeated or invalid Idempotency-Key, or invalid change payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token routes are unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_key_reused: key was sent before with a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:record_changes"
+      }
+    },
     "/api/v1/controls/{controlId}/files": {
       "post": {
         "tags": [
@@ -34401,7 +37779,8 @@
         "enum": [
           "read_status",
           "push_results",
-          "upload_evidence"
+          "upload_evidence",
+          "record_changes"
         ]
       },
       "ApiTokenState": {
@@ -34412,6 +37791,64 @@
           "expired",
           "revoked"
         ]
+      },
+      "AppendTimelineEntry": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "entryKind",
+          "summary",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "correctionOfEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "csfFunction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CsfFunction"
+              }
+            ]
+          },
+          "entryKind": {
+            "$ref": "#/components/schemas/TimelineEntryKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Applicability": {
         "type": "string",
@@ -34574,6 +38011,27 @@
           }
         ]
       },
+      "ApproveChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
       "ApproveVendor": {
         "allOf": [
           {
@@ -34605,6 +38063,14 @@
               }
             }
           }
+        ]
+      },
+      "Art34ExemptionBasis": {
+        "type": "string",
+        "enum": [
+          "encryption_unintelligible",
+          "risk_mitigated",
+          "disproportionate_effort_public_notice"
         ]
       },
       "AssignPolicyAcknowledgement": {
@@ -36736,6 +40202,281 @@
           }
         }
       },
+      "BreachAssessment": {
+        "type": "object",
+        "required": [
+          "processingRole",
+          "awareAt",
+          "notificationDeadlineAt",
+          "clockState",
+          "isLate",
+          "breachTypes",
+          "riskToIndividuals",
+          "dataSubjectCategories",
+          "approximateDataSubjects",
+          "personalDataCategories",
+          "approximateRecords",
+          "likelyConsequences",
+          "measuresTaken",
+          "dpoContact",
+          "processorControllerInformedAt",
+          "authorityNotificationDecision",
+          "authorityDecisionReasoning",
+          "authorityDecidedBy",
+          "authorityDecidedAt",
+          "authorityNotifiedAt",
+          "authorityNotificationRef",
+          "phasedUpdateRefs",
+          "delayReason",
+          "dataSubjectsNotificationDecision",
+          "dataSubjectsDecisionReasoning",
+          "dataSubjectsDecidedBy",
+          "dataSubjectsDecidedAt",
+          "dataSubjectsNotifiedAt",
+          "dataSubjectsExemptionBasis",
+          "art33Checklist",
+          "art34Checklist",
+          "restrictedFieldsRedacted"
+        ],
+        "properties": {
+          "approximateDataSubjects": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "approximateRecords": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "art33Checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "art34Checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authorityDecidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "authorityDecidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "authorityDecisionReasoning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authorityNotificationDecision": {
+            "$ref": "#/components/schemas/NotificationDecision"
+          },
+          "authorityNotificationRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authorityNotifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "breachTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreachCiaType"
+            }
+          },
+          "clockState": {
+            "$ref": "#/components/schemas/BreachClockState"
+          },
+          "dataSubjectCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dataSubjectsDecidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "dataSubjectsDecidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "dataSubjectsDecisionReasoning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataSubjectsExemptionBasis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Art34ExemptionBasis"
+              }
+            ]
+          },
+          "dataSubjectsNotificationDecision": {
+            "$ref": "#/components/schemas/NotificationDecision"
+          },
+          "dataSubjectsNotifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "delayReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpoContact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isLate": {
+            "type": "boolean"
+          },
+          "likelyConsequences": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measuresTaken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notificationDeadlineAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "personalDataCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "phasedUpdateRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/BreachProcessingRole"
+          },
+          "processorControllerInformedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "restrictedFieldsRedacted": {
+            "type": "boolean"
+          },
+          "riskToIndividuals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BreachRiskLevel"
+              }
+            ]
+          }
+        }
+      },
+      "BreachCiaType": {
+        "type": "string",
+        "enum": [
+          "confidentiality",
+          "integrity",
+          "availability"
+        ]
+      },
+      "BreachClockState": {
+        "type": "string",
+        "description": "Server-computed GDPR Art. 33(1) 72-hour notification clock state.",
+        "enum": [
+          "unstarted",
+          "pending",
+          "due_soon",
+          "past_deadline",
+          "notified_on_time",
+          "notified_late",
+          "not_required"
+        ]
+      },
+      "BreachProcessingRole": {
+        "type": "string",
+        "enum": [
+          "controller",
+          "processor",
+          "both"
+        ]
+      },
+      "BreachRiskLevel": {
+        "type": "string",
+        "enum": [
+          "unlikely",
+          "likely",
+          "high_risk"
+        ]
+      },
       "BulkDueDate": {
         "type": "object",
         "required": [
@@ -37299,6 +41040,17 @@
         },
         "additionalProperties": false
       },
+      "ChangeCategory": {
+        "type": "string",
+        "enum": [
+          "cloud-console-and-iam",
+          "idp-and-sso-policies",
+          "saas-security-configuration",
+          "dns-tls-and-email-auth",
+          "production-database-manual",
+          "endpoint-mdm-and-edr-policies"
+        ]
+      },
       "ChangeDsrOwner": {
         "type": "object",
         "required": [
@@ -37318,6 +41070,631 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangeEvidenceDocument": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "title",
+          "classification",
+          "fileName",
+          "version",
+          "digest",
+          "linkedAt",
+          "linkedBy"
+        ],
+        "properties": {
+          "classification": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChangeHistoryAction": {
+        "type": "string",
+        "enum": [
+          "created",
+          "edited",
+          "submitted",
+          "approved",
+          "rejected",
+          "implemented",
+          "implemented_without_approval",
+          "closed",
+          "imported",
+          "api_recorded"
+        ]
+      },
+      "ChangeHistoryEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "actor",
+          "occurredAt",
+          "fromState",
+          "toState",
+          "note"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ChangeHistoryAction"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "fromState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeState"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toState": {
+            "$ref": "#/components/schemas/ChangeState"
+          }
+        }
+      },
+      "ChangeImplementationResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "change",
+          "evidenceDocuments"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
+          },
+          "evidenceDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEvidenceDocument"
+            }
+          }
+        }
+      },
+      "ChangeIncidentOwner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeIncidentSeverity": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "severity"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeIncidentState": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "state"
+        ],
+        "properties": {
+          "csfFunction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CsfFunction"
+              }
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "state": {
+            "$ref": "#/components/schemas/IncidentState"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeOutcome": {
+        "type": "string",
+        "enum": [
+          "successful",
+          "rolled_back",
+          "failed"
+        ]
+      },
+      "ChangeRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "systemScopeEntryId",
+          "systemName",
+          "systemKind",
+          "category",
+          "changeType",
+          "state",
+          "implementedWithoutApproval",
+          "requesterMemberId",
+          "requester",
+          "plannedAt",
+          "actualAt",
+          "riskImpactNote",
+          "testingNote",
+          "rollbackPlan",
+          "linkedTicketRef",
+          "checklist",
+          "source",
+          "sourceName",
+          "importedAt",
+          "externalRef",
+          "submittedAt",
+          "submittedBy",
+          "approvedAt",
+          "approvedBy",
+          "approvalNote",
+          "rejectedAt",
+          "rejectedBy",
+          "rejectionReason",
+          "implementedAt",
+          "implementedBy",
+          "outcome",
+          "implementationNotes",
+          "closedAt",
+          "closedBy",
+          "closureNote",
+          "emergencyApprovalWindowHours",
+          "emergencyApprovalDueAt",
+          "emergencyApprovalStatus",
+          "evidenceDocumentCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "actualAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approvalNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "emergencyApprovalDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "emergencyApprovalStatus": {
+            "$ref": "#/components/schemas/EmergencyApprovalStatus"
+          },
+          "emergencyApprovalWindowHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "evidenceDocumentCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "implementationNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "implementedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "implementedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "implementedWithoutApproval": {
+            "type": "boolean"
+          },
+          "importedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeOutcome"
+              }
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rejectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rejectedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requester": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "requesterMemberId": {
+            "type": "string"
+          },
+          "riskImpactNote": {
+            "type": "string"
+          },
+          "rollbackPlan": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ChangeSource"
+          },
+          "sourceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ChangeState"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "submittedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "systemKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeSystemKind"
+              }
+            ]
+          },
+          "systemName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ChangeRecordDetailResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "change",
+          "evidenceDocuments",
+          "history",
+          "nextHistoryBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
+          },
+          "evidenceDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEvidenceDocument"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeHistoryEvent"
+            }
+          },
+          "nextHistoryBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ChangeRecordPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "changes",
+          "total",
+          "nextAfter",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeRecord"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ChangeSettings"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ChangeRecordResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "change"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
+          }
+        }
       },
       "ChangeRole": {
         "type": "object",
@@ -37352,6 +41729,135 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangeSettings": {
+        "type": "object",
+        "required": [
+          "emergencyApprovalWindowHours",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "emergencyApprovalWindowHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
+      },
+      "ChangeSettingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ChangeSettings"
+          }
+        }
+      },
+      "ChangeSource": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "csv_import",
+          "automation_api"
+        ]
+      },
+      "ChangeState": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "awaiting_approval",
+          "approved",
+          "implemented",
+          "implemented_without_approval",
+          "closed",
+          "rejected"
+        ]
+      },
+      "ChangeSystemChoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChangeSystemKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangeSystemKind": {
+        "type": "string",
+        "enum": [
+          "system",
+          "entity",
+          "environment"
+        ]
+      },
+      "ChangeSystemsPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "systems",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeSystemChoice"
+            }
+          }
+        }
+      },
+      "ChangeType": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "normal",
+          "emergency"
+        ]
       },
       "ChannelHealth": {
         "type": "object",
@@ -38088,6 +42594,25 @@
           }
         }
       },
+      "ChecklistStep": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "citation"
+        ],
+        "properties": {
+          "citation": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "CitationState": {
         "type": "string",
         "description": "Whether every citation points to a source the model was given.",
@@ -38122,6 +42647,100 @@
           "confidential",
           "restricted"
         ]
+      },
+      "CloseChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CloseIncident": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "rootCause",
+          "correctiveActions"
+        ],
+        "properties": {
+          "correctiveActions": {
+            "type": "string"
+          },
+          "followUpItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloseIncidentFollowUpInput"
+            }
+          },
+          "lessonsLearned": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rootCause": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CloseIncidentFollowUpInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CloseRemediationTask": {
         "type": "object",
@@ -38197,6 +42816,29 @@
           }
         }
       },
+      "CommitCsvImportRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "sourceName",
+          "csvText"
+        ],
+        "properties": {
+          "csvText": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "sourceName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CompensatingControl": {
         "type": "object",
         "required": [
@@ -38231,6 +42873,35 @@
             "type": "integer",
             "format": "int32",
             "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteFollowUp": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -40616,6 +45287,86 @@
           }
         ]
       },
+      "CreateChangeRecord": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "title",
+          "category",
+          "changeType"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "riskImpactNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rollbackPlan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submit": {
+            "type": "boolean",
+            "description": "When true, submit the change immediately after creating it."
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateConflict": {
         "type": "object",
         "description": "Body of a 409 from engagement creation or a change of its assurance.",
@@ -40885,6 +45636,123 @@
             }
           }
         ]
+      },
+      "CreateIncident": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "description",
+          "kind",
+          "severity",
+          "detectedAt",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "affectedSystemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Optional initial awareness time (UTC) when `kind` is `personal_data_breach` or `both`."
+          },
+          "csfFunction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CsfFunction"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "detectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isExercise": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IncidentKind"
+          },
+          "linkedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "linkedDocumentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "linkedRiskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "processingRole": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BreachProcessingRole",
+                "description": "Optional initial GDPR processing role when `kind` is `personal_data_breach` or `both`."
+              }
+            ]
+          },
+          "reportedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reporterMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CreateMigrationUploadRequest": {
         "type": "object",
@@ -41325,6 +46193,198 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "CsfFunction": {
+        "type": "string",
+        "description": "NIST SP 800-61 Rev. 3 / CSF 2.0 functions.",
+        "enum": [
+          "govern",
+          "identify",
+          "protect",
+          "detect",
+          "respond",
+          "recover"
+        ]
+      },
+      "CsvImportCommitResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "importId",
+          "sourceName",
+          "importedAt",
+          "totalRows",
+          "createdCount",
+          "duplicateCount",
+          "createdChangeIds"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "createdChangeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "importId": {
+            "type": "string"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CsvImportPreviewResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "sourceName",
+          "summary",
+          "rows"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsvPreviewRow"
+            }
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/CsvPreviewSummary"
+          }
+        }
+      },
+      "CsvPreviewRow": {
+        "type": "object",
+        "required": [
+          "rowNumber",
+          "status",
+          "title",
+          "category",
+          "changeType",
+          "externalRef",
+          "systemName",
+          "existingChangeId",
+          "error"
+        ],
+        "properties": {
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeCategory"
+              }
+            ]
+          },
+          "changeType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeType"
+              }
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "existingChangeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rowNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CsvPreviewRowStatus"
+          },
+          "systemName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CsvPreviewRowStatus": {
+        "type": "string",
+        "enum": [
+          "new",
+          "duplicate",
+          "invalid"
+        ]
+      },
+      "CsvPreviewSummary": {
+        "type": "object",
+        "required": [
+          "totalRows",
+          "newCount",
+          "duplicateCount",
+          "invalidCount"
+        ],
+        "properties": {
+          "duplicateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invalidCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -44267,6 +49327,18 @@
           }
         }
       },
+      "EmergencyApprovalStatus": {
+        "type": "string",
+        "enum": [
+          "not_applicable",
+          "pending",
+          "overdue",
+          "approved",
+          "approved_on_time",
+          "approved_late",
+          "rejected"
+        ]
+      },
       "EngagementActor": {
         "type": "object",
         "required": [
@@ -46702,6 +51774,14 @@
           "expired",
           "lapsed",
           "undecidable"
+        ]
+      },
+      "ExerciseFilter": {
+        "type": "string",
+        "enum": [
+          "exclude",
+          "only",
+          "include"
         ]
       },
       "ExportDsrRequest": {
@@ -49981,6 +55061,42 @@
         },
         "additionalProperties": false
       },
+      "ImplementChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "actualAt",
+          "outcome"
+        ],
+        "properties": {
+          "actualAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceDocumentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ChangeOutcome"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
       "ImplementationStatus": {
         "type": "string",
         "enum": [
@@ -50155,6 +55271,1076 @@
             ],
             "format": "date",
             "description": "First UTC day out of scope; null while the entry stays in scope."
+          }
+        }
+      },
+      "IncidentActivityEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "recordedAt",
+          "memberId",
+          "member",
+          "auditEngagementId",
+          "auditEngagementTitle"
+        ],
+        "properties": {
+          "auditEngagementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditEngagementTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "member": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IncidentActivityPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "events",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentActivityEvent"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "IncidentBreachSummary": {
+        "type": "object",
+        "required": [
+          "processingRole",
+          "awareAt",
+          "notificationDeadlineAt",
+          "clockState",
+          "isLate",
+          "authorityNotificationDecision",
+          "dataSubjectsNotificationDecision",
+          "authorityNotifiedAt",
+          "dataSubjectsNotifiedAt",
+          "processorControllerInformedAt",
+          "restrictedFieldsRedacted"
+        ],
+        "properties": {
+          "authorityNotificationDecision": {
+            "$ref": "#/components/schemas/NotificationDecision"
+          },
+          "authorityNotifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "clockState": {
+            "$ref": "#/components/schemas/BreachClockState"
+          },
+          "dataSubjectsNotificationDecision": {
+            "$ref": "#/components/schemas/NotificationDecision"
+          },
+          "dataSubjectsNotifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "isLate": {
+            "type": "boolean"
+          },
+          "notificationDeadlineAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/BreachProcessingRole"
+          },
+          "processorControllerInformedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "restrictedFieldsRedacted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IncidentControlRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "kind",
+          "isExercise",
+          "title",
+          "description",
+          "severity",
+          "state",
+          "csfFunction",
+          "detectedAt",
+          "reportedAt",
+          "containedAt",
+          "resolvedAt",
+          "closedAt",
+          "ownerMemberId",
+          "owner",
+          "ownerActive",
+          "reporterMemberId",
+          "reporter",
+          "affectedSystemsCount",
+          "timelineCount",
+          "openFollowUpCount",
+          "engagementCount",
+          "breach",
+          "affectedSystems",
+          "linkedControls",
+          "linkedRisks",
+          "linkedDocuments",
+          "rootCause",
+          "correctiveActions",
+          "lessonsLearned",
+          "followUpItems",
+          "engagements",
+          "breachAssessment",
+          "timeline",
+          "timelineNextBefore",
+          "createdAt",
+          "updatedAt",
+          "createdBy",
+          "updatedBy"
+        ],
+        "properties": {
+          "affectedSystems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentScopeEntry"
+            }
+          },
+          "affectedSystemsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "breach": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IncidentBreachSummary"
+              }
+            ]
+          },
+          "breachAssessment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BreachAssessment"
+              }
+            ]
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "containedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "correctiveActions": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "csfFunction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CsfFunction"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "detectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "engagementCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "engagements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentEngagementPin"
+            }
+          },
+          "followUpItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentFollowUp"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "isExercise": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IncidentKind"
+          },
+          "lessonsLearned": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentControlRef"
+            }
+          },
+          "linkedDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentDocumentRef"
+            }
+          },
+          "linkedRisks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentRiskRef"
+            }
+          },
+          "openFollowUpCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reporter": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reporterMemberId": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rootCause": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "state": {
+            "$ref": "#/components/schemas/IncidentState"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentTimelineEntry"
+            }
+          },
+          "timelineCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timelineNextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "IncidentDetailResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "settings",
+          "incident"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "incident": {
+            "$ref": "#/components/schemas/IncidentDetail"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/IncidentWorkspaceSettings"
+          }
+        }
+      },
+      "IncidentDocumentRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "classification"
+        ],
+        "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/Classification"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentEngagementPin": {
+        "type": "object",
+        "required": [
+          "engagementId",
+          "title",
+          "redactRestrictedFields",
+          "pinnedAt",
+          "pinnedBy"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "pinnedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pinnedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "redactRestrictedFields": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentFollowUp": {
+        "type": "object",
+        "required": [
+          "id",
+          "incidentId",
+          "incidentReference",
+          "incidentTitle",
+          "title",
+          "ownerMemberId",
+          "owner",
+          "ownerActive",
+          "dueOn",
+          "overdue",
+          "status",
+          "completedAt",
+          "completedBy",
+          "completionNote",
+          "createdAt",
+          "createdBy"
+        ],
+        "properties": {
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "completionNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "incidentId": {
+            "type": "string"
+          },
+          "incidentReference": {
+            "type": "string"
+          },
+          "incidentTitle": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IncidentFollowUpStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentFollowUpPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "followUps",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentFollowUp"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IncidentFollowUpResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "followUp"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "followUp": {
+            "$ref": "#/components/schemas/IncidentFollowUp"
+          }
+        }
+      },
+      "IncidentFollowUpStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "completed"
+        ]
+      },
+      "IncidentKind": {
+        "type": "string",
+        "enum": [
+          "security",
+          "personal_data_breach",
+          "both"
+        ]
+      },
+      "IncidentPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "total",
+          "nextBefore",
+          "summary",
+          "settings",
+          "incidents"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentSummary"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/IncidentWorkspaceSettings"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/IncidentRegisterSummary"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IncidentRegisterSummary": {
+        "type": "object",
+        "description": "Workspace incident register counts. All incident & breach counts strictly exclude exercises\n(`is_exercise = false`); `exerciseCount` is reported separately.",
+        "required": [
+          "totalIncidents",
+          "openIncidents",
+          "criticalOrHighOpen",
+          "openBreaches",
+          "breachDecisionPending",
+          "breachesPastDeadline",
+          "breachesDueSoon",
+          "exerciseCount"
+        ],
+        "properties": {
+          "breachDecisionPending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "breachesDueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "breachesPastDeadline": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "criticalOrHighOpen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "exerciseCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openBreaches": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openIncidents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalIncidents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IncidentRiskRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentScopeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentSettingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/IncidentWorkspaceSettings"
+          }
+        }
+      },
+      "IncidentSeverity": {
+        "type": "string",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "IncidentState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "investigating",
+          "contained",
+          "resolved",
+          "closed"
+        ]
+      },
+      "IncidentSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "kind",
+          "isExercise",
+          "title",
+          "description",
+          "severity",
+          "state",
+          "csfFunction",
+          "detectedAt",
+          "reportedAt",
+          "containedAt",
+          "resolvedAt",
+          "closedAt",
+          "ownerMemberId",
+          "owner",
+          "ownerActive",
+          "reporterMemberId",
+          "reporter",
+          "affectedSystemsCount",
+          "timelineCount",
+          "openFollowUpCount",
+          "engagementCount",
+          "breach",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "affectedSystemsCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "breach": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IncidentBreachSummary"
+              }
+            ]
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "containedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "csfFunction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CsfFunction"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "detectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "engagementCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isExercise": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IncidentKind"
+          },
+          "openFollowUpCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reporter": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reporterMemberId": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "state": {
+            "$ref": "#/components/schemas/IncidentState"
+          },
+          "timelineCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IncidentTimelineEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "incidentId",
+          "occurredAt",
+          "entryKind",
+          "csfFunction",
+          "summary",
+          "body",
+          "redacted",
+          "correctionOfEntryId",
+          "authorMemberId",
+          "author",
+          "recordedAt"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "authorMemberId": {
+            "type": "string"
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omitted (`null`) when `redacted` is true for an external reviewer."
+          },
+          "correctionOfEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "csfFunction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CsfFunction"
+              }
+            ]
+          },
+          "entryKind": {
+            "$ref": "#/components/schemas/TimelineEntryKind"
+          },
+          "id": {
+            "type": "string"
+          },
+          "incidentId": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "redacted": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentTimelineEntryResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "entry"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/IncidentTimelineEntry"
+          }
+        }
+      },
+      "IncidentTimelinePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "entries",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentTimelineEntry"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "IncidentWorkspaceSettings": {
+        "type": "object",
+        "required": [
+          "breachDueSoonHours",
+          "severityTiers",
+          "art33Checklist",
+          "art34Checklist"
+        ],
+        "properties": {
+          "art33Checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistStep"
+            },
+            "description": "Statutory GDPR Art. 33 supervisory authority notification checklist (6 steps)."
+          },
+          "art34Checklist": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChecklistStep"
+            },
+            "description": "Statutory GDPR Art. 34 data subject communication checklist (4 steps)."
+          },
+          "breachDueSoonHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Hours before the 72-hour GDPR Art. 33(1) deadline that count as due soon; null disables\ndue-soon warnings."
+          },
+          "severityTiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeverityTierSetting"
+            },
+            "description": "Editable workspace severity tiers (4 tiers; project-written defaults when not customized)."
           }
         }
       },
@@ -52191,6 +58377,14 @@
             "type": "string"
           }
         }
+      },
+      "NotificationDecision": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "notify",
+          "not_required"
+        ]
       },
       "NotificationSettings": {
         "type": "object",
@@ -54269,6 +60463,37 @@
         },
         "additionalProperties": false
       },
+      "PinIncidentEngagement": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "engagementId"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "redactRestrictedFields": {
+            "type": "boolean",
+            "description": "Defaults to true: restricted breach details are redacted for reviewers by default."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PinnedExceptionCheckResult": {
         "type": "string",
         "enum": [
@@ -55428,6 +61653,22 @@
           "control_owner",
           "contributor"
         ]
+      },
+      "PreviewCsvImportRequest": {
+        "type": "object",
+        "required": [
+          "sourceName",
+          "csvText"
+        ],
+        "properties": {
+          "csvText": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "PreviewRequirement": {
         "type": "object",
@@ -57225,6 +63466,109 @@
         },
         "additionalProperties": false
       },
+      "RecordAutomationChange": {
+        "type": "object",
+        "required": [
+          "title",
+          "category",
+          "changeType"
+        ],
+        "properties": {
+          "actualAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "implementationNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeOutcome",
+                "description": "When supplied, records the change as already implemented with this outcome. A normal\nchange reported without prior approval lands in implemented_without_approval."
+              }
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "riskImpactNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rollbackPlan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submit": {
+            "type": "boolean",
+            "description": "When true (and no outcome is supplied), submits the change immediately."
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordControlReview": {
         "allOf": [
           {
@@ -57725,6 +64069,17 @@
           }
         }
       },
+      "RecordedAutomationChange": {
+        "type": "object",
+        "required": [
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
+          }
+        }
+      },
       "RecordedCollectionCoverage": {
         "type": "object",
         "required": [
@@ -58120,6 +64475,25 @@
           "stale",
           "never_provided"
         ]
+      },
+      "RejectChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
       },
       "RemediationHistoryEntry": {
         "type": "object",
@@ -62643,6 +69017,37 @@
           }
         }
       },
+      "SeverityTierSetting": {
+        "type": "object",
+        "required": [
+          "severity",
+          "code",
+          "label",
+          "criteria",
+          "initialResponseSlaMinutes"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "initialResponseSlaMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -63551,6 +69956,21 @@
             "description": "A stored document version, uploaded for this request or, by an operator, from the\ndocument library."
           }
         ]
+      },
+      "SubmitChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
       },
       "SubmitEvidenceRequest": {
         "type": "object",
@@ -64816,6 +71236,24 @@
         },
         "additionalProperties": false
       },
+      "TimelineEntryKind": {
+        "type": "string",
+        "enum": [
+          "detection",
+          "triage",
+          "containment",
+          "investigation",
+          "breach_assessment",
+          "notification",
+          "eradication",
+          "recovery",
+          "communication",
+          "correction",
+          "state_change",
+          "closure",
+          "note"
+        ]
+      },
       "TreatmentControlLink": {
         "type": "object",
         "required": [
@@ -65273,6 +71711,88 @@
           }
         }
       },
+      "UpdateChangeRecord": {
+        "type": "object",
+        "required": [
+          "title",
+          "category",
+          "changeType"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "riskImpactNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rollbackPlan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateChangeSettings": {
+        "type": "object",
+        "required": [
+          "emergencyApprovalWindowHours"
+        ],
+        "properties": {
+          "emergencyApprovalWindowHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateDataSubjectRequest": {
         "type": "object",
         "required": [
@@ -65477,6 +71997,138 @@
           "scope"
         ]
       },
+      "UpdateIncident": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "description",
+          "kind",
+          "isExercise",
+          "severity",
+          "detectedAt",
+          "reportedAt",
+          "ownerMemberId",
+          "reporterMemberId"
+        ],
+        "properties": {
+          "affectedSystemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "csfFunction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CsfFunction"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "detectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isExercise": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IncidentKind"
+          },
+          "linkedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "linkedDocumentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "linkedRiskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reporterMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateIncidentSettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "severityTiers"
+        ],
+        "properties": {
+          "breachDueSoonHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "severityTiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateSeverityTierInput"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdatePolicyGovernance": {
         "type": "object",
         "required": [
@@ -65502,6 +72154,33 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateSeverityTierInput": {
+        "type": "object",
+        "required": [
+          "severity",
+          "label",
+          "criteria"
+        ],
+        "properties": {
+          "criteria": {
+            "type": "string"
+          },
+          "initialResponseSlaMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/IncidentSeverity"
           }
         },
         "additionalProperties": false
@@ -65593,6 +72272,182 @@
             "format": "int32"
           }
         }
+      },
+      "UpsertBreachAssessment": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "approximateDataSubjects": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "approximateRecords": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "art33Checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "art34Checklist": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authorityDecisionReasoning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authorityNotificationDecision": {
+            "$ref": "#/components/schemas/NotificationDecision"
+          },
+          "authorityNotificationRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authorityNotifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "breachTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreachCiaType"
+            }
+          },
+          "dataSubjectCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dataSubjectsDecisionReasoning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dataSubjectsExemptionBasis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Art34ExemptionBasis"
+              }
+            ]
+          },
+          "dataSubjectsNotificationDecision": {
+            "$ref": "#/components/schemas/NotificationDecision"
+          },
+          "dataSubjectsNotifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "delayReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpoContact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "flagAsBreach": {
+            "type": "boolean",
+            "description": "When true on a `security` incident, upgrades the incident's kind to `both`."
+          },
+          "likelyConsequences": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measuresTaken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "personalDataCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "phasedUpdateRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "processingRole": {
+            "$ref": "#/components/schemas/BreachProcessingRole"
+          },
+          "processorControllerInformedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "riskToIndividuals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BreachRiskLevel"
+              }
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Vendor": {
         "type": "object",

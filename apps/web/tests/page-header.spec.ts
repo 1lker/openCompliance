@@ -49,6 +49,7 @@ const operatorViews: ViewCase[] = [
   { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"], described: true },
   { name: "Controls", path: viewPaths.controls, primary: "New control", described: true },
   { name: "Risk register", path: viewPaths["risk-register"], primary: "Add risk", described: true },
+  { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["Record incident", "More incident actions"], described: true },
   { name: "Program scope", path: viewPaths["program-scope"], primary: "Add scope entry", described: true },
   { name: "Statement of Applicability", path: viewPaths["applicability-statements"], primary: "New statement", described: true },
   {
@@ -161,6 +162,13 @@ const operatorViews: ViewCase[] = [
     mock: (page) => page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.connected })),
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
+  {
+    name: "Changes",
+    path: viewPaths.changes,
+    primary: "New change",
+    actions: ["Import CSV", "New change", "More change register actions"],
+    described: true,
+  },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request", described: true },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },

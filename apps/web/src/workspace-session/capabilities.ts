@@ -38,7 +38,9 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "program_management:workspace" },
+  incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
   vendors: { route: "GET /api/vendors", requires: "program_management:workspace | reviewer" },
+  changes: { route: "GET /api/changes", requires: "program_management:workspace | participant | reviewer" },
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
@@ -77,6 +79,9 @@ export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
 
 /** What reading the starter vendor catalog requires: `GET /api/vendors/catalog`, the same as adding a vendor. */
 export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";
+
+/** What recording and managing incidents requires: `POST /api/incidents` and all incident write routes. */
+export const MANAGE_INCIDENTS_REQUIRES = "program_management:workspace";
 
 /**
  * What each section a view shows beside its first read requires, as the contract names the route
