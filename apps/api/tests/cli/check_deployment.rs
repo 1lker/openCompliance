@@ -1002,3 +1002,157 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
     assert_eq!(probe(&configured, "entra_connection")["status"], "ok");
     assert_eq!(probe(&configured, "okta_connection")["status"], "ok");
 }
+
+#[test]
+fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking_secrets() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", provider.local_addr().unwrap());
+    drop(provider);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key_file = directory.path().join("jumpcloud-api-key");
+    let unreadable_file = directory.path().join("jumpcloud-unreadable-key");
+    let encryption_file = directory.path().join("encryption-secret");
+
+    let key_sentinel = "cli-jumpcloud-api-key-sentinel-must-not-print";
+    let bad_key_sentinel = "cli-jumpcloud-bad-key-sentinel with spaces";
+    let encryption_sentinel = "cli-jumpcloud-encryption-secret-sentinel-32bytes";
+    fs::write(&encryption_file, format!("{encryption_sentinel}\n")).unwrap();
+
+    let run_both = |extra: &[(&str, &str)]| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend_from_slice(extra);
+        let (off_exit, off_stdout, off_stderr) = run(&["check-deployment"], None, &settings);
+        let (live_exit, live_stdout, live_stderr) =
+            run(&["check-deployment", "--live"], None, &settings);
+        assert_eq!(off_stderr, "");
+        assert_eq!(live_stderr, "");
+        for output in [&off_stdout, &live_stdout] {
+            for secret in [
+                key_sentinel,
+                "cli-jumpcloud-bad-key-sentinel",
+                encryption_sentinel,
+            ] {
+                assert!(!output.contains(secret), "secret leaked into check-deployment output");
+            }
+        }
+        (
+            off_exit,
+            serde_json::from_str::<Value>(&off_stdout).unwrap(),
+            live_exit,
+            serde_json::from_str::<Value>(&live_stdout).unwrap(),
+        )
+    };
+
+    // Missing API key setting fails offline and names the variable in the live probe.
+    let (off_exit, offline, live_exit, live) =
+        run_both(&[("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind")]);
+    assert_eq!((off_exit, live_exit), (1, 1));
+    assert_eq!(offline["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live, "jumpcloud_connection")["code"],
+        "api_key_file_missing"
+    );
+    assert!(
+        probe(&live, "jumpcloud_connection")["hint"]
+            .as_str()
+            .unwrap()
+            .contains("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE")
+    );
+
+    // Missing encryption secret fails offline and names OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+    let (_, offline, _, live) = run_both(&[
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            key_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(offline["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live, "jumpcloud_connection")["code"],
+        "encryption_secret_missing"
+    );
+
+    let full = [
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            key_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+    ];
+
+    // 1. Missing API key file -> invalid offline, api_key_unreadable live.
+    let (off_exit, offline, live_exit, live) = run_both(&full);
+    assert_eq!((off_exit, live_exit), (1, 1));
+    assert_eq!(offline["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live, "jumpcloud_connection")["code"],
+        "api_key_unreadable"
+    );
+
+    // 2. Unreadable API key file: directory path (always fails) and chmod 000 (when non-root).
+    let (_, offline_dir, _, live_dir) = run_both(&[
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            directory.path().to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(offline_dir["jumpcloud"], "invalid");
+    assert_eq!(
+        probe(&live_dir, "jumpcloud_connection")["code"],
+        "api_key_unreadable"
+    );
+
+    fs::write(&unreadable_file, format!("{key_sentinel}\n")).unwrap();
+    fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o000)).unwrap();
+    let permission_enforced = fs::read_to_string(&unreadable_file).is_err();
+    let (_, offline_perm, _, live_perm) = run_both(&[
+        ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+            unreadable_file.to_str().unwrap(),
+        ),
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            encryption_file.to_str().unwrap(),
+        ),
+    ]);
+    fs::set_permissions(&unreadable_file, fs::Permissions::from_mode(0o600)).unwrap();
+    if permission_enforced {
+        assert_eq!(offline_perm["jumpcloud"], "invalid");
+        assert_eq!(
+            probe(&live_perm, "jumpcloud_connection")["code"],
+            "api_key_unreadable"
+        );
+    }
+
+    // 3. Invalid API key contents (empty/whitespace, spaces, control byte) -> invalid.
+    for invalid_contents in ["", "   \n\t ", bad_key_sentinel, "bad\x00key\n"] {
+        fs::write(&key_file, invalid_contents).unwrap();
+        let (_, offline, _, live) = run_both(&full);
+        assert_eq!(offline["jumpcloud"], "invalid", "{invalid_contents:?}");
+        assert_eq!(
+            probe(&live, "jumpcloud_connection")["code"],
+            "api_key_unreadable",
+            "{invalid_contents:?}"
+        );
+    }
+
+    // 4. Readable valid API key -> configured offline and ok in live probes.
+    fs::write(&key_file, format!("{key_sentinel}\n")).unwrap();
+    let (_, offline, _, live) = run_both(&full);
+    assert_eq!(offline["jumpcloud"], "configured");
+    assert_eq!(probe(&live, "jumpcloud_connection")["status"], "ok");
+    assert_eq!(probe(&live, "jumpcloud_connection")["code"], "configured");
+}

@@ -107,6 +107,19 @@ impl OptionalConfiguration {
             Self::Invalid
         }
     }
+
+    async fn jumpcloud(
+        result: io::Result<Option<Arc<crate::jumpcloud_connector::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::jumpcloud::api_key_readable(Path::new(&config.api_key_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 /// A lazy single-connection pool for the checks that read the database, when one is configured.
@@ -291,8 +304,9 @@ pub(crate) async fn inspect() -> Report {
         },
         Err(_) => OptionalConfiguration::NotChecked,
     };
-    let (entra, okta, rippling) = match runtime_access_configuration() {
+    let (entra, okta, rippling, jumpcloud) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
             OptionalConfiguration::Disabled,
@@ -310,9 +324,14 @@ pub(crate) async fn inspect() -> Report {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::jumpcloud(crate::jumpcloud_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                 )
             }
             Err(_) => (
+                OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
@@ -322,20 +341,8 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
             OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
         ),
-    };
-    let jumpcloud = match runtime_access_configuration() {
-        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
-        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => {
-                OptionalConfiguration::from_result(crate::jumpcloud_connector::Config::load(
-                    &runtime.policy,
-                    matches!(mode, AuthenticationMode::Oidc),
-                ))
-            }
-            Err(_) => OptionalConfiguration::NotChecked,
-        },
-        Err(_) => OptionalConfiguration::NotChecked,
     };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
