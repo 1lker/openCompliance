@@ -1,7 +1,7 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
@@ -27,6 +27,12 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
   children: ReactNode;
 }) {
   const close = (open: boolean) => { if (!open && !isBusy) onClose(); };
+  // Set native `autofocus` before Drawer's non-modal `showPopover()` runs so focus lands on the
+  // title instead of the close button whose tooltip would absorb the next Escape keypress.
+  const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
+    if (el) el.setAttribute("autofocus", "");
+  }, []);
+  const titleNode = mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title;
 
   return (
     <Drawer
@@ -41,7 +47,7 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
       <Layout
         header={(
           <DrawerHeader
-            title={mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title}
+            title={<span ref={focusTitleRef} tabIndex={-1} data-autofocus="">{titleNode}</span>}
             subtitle={subtitle}
             hasDivider
             onOpenChange={close}

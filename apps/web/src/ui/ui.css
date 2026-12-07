@@ -23,6 +23,28 @@ html, body {
   display: none;
 }
 
+.oc-header-title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.oc-header-actions {
+  flex: none;
+}
+
+.oc-split-surface {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+.oc-split-surface > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
 .oc-actions {
   min-inline-size: 0;
 }
@@ -31,14 +53,22 @@ html, body {
   inline-size: 100%;
 }
 
-.oc-actions-stretched > :not(.oc-action-fixed),
-.oc-actions-stretched > :not(.oc-action-fixed) > :is(button, a[href]) {
-  flex: 1 1 auto;
+.oc-actions-stretched > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has(> [aria-haspopup="menu"])),
+.oc-actions-stretched > .oc-portal-slot > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has(> [aria-haspopup="menu"])),
+.oc-actions-stretched > .oc-actions {
+  flex: 1 1 100%;
+  inline-size: 100%;
 }
 
-.oc-actions-stretched > .oc-action-fixed {
+.oc-actions-stretched > .oc-actions > :not(.oc-action-fixed):not([aria-haspopup="menu"]) {
+  flex: 1 1 100%;
+  inline-size: 100%;
+}
+
+.oc-actions-stretched > .oc-action-fixed,
+.oc-actions-stretched [aria-haspopup="menu"] {
   flex: none;
-  margin-inline-start: auto;
+  inline-size: auto;
 }
 
 .oc-page-regions > :not([hidden]) + :not([hidden]) {

@@ -69,12 +69,14 @@ export function PageHeader({
 
   const hasDirectActions = Boolean(primaryAction || secondaryActions || actions);
   const actionsContent = (hasDirectActions || areaRefs) ? (
-    <Actions align={narrow ? "start" : "end"} stretchBelow="narrow">
-      {primaryAction}
-      {secondaryActions}
-      {actions}
-      {areaRefs && <div ref={areaRefs.actions} className="oc-portal-slot" />}
-    </Actions>
+    <div className="oc-header-actions">
+      <Actions align={narrow ? "start" : "end"} stretchBelow="narrow">
+        {primaryAction}
+        {secondaryActions}
+        {actions}
+        {areaRefs && <div ref={areaRefs.actions} className="oc-portal-slot" />}
+      </Actions>
+    </div>
   ) : null;
 
   const titleBlock = (
@@ -98,8 +100,8 @@ export function PageHeader({
           {actionsContent}
         </VStack>
       ) : (
-        <HStack gap={2} justify="between" vAlign="start" wrap="wrap">
-          <StackItem size="fill">{titleBlock}</StackItem>
+        <HStack gap={4} justify="between" vAlign="start" wrap="nowrap">
+          <StackItem size="fill" className="oc-header-title">{titleBlock}</StackItem>
           {actionsContent}
         </HStack>
       )}

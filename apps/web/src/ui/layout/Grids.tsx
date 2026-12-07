@@ -9,9 +9,17 @@ import type { ReactNode } from "react";
  * Reflowing count tiles (LAYOUT-SPEC §1 and §3, [responsive] "Reflowing stat row"):
  * `Grid columns={{ minWidth: 240, max: 4 }} gap={3}`.
  */
-export function TileGrid({ "aria-label": ariaLabel, children }: { "aria-label"?: string; children?: ReactNode }) {
+export function TileGrid({
+  maxColumns = 4,
+  "aria-label": ariaLabel,
+  children,
+}: {
+  maxColumns?: 2 | 3 | 4;
+  "aria-label"?: string;
+  children?: ReactNode;
+}) {
   return (
-    <Grid columns={{ minWidth: 240, max: 4 }} gap={3} aria-label={ariaLabel}>
+    <Grid columns={{ minWidth: 240, max: maxColumns }} gap={3} aria-label={ariaLabel}>
       {children}
     </Grid>
   );

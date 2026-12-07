@@ -5,7 +5,7 @@ import type { Ref } from "react";
 import type { CheckSummary } from "../api";
 import { Actions, InlineRow, MachineText, Region, RegisterTable, TableRowButton, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { checkSubjectText, SELF_REPORTED } from "./CheckSourceFacts";
+import { checkSubjectText } from "./CheckSourceFacts";
 
 export function CheckTable({
   checks,
@@ -36,7 +36,7 @@ export function CheckTable({
           <TableRowButton
             selected={selected}
             aria-controls="check-detail"
-            label={check.selfReported ? `${check.title} ${check.repository} ${SELF_REPORTED}` : `${check.title} ${check.repository}`}
+            label={`${check.title} ${checkSubjectText(check)}`}
             buttonRef={selected ? selectedButtonRef : undefined}
             onClick={() => onSelect(check)}
           >

@@ -60,7 +60,7 @@ function CheckCounts({ overview }: { overview: Overview }) {
   ];
   const noun = plural(total, "check", "checks");
   return (
-    <TileGrid aria-label="Check results">
+    <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
       {counts.map(({ result, count }) => (
         <Tile key={result}>
           <ResultLabel result={result} count={count} />
