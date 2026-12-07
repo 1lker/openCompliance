@@ -209,6 +209,23 @@ export function RegionSkeleton({
   );
 }
 
+/** Single-line inline row skeleton (e.g. a review's remediation item) matching a 28 px (`--spacing-7`) row height. */
+export function InlineRowSkeleton({ label }: { label: string }) {
+  return (
+    <HStack gap={3} vAlign="center" justify="between" aria-busy="true">
+      <VisuallyHidden role="status">{label}</VisuallyHidden>
+      <HStack gap={4} vAlign="center" wrap="wrap" aria-hidden="true">
+        <Bar width="3.5rem" height={6} />
+        <Bar width="9.5rem" height={6} />
+        <Bar width="7rem" height={6} />
+      </HStack>
+      <HStack aria-hidden="true">
+        <Bar width="var(--spacing-7)" height={7} radius={1} />
+      </HStack>
+    </HStack>
+  );
+}
+
 /** Small standalone loading bar (e.g. initial session verification). */
 export function EntryPendingSkeleton({ label }: { label: string }) {
   return (

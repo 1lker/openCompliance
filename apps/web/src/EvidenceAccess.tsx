@@ -231,7 +231,7 @@ export function EvidenceExportAction({
 
   return (
     <TightStack>
-      <Actions>
+      <Actions stretchBelow="narrow">
         <Button
           label="Download evidence"
           variant="secondary"

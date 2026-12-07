@@ -188,7 +188,13 @@ export default function ControlRegister({
   const previousControl = peekIndex > 0 ? controls[peekIndex - 1] : undefined;
   const nextControl = peekIndex >= 0 && peekIndex < controls.length - 1 ? controls[peekIndex + 1] : undefined;
 
-  if (!verifiedRoute || state.kind === "loading") return <WorkspacePending view="controls" />;
+  if (!verifiedRoute || state.kind === "loading") {
+    return (
+      <Page type="register">
+        <WorkspacePending view="controls" />
+      </Page>
+    );
+  }
   if (state.kind === "unavailable") {
     return (
       <Page type="register">

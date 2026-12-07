@@ -1,7 +1,7 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import { useIsCompact } from "../breakpoints";
+import { useIsNarrow } from "../breakpoints";
 import {
   HeaderAreasContext,
   PageHeader,
@@ -90,7 +90,8 @@ export function Page({
   children,
 }: PageProps) {
   const shell = useShellPageContext();
-  const isCompact = useIsCompact();
+  const isNarrow = useIsNarrow();
+  const isAutoHeight = isNarrow && contentRole !== "main";
   const isRecord = type === "record";
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
@@ -128,7 +129,7 @@ export function Page({
   const contentSlot = type === "split" ? (
     children
   ) : (
-    <LayoutContent padding={6} isScrollable={contentRole === "main"} role={contentRole}>
+    <LayoutContent padding={6} isScrollable={!isAutoHeight} role={contentRole}>
       <VStack gap={6} aria-busy={isBusy || undefined}>
         {shell?.banners}
         {notice}
@@ -142,7 +143,7 @@ export function Page({
 
   const layout = (
     <Layout
-      height={type === "split" && !isCompact ? "fill" : undefined}
+      height={isAutoHeight ? "auto" : "fill"}
       contentWidth={contentWidth}
       defaultHasDividers={isRecord || undefined}
       header={headerSlot}
@@ -151,7 +152,12 @@ export function Page({
   );
 
   const wrapped = isRecord && showHeader ? (
-    <div id={id} role="region" aria-labelledby={resolvedHeadingId} className="oc-page-region">
+    <div
+      id={id}
+      role="region"
+      aria-labelledby={resolvedHeadingId}
+      className={isAutoHeight ? "oc-page-region oc-page-region-auto" : "oc-page-region"}
+    >
       {layout}
     </div>
   ) : id ? (

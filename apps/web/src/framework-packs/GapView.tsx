@@ -276,10 +276,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const [mapStart, setMapStart] = useState<MapStart>({ requirement: null, controlId: null });
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const lastRequirement = useRef<string | null>(null);
-  const toastFrame = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
-  }, []);
 
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
@@ -461,7 +457,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
               </SegmentedControl>
             </FilterBar>
             {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
-              : <EmptyState title="No requirements match" headingLevel={3}
+              : <EmptyState isCompact title="No requirements match" headingLevel={3}
                 actions={<Button label="Clear filters" variant="secondary" onClick={() => updateFilters("all", "")} />} />}
           </Region>
           {view.unmappedCitations.length > 0 && (
@@ -577,11 +573,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         onClose={() => setMapOpen(false)}
         onMapped={(identifier, title) => {
           setMapOpen(false);
-          if (toastFrame.current !== null) window.cancelAnimationFrame(toastFrame.current);
-          toastFrame.current = window.requestAnimationFrame(() => {
-            toastFrame.current = null;
-            toast.done(`${title} mapped to ${identifier}.`);
-          });
+          toast.done(`${title} mapped to ${identifier}.`);
           const nextRequirements = requirements.map((item) =>
             item.identifier === identifier ? { ...item, state: "mapped" as const } : item,
           );

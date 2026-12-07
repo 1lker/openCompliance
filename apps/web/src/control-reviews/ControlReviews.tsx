@@ -19,7 +19,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, Facts, IndentedRow, Region, Rows, TightStack } from "../ui/layout";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -80,7 +80,7 @@ function intervalText(months: number | null) {
 
 /** The remediation item's row while it loads: its state, owner and due date, and its menu, in the row's own places. */
 function RemediationPending() {
-  return <RegionSkeleton label="Loading remediation item" rows={1} />;
+  return <InlineRowSkeleton label="Loading remediation item" />;
 }
 
 /** The remediation item a "needs work" review opened, with what an operator does to it. */

@@ -68,7 +68,7 @@ export function ConsentDrawer({
         <Text as="p" color="secondary">
           Sign in with a Google Workspace administrator account. Google shows these read-only permissions:
         </Text>
-        <ContentStack as="section" aria-label="Read-only permissions">
+        <ContentStack as="section" role="region" tabIndex={0} aria-label="Read-only permissions">
           <GoogleScopeList scopes={scopes} />
         </ContentStack>
       </ContentStack>

@@ -3,12 +3,12 @@ import { Layout, LayoutContent, LayoutPanel } from "@astryxdesign/core/Layout";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useIsCompact } from "../breakpoints";
+import { useIsCompact, useIsNarrow } from "../breakpoints";
 import { useShellPageContext } from "./PageContext";
 
 const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
-const LIST_MIN_WIDTH = 440;
+const LIST_MIN_WIDTH = 320;
 
 export type SplitViewProps = {
   /** Primary list pane (left at >= 1024 px, first when stacked below 1024 px). */
@@ -41,6 +41,7 @@ export function SplitView({
   notice,
 }: SplitViewProps) {
   const isCompact = useIsCompact();
+  const isNarrow = useIsNarrow();
   const shell = useShellPageContext();
   const containerRef = useRef<HTMLDivElement>(null);
   const [surfaceWidth, setSurfaceWidth] = useState(0);
@@ -85,7 +86,7 @@ export function SplitView({
 
   if (isCompact) {
     return (
-      <LayoutContent padding={6} isScrollable={false}>
+      <LayoutContent padding={6} isScrollable={!isNarrow}>
         <VStack gap={6}>
           {shell?.banners}
           {notice}

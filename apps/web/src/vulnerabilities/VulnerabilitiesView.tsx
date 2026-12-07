@@ -507,19 +507,17 @@ export default function VulnerabilitiesView({
   return (
     <Page
       type="register"
-      primaryAction={operator ? (
-        <Button
-          label="Add vulnerability"
-          variant="primary"
-          onClick={() => setFormModal("create")}
-        />
-      ) : undefined}
-      secondaryActions={operator ? (
+      actions={operator ? (
         <>
           <Button
             label="Import CSV"
             variant="secondary"
             onClick={() => setImportOpen(true)}
+          />
+          <Button
+            label="Add vulnerability"
+            variant="primary"
+            onClick={() => setFormModal("create")}
           />
           <PageHeaderMenu
             label="More vulnerability register actions"

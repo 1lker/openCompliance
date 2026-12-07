@@ -1,6 +1,5 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, type ReactNode } from "react";
@@ -59,6 +58,7 @@ export function Region({
       {title}
     </Heading>
   );
+  const menuOnly = Boolean(menu) && (narrow || !actions);
   const inlineActions = narrow ? menu : (
     (actions || menu) ? (
       <Actions align="end">
@@ -71,15 +71,24 @@ export function Region({
   return (
     <VStack as="section" gap={4} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
       <VStack gap={1} className="oc-region-header">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="oc-region-title-row">
-          <StackItem size="fill">
-            {mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading}
-          </StackItem>
+        <HStack
+          gap={2}
+          justify="between"
+          vAlign="center"
+          wrap="wrap"
+          className={menuOnly ? "oc-region-title-row oc-region-menu-only" : "oc-region-title-row"}
+        >
+          {mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading}
           {(meta || inlineActions) && (
             <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-tools">
               {meta && <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>}
               {inlineActions}
             </HStack>
+          )}
+          {narrow && actions && !description && (
+            <div className="oc-region-narrow-actions">
+              <Actions stretchBelow="narrow">{actions}</Actions>
+            </div>
           )}
         </HStack>
         {description && (
@@ -88,7 +97,7 @@ export function Region({
             : <Text as="div" color="secondary">{description}</Text>
         )}
       </VStack>
-      {narrow && actions && (
+      {narrow && actions && description && (
         <Actions stretchBelow="narrow">{actions}</Actions>
       )}
       {children !== undefined && children !== null && children !== false && (

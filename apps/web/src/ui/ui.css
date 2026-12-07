@@ -14,6 +14,11 @@ html, body {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
+  block-size: 100%;
+}
+
+.oc-page-region-auto {
+  block-size: auto;
 }
 
 .accent-swatch {
@@ -303,6 +308,15 @@ code:has(.oc-break-at-separators) {
 .oc-region-tools {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.oc-region-title-row.oc-region-menu-only > :first-child {
+  flex: 1 1 0;
+}
+
+.oc-region-narrow-actions {
+  flex: 1 0 100%;
+  inline-size: 100%;
 }
 
 /*
