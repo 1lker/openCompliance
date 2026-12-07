@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { ControlApiError } from "../src/controls/transport";
+import {
+  renderFailureResult,
+  renderOverlayError,
+  shouldCloseRenderOverlay,
+  type RenderActionResult,
+} from "../src/render-connection/actionResult";
 import { RENDER_RULES } from "../src/render-connection/rules";
 import type { RenderConnection, RenderParameters, RenderPlan, RenderRun, RenderScope } from "../src/render-connection/transport";
 import { scanAccessibility } from "./support/accessibility";
@@ -405,6 +412,38 @@ test("runs Render tests and handles 409 run-in-progress and 404 responses", asyn
   expect(runCalls).toBe(3);
 });
 
+test("409 collection_paused explains paused collection across runs, verify, and connect without Retry or raw codes", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: buildConnection() });
+  });
+  await page.route(`${path}/runs`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/verify`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/connect`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+
+  await page.goto("/render");
+  const readsBeforeRun = reads;
+  await page.getByRole("button", { name: "Run again" }).click();
+  const toast = notifications(page);
+  await expect(toast.getByText(/paused/i)).toBeVisible();
+  await expect(toast.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+  await expect.poll(() => reads).toBeGreaterThan(readsBeforeRun);
+
+  await page.getByRole("button", { name: "Verify connection" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(/paused/i);
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Render connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit Render connection" });
+  await drawer.getByRole("button", { name: "Save connection" }).click();
+  await expect(drawer.getByRole("alert")).toContainText(/paused/i);
+  await expect(drawer).not.toContainText("collection_paused");
+});
+
 test("configures, edits, and disables the Render schedule with exact payloads", async ({ page }) => {
   await mockSession(page, operator);
   let current = buildConnection({ schedule: null, nextRunAt: null });
@@ -511,7 +550,7 @@ test("disconnects Render through the header menu confirmation and keeps recorded
   await expect(confirm).toBeHidden();
 
   expect(disconnectCalls).toBe(1);
-  await expect(page.getByRole("button", { name: "Connect Render" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reconnect Render" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run again" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Render tests" })).toBeVisible();
 });
@@ -696,4 +735,182 @@ test("surfaces run failure and missing scopes without leaking raw API failure co
   const accessList = page.getByRole("list", { name: "Render access" });
   await expect(accessList.getByRole("listitem").filter({ hasText: missingScope })).toContainText("Missing");
   await expect(accessList.getByRole("listitem").filter({ hasText: defaultScopes[0]![0] })).toContainText("Granted");
+});
+
+test("401 and 403 access failures never close Render overlays or fabricate inline errors", () => {
+  for (const status of [401, 403]) {
+    let mapped = false;
+    const result = renderFailureResult(
+      new ControlApiError(status, status === 401 ? "sign_in_required" : "role_not_allowed"),
+      () => {
+        mapped = true;
+        return "Unexpected error";
+      },
+    );
+    expect(result).toEqual({ kind: "access_failure" });
+    expect(shouldCloseRenderOverlay(result)).toBe(false);
+    expect(renderOverlayError(result)).toBe("");
+    expect(mapped).toBe(false);
+  }
+
+  const ok: RenderActionResult = { kind: "ok" };
+  expect(shouldCloseRenderOverlay(ok)).toBe(true);
+  expect(renderOverlayError(ok)).toBe("");
+
+  const conflict = renderFailureResult(new ControlApiError(409, "render_token_refused"), () => "Token refused");
+  expect(conflict).toEqual({ kind: "error", message: "Token refused" });
+  expect(shouldCloseRenderOverlay(conflict)).toBe(false);
+  expect(renderOverlayError(conflict)).toBe("Token refused");
+});
+
+test("403 role_not_allowed during connect, schedule, and disconnect triggers session refusal without misleading toasts", async ({ page }) => {
+  // 1. Connect drawer -> 403 role_not_allowed
+  let sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route(path, (route) => route.fulfill({
+    json: buildConnection({
+      health: "not_configured",
+      connection: null,
+      schedule: null,
+      nextRunAt: null,
+      latestRun: null,
+      scopes: buildScopes([], true),
+    }),
+  }));
+  await page.route(`${path}/connect`, (route) =>
+    route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+
+  await page.goto("/render");
+  await page.getByRole("button", { name: "Connect Render" }).click();
+  const connectDrawer = page.getByRole("dialog", { name: "Connect Render" });
+  await connectDrawer.getByLabel(/^Render workspace ID/).fill("tea-northwind");
+  await connectDrawer.getByLabel(/^Render organization ID/).fill("org-northwind");
+  const readsBeforeConnect = sessionReads;
+  await connectDrawer.getByRole("button", { name: "Connect Render" }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforeConnect);
+  await expect(page.getByText("role_not_allowed")).toHaveCount(0);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+
+  // 2. Schedule dialog -> 403 role_not_allowed
+  await page.unrouteAll();
+  sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route(path, (route) => route.fulfill({
+    json: buildConnection({ schedule: null, nextRunAt: null }),
+  }));
+  await page.route(`${path}/schedule`, (route) =>
+    route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+
+  await page.goto("/render");
+  await page.getByRole("button", { name: "Enable schedule" }).click();
+  const scheduleDialog = page.getByRole("dialog", { name: "Enable schedule" });
+  await scheduleDialog.getByLabel("Interval (hours)").fill("12");
+  const readsBeforeSchedule = sessionReads;
+  await scheduleDialog.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforeSchedule);
+  await expect(page.getByText("role_not_allowed")).toHaveCount(0);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+
+  // 3. Disconnect confirmation -> 403 role_not_allowed
+  await page.unrouteAll();
+  sessionReads = 0;
+  await page.route("**/api/session", (route) => {
+    sessionReads += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await page.route(path, (route) => route.fulfill({ json: buildConnection() }));
+  await page.route(`${path}/disconnect`, (route) =>
+    route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
+
+  await page.goto("/render");
+  await page.getByRole("button", { name: "Render connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const confirm = page.getByRole("alertdialog", { name: /Disconnect/ });
+  await expect(confirm).toBeVisible();
+  const readsBeforeDisconnect = sessionReads;
+  await confirm.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+  await expect.poll(() => sessionReads).toBeGreaterThan(readsBeforeDisconnect);
+  await expect(page.getByText("role_not_allowed")).toHaveCount(0);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
+});
+
+test("preserves unsaved edits in ConnectRenderDrawer during a background refetch", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  const connectPosts: unknown[] = [];
+  await page.route(path, (route) => {
+    reads += 1;
+    const base = buildConnection();
+    const next = buildConnection({
+      connection: {
+        ...base.connection!,
+        targetName: reads >= 2 ? "Northwind Refreshed" : "Northwind Engineering",
+        targetId: "tea-northwind",
+        orgId: "org-initial",
+        plan: "pro",
+        parameters: reads >= 2 ? { ...defaultParameters, maxAdmins: 9 } : defaultParameters,
+      },
+    });
+    return route.fulfill({ json: next });
+  });
+  await page.route(`${path}/connect`, (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    connectPosts.push(body);
+    const base = buildConnection();
+    return route.fulfill({
+      json: buildConnection({
+        connection: {
+          ...base.connection!,
+          targetId: (body.ownerId as string) ?? "tea-northwind",
+          orgId: (body.orgId as string) ?? null,
+          plan: (body.plan as RenderPlan) ?? "pro",
+        },
+      }),
+    });
+  });
+
+  await page.goto("/render");
+  await page.getByRole("button", { name: "Render connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit connection" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Edit Render connection" });
+  const ownerInput = drawer.getByLabel(/^Render workspace ID/);
+  const orgInput = drawer.getByLabel(/^Render organization ID/);
+  await expect(ownerInput).toHaveValue("tea-northwind");
+  await expect(orgInput).toHaveValue("org-initial");
+
+  await ownerInput.fill("tea-edited");
+  await orgInput.fill("org-edited");
+  await drawer.getByRole("combobox", { name: /^Workspace plan/ }).click();
+  await page.getByRole("option", { name: "Scale", exact: true }).click();
+
+  const readsBefore = reads;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => reads).toBeGreaterThan(readsBefore);
+  await expect(page.getByText("Northwind Refreshed")).toBeAttached();
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+  await expect(ownerInput).toHaveValue("tea-edited");
+  await expect(orgInput).toHaveValue("org-edited");
+
+  await drawer.getByRole("button", { name: "Save connection" }).click();
+  await expect(drawer).toBeHidden();
+  expect(connectPosts).toEqual([{
+    plan: "scale",
+    ownerId: "tea-edited",
+    orgId: "org-edited",
+    parameters: { ...defaultParameters, maxAdmins: 9 },
+  }]);
 });

@@ -279,14 +279,12 @@ test("verifies the stored connection and reports 409 token refusal without expos
   });
 
   await page.goto("/heroku");
-  const menu = page.getByRole("button", { name: "Heroku connection actions" });
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Verify connection" }).click();
+  const verifyButton = page.getByRole("region", { name: "Access" }).getByRole("button", { name: "Verify connection" });
+  await verifyButton.click();
   await expect(notifications(page)).toContainText(/verified/i);
   expect(verifyCalls).toBe(1);
 
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Verify connection" }).click();
+  await verifyButton.click();
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByText("heroku_token_refused")).toHaveCount(0);
   await expect(page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }))
@@ -323,6 +321,38 @@ test("runs Heroku tests on demand and handles 409 run-in-progress conflicts", as
   await expect(notifications(page)).toContainText(/in progress/i);
   await expect(page.getByText("heroku_run_in_progress")).toHaveCount(0);
   expect(calls).toBe(2);
+});
+
+test("409 collection_paused explains paused collection across runs, verify, and connect without Retry or raw codes", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: makeConnection() });
+  });
+  await page.route(`${path}/runs`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/verify`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/connect`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+
+  await page.goto("/heroku");
+  const readsBeforeRun = reads;
+  await page.getByRole("button", { name: "Run again" }).click();
+  const toast = notifications(page);
+  await expect(toast.getByText(/paused/i)).toBeVisible();
+  await expect(toast.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+  await expect.poll(() => reads).toBeGreaterThan(readsBeforeRun);
+
+  await page.getByRole("region", { name: "Access" }).getByRole("button", { name: "Verify connection" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(/paused/i);
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Heroku connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Change plan" }).click();
+  const planDialog = page.getByRole("dialog", { name: "Change Heroku plan" });
+  await planDialog.getByRole("button", { name: "Save plan" }).click();
+  await expect(planDialog.getByRole("alert")).toContainText(/paused/i);
+  await expect(planDialog).not.toContainText("collection_paused");
 });
 
 test("enables, edits, and disables the Heroku schedule with schema-exact payloads", { tag: "@matrix" }, async ({ page }) => {
@@ -419,8 +449,7 @@ test("handles 404 on verify when no stored connection exists and refreshes state
 
   await page.goto("/heroku");
   const before = reads;
-  await page.getByRole("button", { name: "Heroku connection actions" }).click();
-  await page.getByRole("menuitem", { name: "Verify connection" }).click();
+  await page.getByRole("region", { name: "Access" }).getByRole("button", { name: "Verify connection" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByText("not_found")).toHaveCount(0);
   await expect.poll(() => reads).toBeGreaterThan(before);
@@ -498,6 +527,201 @@ test("edits rule parameters in the drawer, validates bounds, and preserves sched
   const paramsRegion = page.getByRole("region", { name: "Rule parameters" });
   await expect(paramsRegion).toContainText("payments-api, billing-worker");
   await expect(paramsRegion).toContainText("/24");
+});
+
+test("checkbox parameters send true when checked, null when unchecked, preserve untouched API false, and treat undefined as unset", async ({ page }) => {
+  await mockSession(page, operator);
+  const initialParams = emptyParameters({
+    failOnDeprecatedStack: null,
+    requireProductionHa: false,
+  });
+  const paramsWithUndefined: Record<string, unknown> = { ...initialParams };
+  delete paramsWithUndefined.failOnAllowlistExceptions;
+
+  let current = makeConnection({
+    connection: {
+      ...makeConnection().connection!,
+      parameters: paramsWithUndefined as unknown as HerokuParameters,
+    },
+  });
+  const posts: { intervalHours: number; enabled: boolean; parameters?: HerokuParameters }[] = [];
+
+  await page.route(path, (route) => route.fulfill({ json: current }));
+  await page.route(`${path}/schedule`, (route) => {
+    const body = route.request().postDataJSON() as {
+      intervalHours: number;
+      enabled: boolean;
+      parameters?: HerokuParameters;
+    };
+    posts.push(body);
+    current = {
+      ...current,
+      connection: {
+        ...current.connection!,
+        parameters: body.parameters ?? current.connection!.parameters,
+      },
+    };
+    return route.fulfill({ json: current });
+  });
+
+  await page.goto("/heroku");
+  await page.getByRole("button", { name: "Edit parameters" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit rule parameters" });
+  await expect(drawer).toBeVisible();
+
+  const deprecatedBox = drawer.getByRole("checkbox", { name: /Fail on deprecated stacks/ });
+  const haBox = drawer.getByRole("checkbox", { name: /Require production Postgres HA/ });
+  const allowlistBox = drawer.getByRole("checkbox", { name: /Fail on add-on allowlist exceptions/ });
+
+  await expect(deprecatedBox).not.toBeChecked();
+  await expect(haBox).not.toBeChecked();
+  await expect(allowlistBox).not.toBeChecked();
+
+  // Check and save: sends true, preserves untouched explicit false, and treats undefined as unset (null).
+  await deprecatedBox.check();
+  await drawer.getByRole("button", { name: "Save parameters" }).click();
+  await expect(drawer).toBeHidden();
+
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.parameters?.failOnDeprecatedStack).toBe(true);
+  expect(posts[0]?.parameters?.requireProductionHa).toBe(false);
+  expect(posts[0]?.parameters?.failOnAllowlistExceptions).toBeNull();
+
+  // Reopen, uncheck, and save: sends null (never false) while untouched explicit false still survives.
+  await page.getByRole("button", { name: "Edit parameters" }).click();
+  await expect(drawer).toBeVisible();
+  await expect(deprecatedBox).toBeChecked();
+  await deprecatedBox.uncheck();
+  await drawer.getByRole("button", { name: "Save parameters" }).click();
+  await expect(drawer).toBeHidden();
+
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.parameters?.failOnDeprecatedStack).toBeNull();
+  expect(posts[1]?.parameters?.requireProductionHa).toBe(false);
+  expect(posts[1]?.parameters?.failOnAllowlistExceptions).toBeNull();
+});
+
+test("preserves unsaved edits in the rule parameters drawer during a background refetch", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  let current = makeConnection({
+    connection: {
+      ...makeConnection().connection!,
+      targetName: "Northwind Platform",
+      parameters: emptyParameters({
+        productionApps: ["payments-api"],
+        leaverGraceDays: 7,
+      }),
+    },
+  });
+  const posts: { intervalHours: number; enabled: boolean; parameters?: HerokuParameters }[] = [];
+
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: current });
+  });
+  await page.route(`${path}/schedule`, (route) => {
+    const body = route.request().postDataJSON() as {
+      intervalHours: number;
+      enabled: boolean;
+      parameters?: HerokuParameters;
+    };
+    posts.push(body);
+    current = {
+      ...current,
+      connection: {
+        ...current.connection!,
+        parameters: body.parameters ?? current.connection!.parameters,
+      },
+    };
+    return route.fulfill({ json: current });
+  });
+
+  await page.goto("/heroku");
+  await page.getByRole("button", { name: "Edit parameters" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit rule parameters" });
+  await expect(drawer).toBeVisible();
+
+  const appsInput = drawer.getByLabel("Production apps");
+  const deprecatedBox = drawer.getByRole("checkbox", { name: /Fail on deprecated stacks/ });
+  await appsInput.fill("checkout-api, worker-service");
+  await deprecatedBox.check();
+
+  // Trigger a background refetch returning fresh server data while the drawer stays open.
+  current = makeConnection({
+    connection: {
+      ...makeConnection().connection!,
+      targetName: "Northwind Refreshed",
+      parameters: emptyParameters({
+        productionApps: ["server-updated-app"],
+        leaverGraceDays: 30,
+        failOnDeprecatedStack: null,
+      }),
+    },
+  });
+  const beforeRefetch = reads;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => reads).toBeGreaterThan(beforeRefetch);
+  await expect(page.getByText("Northwind Refreshed")).toBeAttached();
+
+  // Unsaved edits must survive the background refetch and submit cleanly.
+  await expect(appsInput).toHaveValue("checkout-api, worker-service");
+  await expect(deprecatedBox).toBeChecked();
+  await drawer.getByRole("button", { name: "Save parameters" }).click();
+  await expect(drawer).toBeHidden();
+
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.parameters?.productionApps).toEqual(["checkout-api", "worker-service"]);
+  expect(posts[0]?.parameters?.failOnDeprecatedStack).toBe(true);
+});
+
+test("surfaces a parameters error rather than schedule copy when saving rule parameters fails", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  let attempt = 0;
+
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: makeConnection() });
+  });
+  await page.route(`${path}/schedule`, (route) => {
+    attempt += 1;
+    if (attempt === 1) {
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    }
+    if (attempt === 2) {
+      return route.fulfill({ status: 400, json: { error: "invalid_min_archive_months" } });
+    }
+    return route.fulfill({ status: 409, json: { error: "connector_disconnected" } });
+  });
+
+  await page.goto("/heroku");
+  await page.getByRole("button", { name: "Edit parameters" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit rule parameters" });
+  await expect(drawer).toBeVisible();
+
+  await drawer.getByLabel("Production apps").fill("payments-api, billing-worker");
+  await drawer.getByRole("button", { name: "Save parameters" }).click();
+
+  const alert = drawer.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText(/parameter/i);
+  await expect(alert).not.toContainText(/schedule/i);
+  await expect(alert).not.toContainText("internal");
+  await expect(drawer.getByLabel("Production apps")).toHaveValue("payments-api, billing-worker");
+
+  // Parameter validation errors continue to map without schedule copy or raw error codes.
+  await drawer.getByRole("button", { name: "Save parameters" }).click();
+  await expect(alert).toContainText(/archive/i);
+  await expect(alert).not.toContainText("invalid_min_archive_months");
+
+  // connector_disconnected continues to map and triggers a refresh without schedule copy.
+  const before = reads;
+  await drawer.getByRole("button", { name: "Save parameters" }).click();
+  await expect(alert).toContainText(/disconnected/i);
+  await expect(alert).not.toContainText(/schedule/i);
+  await expect(alert).not.toContainText("connector_disconnected");
+  await expect.poll(() => reads).toBeGreaterThan(before);
 });
 
 test("disconnect confirms from the header menu, deletes the connection while keeping earlier results, and links to Setup check and Connectors", async ({ page }) => {

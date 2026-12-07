@@ -9,6 +9,7 @@ import type {
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
+import { truncateMiddle } from "../src/ui/truncate";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
@@ -194,8 +195,8 @@ test("shows MongoDB Atlas connection state, facts, test results, and read-only a
   await expect(restoreRow.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-atlas-backup-restore/);
 
   const access = page.getByRole("region", { name: "Access" });
-  await expect(access).toContainText(ORG_ID);
-  await expect(access).toContainText(CLIENT_ID);
+  await expect(access).toContainText(truncateMiddle(ORG_ID));
+  await expect(access).toContainText(truncateMiddle(CLIENT_ID));
   await expect(access).toContainText(SECRET_REF);
   await expect(access).toContainText("Priya Shah");
   await expect(access).not.toContainText("priya-shah");
@@ -261,18 +262,18 @@ test("connects MongoDB Atlas without sending raw secrets or unknown fields, vali
   await expect(drawer).toContainText(SECRET_REF);
   // Secrets stay on the server: no secret input exists in the browser form.
   await expect(drawer.locator("input[type='password']")).toHaveCount(0);
-  await expect(drawer.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true })).toBeDisabled();
 
   // RFC 7617 §2: clientId with ':' is rejected before submit.
   await drawer.getByLabel("Organization ID").fill(ORG_ID);
   await drawer.getByLabel("Service Account Client ID").fill("bad:client");
   await expect(drawer.getByLabel("Service Account Client ID")).toHaveAttribute("aria-invalid", "true");
-  await expect(drawer.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true })).toBeDisabled();
 
   // Valid orgId and clientId submit the exact ConnectRequest contract (deny_unknown_fields).
   await drawer.getByLabel("Service Account Client ID").fill(CLIENT_ID);
-  await expect(drawer.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
-  await drawer.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true }).click();
 
   await expect(drawer).toBeHidden();
   expect(connectPayloads).toEqual([{ orgId: ORG_ID, clientId: CLIENT_ID }]);
@@ -328,7 +329,7 @@ test("connect handles 409 credential refusal and 404 without leaking raw API cod
   await page.getByRole("button", { name: "Connect MongoDB Atlas" }).click();
   const drawer = page.getByRole("dialog", { name: "Connect MongoDB Atlas" });
   await drawer.getByLabel("Service Account Client ID").fill(CLIENT_ID);
-  await drawer.getByRole("button", { name: "Connect", exact: true }).click();
+  await drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true }).click();
 
   await expect(drawer.getByRole("alert")).toBeVisible();
   await expect(drawer).not.toContainText("mongodb_atlas_credentials_refused");
@@ -337,7 +338,7 @@ test("connect handles 409 credential refusal and 404 without leaking raw API cod
 
   status = 404;
   errorCode = "not_found";
-  await drawer.getByRole("button", { name: "Connect", exact: true }).click();
+  await drawer.getByRole("button", { name: "Connect MongoDB Atlas", exact: true }).click();
   await expect(drawer.getByRole("alert")).toBeVisible();
   await expect(drawer).not.toContainText("not_found");
 });
@@ -397,6 +398,39 @@ test("Run now posts to /runs and updates test outcomes, and 409 run-in-progress 
   await page.getByRole("button", { name: "Run again" }).click();
   await expect(notifications(page).getByText(/already in progress/i)).toBeVisible();
   await expect(page.locator("body")).not.toContainText("mongodb_atlas_run_in_progress");
+});
+
+test("409 collection_paused explains paused collection across runs, verify, and connect without Retry or raw codes", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: connection() });
+  });
+  await page.route(`${path}/runs`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/verify`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/connect`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+
+  await page.goto("/mongodb-atlas");
+  const readsBeforeRun = reads;
+  await page.getByRole("button", { name: "Run again" }).click();
+  const toast = notifications(page);
+  await expect(toast.getByText(/paused/i)).toBeVisible();
+  await expect(toast.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("collection_paused");
+  await expect.poll(() => reads).toBeGreaterThan(readsBeforeRun);
+
+  await page.getByRole("button", { name: "Verify connection" }).click();
+  const mainAlert = page.getByRole("main").getByRole("alert");
+  await expect(mainAlert).toContainText(/paused/i);
+  await expect(page.locator("body")).not.toContainText("collection_paused");
+
+  await page.getByRole("button", { name: "MongoDB Atlas connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Update connection" }).click();
+  const drawer = page.getByRole("dialog", { name: "Update MongoDB Atlas connection" });
+  await drawer.getByRole("button", { name: "Save connection" }).click();
+  await expect(drawer.getByRole("alert")).toContainText(/paused/i);
+  await expect(drawer).not.toContainText("collection_paused");
 });
 
 test("schedule enables, edits, and disables with exact ScheduleRequest payloads and handles 409", { tag: "@matrix" }, async ({ page }) => {

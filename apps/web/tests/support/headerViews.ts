@@ -297,7 +297,7 @@ export const connections = {
         trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
         complete: true, failure: null,
         checks: [{
-          ruleId: "render-admins-mfa-enabled", checkId: "check-render-admins-mfa", outcome: "passed",
+          ruleId: "render-admins-mfa", checkId: "check-render-admins-mfa", outcome: "passed",
           description: "All Render admins have MFA enabled.",
         }],
         receipt: { collectorVersion: "render-collector@1", inputs: {}, assessments: [] },

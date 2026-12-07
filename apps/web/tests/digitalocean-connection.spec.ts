@@ -5,6 +5,7 @@ import type {
   DigitaloceanRun,
 } from "../src/digitalocean-connection/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
 
@@ -176,6 +177,12 @@ async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
 }
 
+async function expectAccessible(page: Page) {
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
+  expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
+}
+
 function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
@@ -225,6 +232,7 @@ test("renders DigitalOcean connection facts, test results, links, and scopes on 
   await expect(scopesList).toContainText("firewall:read");
   await expect(scopesList).toContainText("security:read");
   expect(reads).toBe(1);
+  await expectAccessible(page);
 });
 
 test("navigates from Connectors to /digitalocean", async ({ page }) => {
@@ -298,7 +306,7 @@ test("connects DigitalOcean using server PAT file without sending extra fields, 
   await expect(dialog).toBeVisible();
   await dialog.getByRole("combobox", { name: /^Plan/ }).click();
   await page.getByRole("option", { name: "CSPM Basic" }).click();
-  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await dialog.getByRole("button", { name: "Connect DigitalOcean", exact: true }).click();
 
   await expect(dialog).toBeHidden();
   expect(connectPosts).toEqual([{ plan: "cspm_basic" }]);
@@ -338,7 +346,7 @@ test("connect surfaces 409 and 404 failures inside the dialog without exposing r
   await page.goto("/digitalocean");
   await pageHeader(page).getByRole("button", { name: "Connect DigitalOcean" }).click();
   const dialog = page.getByRole("dialog", { name: "Connect DigitalOcean" });
-  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await dialog.getByRole("button", { name: "Connect DigitalOcean", exact: true }).click();
 
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(page.getByText("digitalocean_missing_account_scope")).toHaveCount(0);
@@ -346,7 +354,7 @@ test("connect surfaces 409 and 404 failures inside the dialog without exposing r
   status = 404;
   errorCode = "not_found";
   const readsBefore404 = reads;
-  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await dialog.getByRole("button", { name: "Connect DigitalOcean", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect.poll(() => reads).toBeGreaterThan(readsBefore404);
 });
@@ -474,6 +482,38 @@ test("runs tests now via POST /runs and handles 409 conflict and 404 without lea
   await expect.poll(() => reads).toBeGreaterThan(readsBefore404);
 });
 
+test("409 collection_paused explains paused collection across runs, verify, and connect without Retry or raw codes", async ({ page }) => {
+  await mockSession(page, operator);
+  let reads = 0;
+  await page.route(path, (route) => {
+    reads += 1;
+    return route.fulfill({ json: makeConnection() });
+  });
+  await page.route(`${path}/runs`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/verify`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+  await page.route(`${path}/connect`, (route) => route.fulfill({ status: 409, json: { error: "collection_paused" } }));
+
+  await page.goto("/digitalocean");
+  const readsBeforeRun = reads;
+  await pageHeader(page).getByRole("button", { name: "Run again" }).click();
+  const toast = notifications(page);
+  await expect(toast.getByText(/paused/i)).toBeVisible();
+  await expect(toast.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+  await expect.poll(() => reads).toBeGreaterThan(readsBeforeRun);
+
+  await page.getByRole("region", { name: "Access" }).getByRole("button", { name: "Verify connection" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(/paused/i);
+  await expect(page.getByText("collection_paused")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "DigitalOcean connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Change plan" }).click();
+  const planDialog = page.getByRole("dialog", { name: "Change DigitalOcean plan" });
+  await planDialog.getByRole("button", { name: "Save plan" }).click();
+  await expect(planDialog.getByRole("alert")).toContainText(/paused/i);
+  await expect(planDialog).not.toContainText("collection_paused");
+});
+
 test("enables, edits, and disables the schedule with exact DigitaloceanScheduleRequest payloads", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   const posts: unknown[] = [];
@@ -575,7 +615,7 @@ test("Disconnect lives only in the header menu, confirms, posts to /disconnect, 
   await expect(page.getByRole("table", { name: "DigitalOcean tests" })).toContainText("Passed");
 });
 
-test("shows Not set up when server has no DigitalOcean token file or answers 404, and offers Retry on load error", async ({ page }) => {
+test("shows Not set up when server has no DigitalOcean token file or answers 404, and offers Retry on load error", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
   let mode: "unconfigured" | "not_found" | "server_error" | "ok" = "unconfigured";
 
@@ -607,6 +647,7 @@ test("shows Not set up when server has no DigitalOcean token file or answers 404
   await expectNotSetUp(page.getByRole("group", { name: "DigitalOcean" }), { isOperator: true });
   await expect(page.getByRole("button", { name: /^Connect DigitalOcean$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
+  await expectAccessible(page);
 
   mode = "not_found";
   await page.reload();
