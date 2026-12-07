@@ -467,7 +467,7 @@ use tokio::net::TcpListener;
 use utoipa::OpenApi;
 
 #[cfg(test)]
-use open_compliance_connectors::collection_catch_up;
+use open_compliance_connectors::{collection_catch_up, hr_roster};
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
 use open_compliance_controls::connector_record;
