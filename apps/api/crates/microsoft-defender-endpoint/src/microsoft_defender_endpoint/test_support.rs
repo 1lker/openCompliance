@@ -21,6 +21,7 @@ use url::Url;
 
 use super::{
     auth::DEFENDER_SCOPE,
+    client::PAGE_SIZE,
     rules::{EXCLUDED_DEVICE_NAMES, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS},
 };
 use crate::{
@@ -118,6 +119,7 @@ struct Inner {
     last_token_form: Option<HashMap<String, String>>,
     issued_tokens: BTreeSet<String>,
     observed_secrets: Vec<String>,
+    fleet: Option<Vec<Value>>,
     pages: HashMap<String, Vec<Page>>,
     hits: HashMap<String, usize>,
     api_override: Option<Page>,
@@ -131,6 +133,7 @@ impl Default for Inner {
             last_token_form: None,
             issued_tokens: BTreeSet::new(),
             observed_secrets: Vec::new(),
+            fleet: None,
             pages: HashMap::new(),
             hits: HashMap::new(),
             api_override: None,
@@ -146,7 +149,7 @@ pub struct FakeDefender {
 
 impl FakeDefender {
     /// Starts a local synthetic Entra token endpoint and Defender `/api/machines` server seeded
-    /// with the two-page Northwind fixture.
+    /// with the Northwind fixture paged by `$top` and `$skip`.
     pub async fn start() -> Self {
         let inner = Arc::new(Mutex::new(Inner::default()));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -160,6 +163,14 @@ impl FakeDefender {
         let fake = Self { inner, origin };
         fake.northwind();
         fake
+    }
+
+    /// Replaces the synthetic tenant's machine fleet served dynamically by `$top` and `$skip`
+    /// on `GET /api/machines` with no `@odata.nextLink`, clearing scripted per-URL overrides.
+    pub fn set_fleet(&self, machines: Vec<Value>) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.pages.clear();
+        inner.fleet = Some(machines);
     }
 
     /// Configures `pages` to be served in order for `path_and_query`, repeating the last page.
@@ -213,120 +224,99 @@ impl FakeDefender {
         self.inner.lock().unwrap().observed_secrets.clone()
     }
 
-    /// Serves the two-page Northwind fixture (one machine per evaluation case plus an extra
-    /// unmatched Defender machine).
+    /// Serves the Northwind fixture (one machine per evaluation case plus an extra unmatched
+    /// Defender machine) paged by `$top` and `$skip` without `@odata.nextLink`.
     pub fn northwind(&self) {
-        let page2 = "/api/machines?$top=10000&$skiptoken=page-2";
-        self.set(
-            "/api/machines?$top=10000",
-            vec![Page::ok(machines_page(
-                vec![
-                    machine(
-                        MDE_ONBOARDED_AAD,
-                        Some("win-aad-01.corp.example"),
-                        Some(AAD_ONBOARDED),
-                        "Windows11",
-                        "Onboarded",
-                        "Active",
-                        Some(1),
-                    ),
-                    machine(
-                        MDE_ONBOARDED_HOST,
-                        Some("mac-host-02.corp.example"),
-                        None,
-                        "macOS",
-                        "Onboarded",
-                        "Active",
-                        Some(2),
-                    ),
-                    machine(
-                        MDE_NOT_ONBOARDED,
-                        Some("win-not-onboarded.corp.example"),
-                        Some(AAD_NOT_ONBOARDED),
-                        "Windows11",
-                        "CanBeOnboarded",
-                        "NoSensorData",
-                        Some(1),
-                    ),
-                    machine(
-                        MDE_UNSUPPORTED,
-                        Some("linux-unsupported.corp.example"),
-                        None,
-                        "Linux",
-                        "Unsupported",
-                        "Inactive",
-                        Some(1),
-                    ),
-                ],
-                Some(self.link(page2)),
-            ))],
-        );
-        self.set(
-            page2,
-            vec![Page::ok(machines_page(
-                vec![
-                    machine(
-                        MDE_STALE,
-                        Some("win-stale.corp.example"),
-                        Some(AAD_STALE),
-                        "Windows11",
-                        "Onboarded",
-                        "Inactive",
-                        Some(14),
-                    ),
-                    machine(
-                        MDE_INSUFFICIENT_INFO,
-                        Some("win-insufficient.corp.example"),
-                        Some(AAD_INSUFFICIENT_INFO),
-                        "Windows11",
-                        "InsufficientInfo",
-                        "Unknown",
-                        Some(1),
-                    ),
-                    machine(
-                        MDE_UNMATCHED_EXTRA,
-                        Some("lab-orphan.corp.example"),
-                        None,
-                        "Windows11",
-                        "Onboarded",
-                        "Active",
-                        Some(1),
-                    ),
-                ],
+        self.set_fleet(vec![
+            machine(
+                MDE_ONBOARDED_AAD,
+                Some("win-aad-01.corp.example"),
+                Some(AAD_ONBOARDED),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            ),
+            machine(
+                MDE_ONBOARDED_HOST,
+                Some("mac-host-02.corp.example"),
                 None,
-            ))],
-        );
+                "macOS",
+                "Onboarded",
+                "Active",
+                Some(2),
+            ),
+            machine(
+                MDE_NOT_ONBOARDED,
+                Some("win-not-onboarded.corp.example"),
+                Some(AAD_NOT_ONBOARDED),
+                "Windows11",
+                "CanBeOnboarded",
+                "NoSensorData",
+                Some(1),
+            ),
+            machine(
+                MDE_UNSUPPORTED,
+                Some("linux-unsupported.corp.example"),
+                None,
+                "Linux",
+                "Unsupported",
+                "Inactive",
+                Some(1),
+            ),
+            machine(
+                MDE_STALE,
+                Some("win-stale.corp.example"),
+                Some(AAD_STALE),
+                "Windows11",
+                "Onboarded",
+                "Inactive",
+                Some(14),
+            ),
+            machine(
+                MDE_INSUFFICIENT_INFO,
+                Some("win-insufficient.corp.example"),
+                Some(AAD_INSUFFICIENT_INFO),
+                "Windows11",
+                "InsufficientInfo",
+                "Unknown",
+                Some(1),
+            ),
+            machine(
+                MDE_UNMATCHED_EXTRA,
+                Some("lab-orphan.corp.example"),
+                None,
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            ),
+        ]);
     }
 
-    /// Configures page 1 to serve only the two healthy onboarded machines matching
-    /// [`healthy_roster`].
+    /// Configures the synthetic fleet to serve only the two healthy onboarded machines matching
+    /// [`healthy_roster`], paged by `$top` and `$skip` without `@odata.nextLink`.
     pub fn all_onboarded(&self) {
-        self.set(
-            "/api/machines?$top=10000",
-            vec![Page::ok(machines_page(
-                vec![
-                    machine(
-                        MDE_ONBOARDED_AAD,
-                        Some("win-aad-01.corp.example"),
-                        Some(AAD_ONBOARDED),
-                        "Windows11",
-                        "Onboarded",
-                        "Active",
-                        Some(1),
-                    ),
-                    machine(
-                        MDE_ONBOARDED_HOST,
-                        Some("mac-host-02.corp.example"),
-                        None,
-                        "macOS",
-                        "Onboarded",
-                        "Active",
-                        Some(2),
-                    ),
-                ],
+        self.set_fleet(vec![
+            machine(
+                MDE_ONBOARDED_AAD,
+                Some("win-aad-01.corp.example"),
+                Some(AAD_ONBOARDED),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            ),
+            machine(
+                MDE_ONBOARDED_HOST,
+                Some("mac-host-02.corp.example"),
                 None,
-            ))],
-        );
+                "macOS",
+                "Onboarded",
+                "Active",
+                Some(2),
+            ),
+        ]);
     }
 
     /// Configures page 1 to return HTTP 404 (no machines in retention period).
@@ -348,8 +338,15 @@ impl FakeDefender {
 
 pub fn machines_page(machines: Vec<Value>, next_link: Option<String>) -> Value {
     match next_link {
-        Some(next) => json!({ "value": machines, "@odata.nextLink": next }),
-        None => json!({ "value": machines }),
+        Some(next) => json!({
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Machines",
+            "value": machines,
+            "@odata.nextLink": next,
+        }),
+        None => json!({
+            "@odata.context": "https://api.security.microsoft.com/api/$metadata#Machines",
+            "value": machines,
+        }),
     }
 }
 
@@ -752,17 +749,55 @@ async fn handle(
         *hits += 1;
         *hits
     };
-    let Some(pages) = inner.pages.get(&key) else {
-        return build_response(Page::json(
-            StatusCode::NOT_FOUND,
-            json!({
-                "error": {
-                    "code": "ResourceNotFound",
-                    "message": "No machines found in retention period."
+    if let Some(pages) = inner.pages.get(&key) {
+        let page = pages[(hit - 1).min(pages.len() - 1)].clone();
+        return build_response(page);
+    }
+    if uri.path() == "/api/machines"
+        && let Some(fleet) = inner.fleet.as_ref()
+    {
+        let mut top = PAGE_SIZE;
+        let mut skip = 0usize;
+        for (name, value) in url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes()) {
+            match name.as_ref() {
+                "$top" => {
+                    let Ok(parsed) = value.parse::<usize>() else {
+                        return build_response(Page::status(StatusCode::BAD_REQUEST));
+                    };
+                    if parsed == 0 || parsed > PAGE_SIZE {
+                        return build_response(Page::status(StatusCode::BAD_REQUEST));
+                    }
+                    top = parsed;
                 }
-            }),
-        ));
-    };
-    let page = pages[(hit - 1).min(pages.len() - 1)].clone();
-    build_response(page)
+                "$skip" => {
+                    let Ok(parsed) = value.parse::<usize>() else {
+                        return build_response(Page::status(StatusCode::BAD_REQUEST));
+                    };
+                    skip = parsed;
+                }
+                _ => {
+                    return build_response(Page::json(
+                        StatusCode::NOT_FOUND,
+                        json!({
+                            "error": {
+                                "code": "ResourceNotFound",
+                                "message": "No machines found for unexpected query."
+                            }
+                        }),
+                    ));
+                }
+            }
+        }
+        let slice: Vec<Value> = fleet.iter().skip(skip).take(top).cloned().collect();
+        return build_response(Page::ok(machines_page(slice, None)));
+    }
+    build_response(Page::json(
+        StatusCode::NOT_FOUND,
+        json!({
+            "error": {
+                "code": "ResourceNotFound",
+                "message": "No machines found in retention period."
+            }
+        }),
+    ))
 }

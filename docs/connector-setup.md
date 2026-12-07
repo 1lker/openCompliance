@@ -1302,7 +1302,7 @@ Configure the three parameters for `crowdstrike-falcon-sensor-coverage@1` on the
 
 - A missing `Hosts: READ` scope (HTTP `403`) records insufficient evidence naming `Hosts: READ` and marks connection health degraded (`missing_permission`).
 - Invalid, expired, or revoked client credentials (HTTP `401` or OAuth client refusal) mark connection health revoked and never report a missing permission.
-- HTTP `429` responses retry using `Retry-After` when present or exponential backoff within the run's retry budget; throttling beyond the budget, mid-pagination failures, repeated cursors, or truncated host totals (`items < total`) record insufficient evidence, never a pass.
+- HTTP `429` responses retry using `Retry-After` when present or exponential backoff within the run's retry budget; throttling beyond the budget, mid-pagination failures, missing or null `meta.pagination`, repeated cursors, full pages omitting both a cursor and `total`, or truncated host totals (`items < total`) record insufficient evidence, never a pass.
 - Each run keeps a full receipt (including the device roster snapshot read when the run started) and records a portable connector check mapped to the **Malware protection** (`malware-protection`) starter control. Both replay offline to the same outcome (see [Replay a connector check](#replay-a-connector-check)).
 
 ## Microsoft Defender for Endpoint setup
@@ -1352,7 +1352,7 @@ Configure parameters for `microsoft-defender-endpoint-sensor-coverage@1` on the 
 
 ### Pagination, rate limits, health and replay
 
-- Each run lists `GET /api/machines?$top=10000` and follows `@odata.nextLink` on the same API origin until exhausted. Cross-origin or repeated `@odata.nextLink` URLs, mid-pagination errors (including HTTP `404` on page 2+), and incomplete listings record insufficient evidence (`pagination_gap`), never a pass.
+- Each run pages `GET /api/machines?$top=10000` with `$skip` in steps of 10,000 (the maximum page size documented by Microsoft's List machines reference) until a page returns fewer than 10,000 machines, and also follows same-origin `@odata.nextLink` when a response includes one. A full page whose next page cannot be read, cross-origin or repeated `@odata.nextLink` URLs, mid-pagination errors (including HTTP `404` on page 2+), and incomplete listings record insufficient evidence (`pagination_gap`), never a pass.
 - An HTTP `404` on the first `/api/machines` page (when no machines exist within retention) records insufficient evidence (`source_unavailable`), never a pass.
 - Microsoft documents API rate limits of **100 calls per minute** and **1,500 calls per hour** on `/api/machines`. On HTTP `429`, the connector honors `Retry-After` when present or exponential backoff within its retry budget, and records insufficient evidence (`rate_limit`) if throttling persists.
 - Missing `Machine.Read.All`, missing admin consent, or a wrong token audience marks connection health degraded (`missing_permission`) and names `Machine.Read.All` and `https://api.securitycenter.microsoft.com/.default`. Expired or invalid credentials mark connection health revoked without reporting a missing permission; transient `5xx` or `temporarily_unavailable` token errors mark health degraded rather than revoked.

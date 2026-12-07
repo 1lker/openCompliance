@@ -1,7 +1,8 @@
 //! Read-only Microsoft Defender for Endpoint REST API client (`GET /api/machines`).
-//! Follows `@odata.nextLink` across pages on the same origin, rejects cross-origin or repeated
-//! next links, honours `Retry-After` and bounded exponential backoff on HTTP 429, and never
-//! stores, returns, or logs bearer tokens.
+//! Pages using `$top` (up to Microsoft's documented 10,000 maximum) and `$skip`, also follows
+//! same-origin `@odata.nextLink` if returned, rejects cross-origin or repeated next links,
+//! honours `Retry-After` and bounded exponential backoff on HTTP 429, and never stores, returns,
+//! or logs bearer tokens.
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
@@ -20,8 +21,9 @@ use super::{
 /// The production Microsoft Defender for Endpoint API origin.
 pub const API_ORIGIN: &str = "https://api.security.microsoft.com";
 /// Maximum `$top` page size documented by Microsoft's Defender "List machines" reference
-/// (rate limit: 100 calls/min and 1,500 calls/hr).
-pub const PAGE_SIZE: &str = "10000";
+/// (<https://learn.microsoft.com/en-us/defender-endpoint/api/get-machines>;
+/// rate limit: 100 calls/min and 1,500 calls/hr).
+pub const PAGE_SIZE: usize = 10_000;
 
 /// One listing as far as it was read: collected machines plus any error that stopped it early.
 #[derive(Debug)]
@@ -295,21 +297,34 @@ impl DefenderClient {
         }
     }
 
-    /// Lists every machine in the tenant from `GET /api/machines?$top=10000`, following
-    /// same-origin `@odata.nextLink` until absent.
-    ///
-    /// - Page-1 HTTP 404 returns `SourceError::NoMachinesInRetention` with an empty list.
-    /// - Page-2+ HTTP 404 or any cross-origin, malformed, or repeated `@odata.nextLink` returns
-    ///   `SourceError::PaginationGap`.
-    pub async fn machines(&self, token: &AccessToken, deadline: Instant) -> Listing<Machine> {
+    fn machines_page_url(&self, skip: usize) -> Url {
         let mut url = self.api_origin.clone();
         url.set_path("/api/machines");
-        url.set_query(Some(&format!("$top={PAGE_SIZE}")));
+        if skip == 0 {
+            url.set_query(Some(&format!("$top={PAGE_SIZE}")));
+        } else {
+            url.set_query(Some(&format!("$top={PAGE_SIZE}&$skip={skip}")));
+        }
         url.set_fragment(None);
+        url
+    }
 
+    /// Lists every machine in the tenant from `GET /api/machines?$top=10000` using `$skip` in
+    /// steps of [`PAGE_SIZE`] (and following same-origin `@odata.nextLink` if a response carries
+    /// one).
+    ///
+    /// - A listing is complete only when the last page read has fewer than [`PAGE_SIZE`] items
+    ///   and carries no `@odata.nextLink`.
+    /// - Page-1 HTTP 404 returns `SourceError::NoMachinesInRetention` with an empty list.
+    /// - A full page whose next page cannot be read, page-2+ HTTP 404, or any cross-origin,
+    ///   malformed, or repeated `@odata.nextLink` returns `SourceError::PaginationGap`.
+    pub async fn machines(&self, token: &AccessToken, deadline: Instant) -> Listing<Machine> {
+        let mut url = self.machines_page_url(0);
         let mut seen = BTreeSet::from([url.to_string()]);
         let mut items = Vec::new();
         let mut page_index = 0usize;
+        let mut skip = 0usize;
+        let mut followed_next_link = false;
 
         loop {
             let first = page_index == 0;
@@ -326,6 +341,7 @@ impl DefenderClient {
                                 }),
                             };
                         }
+                        let page_len = page.value.len();
                         items.extend(page.value.into_iter().map(|raw| Machine {
                             id: raw.id,
                             computer_dns_name: raw.computer_dns_name,
@@ -337,18 +353,35 @@ impl DefenderClient {
                             last_seen: parse_timestamp(raw.last_seen),
                         }));
                         match page.next_link {
-                            None | Some(serde_json::Value::Null) => {
-                                return Listing { items, error: None };
-                            }
                             Some(serde_json::Value::String(next)) => {
                                 if let Some(next_url) =
                                     resolve_next_link(&self.api_origin, &mut seen, &next)
                                 {
                                     url = next_url;
+                                    followed_next_link = true;
                                     page_index += 1;
                                     continue;
                                 }
                                 SourceError::PaginationGap
+                            }
+                            None | Some(serde_json::Value::Null) => {
+                                if page_len < PAGE_SIZE {
+                                    return Listing { items, error: None };
+                                }
+                                if followed_next_link || page_len > PAGE_SIZE {
+                                    SourceError::PaginationGap
+                                } else if let Some(next_skip) = skip.checked_add(page_len) {
+                                    let next_url = self.machines_page_url(next_skip);
+                                    if seen.insert(next_url.to_string()) {
+                                        skip = next_skip;
+                                        url = next_url;
+                                        page_index += 1;
+                                        continue;
+                                    }
+                                    SourceError::PaginationGap
+                                } else {
+                                    SourceError::PaginationGap
+                                }
                             }
                             Some(_) => SourceError::PaginationGap,
                         }

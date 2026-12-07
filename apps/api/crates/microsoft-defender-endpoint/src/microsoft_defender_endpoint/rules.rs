@@ -138,8 +138,8 @@ pub enum SourceError {
     NoMachinesInRetention,
     /// HTTP 429 persisted beyond the retry budget or run deadline.
     RateLimited,
-    /// Pagination failed after page 1 (including page-2+ HTTP 404) or `@odata.nextLink` was
-    /// cross-origin, malformed, or repeated.
+    /// Pagination failed after page 1 (including a full page whose `$skip` follow-up fails or
+    /// returns HTTP 404) or `@odata.nextLink` was cross-origin, malformed, or repeated.
     PaginationGap,
     /// Network, timeout, 5xx, or transient token endpoint outage.
     Unavailable,

@@ -25,7 +25,7 @@ use url::Url;
 use super::{
     Config, Failure, FixtureCredentials,
     auth::{self, AccessToken, AuthError, CredentialSource, Credentials, DEFENDER_SCOPE},
-    client::{API_ORIGIN, DefenderClient, resolve_next_link, retry_after},
+    client::{API_ORIGIN, DefenderClient, PAGE_SIZE, resolve_next_link, retry_after},
     deadline, observe,
     rules::{
         self, DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL, EXCLUDED_DEVICE_NAMES,
@@ -352,7 +352,7 @@ async fn northwind_fixture_gives_each_stated_per_computer_standing_and_fails() {
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Verified);
     assert_eq!(fake.hits("/api/machines?$top=10000"), 1);
-    assert_eq!(fake.hits("/api/machines?$top=10000&$skiptoken=page-2"), 1);
+    assert_eq!(fake.hits("/api/machines?$top=10000&$skip=10000"), 0);
 
     let assessment = &collected.receipt.assessment;
     assert_eq!(assessment.outcome, Outcome::Failed);
@@ -961,9 +961,26 @@ async fn page_one_http_404_is_insufficient_evidence_never_pass_or_fail() {
 
 #[tokio::test]
 async fn page_two_http_404_and_invalid_or_cross_origin_or_looping_next_link_are_pagination_gaps() {
-    // Page-2 HTTP 404 -> PaginationGap (not NoMachinesInRetention) with Partial coverage.
+    // Page-2 HTTP 404 via @odata.nextLink -> PaginationGap (not NoMachinesInRetention) with
+    // Partial coverage.
     let fake = FakeDefender::start().await;
-    fake.remove("/api/machines?$top=10000&$skiptoken=page-2");
+    let missing_page2 = "/api/machines?$top=10000&$skiptoken=page-2";
+    fake.set(
+        "/api/machines?$top=10000",
+        vec![Page::ok(machines_page(
+            vec![machine(
+                MDE_ONBOARDED_AAD,
+                Some("win-aad-01.corp.example"),
+                Some(AAD_ONBOARDED),
+                "Windows11",
+                "Onboarded",
+                "Active",
+                Some(1),
+            )],
+            Some(fake.link(missing_page2)),
+        ))],
+    );
+    fake.remove(missing_page2);
     let (_dir, secret) = secret_file();
     let config = secret_config(&fake, secret);
     let collected = observe(
@@ -2572,6 +2589,252 @@ fn receipt_replay_detects_settings_regression_from_decided_to_undecided() {
     assert_eq!(wide_receipt.assessment.outcome, Outcome::Passed);
     assert_eq!(
         wide_receipt.replay(&unset).outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn top_and_skip_pagination_reads_multipage_exact_full_page_and_fails_closed_on_later_errors() {
+    let (_dir, secret) = secret_file();
+    let recent = (Utc::now() - ChronoDuration::hours(1)).to_rfc3339();
+    let filler_machine = |index: usize| {
+        json!({
+            "id": format!("mde-filler-{index:05}"),
+            "computerDnsName": format!("filler-{index:05}.corp.example"),
+            "aadDeviceId": null,
+            "osPlatform": "Windows11",
+            "version": "23H2",
+            "onboardingStatus": "Onboarded",
+            "healthStatus": "Active",
+            "lastSeen": recent,
+        })
+    };
+    let onboarded_aad = || {
+        machine(
+            MDE_ONBOARDED_AAD,
+            Some("win-aad-01.corp.example"),
+            Some(AAD_ONBOARDED),
+            "Windows11",
+            "Onboarded",
+            "Active",
+            Some(1),
+        )
+    };
+    let onboarded_host = || {
+        machine(
+            MDE_ONBOARDED_HOST,
+            Some("mac-host-02.corp.example"),
+            None,
+            "macOS",
+            "Onboarded",
+            "Active",
+            Some(2),
+        )
+    };
+
+    // 1. Fleet larger than one page (2 * PAGE_SIZE + 1 = 20,001 machines across 3 $top/$skip pages,
+    //    no @odata.nextLink): managed computers on pages 1 and 3 are both found -> Complete + Passed.
+    let mut multipage_fleet = Vec::with_capacity(PAGE_SIZE * 2 + 1);
+    multipage_fleet.push(onboarded_aad());
+    for index in 1..(PAGE_SIZE * 2) {
+        multipage_fleet.push(filler_machine(index));
+    }
+    multipage_fleet.push(onboarded_host());
+    assert_eq!(multipage_fleet.len(), PAGE_SIZE * 2 + 1);
+
+    let fake = FakeDefender::start().await;
+    fake.set_fleet(multipage_fleet);
+    let config = secret_config(&fake, secret.clone());
+    let multipage = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(fake.hits(&format!("/api/machines?$top={PAGE_SIZE}")), 1);
+    assert_eq!(
+        fake.hits(&format!("/api/machines?$top={PAGE_SIZE}&$skip={PAGE_SIZE}")),
+        1
+    );
+    assert_eq!(
+        fake.hits(&format!(
+            "/api/machines?$top={PAGE_SIZE}&$skip={}",
+            PAGE_SIZE * 2
+        )),
+        1
+    );
+    assert_eq!(
+        fake.hits(&format!(
+            "/api/machines?$top={PAGE_SIZE}&$skip={}",
+            PAGE_SIZE * 3
+        )),
+        0
+    );
+    assert_eq!(multipage.receipt.inputs.machines_error, None);
+    assert_eq!(multipage.receipt.inputs.machines.len(), PAGE_SIZE * 2 + 1);
+    assert_eq!(multipage.receipt.assessment.coverage, CoverageState::Complete);
+    assert_eq!(multipage.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(multipage.health.state, HealthState::Verified);
+    assert_eq!(
+        verify_portable(&check_from(&multipage)).outcome,
+        ContractOutcome::Passed
+    );
+
+    // 2. Fleet of exactly one full page (PAGE_SIZE = 10,000 machines, no @odata.nextLink):
+    //    client must probe page 2 ($skip=10000), receive an empty page (< PAGE_SIZE), and then
+    //    record a complete passing listing.
+    let mut exact_page_fleet = Vec::with_capacity(PAGE_SIZE);
+    exact_page_fleet.push(onboarded_aad());
+    for index in 1..(PAGE_SIZE - 1) {
+        exact_page_fleet.push(filler_machine(index));
+    }
+    exact_page_fleet.push(onboarded_host());
+    assert_eq!(exact_page_fleet.len(), PAGE_SIZE);
+
+    let exact_fake = FakeDefender::start().await;
+    exact_fake.set_fleet(exact_page_fleet.clone());
+    let config = secret_config(&exact_fake, secret.clone());
+    let exact = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        exact_fake.hits(&format!("/api/machines?$top={PAGE_SIZE}")),
+        1
+    );
+    assert_eq!(
+        exact_fake.hits(&format!("/api/machines?$top={PAGE_SIZE}&$skip={PAGE_SIZE}")),
+        1
+    );
+    assert_eq!(
+        exact_fake.hits(&format!(
+            "/api/machines?$top={PAGE_SIZE}&$skip={}",
+            PAGE_SIZE * 2
+        )),
+        0
+    );
+    assert_eq!(exact.receipt.inputs.machines_error, None);
+    assert_eq!(exact.receipt.inputs.machines.len(), PAGE_SIZE);
+    assert_eq!(exact.receipt.assessment.coverage, CoverageState::Complete);
+    assert_eq!(exact.receipt.assessment.outcome, Outcome::Passed);
+    assert_eq!(exact.health.state, HealthState::Verified);
+    assert_eq!(
+        verify_portable(&check_from(&exact)).outcome,
+        ContractOutcome::Passed
+    );
+
+    // 3. Failure on page 2 after a full page (even though both roster computers already appeared
+    //    on page 1): HTTP 500, HTTP 404, and malformed JSON each fail closed as PaginationGap;
+    //    persistent HTTP 429 fails closed as RateLimited. Never Complete, never Passed/Failed.
+    let page2_path = format!("/api/machines?$top={PAGE_SIZE}&$skip={PAGE_SIZE}");
+    for (label, page, expected_error, expected_reason) in [
+        (
+            "http_500",
+            Page::status(StatusCode::INTERNAL_SERVER_ERROR),
+            SourceError::PaginationGap,
+            CoverageReason::PaginationGap,
+        ),
+        (
+            "http_404",
+            Page::status(StatusCode::NOT_FOUND),
+            SourceError::PaginationGap,
+            CoverageReason::PaginationGap,
+        ),
+        (
+            "malformed_json",
+            Page::ok(json!({ "unexpected": true })),
+            SourceError::PaginationGap,
+            CoverageReason::PaginationGap,
+        ),
+        (
+            "http_429",
+            Page::status(StatusCode::TOO_MANY_REQUESTS),
+            SourceError::RateLimited,
+            CoverageReason::RateLimit,
+        ),
+    ] {
+        let broken = FakeDefender::start().await;
+        broken.set_fleet(exact_page_fleet.clone());
+        broken.set(&page2_path, vec![page]);
+        let config = secret_config(&broken, secret.clone());
+        let collected = observe(
+            &config,
+            Some(healthy_roster()),
+            &confirmed_no_exclusions_settings(),
+            deadline(),
+        )
+        .await;
+        assert_eq!(
+            collected.receipt.inputs.machines_error,
+            Some(expected_error),
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.inputs.machines.len(),
+            PAGE_SIZE,
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.assessment.coverage,
+            CoverageState::Partial,
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.assessment.coverage_reasons,
+            vec![expected_reason],
+            "{label}"
+        );
+        assert_eq!(
+            collected.receipt.assessment.outcome,
+            Outcome::InsufficientEvidence,
+            "{label}"
+        );
+        assert_eq!(collected.health.state, HealthState::Degraded, "{label}");
+        assert_eq!(collected.health.reason, Some(expected_reason), "{label}");
+        assert_eq!(
+            verify_portable(&check_from(&collected)).outcome,
+            ContractOutcome::InsufficientEvidence,
+            "{label}"
+        );
+    }
+
+    // 4. Full page reached via @odata.nextLink with no further @odata.nextLink fails closed as
+    //    PaginationGap rather than assuming completion.
+    let next_link_full = FakeDefender::start().await;
+    let next_p2 = format!("/api/machines?$top={PAGE_SIZE}&$skiptoken=full-p2");
+    next_link_full.set(
+        &format!("/api/machines?$top={PAGE_SIZE}"),
+        vec![Page::ok(machines_page(
+            vec![onboarded_aad()],
+            Some(next_link_full.link(&next_p2)),
+        ))],
+    );
+    next_link_full.set(
+        &next_p2,
+        vec![Page::ok(machines_page(exact_page_fleet, None))],
+    );
+    let config = secret_config(&next_link_full, secret);
+    let truncated_next_link = observe(
+        &config,
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        truncated_next_link.receipt.inputs.machines_error,
+        Some(SourceError::PaginationGap)
+    );
+    assert_eq!(
+        truncated_next_link.receipt.assessment.coverage,
+        CoverageState::Partial
+    );
+    assert_eq!(
+        truncated_next_link.receipt.assessment.outcome,
         Outcome::InsufficientEvidence
     );
 }
