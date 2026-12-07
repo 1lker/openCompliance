@@ -147,6 +147,7 @@ pub(crate) struct Report {
     entra: OptionalConfiguration,
     okta: OptionalConfiguration,
     rippling: OptionalConfiguration,
+    jumpcloud: OptionalConfiguration,
 }
 
 impl Report {
@@ -167,6 +168,7 @@ impl Report {
             && self.entra.valid()
             && self.okta.valid()
             && self.rippling.valid()
+            && self.jumpcloud.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -322,6 +324,17 @@ pub(crate) async fn inspect() -> Report {
             OptionalConfiguration::NotChecked,
         ),
     };
+    let jumpcloud = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => OptionalConfiguration::from_result(crate::jumpcloud_connector::Config::load(
+                &runtime.policy,
+                matches!(mode, AuthenticationMode::Oidc),
+            )),
+            Err(_) => OptionalConfiguration::NotChecked,
+        },
+        Err(_) => OptionalConfiguration::NotChecked,
+    };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -348,6 +361,7 @@ pub(crate) async fn inspect() -> Report {
         entra,
         okta,
         rippling,
+        jumpcloud,
     }
 }
 
@@ -477,6 +491,7 @@ mod tests {
             entra: OptionalConfiguration::Disabled,
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
+            jumpcloud: OptionalConfiguration::Disabled,
         };
         assert!(report(OptionalConfiguration::Configured).ready());
         let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(

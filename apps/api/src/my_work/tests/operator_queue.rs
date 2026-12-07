@@ -452,6 +452,33 @@ async fn a_rippling_connection_that_needs_attention_is_named_rippling() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_jumpcloud_connection_that_needs_attention_is_named_jumpcloud() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id,provider,state,recorded_at)
+         VALUES ($1,'jumpcloud','revoked','2026-12-02T08:00:00Z'::timestamptz)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        rows(&body, "waiting"),
+        [row("connector_attention", "jumpcloud", 1)]
+    );
+    let item = &body["groups"]["waiting"]["items"][0];
+    assert_eq!(item["primaryAction"], "open_connection");
+    assert_eq!(item["title"], "JumpCloud");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_connector_failure_stays_followed_across_runs_of_its_rule_and_target() {
     let pool = pool().await;
     let app = app(&pool, None);

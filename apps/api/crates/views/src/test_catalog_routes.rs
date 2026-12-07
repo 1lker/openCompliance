@@ -20,7 +20,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::{not_found, starter_controls::library},
-    github_inventory as github, google_cloud, okta_connector,
+    github_inventory as github, google_cloud, jumpcloud_connector, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling,
     test_catalog::{SHIPPED, direct},
@@ -43,6 +43,7 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type JumpcloudConfig = Option<Extension<Arc<jumpcloud_connector::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -59,6 +60,7 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    jumpcloud: &JumpcloudConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -308,6 +310,42 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let jumpcloud_connected =
+        if jumpcloud_connector::routes::configured_for(jumpcloud, workspace).is_some() {
+            connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
+                .await
+                .map_err(access::unavailable)?
+                == CollectionState::Connected
+                && jumpcloud_connector::store::connected_org(tx, workspace)
+                    .await
+                    .map_err(access::unavailable)?
+                    .is_some()
+        } else {
+            false
+        };
+    let jumpcloud = if jumpcloud_connected {
+        match health::current(tx, workspace, Provider::Jumpcloud)
+            .await
+            .map_err(access::unavailable)?
+        {
+            HealthState::NotConfigured => HealthState::Configured,
+            recorded => recorded,
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jumpcloud_interval_hours = if jumpcloud != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM jumpcloud_connections
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -320,6 +358,7 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::Jumpcloud, jumpcloud),
         ],
         github_installation,
         github_interval_hours,
@@ -330,6 +369,7 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        jumpcloud_interval_hours,
     })
 }
 
@@ -355,6 +395,7 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -367,6 +408,7 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
         &mut tx,
         &member.workspace_id,
     )
@@ -406,6 +448,7 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    jumpcloud: JumpcloudConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -423,6 +466,7 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &jumpcloud,
         &mut tx,
         &member.workspace_id,
     )

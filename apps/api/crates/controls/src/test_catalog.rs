@@ -23,7 +23,7 @@ use crate::{
     framework_packs::catalogue,
     github_tests,
     google_cloud::rules as gcp,
-    okta_connector, rippling,
+    jumpcloud_connector, okta_connector, rippling,
     slack_connector::rules as slack,
     test_settings::RuleParameters,
 };
@@ -350,6 +350,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     okta_connector::rules::CATALOG,
     rippling::rules::CATALOG,
     rippling::leavers::END_DATE_CATALOG,
+    jumpcloud_connector::rules::CATALOG[0],
+    jumpcloud_connector::rules::CATALOG[1],
+    jumpcloud_connector::rules::CATALOG[2],
+    jumpcloud_connector::rules::CATALOG[3],
 ];
 
 /// Rules whose recorded checks can be replayed offline.
@@ -378,6 +382,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::rippling::rules::RULE_V1,
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
+    .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
@@ -394,6 +399,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(jumpcloud_connector::rules::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -412,6 +418,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(jumpcloud_connector::rules::JUDGES)
         .collect()
 }
 

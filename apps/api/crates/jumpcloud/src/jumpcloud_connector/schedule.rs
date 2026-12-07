@@ -1,0 +1,431 @@
+//! Runs the four JumpCloud critical tests on schedule and on operator demand, keeping every
+//! network call outside database transactions and refusing to record if the connection changed
+//! or was disconnected while JumpCloud answered.
+
+use std::{sync::Arc, time::Duration};
+
+use axum::http::{HeaderMap, StatusCode};
+use chrono::{DateTime, Utc};
+use sqlx::PgPool;
+use tokio::time::Instant;
+
+use super::{
+    COLLECTED, Config, Failure, Trigger as RunTrigger,
+    client::ApiKey,
+    rules::{
+        self, DIRECTORY_INSIGHTS_SCOPE, Inputs, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt,
+        RecordedRoster, SourceError, USERS_SCOPE,
+    },
+    store::{self, NewRun, Stored, TestResult},
+};
+use crate::{
+    AppState, access,
+    connector_contract::{
+        CoverageReason, CoverageState, Provider,
+        health::{self, HealthChange, HealthState},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        store as checks,
+    },
+    connector_inventory, hr_roster,
+    test_settings::{self, Settings},
+};
+
+/// Why a run recorded nothing.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RunError {
+    /// No connection, or it was replaced or removed while JumpCloud answered.
+    NotConnected,
+    /// Disconnected in the connector inventory.
+    Disconnected,
+    Database,
+    /// The operator who asked for the run no longer holds the session or role.
+    Refused(StatusCode, &'static str),
+}
+
+impl From<sqlx::Error> for RunError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Database
+    }
+}
+
+/// How long one run may read JumpCloud: the schedule's lease.
+pub fn budget() -> Duration {
+    Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
+}
+
+/// Who asked for a run: the schedule, or an operator whose session the recording transaction
+/// checks again with `access::require_same_member`.
+pub(crate) enum Trigger<'a> {
+    Scheduled,
+    Manual {
+        state: &'a AppState,
+        headers: &'a HeaderMap,
+        member: &'a access::Member,
+    },
+}
+
+/// What one observation pass collected before persisting.
+pub struct Observed {
+    pub started_at: DateTime<Utc>,
+    pub inputs: Inputs,
+    pub failure: Option<Failure>,
+    pub health: HealthChange,
+}
+
+/// Computes connection health after a run.
+/// HTTP 401 (refused API key) records `Revoked` with `reason: None` (NOT `MissingPermission`,
+/// matching `connector_inventory` and batch7-common 259-23).
+pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
+    if let Some(failure) = failure {
+        return match failure {
+            Failure::KeyUnreadable | Failure::KeyRefused => HealthChange {
+                state: HealthState::Revoked,
+                reason: None,
+            },
+            Failure::Unavailable => HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::SourceUnavailable),
+            },
+        };
+    }
+    let errors = [
+        inputs.organization_error,
+        inputs.administrators_error,
+        inputs.users_error,
+        inputs.insights_error,
+    ];
+    if errors.contains(&Some(SourceError::Authentication)) {
+        return HealthChange {
+            state: HealthState::Revoked,
+            reason: None,
+        };
+    }
+    if let Some(error) = errors.into_iter().flatten().next() {
+        return HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(rules::coverage_reason(error)),
+        };
+    }
+    HealthChange {
+        state: HealthState::Verified,
+        reason: None,
+    }
+}
+
+/// Performs all read-only JumpCloud calls for one run, with no database transaction open.
+#[allow(clippy::too_many_arguments)]
+pub async fn observe(
+    config: &Config,
+    org_id: &str,
+    org_name: &str,
+    send_org_header: bool,
+    provider_id: Option<&str>,
+    api_key: Option<ApiKey>,
+    roster: Option<RecordedRoster>,
+    users_mfa_settings: Settings,
+    leavers_settings: Settings,
+    deadline: Instant,
+) -> Observed {
+    let started_at = Utc::now();
+    let org_header = send_org_header.then_some(org_id);
+    let mut inputs = Inputs {
+        org_id: org_id.to_owned(),
+        org_name: org_name.to_owned(),
+        provider_id: provider_id.map(str::to_owned),
+        started_at,
+        observed_at: started_at,
+        missing_scopes: Vec::new(),
+        organization: None,
+        organization_error: None,
+        administrators: None,
+        administrators_error: None,
+        users: Vec::new(),
+        users_error: None,
+        insights_event_count: None,
+        insights_error: None,
+        hr_roster: roster,
+        users_mfa_settings: users_mfa_settings.into_vec(),
+        leavers_settings: leavers_settings.into_vec(),
+    };
+
+    let failure = match api_key {
+        None => {
+            inputs.organization_error = Some(SourceError::Authentication);
+            if provider_id.is_some() {
+                inputs.administrators_error = Some(SourceError::Authentication);
+            }
+            inputs.users_error = Some(SourceError::Authentication);
+            inputs.insights_error = Some(SourceError::Authentication);
+            Some(Failure::KeyUnreadable)
+        }
+        Some(key) => {
+            let org_res = config
+                .jumpcloud()
+                .get_organization(&key, org_id, org_header, deadline)
+                .await;
+            match org_res {
+                Ok(org) => {
+                    inputs.org_name = org.display_name.clone();
+                    inputs.organization = Some(org);
+                }
+                Err(SourceError::Authentication) => {
+                    // HTTP 401 on the initial call: key was reset or revoked. Short-circuit and
+                    // classify accurately as KeyRefused (NEVER missing scope).
+                    inputs.organization_error = Some(SourceError::Authentication);
+                    if provider_id.is_some() {
+                        inputs.administrators_error = Some(SourceError::Authentication);
+                    }
+                    inputs.users_error = Some(SourceError::Authentication);
+                    inputs.insights_error = Some(SourceError::Authentication);
+                    inputs.observed_at = Utc::now().max(started_at);
+                    let health = run_health(&inputs, Some(Failure::KeyRefused));
+                    return Observed {
+                        started_at,
+                        inputs,
+                        failure: Some(Failure::KeyRefused),
+                        health,
+                    };
+                }
+                Err(error) => {
+                    if error == SourceError::ScopeDenied {
+                        inputs.missing_scopes.push(ORGANIZATIONS_SCOPE.to_owned());
+                    }
+                    inputs.organization_error = Some(error);
+                }
+            }
+
+            if let Some(pid) = provider_id {
+                let admins = config
+                    .jumpcloud()
+                    .list_provider_administrators(&key, pid, org_header, deadline)
+                    .await;
+                if admins.error == Some(SourceError::ScopeDenied) {
+                    inputs.missing_scopes.push(PROVIDERS_SCOPE.to_owned());
+                }
+                inputs.administrators_error = admins.error;
+                inputs.administrators = Some(admins.items);
+            }
+
+            let users = config
+                .jumpcloud()
+                .list_system_users(&key, org_header, deadline)
+                .await;
+            if users.error == Some(SourceError::ScopeDenied) {
+                inputs.missing_scopes.push(USERS_SCOPE.to_owned());
+            }
+            inputs.users = users.items;
+            inputs.users_error = users.error;
+
+            let probe = config
+                .jumpcloud()
+                .probe_directory_insights(&key, org_header, Utc::now(), deadline)
+                .await;
+            if probe.error == Some(SourceError::ScopeDenied) {
+                inputs.missing_scopes.push(DIRECTORY_INSIGHTS_SCOPE.to_owned());
+            }
+            inputs.insights_event_count = probe.event_count;
+            inputs.insights_error = probe.error;
+
+            inputs.missing_scopes.sort();
+            inputs.missing_scopes.dedup();
+
+            // Check whether every call failed with Authentication or Unavailable and read nothing.
+            let observed_any = inputs.organization.is_some()
+                || !inputs.users.is_empty()
+                || inputs
+                    .administrators
+                    .as_ref()
+                    .is_some_and(|list| !list.is_empty())
+                || inputs.insights_event_count.is_some();
+            let all_errors = [
+                inputs.organization_error,
+                inputs.users_error,
+                inputs.insights_error,
+            ];
+            if !observed_any
+                && all_errors.iter().all(Option::is_some)
+                && all_errors.contains(&Some(SourceError::Authentication))
+            {
+                Some(Failure::KeyRefused)
+            } else if !observed_any
+                && all_errors
+                    .iter()
+                    .all(|err| *err == Some(SourceError::Unavailable))
+            {
+                Some(Failure::Unavailable)
+            } else {
+                None
+            }
+        }
+    };
+
+    inputs.observed_at = Utc::now().max(started_at);
+    let health = run_health(&inputs, failure);
+    Observed {
+        started_at,
+        inputs,
+        failure,
+        health,
+    }
+}
+
+/// Reads JumpCloud once for `config.workspace()`, records all four checks, connection health,
+/// and the run receipt. Returns the four recorded test results. Refuses to record if the
+/// connection was disconnected or replaced while JumpCloud answered.
+pub(crate) async fn run_tests(
+    pool: &PgPool,
+    config: &Config,
+    trigger: Trigger<'_>,
+) -> Result<Vec<TestResult>, RunError> {
+    let workspace = config.workspace();
+    let (stored, roster, users_mfa_settings, leavers_settings): (
+        Stored,
+        Option<RecordedRoster>,
+        Settings,
+        Settings,
+    ) = {
+        let mut connection = pool.acquire().await?;
+        let stored = store::connection(&mut connection, workspace, false)
+            .await?
+            .ok_or(RunError::NotConnected)?;
+        if connector_inventory::collection_state(
+            &mut connection,
+            workspace,
+            Provider::Jumpcloud,
+            true,
+        )
+        .await?
+            == connector_inventory::CollectionState::Disconnected
+        {
+            return Err(RunError::Disconnected);
+        }
+        let roster = hr_roster::latest(&mut connection, workspace)
+            .await?
+            .map(RecordedRoster::from);
+        let users_mfa_settings =
+            test_settings::resolve(&mut connection, workspace, &rules::USERS_MFA_PARAMETERS)
+                .await?;
+        let leavers_settings =
+            test_settings::resolve(&mut connection, workspace, &rules::LEAVERS_PARAMETERS).await?;
+        (stored, roster, users_mfa_settings, leavers_settings)
+    };
+
+    let api_key = config
+        .seal()
+        .open(workspace, &stored.org_id, &stored.sealed_api_key);
+    let budget = budget();
+    let deadline = Instant::now() + budget;
+    let observed = observe(
+        config,
+        &stored.org_id,
+        &stored.org_name,
+        stored.send_org_header,
+        stored.provider_id.as_deref(),
+        api_key,
+        roster,
+        users_mfa_settings,
+        leavers_settings,
+        deadline,
+    )
+    .await;
+
+    let results = rules::evaluate_all(workspace, &observed.inputs);
+    let assessment = rules::assessment_from_results(&results);
+    let receipt = Receipt {
+        receipt_version: rules::RECEIPT_VERSION.to_owned(),
+        inputs: observed.inputs,
+        assessment,
+    };
+    let complete = observed.failure.is_none()
+        && results
+            .iter()
+            .all(|result| result.collection().coverage.state() == CoverageState::Complete);
+
+    let mut tx = pool.begin().await?;
+    let (run_trigger, requested_by) = match trigger {
+        Trigger::Scheduled => (RunTrigger::Scheduled, None),
+        Trigger::Manual {
+            state,
+            headers,
+            member,
+        } => {
+            access::require_same_member(&mut tx, state, headers, member)
+                .await
+                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
+            (RunTrigger::Manual, Some(member.member_id.as_str()))
+        }
+    };
+    if !store::still_connected(&mut tx, workspace, stored.claim_fence).await? {
+        return Err(RunError::NotConnected);
+    }
+    if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await? {
+        return Err(RunError::Disconnected);
+    }
+    if let Some(org) = &receipt.inputs.organization {
+        store::refresh_org_name(&mut tx, workspace, &org.display_name).await?;
+    }
+    let mut recorded = Vec::with_capacity(results.len());
+    for result in &results {
+        let check_id = checks::record(&mut tx, workspace, result)
+            .await
+            .map_err(|_| RunError::Database)?;
+        recorded.push(TestResult {
+            rule_id: result.collection().rule.id.to_owned(),
+            check_id,
+            outcome: rules::Outcome::from_contract(result.outcome()),
+            description: result.description().to_owned(),
+        });
+    }
+    health::record(&mut tx, workspace, Provider::Jumpcloud, observed.health).await?;
+    store::record_run(
+        &mut tx,
+        workspace,
+        NewRun {
+            org_id: &stored.org_id,
+            trigger: run_trigger,
+            requested_by,
+            started_at: observed.started_at,
+            finished_at: receipt.inputs.observed_at,
+            complete,
+            failure: observed.failure,
+            checks: &recorded,
+            receipt: &receipt,
+        },
+    )
+    .await?;
+    if let Some(member_id) = requested_by {
+        let first_check_id = recorded.first().map(|check| check.check_id.as_str());
+        access::event(&mut tx, workspace, member_id, COLLECTED, first_check_id).await?;
+    }
+    tx.commit().await?;
+    Ok(recorded)
+}
+
+/// Runs the due scheduled JumpCloud run, if any. Returns whether a run was recorded.
+pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
+    let mut tx = pool.begin().await?;
+    let claimed = store::claim_due(&mut tx, config.workspace()).await?;
+    tx.commit().await?;
+    let Some(lease) = claimed else {
+        return Ok(false);
+    };
+    let result = run_tests(pool, config, Trigger::Scheduled).await;
+    let mut connection = pool.acquire().await?;
+    store::release(&mut connection, config.workspace(), lease).await?;
+    result.map(|_| true)
+}
+
+/// Checks for a due run every poll interval for as long as the server runs.
+pub async fn run(pool: PgPool, config: Arc<Config>) {
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        match run_once(&pool, &config).await {
+            Ok(_) | Err(RunError::NotConnected | RunError::Disconnected) => {}
+            Err(RunError::Database | RunError::Refused(..)) => {
+                tracing::warn!("Could not complete a scheduled JumpCloud run");
+            }
+        }
+    }
+}
