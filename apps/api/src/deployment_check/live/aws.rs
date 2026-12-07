@@ -6,15 +6,19 @@ use crate::aws_connector::{
     source::CallError,
 };
 
-use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope};
+use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, paused_probe};
 
 pub(super) async fn probes(
     setup: &Result<Option<Arc<Config>>, ConfigError>,
     scope: Scope<'_>,
+    paused: bool,
 ) -> Vec<Probe> {
     match setup {
         Err(error) => vec![refusal(error.clone())],
         Ok(Some(config)) if scope.includes(config.workspace()) => {
+            if paused {
+                return vec![paused_probe(ProbeId::AwsAccount)];
+            }
             vec![session(Session::open(config).await.map(drop))]
         }
         // A connector bound to another workspace reads exactly like no connector.

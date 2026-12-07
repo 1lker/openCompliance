@@ -73,11 +73,14 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   }, [check.id]);
 
   const mayAssign = access.role === "operator" && reachesSection(access, "assignRemediation");
+  const isClosed = (status: RemediationTask["status"]) =>
+    status === "verified" || status === "closed_without_proof";
   const tasks = state.phase === "loading" ? undefined : state.tasks;
-  const task = tasks ? tasks.find((item) => item.status !== "verified") ?? tasks[0] ?? null : undefined;
+  const task = tasks ? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
   // A fixed task still counts as open: it waits for its fix to be verified, and its owner no longer changes.
   const fixed = task?.status === "fixed";
   const open = task?.status === "open";
+  const closed = task != null && isClosed(task.status);
   const byFix = closesByFix(task);
   const mayManageFix = Boolean(fixed && byFix && access.role === "operator" && reachesSection(access, "verifyRemediation"));
   // Another member verifies a fix, unless no one else in the workspace holds program management.
@@ -85,9 +88,12 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   const maySendBack = mayManageFix;
   // A recorded fix stands in for the facts of the failure: who fixed it, with which document, and who verified it.
   const fixFacts = byFix && task?.fixedAt != null;
-  // A run that failed after the fix was verified needs a new task.
-  const failedAgain = task?.status === "verified" && task.proofCheckedAt !== null
-    && Date.parse(check.checkedAt) > Date.parse(task.proofCheckedAt);
+  // A run that failed after the fix was verified or closed without proof needs a new task.
+  const failedAgain = (task?.status === "verified" && task.proofCheckedAt !== null
+    && Date.parse(check.checkedAt) > Date.parse(task.proofCheckedAt))
+    || (task?.status === "closed_without_proof" && task.verifiedAt !== null
+      && task.checkId !== check.id
+      && Date.parse(check.checkedAt) > Date.parse(task.verifiedAt));
   const assignable = task === null || open || failedAgain;
   const history = open || !failedAgain ? task?.history ?? [] : [];
 
@@ -188,7 +194,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           {task.severity && (
             <MetadataListItem label="Severity"><Text type="body">{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
           )}
-          {task.status !== "verified" && (
+          {!closed && (
             <MetadataListItem label="Due">
               <VStack gap={0.5}>
                 <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />

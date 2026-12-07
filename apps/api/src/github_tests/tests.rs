@@ -114,6 +114,8 @@ fn facts(
             secret_scanning: Some(Ok(Vec::new())),
         },
         visibility: Some("private".to_owned()),
+        has_issues: Some(true),
+        security_issues: None,
         full_name: "northwind/payments-api".to_owned(),
     }
 }
@@ -812,6 +814,20 @@ struct GitHub {
     visibility: &'static str,
     /// The repository's name on GitHub now, when it was renamed since it was selected.
     renamed: Option<&'static str>,
+    /// Organization owners (`role=admin`): `(id, login)`.
+    owners: Vec<(u64, &'static str)>,
+    /// Organization pending invitations (`GET /orgs/{org}/invitations`).
+    invitations: Vec<Value>,
+    /// Organization default code security configurations (`GET /orgs/{org}/code-security/configurations/defaults`).
+    code_security_defaults: Vec<Value>,
+    /// Organization code security configurations (`GET /orgs/{org}/code-security/configurations`).
+    code_security_configurations: Vec<Value>,
+    /// Attached repositories per code security configuration ID (`GET /orgs/{org}/code-security/configurations/{id}/repositories`).
+    code_security_repositories: BTreeMap<u64, Vec<Value>>,
+    /// Whether Issues is enabled on the repository (`has_issues` on `GET /repositories/{id}`).
+    has_issues: Option<bool>,
+    /// Repository issues (`GET /repos/{owner}/{name}/issues`), including any pull requests for filtering tests.
+    issues: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -856,6 +872,8 @@ impl Synthetic {
             ],
             accounts_per_page: 2,
             visibility: "private",
+            owners: vec![(1, "priya-shah")],
+            has_issues: Some(true),
             ..GitHub::default()
         })))
     }
@@ -899,15 +917,41 @@ impl Synthetic {
                 get(dependabot_alerts),
             )
             .route(
+                "/repositories/{id}/dependabot/alerts",
+                get(dependabot_alerts),
+            )
+            .route(
                 "/repos/{owner}/{name}/code-scanning/alerts",
+                get(code_scanning_alerts),
+            )
+            .route(
+                "/repositories/{id}/code-scanning/alerts",
                 get(code_scanning_alerts),
             )
             .route(
                 "/repos/{owner}/{name}/secret-scanning/alerts",
                 get(secret_scanning_alerts),
             )
+            .route(
+                "/repositories/{id}/secret-scanning/alerts",
+                get(secret_scanning_alerts),
+            )
+            .route("/repos/{owner}/{name}/issues", get(repository_issues))
+            .route("/repositories/{id}/issues", get(repository_issues_by_id))
             .route("/orgs/{org}", get(organization))
             .route("/orgs/{org}/{listing}", get(organization_accounts))
+            .route(
+                "/orgs/{org}/code-security/configurations/defaults",
+                get(code_security_defaults),
+            )
+            .route(
+                "/orgs/{org}/code-security/configurations",
+                get(code_security_configurations),
+            )
+            .route(
+                "/orgs/{org}/code-security/configurations/{id}/repositories",
+                get(code_security_repositories),
+            )
             .route("/graphql", post(graphql))
             .route("/app-manifests/{code}/conversions", post(conversion))
             .fallback(|| async { StatusCode::NOT_FOUND })
@@ -976,14 +1020,15 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
     if id != REPOSITORY {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let (security_and_analysis, visibility, name) = source.with(|github| {
+    let (security_and_analysis, visibility, name, has_issues) = source.with(|github| {
         (
             github.security_and_analysis.clone(),
             github.visibility,
             github.renamed.unwrap_or("payments-api"),
+            github.has_issues,
         )
     });
-    Json(json!({
+    let mut body = json!({
         "id": REPOSITORY,
         "name": name,
         "full_name": format!("northwind/{name}"),
@@ -991,8 +1036,11 @@ async fn repository(State(source): State<Synthetic>, Path(id): Path<u64>) -> Res
         "owner": {"login": "northwind"},
         "default_branch": "main",
         "security_and_analysis": security_and_analysis
-    }))
-    .into_response()
+    });
+    if let Some(enabled) = has_issues {
+        body["has_issues"] = json!(enabled);
+    }
+    Json(body).into_response()
 }
 
 async fn code_security_configuration(State(source): State<Synthetic>) -> Response {
@@ -1168,7 +1216,7 @@ async fn dependabot_alerts(
             format!("after=c{}", start + 2)
         };
         let link = format!(
-            "<http://{host}/repositories/{REPOSITORY}/dependabot/alerts?per_page=100&{next}>; rel=\"next\""
+            "<http://{host}/repositories/{REPOSITORY}/dependabot/alerts?state={state}&per_page=100&{next}>; rel=\"next\""
         );
         response
             .headers_mut()
@@ -1198,12 +1246,19 @@ fn alert_page(
     let mut response = Json(items).into_response();
     if start + 2 < alerts.len() {
         let host = headers[header::HOST].to_str().unwrap().to_owned();
-        let next = if by_cursor {
-            format!("after=c{}", start + 2)
+        let mut params: Vec<(&str, String)> = query
+            .iter()
+            .filter(|(key, _)| !matches!(key.as_str(), "after" | "page" | "per_page"))
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        params.push(("per_page", "100".to_owned()));
+        if by_cursor {
+            params.push(("after", format!("c{}", start + 2)));
         } else {
-            format!("page={}", start / 2 + 2)
-        };
-        let link = format!("<http://{host}{path}?per_page=100&{next}>; rel=\"next\"");
+            params.push(("page", (start / 2 + 2).to_string()));
+        }
+        let next = Url::parse_with_params(&format!("http://{host}{path}"), &params).unwrap();
+        let link = format!("<{next}>; rel=\"next\"");
         response
             .headers_mut()
             .insert(header::LINK, link.parse().unwrap());
@@ -1278,23 +1333,88 @@ fn not_accessible(source: &Synthetic, permission: &str) -> Option<Response> {
     })
 }
 
-/// An organization's members or outside collaborators, filtered by two-factor authentication
-/// and served two to a page, so the reads must follow the Link header to the end.
+/// An organization's members (filtered by two-factor authentication or `role=admin`),
+/// outside collaborators, or pending invitations, served `accounts_per_page` to a page,
+/// so the reads must follow the Link header to the end.
 async fn organization_accounts(
     State(source): State<Synthetic>,
     Path((org, listing)): Path<(String, String)>,
     Query(query): Query<BTreeMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    if listing == "members" && query.get("role").map(String::as_str) == Some("admin") {
+        source.stall("owners").await;
+        if let Some(status) = source.answer(format!("/orgs/{org}/members?role=admin&page={page}")) {
+            return status.into_response();
+        }
+        assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+        if let Some(refused) = not_accessible(&source, MEMBERS) {
+            return refused;
+        }
+        let (owners, per_page) =
+            source.with(|github| (github.owners.clone(), github.accounts_per_page));
+        let listed: Vec<Value> = owners
+            .into_iter()
+            .map(|(id, login)| json!({"id": id, "login": login, "type": "User"}))
+            .collect();
+        let pages = listed.len().div_ceil(per_page).max(1);
+        let items: Vec<Value> = listed
+            .into_iter()
+            .skip((page - 1) * per_page)
+            .take(per_page)
+            .collect();
+        let mut response = Json(items).into_response();
+        if page < pages {
+            let host = headers[header::HOST].to_str().unwrap().to_owned();
+            let link = format!(
+                "<http://{host}/orgs/{org}/members?role=admin&per_page=100&page={}>; rel=\"next\"",
+                page + 1
+            );
+            response
+                .headers_mut()
+                .insert(header::LINK, link.parse().unwrap());
+        }
+        return response;
+    }
+    if listing == "invitations" {
+        source.stall("invitations").await;
+        if let Some(status) = source.answer(format!("/orgs/{org}/invitations?page={page}")) {
+            return status.into_response();
+        }
+        assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+        if let Some(refused) = not_accessible(&source, MEMBERS) {
+            return refused;
+        }
+        let (invitations, per_page) =
+            source.with(|github| (github.invitations.clone(), github.accounts_per_page));
+        let pages = invitations.len().div_ceil(per_page).max(1);
+        let items: Vec<Value> = invitations
+            .into_iter()
+            .skip((page - 1) * per_page)
+            .take(per_page)
+            .collect();
+        let mut response = Json(items).into_response();
+        if page < pages {
+            let host = headers[header::HOST].to_str().unwrap().to_owned();
+            let link = format!(
+                "<http://{host}/orgs/{org}/invitations?per_page=100&page={}>; rel=\"next\"",
+                page + 1
+            );
+            response
+                .headers_mut()
+                .insert(header::LINK, link.parse().unwrap());
+        }
+        return response;
+    }
     source.stall(&listing).await;
     let filter = query
         .get("filter")
         .cloned()
         .unwrap_or_else(|| "all".to_owned());
-    let page: usize = query
-        .get("page")
-        .and_then(|page| page.parse().ok())
-        .unwrap_or(1);
     if let Some(status) =
         source.answer(format!("/orgs/{org}/{listing}?filter={filter}&page={page}"))
     {
@@ -1335,6 +1455,283 @@ async fn organization_accounts(
             "<http://{host}/orgs/{org}/{listing}?filter={filter}&per_page=100&page={}>; rel=\"next\"",
             page + 1
         );
+        response
+            .headers_mut()
+            .insert(header::LINK, link.parse().unwrap());
+    }
+    response
+}
+
+async fn code_security_defaults(
+    State(source): State<Synthetic>,
+    Path(org): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("code-security-defaults").await;
+    let page: usize = query
+        .get("page")
+        .and_then(|page| page.parse().ok())
+        .unwrap_or(1);
+    if let Some(status) = source.answer(format!(
+        "/orgs/{org}/code-security/configurations/defaults?page={page}"
+    )) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
+        return refused;
+    }
+    let items = source.with(|github| github.code_security_defaults.clone());
+    alert_page(
+        &items,
+        &query,
+        &headers,
+        &format!("/orgs/{org}/code-security/configurations/defaults"),
+        false,
+    )
+}
+
+async fn code_security_configurations(
+    State(source): State<Synthetic>,
+    Path(org): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("code-security-configurations").await;
+    assert!(
+        !query.contains_key("page"),
+        "code security configurations endpoint documents cursor-only pagination: {query:?}"
+    );
+    let after = query.get("after").cloned().unwrap_or_default();
+    if let Some(status) = source.answer(format!(
+        "/orgs/{org}/code-security/configurations?after={after}"
+    )) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
+        return refused;
+    }
+    let items = source.with(|github| github.code_security_configurations.clone());
+    alert_page(
+        &items,
+        &query,
+        &headers,
+        &format!("/orgs/{org}/code-security/configurations"),
+        true,
+    )
+}
+
+async fn code_security_repositories(
+    State(source): State<Synthetic>,
+    Path((org, id)): Path<(String, u64)>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("code-security-repositories").await;
+    assert_eq!(
+        query.get("status").map(String::as_str),
+        Some("all"),
+        "code security repositories listing must request status=all: {query:?}"
+    );
+    assert!(
+        !query.contains_key("page"),
+        "code security repositories endpoint documents cursor-only pagination: {query:?}"
+    );
+    let status_param = query.get("status").cloned().unwrap_or_default();
+    let after = query.get("after").cloned().unwrap_or_default();
+    if let Some(status) = source.answer(format!(
+        "/orgs/{org}/code-security/configurations/{id}/repositories?status={status_param}&after={after}"
+    )) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, ORGANIZATION_ADMINISTRATION) {
+        return refused;
+    }
+    let items = source.with(|github| {
+        github
+            .code_security_repositories
+            .get(&id)
+            .cloned()
+            .unwrap_or_default()
+    });
+    alert_page(
+        &items,
+        &query,
+        &headers,
+        &format!("/orgs/{org}/code-security/configurations/{id}/repositories"),
+        true,
+    )
+}
+
+async fn repository_issues_by_id(
+    State(source): State<Synthetic>,
+    Path(id): Path<u64>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    assert_eq!(id, REPOSITORY);
+    let name = source.with(|github| github.renamed.unwrap_or("payments-api").to_owned());
+    repository_issues_inner(source, "northwind".to_owned(), name, query, headers).await
+}
+
+async fn repository_issues(
+    State(source): State<Synthetic>,
+    Path((owner, name)): Path<(String, String)>,
+    Query(query): Query<BTreeMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    repository_issues_inner(source, owner, name, query, headers).await
+}
+
+async fn repository_issues_inner(
+    source: Synthetic,
+    owner: String,
+    name: String,
+    query: BTreeMap<String, String>,
+    headers: HeaderMap,
+) -> Response {
+    source.stall("issues").await;
+    let labels = query.get("labels").cloned().unwrap_or_default();
+    let state = query
+        .get("state")
+        .cloned()
+        .unwrap_or_else(|| "open".to_owned());
+    let (start, path) = match (query.get("after"), query.get("page")) {
+        (None, None) => (
+            0usize,
+            format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&page=1"),
+        ),
+        (Some(after), Some(page)) => {
+            let start = after
+                .strip_prefix('c')
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap();
+            (
+                start,
+                format!(
+                    "/repos/{owner}/{name}/issues?labels={labels}&state={state}&after={after}&page={page}"
+                ),
+            )
+        }
+        (Some(after), None) => {
+            let start = after
+                .strip_prefix('c')
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap();
+            (
+                start,
+                format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&after={after}"),
+            )
+        }
+        (None, Some(page)) => {
+            let page_num = page.parse::<usize>().unwrap();
+            (
+                (page_num - 1) * 2,
+                format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&page={page}"),
+            )
+        }
+    };
+    if let Some(status) = source.answer(path) {
+        return status.into_response();
+    }
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer settings-token");
+    if let Some(refused) = not_accessible(&source, "issues") {
+        return refused;
+    }
+    if source.with(|github| github.has_issues) == Some(false) {
+        return (
+            StatusCode::GONE,
+            Json(json!({"message": "Issues has been disabled in this repository."})),
+        )
+            .into_response();
+    }
+    let since = query
+        .get("since")
+        .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+        .map(|dt| dt.with_timezone(&chrono::Utc));
+    let required_labels: Vec<String> = if labels.is_empty() {
+        Vec::new()
+    } else {
+        labels
+            .split(',')
+            .map(|label| label.trim().to_ascii_lowercase())
+            .filter(|label| !label.is_empty())
+            .collect()
+    };
+    let issues = source.with(|github| github.issues.clone());
+    let filtered: Vec<Value> = issues
+        .into_iter()
+        .filter(|issue| {
+            let issue_state = issue.get("state").and_then(Value::as_str).unwrap_or("");
+            let state_ok = state == "all" || issue_state == state;
+            if !state_ok {
+                return false;
+            }
+            if let Some(since) = since {
+                let updated = issue
+                    .get("updated_at")
+                    .or_else(|| issue.get("closed_at"))
+                    .or_else(|| issue.get("created_at"))
+                    .and_then(Value::as_str)
+                    .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+                    .map(|dt| dt.with_timezone(&chrono::Utc));
+                if updated.is_some_and(|dt| dt < since) {
+                    return false;
+                }
+            }
+            if !required_labels.is_empty() {
+                let issue_labels: Vec<String> = issue
+                    .get("labels")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                item.as_str()
+                                    .or_else(|| item.get("name").and_then(Value::as_str))
+                                    .map(|s| s.trim().to_ascii_lowercase())
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !required_labels
+                    .iter()
+                    .all(|wanted| issue_labels.iter().any(|present| present == wanted))
+                {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+    let items: Vec<Value> = filtered.iter().skip(start).take(2).cloned().collect();
+    let mut response = Json(items).into_response();
+    if start + 2 < filtered.len() {
+        let host = headers[header::HOST].to_str().unwrap().to_owned();
+        let mut params: Vec<(&str, String)> =
+            vec![("state", state), ("per_page", "100".to_owned())];
+        if start == 0 {
+            // Live api.github.com emits both `after` and `page=2` on page 1 of `/issues`,
+            // then cursor-only links on page 2+.
+            params.push(("after", "c2".to_owned()));
+            params.push(("page", "2".to_owned()));
+        } else {
+            params.push(("after", format!("c{}", start + 2)));
+        }
+        if !labels.is_empty() {
+            params.push(("labels", labels));
+        }
+        if let Some(raw_since) = query.get("since") {
+            params.push(("since", raw_since.clone()));
+        }
+        let next = Url::parse_with_params(
+            &format!("http://{host}/repositories/{REPOSITORY}/issues"),
+            &params,
+        )
+        .unwrap();
+        let link = format!("<{next}>; rel=\"next\"");
         response
             .headers_mut()
             .insert(header::LINK, link.parse().unwrap());
@@ -1414,8 +1811,8 @@ const ALL: [&str; 6] = [
     SECURITY_EVENTS,
 ];
 
-/// Every permission the GitHub rules read with, the alert listings' included.
-const EVERY: [&str; 8] = [
+/// Every permission the GitHub rules read with, the alert listings' and issues' included.
+const EVERY: [&str; 9] = [
     "metadata",
     ADMINISTRATION,
     CONTENTS,
@@ -1424,6 +1821,7 @@ const EVERY: [&str; 8] = [
     SECURITY_EVENTS,
     rules::VULNERABILITY_ALERTS,
     rules::SECRET_SCANNING_ALERTS,
+    rules::ISSUES,
 ];
 
 async fn read(
@@ -1905,6 +2303,9 @@ async fn an_organization_read_that_runs_out_of_time_is_recorded_against_the_orga
         &transport,
         &credentials,
         &installation,
+        &[],
+        &run::RunSettings::defaults(),
+        None,
         now,
         READ_LIMIT,
     ))
@@ -1930,7 +2331,7 @@ async fn an_organization_read_that_runs_out_of_time_is_recorded_against_the_orga
         .map(|fact| fact.key.as_str())
         .collect();
     assert_eq!(keys, vec!["organization"]);
-    for accounts in &results[1..] {
+    for accounts in &results[1..3] {
         assert_eq!(accounts.outcome(), Outcome::Passed);
     }
 }
@@ -2352,6 +2753,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
             SECURITY_EVENTS,
             rules::VULNERABILITY_ALERTS,
             rules::SECRET_SCANNING_ALERTS,
+            rules::ISSUES,
         ] {
             github
                 .accepted
@@ -2362,10 +2764,17 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
+    let outcomes = outcome_by_rule(&report["repositories"][0]);
+    assert_eq!(
+        outcomes[rules::SECURITY_ISSUES_RESOLVED.id],
+        "insufficient_evidence",
+        "{report}"
+    );
     assert!(
-        outcome_by_rule(&report["repositories"][0])
-            .values()
-            .all(|outcome| outcome == "passed"),
+        outcomes
+            .iter()
+            .filter(|(rule, _)| rule.as_str() != rules::SECURITY_ISSUES_RESOLVED.id)
+            .all(|(_, outcome)| outcome == "passed"),
         "{report}"
     );
     assert_eq!(report["missingPermissions"], json!([]));
@@ -2483,6 +2892,329 @@ async fn a_scheduled_job_runs_the_settings_tests_for_each_selected_repository() 
         outcome_by_rule(&report["organization"])["github.org-2fa-required"],
         "passed"
     );
+    test.server.abort();
+}
+
+#[test]
+fn alerts_format_authentication_gaps_with_shared_unread_detail() {
+    use chrono::Utc;
+    use open_compliance_connectors::test_settings::Settings;
+
+    let now = Utc::now();
+    let target = Target {
+        id: REPOSITORY.to_string(),
+        name: "northwind/payments-api".to_owned(),
+    };
+    let rule = &crate::github_tests::alerts::RULES[0];
+    let settings = Settings::defaults(crate::github_tests::alerts::PARAMETERS[0].parameters);
+    let result = crate::github_tests::alerts::result(
+        "northwind",
+        rule,
+        target,
+        Err(Gap::authentication()),
+        &settings,
+        now,
+        now,
+    );
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    let expected = evaluate::unread(&Gap::authentication());
+    assert!(
+        expected.contains("GitHub refused the credentials"),
+        "{expected}"
+    );
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|fact| fact.detail == expected),
+        "expected shared unread detail {expected:?} in {:?}",
+        result.observations()
+    );
+
+    let visibility_settings =
+        Settings::defaults(crate::github_tests::visibility::PARAMETERS.parameters);
+    let vis_auth = crate::github_tests::visibility::result(
+        "northwind",
+        Target {
+            id: REPOSITORY.to_string(),
+            name: "northwind/payments-api".to_owned(),
+        },
+        Err(Gap::authentication()),
+        &visibility_settings,
+        now,
+        now,
+    );
+    assert_eq!(vis_auth.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        vis_auth
+            .observations()
+            .iter()
+            .any(|fact| fact.detail == expected),
+        "expected shared unread detail {expected:?} in {:?}",
+        vis_auth.observations()
+    );
+
+    let answered_gap = Gap::answered(CoverageReason::SourceUnavailable, "GitHub answered 410");
+    let vis_answered = crate::github_tests::visibility::result(
+        "northwind",
+        Target {
+            id: REPOSITORY.to_string(),
+            name: "northwind/payments-api".to_owned(),
+        },
+        Err(answered_gap),
+        &visibility_settings,
+        now,
+        now,
+    );
+    assert!(
+        vis_answered
+            .observations()
+            .iter()
+            .any(|fact| fact.detail == evaluate::unread(&answered_gap)),
+        "expected shared answered unread detail in {:?}",
+        vis_answered.observations()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster() {
+    use chrono::{Duration as ChronoDuration, NaiveDate, Utc};
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        hr_roster::{self, Person, Roster, Status},
+    };
+
+    use crate::github_tests::linked_people::{
+        ACCOUNT_LINKS, APPROVED_SERVICE_ACCOUNTS, LEAVER_GRACE_DAYS,
+    };
+
+    let rule = rules::ACCOUNTS_LINKED_TO_PEOPLE.id;
+    let source = Synthetic::new(&EVERY);
+    source.with(|github| {
+        github.members = vec![(1, "priya-shah", "enabled"), (2, "tomas-berg", "enabled")];
+        github.outside_collaborators = Vec::new();
+        github.invitations = Vec::new();
+    });
+    let test = harness(&source).await;
+
+    let set = |param: &'static str, change: Value| {
+        let router = &test.router;
+        let operator = &test.operator;
+        async move {
+            let (status, body) = call(
+                router,
+                operator,
+                Method::PUT,
+                &format!("/api/test-catalog/{rule}/settings/{param}"),
+                Some(change),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{param}: {body}");
+        }
+    };
+    set(
+        ACCOUNT_LINKS.key,
+        json!({
+            "state": "operator",
+            "value": {
+                "kind": "names",
+                "names": [
+                    "priya-shah:priya@northwind.example",
+                    "tomas-berg:tomas@northwind.example"
+                ]
+            }
+        }),
+    )
+    .await;
+    set(APPROVED_SERVICE_ACCOUNTS.key, json!({"state": "none"})).await;
+    set(
+        LEAVER_GRACE_DAYS.key,
+        json!({"state": "operator", "value": {"kind": "days", "days": 14}}),
+    )
+    .await;
+
+    let (status, body) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/schedule",
+        Some(json!({"workspaceId": test.workspace, "memberId": "operator", "intervalHours": 24, "enabled": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let foreign = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+        .bind(&foreign)
+        .execute(&test.pool)
+        .await
+        .unwrap();
+
+    let now = Utc::now();
+    let start_date = (now - ChronoDuration::days(365)).date_naive();
+    let person = |id: &str, email: &str, status: Status, end_date: Option<NaiveDate>| Person {
+        id: id.to_owned(),
+        status,
+        source_status: match status {
+            Status::Active => "ACTIVE",
+            Status::Leaver => "TERMINATED",
+            _ => "OTHER",
+        }
+        .to_owned(),
+        start_date: Some(start_date),
+        end_date,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: Some("Engineering".to_owned()),
+        title: Some("Engineer".to_owned()),
+    };
+
+    let record_roster = |workspace: String, as_of: chrono::DateTime<Utc>, people: Vec<Person>| {
+        let pool = test.pool.clone();
+        async move {
+            let mut conn = pool.acquire().await.unwrap();
+            hr_roster::record(
+                &mut conn,
+                &workspace,
+                Provider::Rippling,
+                &Roster {
+                    as_of,
+                    complete: true,
+                    people,
+                },
+            )
+            .await
+            .unwrap();
+        }
+    };
+
+    let schedule_settings = github_schedule::settings().unwrap();
+    let run_scheduled = || {
+        let pool = &test.pool;
+        let workspace = &test.workspace;
+        let state = &test.state;
+        let router = &test.router;
+        let operator = &test.operator;
+        let schedule_settings = &schedule_settings;
+        async move {
+            sqlx::query(
+                "UPDATE github_check_schedules
+                 SET next_due_at = LEAST(next_due_at, statement_timestamp()), lease_expires_at = NULL
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .execute(pool)
+            .await
+            .unwrap();
+            assert!(
+                github_schedule::run_once(state, schedule_settings)
+                    .await
+                    .unwrap()
+            );
+            let (status, report) = call(
+                router,
+                operator,
+                Method::GET,
+                "/api/connectors/github/tests",
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{report}");
+            outcome_by_rule(&report["organization"])[rule].clone()
+        }
+    };
+
+    // 1. Only the foreign workspace has a complete (and newer) roster: this workspace has none,
+    // so the scheduled run must NOT read the foreign workspace's roster.
+    record_roster(
+        foreign.clone(),
+        now + ChronoDuration::minutes(5),
+        vec![
+            person("f-1", "priya@northwind.example", Status::Active, None),
+            person("f-2", "tomas@northwind.example", Status::Active, None),
+        ],
+    )
+    .await;
+    assert_eq!(run_scheduled().await, "insufficient_evidence");
+    let without_roster = alerts::latest_check(&test, rule).await;
+
+    // 2. Record an all-active roster for this workspace while the foreign workspace has an even
+    // newer roster marking Tomas as a leaver past grace -> scheduled run uses ONLY this workspace's
+    // roster and passes.
+    let left_60 = (now - ChronoDuration::days(60)).date_naive();
+    record_roster(
+        test.workspace.clone(),
+        now - ChronoDuration::minutes(5),
+        vec![
+            person("w-1", "priya@northwind.example", Status::Active, None),
+            person("w-2", "tomas@northwind.example", Status::Active, None),
+        ],
+    )
+    .await;
+    record_roster(
+        foreign.clone(),
+        now + ChronoDuration::minutes(10),
+        vec![
+            person("f-1", "priya@northwind.example", Status::Active, None),
+            person(
+                "f-2",
+                "tomas@northwind.example",
+                Status::Leaver,
+                Some(left_60),
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(run_scheduled().await, "passed");
+    let passed_check = alerts::latest_check(&test, rule).await;
+
+    // 3. Record Tomas as a leaver past grace in this workspace while the foreign workspace has an
+    // even newer all-active roster -> scheduled run fails on this workspace's roster.
+    let left_30 = (now - ChronoDuration::days(30)).date_naive();
+    record_roster(
+        test.workspace.clone(),
+        now,
+        vec![
+            person("w-1", "priya@northwind.example", Status::Active, None),
+            person(
+                "w-2",
+                "tomas@northwind.example",
+                Status::Leaver,
+                Some(left_30),
+            ),
+        ],
+    )
+    .await;
+    record_roster(
+        foreign,
+        now + ChronoDuration::minutes(15),
+        vec![
+            person("f-1", "priya@northwind.example", Status::Active, None),
+            person("f-2", "tomas@northwind.example", Status::Active, None),
+        ],
+    )
+    .await;
+    assert_eq!(run_scheduled().await, "failed");
+    let failed_check = alerts::latest_check(&test, rule).await;
+
+    // 4. Clearing live settings leaves every scheduled check replaying deterministically offline.
+    set(ACCOUNT_LINKS.key, json!({"state": "cleared"})).await;
+    set(APPROVED_SERVICE_ACCOUNTS.key, json!({"state": "cleared"})).await;
+    set(LEAVER_GRACE_DAYS.key, json!({"state": "cleared"})).await;
+    assert_eq!(
+        alerts::replay_export(&test, &without_roster).await.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        alerts::replay_export(&test, &passed_check).await.outcome,
+        Outcome::Passed
+    );
+    assert_eq!(
+        alerts::replay_export(&test, &failed_check).await.outcome,
+        Outcome::Failed
+    );
+
     test.server.abort();
 }
 
@@ -2665,7 +3397,13 @@ async fn selected_repository_targets_use_the_immutable_id() {
     let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
     let connection =
         Connection::fixture_without_bootstrap_key("northwind".to_owned(), transport, None);
-    let results = run::collect(&connection, &[selected], &run::RunSettings::defaults()).await;
+    let results = run::collect(
+        &connection,
+        &[selected],
+        &run::RunSettings::defaults(),
+        None,
+    )
+    .await;
     assert_eq!(
         results.len(),
         REPOSITORY_RULES.len() + rules::JUDGED_RULES.len()
@@ -2756,11 +3494,114 @@ fn covered<'a>(view: &'a Value, rule: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("{rule} is missing: {view}"))
 }
 
+/// Configures the operator settings, HR roster and synthetic code security configuration so
+/// every rule in [`rules::ORGANIZATION_RULES`] produces a complete decided result when read.
+async fn configure_organization_tests(test: &Harness, source: &Synthetic) {
+    let configuration = json!({
+        "id": 1,
+        "name": "Northwind baseline",
+        "target_type": "organization",
+        "enforcement": "enforced",
+        "secret_scanning": "enabled",
+        "secret_scanning_push_protection": "enabled",
+        "code_scanning_default_setup": "enabled",
+        "dependabot_alerts": "enabled",
+        "dependabot_security_updates": "enabled"
+    });
+    source.with(|github| {
+        github.code_security_defaults = vec![json!({
+            "default_for_new_repos": "all",
+            "configuration": configuration
+        })];
+        github.code_security_configurations = vec![configuration];
+        github.code_security_repositories.insert(
+            1,
+            vec![json!({
+                "status": "enforced",
+                "repository": {
+                    "id": REPOSITORY,
+                    "full_name": "northwind/payments-api"
+                }
+            })],
+        );
+    });
+    for (rule, parameter, body) in [
+        (
+            rules::ORGANIZATION_OWNERS.id,
+            "approved_owners",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["priya-shah"]}}),
+        ),
+        (
+            rules::ACCOUNTS_LINKED_TO_PEOPLE.id,
+            "account_links",
+            json!({
+                "state": "operator",
+                "value": {
+                    "kind": "names",
+                    "names": [
+                        "priya-shah:priya@northwind.example",
+                        "tomas-berg:tomas@northwind.example",
+                        "amara-okafor:amara@northwind.example",
+                        "lena-fischer:lena@northwind.example",
+                        "jonas-weber:jonas@northwind.example"
+                    ]
+                }
+            }),
+        ),
+        (
+            rules::DEFAULT_CODE_SECURITY_CONFIGURATION.id,
+            "required_features",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["dependabot_alerts"]}}),
+        ),
+    ] {
+        let (status, response) = call(
+            &test.router,
+            &test.operator,
+            Method::PUT,
+            &format!("/api/test-catalog/{rule}/settings/{parameter}"),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rule}/{parameter}: {response}");
+    }
+    let person = |id: &str, email: &str| open_compliance_connectors::hr_roster::Person {
+        id: id.to_owned(),
+        status: open_compliance_connectors::hr_roster::Status::Active,
+        source_status: "ACTIVE".to_owned(),
+        start_date: None,
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+    };
+    let mut conn = test.pool.acquire().await.unwrap();
+    open_compliance_connectors::hr_roster::record(
+        &mut conn,
+        &test.workspace,
+        crate::connector_contract::Provider::Rippling,
+        &open_compliance_connectors::hr_roster::Roster {
+            as_of: chrono::Utc::now(),
+            complete: true,
+            people: vec![
+                person("w-1", "priya@northwind.example"),
+                person("w-2", "tomas@northwind.example"),
+                person("w-3", "amara@northwind.example"),
+                person("w-4", "lena@northwind.example"),
+                person("w-5", "jonas@northwind.example"),
+            ],
+        },
+    )
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn an_organization_result_stops_counting_once_the_connection_reads_another_account() {
     let source = Synthetic::new(&ALL);
     let test = harness(&source).await;
+    configure_organization_tests(&test, &source).await;
     let repository_rule = rules::BRANCH_PROTECTED.id;
     // A complete run on the organization's installation: every organization test counts.
     let (status, report) = test
@@ -2916,6 +3757,7 @@ async fn an_organization_result_counts_only_through_the_installation_that_read_i
     use Outcome::*;
     let source = Synthetic::new(&ALL);
     let test = harness(&source).await;
+    configure_organization_tests(&test, &source).await;
     let run_through = |router: Router| {
         let cookie = test.operator.clone();
         let workspace = test.workspace.clone();
@@ -3629,4 +4471,8 @@ async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps
 }
 
 mod alerts;
+mod code_security;
+mod linked_people;
+mod owners;
+mod security_issues;
 mod visibility;
