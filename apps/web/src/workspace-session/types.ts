@@ -22,6 +22,7 @@ export type WorkspaceView =
   | "risk-register"
   | "incidents"
   | "vendors"
+  | "changes"
   | "applicability-statements"
   | "policies"
   | "assigned-policies"

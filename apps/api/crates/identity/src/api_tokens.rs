@@ -513,8 +513,11 @@ pub async fn create(
             "unknown_custom_rule",
         ));
     }
-    // A token never carries more than its creator can do in the browser: check upload capability
-    // before reading control/request rows so a member who cannot upload learns nothing about IDs.
+    // A token never carries more than its creator can do in the browser: check capability
+    // before reading target rows so a member who cannot act learns nothing about IDs.
+    if input.scopes.contains(&Scope::RecordChanges) && !route_guard::MANAGE_PROGRAM.admits(&actor) {
+        return Err(route_guard::wrong_role());
+    }
     if !input.controls.is_empty() && !route_guard::OWN_CONTROLS.admits(&actor) {
         return Err(route_guard::wrong_role());
     }

@@ -3167,6 +3167,1437 @@
         "x-required-capability": "public"
       }
     },
+    "/api/changes": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "listChangeRecords",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Start UTC date of the period (inclusive, YYYY-MM-DD).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "End UTC date of the period (inclusive, YYYY-MM-DD).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "awaiting_approval",
+                "approved",
+                "implemented",
+                "implemented_without_approval",
+                "closed",
+                "rejected"
+              ]
+            }
+          },
+          {
+            "name": "changeType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "normal",
+                "emergency"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cloud-console-and-iam",
+                "idp-and-sso-policies",
+                "saas-security-configuration",
+                "dns-tls-and-email-auth",
+                "production-database-manual",
+                "endpoint-mdm-and-edr-policies"
+              ]
+            }
+          },
+          {
+            "name": "systemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "csv_import",
+                "automation_api"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period, filter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change records could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant | reviewer"
+      },
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "createChangeRecord",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChangeRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original change record for an identical replayed requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Change record created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid change record fields or requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_system: systemScopeEntryId does not belong to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
+    "/api/changes/imports": {
+      "post": {
+        "tags": [
+          "change_records::csv_import"
+        ],
+        "operationId": "commitChangeCsvImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitCsvImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent re-import (0 new rows created) or exact requestId replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvImportCommitResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "CSV imported with source and date recorded; duplicates were skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvImportCommitResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV, empty_csv, missing_required_columns or csv_has_invalid_rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CSV import failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/imports/preview": {
+      "post": {
+        "tags": [
+          "change_records::csv_import"
+        ],
+        "operationId": "previewChangeCsvImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewCsvImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Validated CSV preview classifying each row as new, duplicate or invalid without writing to the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV, empty_csv or missing_required_columns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "import_too_large: request body exceeds OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES (default 2 MiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CSV preview failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/settings": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "getChangeSettings",
+        "responses": {
+          "200": {
+            "description": "Workspace emergency post-implementation approval window setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Settings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant | reviewer"
+      },
+      "put": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "updateChangeSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChangeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace emergency post-implementation approval window setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Window must be a positive whole number of hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Settings could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/systems": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "listChangeSystemChoices",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active Program Scope entries selectable as target systems for change records, by ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeSystemsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Systems could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
+    "/api/changes/{id}": {
+      "get": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "getChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Copy nextHistoryBefore from the preceding detail response to page older history events.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Change record detail with linked evidence documents and newest page of history events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid history cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant | reviewer"
+      },
+      "put": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "updateChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChangeRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change record updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "emergency_type_permanent or invalid_state_transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
+    "/api/changes/{id}/approve": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "approveChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change approved by an independent approver (normal -> approved; implemented emergency stays emergency + implemented with both times recorded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused, role_not_allowed, or self_approval_not_allowed (requester cannot approve their own change); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Approval could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/changes/{id}/close": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "closeChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "emergency_approval_required, invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/{id}/implement": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "implementChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImplementChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Implementation recorded. A normal change implemented before approval lands in implemented_without_approval; an unapproved emergency change starts its post-implementation approval window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeImplementationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or evidence document IDs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_evidence_document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Implementation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/{id}/reject": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "rejectChangeRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change rejected with reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or missing/invalid reason (reason_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Rejection could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/changes/{id}/submit": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "operationId": "submitChangeForApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change submitted (standard -> approved; normal/emergency -> awaiting_approval)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | participant"
+      }
+    },
     "/api/check-summaries": {
       "get": {
         "tags": [],
@@ -29834,6 +31265,143 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/v1/changes": {
+      "post": {
+        "tags": [
+          "change_records::automation"
+        ],
+        "operationId": "recordAutomationChange",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Lowercase letters, digits, hyphens and underscores, at most 64. Repeating the key with the same request returns the recorded change and creates nothing",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAutomationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay of a previously recorded change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedAutomationChange"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Non-code change recorded through the API token and logged in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedAutomationChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, repeated or invalid Idempotency-Key, or invalid change payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Token routes are unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_key_reused: key was sent before with a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:record_changes"
+      }
+    },
     "/api/v1/controls/{controlId}/files": {
       "post": {
         "tags": [
@@ -34045,7 +35613,8 @@
         "enum": [
           "read_status",
           "push_results",
-          "upload_evidence"
+          "upload_evidence",
+          "record_changes"
         ]
       },
       "ApiTokenState": {
@@ -34275,6 +35844,27 @@
             }
           }
         ]
+      },
+      "ApproveChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
       },
       "ApproveVendor": {
         "allOf": [
@@ -37182,6 +38772,17 @@
           "stated_by_vendor"
         ]
       },
+      "ChangeCategory": {
+        "type": "string",
+        "enum": [
+          "cloud-console-and-iam",
+          "idp-and-sso-policies",
+          "saas-security-configuration",
+          "dns-tls-and-email-auth",
+          "production-database-manual",
+          "endpoint-mdm-and-edr-policies"
+        ]
+      },
       "ChangeDsrOwner": {
         "type": "object",
         "required": [
@@ -37201,6 +38802,130 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangeEvidenceDocument": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "title",
+          "classification",
+          "fileName",
+          "version",
+          "digest",
+          "linkedAt",
+          "linkedBy"
+        ],
+        "properties": {
+          "classification": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChangeHistoryAction": {
+        "type": "string",
+        "enum": [
+          "created",
+          "edited",
+          "submitted",
+          "approved",
+          "rejected",
+          "implemented",
+          "implemented_without_approval",
+          "closed",
+          "imported",
+          "api_recorded"
+        ]
+      },
+      "ChangeHistoryEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "actor",
+          "occurredAt",
+          "fromState",
+          "toState",
+          "note"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ChangeHistoryAction"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "fromState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeState"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toState": {
+            "$ref": "#/components/schemas/ChangeState"
+          }
+        }
+      },
+      "ChangeImplementationResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "change",
+          "evidenceDocuments"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
+          },
+          "evidenceDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEvidenceDocument"
+            }
+          }
+        }
       },
       "ChangeIncidentOwner": {
         "type": "object",
@@ -37305,6 +39030,404 @@
         },
         "additionalProperties": false
       },
+      "ChangeOutcome": {
+        "type": "string",
+        "enum": [
+          "successful",
+          "rolled_back",
+          "failed"
+        ]
+      },
+      "ChangeRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "systemScopeEntryId",
+          "systemName",
+          "systemKind",
+          "category",
+          "changeType",
+          "state",
+          "implementedWithoutApproval",
+          "requesterMemberId",
+          "requester",
+          "plannedAt",
+          "actualAt",
+          "riskImpactNote",
+          "testingNote",
+          "rollbackPlan",
+          "linkedTicketRef",
+          "checklist",
+          "source",
+          "sourceName",
+          "importedAt",
+          "externalRef",
+          "submittedAt",
+          "submittedBy",
+          "approvedAt",
+          "approvedBy",
+          "approvalNote",
+          "rejectedAt",
+          "rejectedBy",
+          "rejectionReason",
+          "implementedAt",
+          "implementedBy",
+          "outcome",
+          "implementationNotes",
+          "closedAt",
+          "closedBy",
+          "closureNote",
+          "emergencyApprovalWindowHours",
+          "emergencyApprovalDueAt",
+          "emergencyApprovalStatus",
+          "evidenceDocumentCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "actualAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approvalNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "emergencyApprovalDueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "emergencyApprovalStatus": {
+            "$ref": "#/components/schemas/EmergencyApprovalStatus"
+          },
+          "emergencyApprovalWindowHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "evidenceDocumentCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "implementationNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "implementedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "implementedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "implementedWithoutApproval": {
+            "type": "boolean"
+          },
+          "importedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeOutcome"
+              }
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rejectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rejectedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requester": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "requesterMemberId": {
+            "type": "string"
+          },
+          "riskImpactNote": {
+            "type": "string"
+          },
+          "rollbackPlan": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ChangeSource"
+          },
+          "sourceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ChangeState"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "submittedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "systemKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeSystemKind"
+              }
+            ]
+          },
+          "systemName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ChangeRecordDetailResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "change",
+          "evidenceDocuments",
+          "history",
+          "nextHistoryBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
+          },
+          "evidenceDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeEvidenceDocument"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeHistoryEvent"
+            }
+          },
+          "nextHistoryBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ChangeRecordPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "changes",
+          "total",
+          "nextAfter",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeRecord"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ChangeSettings"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ChangeRecordResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "change"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
+          }
+        }
+      },
       "ChangeRole": {
         "type": "object",
         "required": [
@@ -37338,6 +39461,135 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangeSettings": {
+        "type": "object",
+        "required": [
+          "emergencyApprovalWindowHours",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "properties": {
+          "emergencyApprovalWindowHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
+      },
+      "ChangeSettingsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ChangeSettings"
+          }
+        }
+      },
+      "ChangeSource": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "csv_import",
+          "automation_api"
+        ]
+      },
+      "ChangeState": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "awaiting_approval",
+          "approved",
+          "implemented",
+          "implemented_without_approval",
+          "closed",
+          "rejected"
+        ]
+      },
+      "ChangeSystemChoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChangeSystemKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangeSystemKind": {
+        "type": "string",
+        "enum": [
+          "system",
+          "entity",
+          "environment"
+        ]
+      },
+      "ChangeSystemsPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "systems",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeSystemChoice"
+            }
+          }
+        }
+      },
+      "ChangeType": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "normal",
+          "emergency"
+        ]
       },
       "ChannelHealth": {
         "type": "object",
@@ -38128,6 +40380,27 @@
           "restricted"
         ]
       },
+      "CloseChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
       "CloseIncident": {
         "type": "object",
         "required": [
@@ -38274,6 +40547,29 @@
             ]
           }
         }
+      },
+      "CommitCsvImportRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "sourceName",
+          "csvText"
+        ],
+        "properties": {
+          "csvText": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "sourceName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CompensatingControl": {
         "type": "object",
@@ -40723,6 +43019,86 @@
           }
         ]
       },
+      "CreateChangeRecord": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "title",
+          "category",
+          "changeType"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "riskImpactNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rollbackPlan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submit": {
+            "type": "boolean",
+            "description": "When true, submit the change immediately after creating it."
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateConflict": {
         "type": "object",
         "description": "Body of a 409 from engagement creation or a change of its assurance.",
@@ -41387,6 +43763,186 @@
           "respond",
           "recover"
         ]
+      },
+      "CsvImportCommitResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "importId",
+          "sourceName",
+          "importedAt",
+          "totalRows",
+          "createdCount",
+          "duplicateCount",
+          "createdChangeIds"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "createdChangeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "importId": {
+            "type": "string"
+          },
+          "importedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CsvImportPreviewResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "sourceName",
+          "summary",
+          "rows"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsvPreviewRow"
+            }
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/CsvPreviewSummary"
+          }
+        }
+      },
+      "CsvPreviewRow": {
+        "type": "object",
+        "required": [
+          "rowNumber",
+          "status",
+          "title",
+          "category",
+          "changeType",
+          "externalRef",
+          "systemName",
+          "existingChangeId",
+          "error"
+        ],
+        "properties": {
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeCategory"
+              }
+            ]
+          },
+          "changeType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeType"
+              }
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "existingChangeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rowNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CsvPreviewRowStatus"
+          },
+          "systemName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CsvPreviewRowStatus": {
+        "type": "string",
+        "enum": [
+          "new",
+          "duplicate",
+          "invalid"
+        ]
+      },
+      "CsvPreviewSummary": {
+        "type": "object",
+        "required": [
+          "totalRows",
+          "newCount",
+          "duplicateCount",
+          "invalidCount"
+        ],
+        "properties": {
+          "duplicateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invalidCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "CustomCatalogEntry": {
         "type": "object",
@@ -44028,6 +46584,18 @@
             ]
           }
         }
+      },
+      "EmergencyApprovalStatus": {
+        "type": "string",
+        "enum": [
+          "not_applicable",
+          "pending",
+          "overdue",
+          "approved",
+          "approved_on_time",
+          "approved_late",
+          "rejected"
+        ]
       },
       "EngagementActor": {
         "type": "object",
@@ -49678,6 +52246,42 @@
             "items": {
               "$ref": "#/components/schemas/HrPerson"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImplementChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "actualAt",
+          "outcome"
+        ],
+        "properties": {
+          "actualAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceDocumentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ChangeOutcome"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           }
         },
         "additionalProperties": false
@@ -56167,6 +58771,22 @@
           "contributor"
         ]
       },
+      "PreviewCsvImportRequest": {
+        "type": "object",
+        "required": [
+          "sourceName",
+          "csvText"
+        ],
+        "properties": {
+          "csvText": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PreviewRequirement": {
         "type": "object",
         "required": [
@@ -57365,6 +59985,109 @@
           }
         }
       },
+      "RecordAutomationChange": {
+        "type": "object",
+        "required": [
+          "title",
+          "category",
+          "changeType"
+        ],
+        "properties": {
+          "actualAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "externalRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "implementationNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChangeOutcome",
+                "description": "When supplied, records the change as already implemented with this outcome. A normal\nchange reported without prior approval lands in implemented_without_approval."
+              }
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "riskImpactNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rollbackPlan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submit": {
+            "type": "boolean",
+            "description": "When true (and no outcome is supplied), submits the change immediately."
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordControlReview": {
         "allOf": [
           {
@@ -57758,6 +60481,17 @@
           },
           "recordedByMemberId": {
             "type": "string"
+          }
+        }
+      },
+      "RecordedAutomationChange": {
+        "type": "object",
+        "required": [
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/ChangeRecord"
           }
         }
       },
@@ -58156,6 +60890,25 @@
           "stale",
           "never_provided"
         ]
+      },
+      "RejectChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
       },
       "RemediationHistoryEntry": {
         "type": "object",
@@ -63451,6 +66204,21 @@
           }
         ]
       },
+      "SubmitChangeRequest": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
       "SubmitEvidenceRequest": {
         "type": "object",
         "required": [
@@ -65189,6 +67957,88 @@
             "description": "The pack requirement whose identifier matches the citation, if any."
           }
         }
+      },
+      "UpdateChangeRecord": {
+        "type": "object",
+        "required": [
+          "title",
+          "category",
+          "changeType"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ChangeCategory"
+          },
+          "changeType": {
+            "$ref": "#/components/schemas/ChangeType"
+          },
+          "checklist": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "linkedTicketRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plannedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "riskImpactNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rollbackPlan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "systemScopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "testingNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateChangeSettings": {
+        "type": "object",
+        "required": [
+          "emergencyApprovalWindowHours"
+        ],
+        "properties": {
+          "emergencyApprovalWindowHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateDataSubjectRequest": {
         "type": "object",

@@ -1,0 +1,144 @@
+import type {
+  ChangeCategory,
+  ChangeHistoryAction,
+  ChangeOutcome,
+  ChangeSource,
+  ChangeState,
+  ChangeSystemKind,
+  ChangeType,
+  EmergencyApprovalStatus,
+} from "./types";
+
+/** Single sentence (<= 90 chars) for the Changes view header per DESIGN.md 4.7. */
+export const CHANGES_VIEW_DESCRIPTION =
+  "Changes made outside a code host, with their approvals, rollback plans and outcomes.";
+
+export const EMERGENCY_WINDOW_MIN_HOURS = 1;
+
+/** Field length limits mirroring main's `control_register::TITLE_MAX` and `TEXT_MAX`. */
+export const CHANGE_TITLE_MAX = 160;
+export const CHANGE_TEXT_MAX = 2000;
+export const CHANGE_TICKET_MAX = CHANGE_TITLE_MAX;
+export const CHANGE_SOURCE_NAME_MAX = CHANGE_TITLE_MAX;
+
+export const CHANGE_TYPES: readonly ChangeType[] = ["standard", "normal", "emergency"];
+
+export const CHANGE_TYPE_LABELS: Record<ChangeType, string> = {
+  standard: "Standard",
+  normal: "Normal",
+  emergency: "Emergency",
+};
+
+export const CHANGE_TYPE_DESCRIPTIONS: Record<ChangeType, string> = {
+  standard: "Standard (Pre-Approved Low-Risk)",
+  normal: "Normal (Requires Independent Pre-Approval)",
+  emergency: "Emergency (Break-Glass / Active Incident)",
+};
+
+export const CHANGE_CATEGORIES: readonly ChangeCategory[] = [
+  "cloud-console-and-iam",
+  "idp-and-sso-policies",
+  "saas-security-configuration",
+  "dns-tls-and-email-auth",
+  "production-database-manual",
+  "endpoint-mdm-and-edr-policies",
+];
+
+/** Exact category titles from the 5 Dec non-code change management playbook. */
+export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
+  "cloud-console-and-iam": "Cloud console, IAM, KMS, and network/firewall edits",
+  "idp-and-sso-policies": "Identity provider, SSO, MFA, and session policy changes",
+  "saas-security-configuration": "Core SaaS security and data-sharing settings",
+  "dns-tls-and-email-auth": "DNS, TLS, and email domain authentication records",
+  "production-database-manual": "Manual production database schema or data updates",
+  "endpoint-mdm-and-edr-policies": "MDM, EDR, and endpoint security policy changes",
+};
+
+/** Concise column labels for dense register tables so rows stay scannable. */
+export const CHANGE_CATEGORY_SHORT_LABELS: Record<ChangeCategory, string> = {
+  "cloud-console-and-iam": "Cloud console & IAM",
+  "idp-and-sso-policies": "Identity provider & SSO",
+  "saas-security-configuration": "SaaS security settings",
+  "dns-tls-and-email-auth": "DNS, TLS & email auth",
+  "production-database-manual": "Database & backup",
+  "endpoint-mdm-and-edr-policies": "Endpoint & MDM",
+};
+
+export const CHANGE_STATES: readonly ChangeState[] = [
+  "draft",
+  "awaiting_approval",
+  "approved",
+  "implemented",
+  "implemented_without_approval",
+  "closed",
+  "rejected",
+];
+
+export const CHANGE_STATE_LABELS: Record<ChangeState, string> = {
+  draft: "Draft",
+  awaiting_approval: "Awaiting approval",
+  approved: "Approved",
+  implemented: "Implemented",
+  implemented_without_approval: "Implemented without approval",
+  closed: "Closed",
+  rejected: "Rejected",
+};
+
+export const CHANGE_OUTCOMES: readonly ChangeOutcome[] = ["successful", "rolled_back", "failed"];
+
+export const CHANGE_OUTCOME_LABELS: Record<ChangeOutcome, string> = {
+  successful: "Successful",
+  rolled_back: "Rolled back",
+  failed: "Failed",
+};
+
+export const CHANGE_SOURCES: readonly ChangeSource[] = ["manual", "csv_import", "automation_api"];
+
+export const CHANGE_SOURCE_LABELS: Record<ChangeSource, string> = {
+  manual: "Manual",
+  csv_import: "CSV import",
+  automation_api: "Automation API",
+};
+
+export const EMERGENCY_APPROVAL_STATUS_LABELS: Record<EmergencyApprovalStatus, string> = {
+  not_applicable: "Not applicable",
+  pending: "Waiting for review",
+  overdue: "Post-hoc approval overdue",
+  approved: "Approved",
+  approved_on_time: "Approved within window",
+  approved_late: "Approved after window",
+  rejected: "Post-hoc review rejected",
+};
+
+export const CHANGE_HISTORY_ACTION_LABELS: Record<ChangeHistoryAction, string> = {
+  created: "Created change record",
+  edited: "Updated change details",
+  submitted: "Submitted for approval",
+  approved: "Approved change",
+  rejected: "Rejected change",
+  implemented: "Recorded implementation",
+  implemented_without_approval: "Implemented without approval",
+  closed: "Closed change",
+  imported: "Imported from CSV",
+  api_recorded: "Recorded via automation API",
+};
+
+export const CHANGE_SYSTEM_KIND_LABELS: Record<ChangeSystemKind, string> = {
+  system: "System",
+  entity: "Organizational entity",
+  environment: "Environment",
+};
+
+/** Exact 6-step approval and rollback checklist from the 5 Dec research preset. */
+export const CHANGE_CHECKLIST_STEPS: readonly string[] = [
+  "1. Record change title, category, target system(s) from Program Scope, business reason, and change type (Standard, Normal, or Emergency).",
+  "2. Document security and privacy impact analysis (does this touch authentication, encryption, network boundaries, logging, or personal data? Trigger risk reassessment or DPIA screening if significant per CC3.4 / A.5.8).",
+  "3. Document pre-change test/validation results (or why non-prod testing is infeasible) and an explicit step-by-step rollback plan.",
+  "4. Capture pre-change state (screenshot, config export, or audit trail baseline) and obtain independent approval from someone other than the requester/executor (before execution for Normal; within operator SLA post-hoc for Emergency).",
+  "5. Execute within approved maintenance window, run post-change verification (including relevant Open Compliance connector checks), capture after-state proof, and backfill IaC if console drift occurred.",
+  "6. Close the change record cleanly so the full period population is ready for auditor sampling.",
+];
+
+export function emptyChecklist(): boolean[] {
+  return CHANGE_CHECKLIST_STEPS.map(() => false);
+}
