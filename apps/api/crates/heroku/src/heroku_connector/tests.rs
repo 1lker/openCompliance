@@ -2815,20 +2815,39 @@ fn rule_10_current_month_enterprise_account_and_extreme_dates_never_panic() {
         .unwrap()
         .and_utc();
 
+    let (prev_year, prev_month) = if now.month() == 1 {
+        (now.year() - 1, 12)
+    } else {
+        (now.year(), now.month() - 1)
+    };
+
     // Enterprise Account created in the current calendar month (1st of month, today, or future
     // clock skew) with minArchiveMonths >= 1 must return InsufficientEvidence (`newer-account-*`)
-    // without panicking in BTreeSet::range.
-    for (created_at, min_months, with_current_archive) in [
-        (month_start, 3, false),
-        (month_start, 1, true),
-        (now, 3, false),
-        (now + ChronoDuration::days(30), 6, true),
+    // without panicking in BTreeSet::range — including when `valid_months` is non-empty (contains
+    // a prior-month archive inside `[start_idx, end_idx]`) while `eff_start > end_idx`.
+    for (created_at, min_months, with_current_archive, with_prior_archive) in [
+        (month_start, 3, false, false),
+        (month_start, 1, true, true),
+        (now, 3, false, true),
+        (now + ChronoDuration::days(30), 6, true, true),
     ] {
         let mut inputs = northwind_passing_inputs(now);
         inputs.parameters.min_archive_months = Some(min_months);
         inputs.enterprise_accounts[0].created_at = Some(created_at);
-        let archives = if with_current_archive {
-            vec![AuditArchive {
+        let mut archives = Vec::new();
+        if with_prior_archive {
+            archives.push(AuditArchive {
+                id: format!("{prev_year:04}-{prev_month:02}"),
+                year: prev_year,
+                month: prev_month,
+                created_at: Some(month_start),
+                checksum: Some("sha256-prior-month".to_owned()),
+                size: Some(1024),
+                has_url: true,
+            });
+        }
+        if with_current_archive {
+            archives.push(AuditArchive {
                 id: format!("{:04}-{:02}", now.year(), now.month()),
                 year: now.year(),
                 month: now.month(),
@@ -2836,10 +2855,8 @@ fn rule_10_current_month_enterprise_account_and_extreme_dates_never_panic() {
                 checksum: Some("sha256-current-month".to_owned()),
                 size: Some(1024),
                 has_url: true,
-            }]
-        } else {
-            Vec::new()
-        };
+            });
+        }
         inputs
             .enterprise_archives
             .insert("ent-nw-1".to_owned(), archives);

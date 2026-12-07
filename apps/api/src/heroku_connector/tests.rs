@@ -904,8 +904,15 @@ async fn heroku_current_month_enterprise_account_succeeds_in_manual_and_schedule
         .unwrap()
         .and_utc();
 
-    // Override Enterprise Account `created_at` to the current calendar month with only the current
-    // month's archive available (a new account has zero prior full calendar months).
+    let (prev_year, prev_month) = if now.month() == 1 {
+        (now.year() - 1, 12)
+    } else {
+        (now.year(), now.month() - 1)
+    };
+
+    // Override Enterprise Account `created_at` to the current calendar month while returning both
+    // a prior-month archive (making `valid_months` non-empty inside `[start_idx, end_idx]`) and
+    // the current-month archive so `eff_start > end_idx` exercises the `BTreeSet::range` guard.
     let current_month_ent = json!({
         "id": "ent-nw-1",
         "name": "northwind-enterprise",
@@ -924,14 +931,24 @@ async fn heroku_current_month_enterprise_account_succeeds_in_manual_and_schedule
     );
     fake.set(
         "/enterprise-accounts/ent-nw-1/archives",
-        vec![Page::ok(json!([{
-            "year": now.year(),
-            "month": format!("{:02}", now.month()),
-            "created_at": now.to_rfc3339(),
-            "checksum": "sha256-current-month",
-            "size": 4096,
-            "url": "https://s3.amazonaws.com/ephemeral-signed-archive"
-        }]))],
+        vec![Page::ok(json!([
+            {
+                "year": prev_year,
+                "month": format!("{prev_month:02}"),
+                "created_at": month_start.to_rfc3339(),
+                "checksum": "sha256-prior-month",
+                "size": 4096,
+                "url": "https://s3.amazonaws.com/ephemeral-signed-archive-prior"
+            },
+            {
+                "year": now.year(),
+                "month": format!("{:02}", now.month()),
+                "created_at": now.to_rfc3339(),
+                "checksum": "sha256-current-month",
+                "size": 4096,
+                "url": "https://s3.amazonaws.com/ephemeral-signed-archive"
+            }
+        ]))],
     );
 
     let dir = tempfile::tempdir().unwrap();
