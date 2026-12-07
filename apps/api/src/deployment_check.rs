@@ -640,7 +640,8 @@ mod tests {
         let valid_crlf = dir.path().join("valid-crlf-token");
         fs::write(&valid_crlf, "  valid-token-value\r\n").unwrap();
 
-        let parsers: [(&str, fn(&str) -> bool); 4] = [
+        type TokenParser = fn(&str) -> bool;
+        let parsers: [(&str, TokenParser); 4] = [
             ("supabase", |raw| {
                 crate::supabase::client::Token::new(raw).is_some()
             }),
