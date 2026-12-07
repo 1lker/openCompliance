@@ -2329,6 +2329,213 @@ async fn a_public_ami_or_unblocked_ami_sharing_fails() {
     );
 }
 
+/// EC2 DescribeVolumes, DescribeSnapshots and DescribeImages listings are read across every
+/// NextToken, even across an empty page; a finding on a later page fails the test, and a page
+/// that fails or repeats a token leaves a coverage gap.
+#[tokio::test]
+async fn ec2_volume_snapshot_and_ami_listings_are_read_to_their_last_page() {
+    // Volumes: 3 pages with an empty middle page pass when all attached volumes are encrypted,
+    // fail when an unencrypted attached volume appears on the last page, and report a gap when
+    // a later page is rate limited or repeats its token.
+    let mut fake = healthy();
+    fake.volumes.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: vec![volume("vol-0page1000000000001", true, Some(true))],
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-3".to_owned())),
+        page(vec![volume("vol-0page3000000000003", true, Some(true))]),
+    );
+    assert_eq!(
+        outcome(&fake, rules::VOLUMES_ENCRYPTED).await,
+        Outcome::Passed
+    );
+
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-3".to_owned())),
+        page(vec![volume("vol-0page3000000000003", true, Some(false))]),
+    );
+    let evaluation = evaluated(&fake, rules::VOLUMES_ENCRYPTED).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    assert!(region_fact(&evaluation, US).contains("vol-0page3000000000003"));
+
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::VOLUMES_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    fake.volumes.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&fake, rules::VOLUMES_ENCRYPTED).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+
+    // Public snapshots: 3 pages with an empty first page pass when every page is empty, collect
+    // findings from both later pages, and report a gap when a later page fails or repeats a token.
+    let mut fake = healthy();
+    fake.snapshots.insert(
+        (US.to_owned(), None),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.snapshots
+        .insert((US.to_owned(), Some("page-3".to_owned())), page(Vec::new()));
+    assert_eq!(
+        outcome(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        Outcome::Passed
+    );
+
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: vec!["snap-0page200000000002".to_owned()],
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-3".to_owned())),
+        page(vec!["snap-0page300000000003".to_owned()]),
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_SNAPSHOTS).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let us = region_fact(&evaluation, US);
+    assert!(us.contains("snap-0page200000000002"), "{us}");
+    assert!(us.contains("snap-0page300000000003"), "{us}");
+
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    fake.snapshots.insert(
+        (US.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_SNAPSHOTS).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+
+    // Public AMIs: 3 pages with an empty first page pass when every page is empty, collect
+    // findings from both later pages, and report a gap when a later page fails or repeats a token.
+    let mut fake = healthy();
+    fake.images.insert(
+        (EU.to_owned(), None),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.images
+        .insert((EU.to_owned(), Some("page-3".to_owned())), page(Vec::new()));
+    assert_eq!(outcome(&fake, rules::PUBLIC_IMAGES).await, Outcome::Passed);
+
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: vec!["ami-0page2000000000002".to_owned()],
+            next: Some("page-3".to_owned()),
+        }),
+    );
+    fake.images.insert(
+        (EU.to_owned(), Some("page-3".to_owned())),
+        page(vec!["ami-0page3000000000003".to_owned()]),
+    );
+    let evaluation = evaluated(&fake, rules::PUBLIC_IMAGES).await;
+    assert_eq!(evaluation.outcome, Outcome::Failed);
+    let eu = region_fact(&evaluation, EU);
+    assert!(eu.contains("ami-0page2000000000002"), "{eu}");
+    assert!(eu.contains("ami-0page3000000000003"), "{eu}");
+
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Err(CallError::Throttled),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_IMAGES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::RateLimit]
+        )
+    );
+
+    fake.images.insert(
+        (EU.to_owned(), Some("page-2".to_owned())),
+        Ok(Page {
+            items: Vec::new(),
+            next: Some("page-2".to_owned()),
+        }),
+    );
+    assert_eq!(
+        settled(&fake, rules::PUBLIC_IMAGES).await,
+        (
+            Outcome::InsufficientEvidence,
+            CoverageState::Partial,
+            vec![CoverageReason::SourceUnavailable]
+        )
+    );
+}
+
 /// A Region where one read finds a failure and another read fails reports both: the test
 /// fails, and the Region is still a coverage gap with the reason of each call that failed.
 #[tokio::test]

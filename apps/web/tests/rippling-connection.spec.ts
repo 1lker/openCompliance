@@ -160,6 +160,12 @@ function defaultCatalog(access: WorkspaceAccess = operator): TestCatalog {
         "google_workspace",
         { result: "failed", checkId: "check-google-leavers", checkedAt: "2026-12-05T08:00:00Z" },
       ),
+      catalogEntry(
+        "slack.leavers-deactivated",
+        "Slack accounts of people who left are deactivated",
+        "slack",
+        { result: "passed", checkId: "check-slack-leavers", checkedAt: "2026-12-05T08:30:00Z" },
+      ),
     ],
     unknown: [],
   };
@@ -242,6 +248,13 @@ test("Tests table lists every test that runs on or reads Rippling and links each
     .toHaveAttribute("href", "/tests?rule=google-workspace.leavers-suspended");
   await expect(googleLeavers).toContainText("Failed");
   await expect(googleLeavers.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-google-leavers/);
+
+  const slackLeavers = testRow(page, "Slack accounts of people who left are deactivated");
+  await expect(slackLeavers.getByRole("link", { name: "Slack accounts of people who left are deactivated" }))
+    .toHaveAttribute("href", "/tests?rule=slack.leavers-deactivated");
+  await expect(slackLeavers).toContainText("Reads Rippling's people roster");
+  await expect(slackLeavers).toContainText("Passed");
+  await expect(slackLeavers.getByRole("link", { name: "Open check" })).toHaveAttribute("href", /check-slack-leavers/);
 
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
@@ -566,6 +579,7 @@ test("Run now posts the signed-in member and shows the run in progress", async (
         catalogEntry("rippling.device-disk-encryption", "Disk encryption of computers managed through Rippling", "rippling"),
         catalogEntry("rippling.leavers-have-end-date", "People who left have an end date recorded", "rippling"),
         catalogEntry("google-workspace.leavers-suspended", "Accounts of people who left are suspended", "google_workspace"),
+        catalogEntry("slack.leavers-deactivated", "Slack accounts of people who left are deactivated", "slack"),
       ],
       unknown: [],
     } satisfies TestCatalog,
@@ -583,10 +597,13 @@ test("Run now posts the signed-in member and shows the run in progress", async (
   await expect(testRow(page, "Disk encryption of computers managed through Rippling")).toContainText("Not run");
   await expect(testRow(page, "People who left have an end date recorded")).toContainText("Not run");
   await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Not run");
+  await expect(testRow(page, "Slack accounts of people who left are deactivated")).toContainText("Not run");
   await expect(page.getByRole("region", { name: "People roster" })).toContainText("Run now");
   await expect(page.getByRole("button", { name: "Run again" })).toHaveCount(0);
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByRole("region", { name: "Tests" }).getByText("Run in progress").first()).toBeVisible();
+  await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Run in progress");
+  await expect(testRow(page, "Slack accounts of people who left are deactivated")).not.toContainText("Run in progress");
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   expect(posts).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
 });
@@ -753,12 +770,14 @@ test("surfaces test-catalog load and refresh failures in the page notice without
   // While the tests catalog is still loading, leaver tests must never appear as Not run.
   await expect(testRow(page, "People who left have an end date recorded")).not.toContainText("Not run");
   await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Not run");
+  await expect(testRow(page, "Slack accounts of people who left are deactivated")).not.toContainText("Not run");
 
   releaseFirstRead!();
   const loadNotice = page.getByRole("main").getByRole("alert").filter({ hasText: /tests catalog/i });
   await expect(loadNotice).toBeVisible();
   await expect(testRow(page, "People who left have an end date recorded")).not.toContainText("Not run");
   await expect(testRow(page, "Accounts of people who left are suspended")).not.toContainText("Not run");
+  await expect(testRow(page, "Slack accounts of people who left are deactivated")).not.toContainText("Not run");
 
   failCatalog = false;
   await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
@@ -766,6 +785,7 @@ test("surfaces test-catalog load and refresh failures in the page notice without
   await expect(loadNotice).toHaveCount(0);
   await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
   await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
+  await expect(testRow(page, "Slack accounts of people who left are deactivated")).toContainText("Passed");
 
   // A later refresh failure keeps the loaded catalog results and offers Retry in a warning notice.
   failCatalog = true;
@@ -775,6 +795,7 @@ test("surfaces test-catalog load and refresh failures in the page notice without
   await expect(refreshNotice).toBeVisible();
   await expect(testRow(page, "People who left have an end date recorded")).toContainText("Passed");
   await expect(testRow(page, "Accounts of people who left are suspended")).toContainText("Failed");
+  await expect(testRow(page, "Slack accounts of people who left are deactivated")).toContainText("Passed");
 
   failCatalog = false;
   await page.getByRole("main").getByRole("button", { name: "Retry", exact: true }).click();
@@ -844,6 +865,12 @@ test("compares run and catalog timestamps numerically when choosing the latest r
           "Accounts of people who left are suspended",
           "google_workspace",
           { result: "passed", checkId: "check-google-leavers", checkedAt: "2026-12-05T08:00:00Z" },
+        ),
+        catalogEntry(
+          "slack.leavers-deactivated",
+          "Slack accounts of people who left are deactivated",
+          "slack",
+          { result: "passed", checkId: "check-slack-leavers", checkedAt: "2026-12-05T08:30:00Z" },
         ),
       ],
       unknown: [],
