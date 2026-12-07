@@ -18,10 +18,10 @@ use super::{
     routes::{READ_ONLY_WARNING, configure_schedule, read, run_now},
     rules::{
         ACCOUNT_AUDIT_LOG_ACTIVE, ALL, APPROVED_OWNER_EMAILS, DATABASE_BACKUPS_CURRENT,
-        ENV_SENSITIVE_VARS_MARKED_SECRET, LEAVER_GRACE_DAYS, LEAVERS_REMOVED, MAX_SILENT_DAYS,
-        MIN_CERT_DAYS_REMAINING, OWNER_COUNT, OWNER_COUNT_RANGE, OWNER_ROSTER_APPROVED,
-        PERM_AUDIT_READ, PERM_ENV_READ, PERM_MEMBERS_READ, Receipt, SITE_HTTPS_ENFORCED,
-        SITE_TLS_CERTIFICATE_VALID,
+        ENV_PRODUCTION_SECRETS_ISOLATED, ENV_SENSITIVE_VARS_MARKED_SECRET, LEAVER_GRACE_DAYS,
+        LEAVERS_REMOVED, MAX_SILENT_DAYS, MIN_CERT_DAYS_REMAINING, OWNER_COUNT, OWNER_COUNT_RANGE,
+        OWNER_ROSTER_APPROVED, PERM_AUDIT_READ, PERM_ENV_READ, PERM_MEMBERS_READ, Receipt,
+        SECRETS_SCANNING_NOT_DISABLED, SITE_HTTPS_ENFORCED, SITE_TLS_CERTIFICATE_VALID,
     },
     test_support::{
         ACCOUNT_ID, ACCOUNT_SLUG, FakeNetlify, LEGACY_SECRET_CANARY, Page, SECRET_CANARY,
@@ -385,6 +385,8 @@ async fn operator_runs_netlify_checks_replays_offline_and_leaks_no_token_or_env_
     for check in checks {
         assert_eq!(check["outcome"], "passed", "{check}");
         assert_eq!(check["coverage"], "complete", "{check}");
+        // 316-38: NetlifyCheckSummary matches the 6-field sibling contract (no `ruleVersion`).
+        assert!(check.get("ruleVersion").is_none(), "{check}");
         let check_id = check["checkId"].as_str().unwrap();
         let text = export_and_verify(&state, &operator, &workspace, check_id, "passed").await;
         exported_texts.push(text);
@@ -600,12 +602,51 @@ async fn fail_plan_gated_missing_permission_and_token_refused_are_classified_acc
         "passed"
     );
 
-    // Run 5: Revoked token -> HTTP 401 -> failure = token_refused, health = revoked.
+    // Run 5: Non-Owner HTTP 200 silent omission of shared env vars -> degraded health,
+    // PERM_ENV_READ granted=false, and all three env rules insufficient_evidence (missing_permission).
+    let dev_200 = FakeNetlify::start().await;
+    dev_200.set_developer_200_omitted_shared_env();
+    let dev_200_cfg = Some(Config::fixture(
+        &workspace,
+        ACCOUNT_SLUG,
+        dev_200.origin.clone(),
+        file.clone(),
+    ));
+    started(&state, &dev_200_cfg, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 5).await;
+    let (_, conn) = shown(&state, &dev_200_cfg, &operator).await.unwrap();
+    assert_eq!(conn["health"], "degraded");
+    assert_eq!(conn["latestRun"]["complete"], false);
+    let env_perm = conn["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["permission"] == PERM_ENV_READ)
+        .unwrap();
+    assert_eq!(env_perm["granted"], false);
+    let checks = conn["latestRun"]["checks"].as_array().unwrap();
+    for rule_id in [
+        ENV_SENSITIVE_VARS_MARKED_SECRET.id,
+        ENV_PRODUCTION_SECRETS_ISOLATED.id,
+        SECRETS_SCANNING_NOT_DISABLED.id,
+    ] {
+        let check = checks.iter().find(|c| c["ruleId"] == rule_id).unwrap();
+        assert_eq!(check["outcome"], "insufficient_evidence", "{rule_id}");
+        assert_eq!(
+            check["coverageReasons"],
+            json!(["missing_permission"]),
+            "{rule_id}"
+        );
+    }
+
+    // Run 6: Revoked token -> HTTP 401 -> failure = token_refused, health = revoked.
     dev.revoke();
     started(&state, &dev_cfg, &operator, &workspace, "priya")
         .await
         .unwrap();
-    recorded_run(&pool, &workspace, 5).await;
+    recorded_run(&pool, &workspace, 6).await;
     let (_, conn) = shown(&state, &dev_cfg, &operator).await.unwrap();
     assert_eq!(conn["latestRun"]["failure"], "token_refused");
     assert_eq!(conn["latestRun"]["complete"], false);

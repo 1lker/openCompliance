@@ -98,8 +98,8 @@ pub fn token_file() -> (tempfile::TempDir, PathBuf) {
     (directory, path)
 }
 
-/// Full operator settings for all seven parameterized rules under which the default Pro fixture
-/// passes every rule.
+/// Full operator settings for all parameterized rules under which the default Pro fixture
+/// passes every rule (`non_secret_key_allowlist` starts unset/empty).
 pub fn full_settings() -> BTreeMap<String, Settings> {
     let mut map = BTreeMap::new();
     map.insert(
@@ -185,14 +185,23 @@ pub fn sample_hr_roster() -> Recorded {
     }
 }
 
+pub fn user_json(id: &str, full_name: &str, email: &str) -> Value {
+    json!({
+        "id": id,
+        "full_name": full_name,
+        "email": email
+    })
+}
+
 pub fn account_json(type_name: &str, type_slug: &str, owner_ids: &[&str]) -> Value {
     json!({
         "id": ACCOUNT_ID,
         "slug": ACCOUNT_SLUG,
         "name": "Northwind Web",
+        "type": type_slug,
         "type_name": type_name,
         "type_slug": type_slug,
-        "type_id": type_slug,
+        "type_id": format!("plan-id-{type_slug}"),
         "owner_ids": owner_ids,
         "roles_allowed": ["Owner", "Developer", "Reviewer"]
     })
@@ -333,6 +342,14 @@ impl FakeNetlify {
     pub fn seed_pro_passing(&self) {
         let account = account_json("Pro", "pro", &["mem-ana", "mem-ben"]);
         self.set(
+            "/api/v1/user",
+            vec![Page::ok(user_json(
+                "mem-ana",
+                "Ana Lin",
+                "ana@northwind.example",
+            ))],
+        );
+        self.set(
             "/api/v1/accounts?page=1&per_page=100",
             vec![Page::ok(json!([account.clone()]))],
         );
@@ -443,6 +460,14 @@ impl FakeNetlify {
     /// (`/members`, `/audit`, team `/env`) while site HTTPS and TLS reads still succeed.
     pub fn set_developer_403(&self) {
         self.set(
+            "/api/v1/user",
+            vec![Page::ok(user_json(
+                "mem-dev",
+                "Dev Roy",
+                "dev@northwind.example",
+            ))],
+        );
+        self.set(
             &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
             vec![Page::status(StatusCode::FORBIDDEN)],
         );
@@ -453,6 +478,24 @@ impl FakeNetlify {
         self.set(
             &format!("/api/v1/accounts/{ACCOUNT_ID}/env?page=1&per_page=100"),
             vec![Page::status(StatusCode::FORBIDDEN)],
+        );
+    }
+
+    /// Simulates a Developer token on a Pro team where Netlify returns HTTP `200 []` on
+    /// `GET /api/v1/accounts/{account_id}/env`, silently omitting shared team env vars per
+    /// `https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/#get-environment-variables`.
+    pub fn set_developer_200_omitted_shared_env(&self) {
+        self.set(
+            "/api/v1/user",
+            vec![Page::ok(user_json(
+                "mem-dev",
+                "Dev Roy",
+                "dev@northwind.example",
+            ))],
+        );
+        self.set(
+            &format!("/api/v1/accounts/{ACCOUNT_ID}/env?page=1&per_page=100"),
+            vec![Page::ok(json!([]))],
         );
     }
 }

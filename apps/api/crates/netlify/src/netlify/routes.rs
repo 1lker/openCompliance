@@ -56,7 +56,7 @@ pub const PERMISSION_PURPOSES: [(&str, &str); 7] = [
     ),
     (
         rules::PERM_ENV_READ,
-        "Reads team-level and site-level environment variable metadata (keys, is_secret flags, scopes, and contexts; never arbitrary values) and SECRETS_SCAN_* flags.",
+        "Reads team-level and site-level environment variable metadata (keys, is_secret flags, scopes, and contexts; never arbitrary values) and SECRETS_SCAN_* flags; confirms Team Owner status via GET /api/v1/user so silent HTTP 200 omission of shared variables never passes.",
     ),
     (
         rules::PERM_DB_SNAPSHOTS_READ,

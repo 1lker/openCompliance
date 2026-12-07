@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 use self::{
     client::{Netlify, Token},
     rules::{
-        CertificateRead, CheckOutcome, CheckSummary, DatabaseRead, HrRosterInput, Inputs, Receipt,
+        CertificateRead, CheckSummary, DatabaseRead, HrRosterInput, Inputs, Outcome, Receipt,
         ScanOverrides, SiteEnvRead, SourceError,
     },
 };
@@ -236,6 +236,16 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
             state: HealthState::Degraded,
             reason: Some(rules::coverage_reason(error)),
         },
+        // Netlify silently omits shared team env vars on HTTP 200 for non-Owner tokens:
+        // https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/#get-environment-variables
+        None if inputs.plan_tier().supports_shared_env_vars() != Some(false)
+            && !inputs.is_confirmed_team_owner() =>
+        {
+            HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        }
         None => HealthChange {
             state: HealthState::Verified,
             reason: None,
@@ -273,6 +283,8 @@ pub async fn observe(
         settings,
         account: None,
         account_error: None,
+        current_user: None,
+        current_user_error: None,
         members: Vec::new(),
         members_error: None,
         hr_roster,
@@ -296,6 +308,7 @@ pub async fn observe(
     let failure = match token {
         None => {
             inputs.account_error = Some(SourceError::Authentication);
+            inputs.current_user_error = Some(SourceError::Authentication);
             inputs.members_error = Some(SourceError::Authentication);
             inputs.audit_error = Some(SourceError::Authentication);
             inputs.sites_error = Some(SourceError::Authentication);
@@ -324,6 +337,7 @@ async fn collect_with_token(
     let accounts = config.netlify.accounts(token, deadline).await;
     if accounts.error == Some(SourceError::Authentication) && accounts.items.is_empty() {
         inputs.account_error = Some(SourceError::Authentication);
+        inputs.current_user_error = Some(SourceError::Authentication);
         inputs.members_error = Some(SourceError::Authentication);
         inputs.audit_error = Some(SourceError::Authentication);
         inputs.sites_error = Some(SourceError::Authentication);
@@ -395,6 +409,15 @@ async fn collect_with_token(
     inputs.sites_error = sites.error;
 
     if plan.supports_shared_env_vars() != Some(false) {
+        // Netlify's `GET /api/v1/accounts/{account_id}/env` silently omits shared team env vars
+        // with HTTP 200 unless called by a Team Owner:
+        // https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/#get-environment-variables
+        // Query `GET /api/v1/user` (`getCurrentUser` in https://open-api.netlify.com/swagger.json)
+        // so the env rules can verify Team Owner status.
+        match config.netlify.current_user(token, deadline).await {
+            Ok(user) => inputs.current_user = Some(user),
+            Err(error) => inputs.current_user_error = Some(error),
+        }
         let team_env = config
             .netlify
             .env_vars(&account_id, None, token, deadline)
@@ -519,10 +542,9 @@ pub async fn store_run(
         }
         summaries.push(CheckSummary {
             rule_id: collection.rule.id.to_owned(),
-            rule_version: collection.rule.version.to_owned(),
             title: collection.rule.title.to_owned(),
             check_id,
-            outcome: CheckOutcome::from_contract(result.outcome()),
+            outcome: Outcome::from_contract(result.outcome()),
             coverage: collection.coverage.state(),
             coverage_reasons: collection.coverage.reasons().to_vec(),
         });

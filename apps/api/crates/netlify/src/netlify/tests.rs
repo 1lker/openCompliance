@@ -5,9 +5,10 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use axum::http::{HeaderMap, StatusCode, header};
-use chrono::{Duration as ChronoDuration, TimeZone, Utc};
-use open_compliance_google_workspace::portable::digest;
+use chrono::{Duration as ChronoDuration, NaiveDate, TimeZone, Utc};
+use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, portable::digest};
 use serde_json::json;
+use tokio::time::Instant;
 
 use super::{
     Config, Failure,
@@ -15,12 +16,14 @@ use super::{
     observe,
     rules::{
         self, ACCOUNT_AUDIT_LOG_ACTIVE, ALL, APPROVED_OWNER_EMAILS, DATABASE_BACKUPS_CURRENT,
-        DATABASE_BACKUPS_PARAMETERS, ENV_PRODUCTION_SECRETS_ISOLATED,
+        DATABASE_BACKUPS_PARAMETERS, DatabaseRead, ENV_MARKED_SECRET_PARAMETERS,
+        ENV_PRODUCTION_ISOLATED_PARAMETERS, ENV_PRODUCTION_SECRETS_ISOLATED,
         ENV_SENSITIVE_VARS_MARKED_SECRET, EXCLUDED_SITE_IDS, JUDGES, LEAVER_GRACE_DAYS,
-        LEAVERS_REMOVED, MIN_SNAPSHOT_RETENTION_DAYS, OWNER_COUNT, OWNER_COUNT_RANGE,
-        OWNER_ROSTER_APPROVED, PARAMETERS, PERM_AUDIT_READ, PERM_ENV_READ, PERM_MEMBERS_READ,
-        PlanTier, SECRETS_SCANNING_NOT_DISABLED, SITE_HTTPS_ENFORCED, SITE_TLS_CERTIFICATE_VALID,
-        domain_covered, is_sensitive_key,
+        LEAVERS_REMOVED, MIN_SNAPSHOT_RETENTION_DAYS, NON_SECRET_KEY_ALLOWLIST, OWNER_COUNT,
+        OWNER_COUNT_RANGE, OWNER_ROSTER_APPROVED, PARAMETERS, PERM_AUDIT_READ, PERM_ENV_READ,
+        PERM_MEMBERS_READ, PERM_TLS_READ, PlanTier, SECRETS_SCANNING_NOT_DISABLED,
+        SITE_HTTPS_ENFORCED, SITE_TLS_CERTIFICATE_VALID, SourceError, domain_covered,
+        is_netlify_documented_public_prefix, is_sensitive_key,
     },
     test_support::{
         ACCOUNT_ID, ACCOUNT_SLUG, FakeNetlify, LEGACY_SECRET_CANARY, Page, SECRET_CANARY,
@@ -33,7 +36,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, Outcome, health::HealthState, portable,
     },
-    hr_roster::Recorded,
+    hr_roster::{Person, Recorded, Status},
     test_settings::{Settings, Value as SettingValue},
 };
 
@@ -823,29 +826,49 @@ fn token_debug_redacts_secret_and_helpers_parse_links_domains_plans_and_dates() 
 
     assert!(is_sensitive_key("STRIPE_API_KEY"));
     assert!(is_sensitive_key("DATABASE_URL"));
+    assert!(is_sensitive_key("VITE_MAPS_API_KEY"));
+    assert!(is_sensitive_key("PUBLIC_MAPBOX_TOKEN"));
+    assert!(is_netlify_documented_public_prefix(
+        "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY"
+    ));
+    assert!(!is_sensitive_key("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY"));
+    assert!(!is_sensitive_key("REACT_APP_MAPS_API_KEY"));
+    assert!(!is_sensitive_key("GATSBY_API_TOKEN"));
+    assert!(!is_sensitive_key("NUXT_ENV_API_KEY"));
+    assert!(!is_sensitive_key("VUE_APP_PUBLIC_TOKEN"));
     assert!(!is_sensitive_key("SECRETS_SCAN_ENABLED"));
     assert!(!is_sensitive_key("SECRETS_SCAN_SMART_DETECTION_ENABLED"));
     assert!(!is_sensitive_key("NODE_ENV"));
 
     assert_eq!(
-        PlanTier::classify(Some("Free"), Some("free"), None),
+        PlanTier::classify(Some("free"), Some("Free"), Some("free")),
         PlanTier::Free
     );
     assert_eq!(
-        PlanTier::classify(Some("Starter"), Some("starter"), None),
+        PlanTier::classify(Some("personal"), Some("Personal"), None),
+        PlanTier::Personal
+    );
+    assert_eq!(
+        PlanTier::classify(None, Some("Starter"), Some("starter")),
         PlanTier::LegacyStarter
     );
     assert_eq!(
-        PlanTier::classify(Some("Legacy Pro"), Some("legacy-pro"), None),
+        PlanTier::classify(Some("pro"), Some("Legacy Pro"), Some("legacy-pro")),
         PlanTier::LegacyPro
     );
+    assert_eq!(PlanTier::classify(Some("pro"), None, None), PlanTier::Pro);
     assert_eq!(
-        PlanTier::classify(Some("Pro"), Some("pro"), None),
-        PlanTier::Pro
+        PlanTier::classify(Some("enterprise"), None, None),
+        PlanTier::Enterprise
+    );
+    // "Nonprofit" and "Pro Trial" must NEVER classify as Pro via substring matching.
+    assert_eq!(
+        PlanTier::classify(Some("nonprofit"), Some("Nonprofit"), Some("nonprofit")),
+        PlanTier::Unknown
     );
     assert_eq!(
-        PlanTier::classify(Some("Enterprise"), Some("enterprise"), None),
-        PlanTier::Enterprise
+        PlanTier::classify(None, Some("Pro Trial"), Some("pro-trial")),
+        PlanTier::Unknown
     );
 
     let now = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
@@ -854,7 +877,943 @@ fn token_debug_redacts_secret_and_helpers_parse_links_domains_plans_and_dates() 
         rate_limit_reset(&(now.timestamp() + 30).to_string(), now),
         Some(Duration::from_secs(30))
     );
+    assert_eq!(PARAMETERS.len(), 9);
     assert_eq!(PARAMETERS.len(), JUDGES.len());
     assert_eq!(ALL.len(), 10);
     assert_eq!(rules::CATALOG.len(), 10);
+}
+
+#[tokio::test]
+async fn non_owner_http_200_omitted_shared_env_degrades_all_three_env_rules_and_permissions() {
+    let fake = FakeNetlify::start().await;
+    fake.set_developer_200_omitted_shared_env();
+    let settings = full_settings();
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+
+    assert!(collected.failure.is_none());
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        collected.receipt.replay(),
+        Some(collected.receipt.outcomes.clone())
+    );
+    let map = by_rule(&results);
+
+    // Site HTTPS and TLS checks still pass.
+    assert_eq!(map[SITE_HTTPS_ENFORCED.id].outcome(), Outcome::Passed);
+    assert_eq!(
+        map[SITE_TLS_CERTIFICATE_VALID.id].outcome(),
+        Outcome::Passed
+    );
+
+    // All three env rules degrade to InsufficientEvidence with MissingPermission naming PERM_ENV_READ.
+    for rule_id in [
+        ENV_SENSITIVE_VARS_MARKED_SECRET.id,
+        ENV_PRODUCTION_SECRETS_ISOLATED.id,
+        SECRETS_SCANNING_NOT_DISABLED.id,
+    ] {
+        let check = map[rule_id];
+        assert_eq!(check.outcome(), Outcome::InsufficientEvidence, "{rule_id}");
+        assert!(
+            check
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission),
+            "{rule_id}"
+        );
+        let text = serde_json::to_string(check.observations()).unwrap();
+        assert!(
+            text.contains(PERM_ENV_READ),
+            "{rule_id} missing {PERM_ENV_READ}: {text}"
+        );
+    }
+
+    let granted: BTreeMap<_, _> = rules::granted(&collected.receipt.inputs)
+        .into_iter()
+        .collect();
+    assert_eq!(granted[PERM_ENV_READ], Some(false));
+
+    // When GET /api/v1/user fails so Team Owner status cannot be confirmed, all three env rules
+    // also degrade to InsufficientEvidence and PERM_ENV_READ is not granted.
+    fake.set(
+        "/api/v1/user",
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
+    );
+    let unconfirmed = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    assert_eq!(unconfirmed.health.state, HealthState::Degraded);
+    let results = rules::results(WORKSPACE, &unconfirmed.receipt.inputs, unconfirmed.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    for rule_id in [
+        ENV_SENSITIVE_VARS_MARKED_SECRET.id,
+        ENV_PRODUCTION_SECRETS_ISOLATED.id,
+        SECRETS_SCANNING_NOT_DISABLED.id,
+    ] {
+        assert_eq!(
+            map[rule_id].outcome(),
+            Outcome::InsufficientEvidence,
+            "unconfirmed /user {rule_id}"
+        );
+        assert!(
+            map[rule_id]
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::MissingPermission),
+            "{rule_id}"
+        );
+    }
+    let granted: BTreeMap<_, _> = rules::granted(&unconfirmed.receipt.inputs)
+        .into_iter()
+        .collect();
+    assert_eq!(granted[PERM_ENV_READ], Some(false));
+
+    // Confirmed site-level failure still fails even when Team Owner status is unconfirmed.
+    fake.set_developer_200_omitted_shared_env();
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "STRIPE_API_KEY",
+            false,
+            &[("production", SECRET_CANARY)]
+        )]))],
+    );
+    let with_finding = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(
+        WORKSPACE,
+        &with_finding.receipt.inputs,
+        with_finding.started_at,
+    );
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(
+        map[ENV_SENSITIVE_VARS_MARKED_SECRET.id].outcome(),
+        Outcome::Failed
+    );
+    assert_eq!(
+        map[SECRETS_SCANNING_NOT_DISABLED.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+}
+
+#[tokio::test]
+async fn tls_certs_accept_issued_ready_fail_expired_any_state_and_insufficient_cases() {
+    let fake = FakeNetlify::start().await;
+    let settings = full_settings();
+
+    // Active Netlify states `"issued"` and `"ready"` pass.
+    for active_state in ["issued", "ready"] {
+        fake.set(
+            &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+            vec![Page::ok(cert_json(
+                active_state,
+                &["app.northwind.example"],
+                60,
+            ))],
+        );
+        let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+        let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+        verify_all_portable(&results);
+        assert_eq!(
+            by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id].outcome(),
+            Outcome::Passed,
+            "state {active_state} should pass"
+        );
+    }
+
+    // Expired certs MUST fail regardless of state (including non-"provisioned" states).
+    for state in ["issued", "ready", "pending"] {
+        fake.set(
+            &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+            vec![Page::ok(cert_json(state, &["app.northwind.example"], -2))],
+        );
+        let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+        let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+        verify_all_portable(&results);
+        assert_eq!(
+            by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id].outcome(),
+            Outcome::Failed,
+            "expired cert in state {state} must fail"
+        );
+    }
+
+    // Soon-expiring cert (+5d vs min_cert_days_remaining=14) in non-"provisioned" state fails.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+        vec![Page::ok(cert_json("pending", &["app.northwind.example"], 5))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id].outcome(),
+        Outcome::Failed
+    );
+
+    // Unrecognized state with healthy future expiry (+60d) -> InsufficientEvidence.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+        vec![Page::ok(cert_json(
+            "pending",
+            &["app.northwind.example"],
+            60,
+        ))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // Missing `expires_at` -> InsufficientEvidence.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+        vec![Page::ok(json!({
+            "state": "provisioned",
+            "domains": ["app.northwind.example"],
+            "expires_at": null
+        }))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // HTTP 404 missing cert -> Failed.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+        vec![Page::status(StatusCode::NOT_FOUND)],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id].outcome(),
+        Outcome::Failed
+    );
+
+    // HTTP 403 on SSL endpoint -> InsufficientEvidence naming PERM_TLS_READ.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+        vec![Page::status(StatusCode::FORBIDDEN)],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let tls = by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id];
+    assert_eq!(tls.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        tls.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+    );
+    assert!(
+        serde_json::to_string(tls.observations())
+            .unwrap()
+            .contains(PERM_TLS_READ)
+    );
+    let granted: BTreeMap<_, _> = rules::granted(&collected.receipt.inputs)
+        .into_iter()
+        .collect();
+    assert_eq!(granted[PERM_TLS_READ], Some(false));
+
+    // HTTP 500 on SSL endpoint -> InsufficientEvidence (SourceUnavailable).
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+        vec![Page::status(StatusCode::INTERNAL_SERVER_ERROR)],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let tls = by_rule(&results)[SITE_TLS_CERTIFICATE_VALID.id];
+    assert_eq!(tls.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        tls.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+}
+
+#[tokio::test]
+async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial() {
+    let fake = FakeNetlify::start().await;
+    let settings = full_settings();
+
+    // 316-8(a): Unmatched leaver + active Netlify member lacking email -> InsufficientEvidence
+    // with SourceUnavailable (never Passed).
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
+            { "id": "mem-noemail", "full_name": "Ghost User", "email": null, "role": "Developer" },
+            { "id": "mem-blank", "full_name": "Blank User", "email": "   ", "role": "Developer" }
+        ]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let leavers = by_rule(&results)[LEAVERS_REMOVED.id];
+    assert_eq!(leavers.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        leavers
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+    assert!(
+        leavers
+            .observations()
+            .iter()
+            .any(|o| o.key == "evidence-gap-emailless-members")
+    );
+
+    // 316-8(b): Confirmed matched leaver failure STILL fails even when email-less members exist.
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
+            member_json("mem-cleo", "Cleo Wu", "cleo@northwind.example", "Developer"),
+            { "id": "mem-noemail", "full_name": "Ghost User", "email": null, "role": "Developer" }
+        ]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[LEAVERS_REMOVED.id].outcome(),
+        Outcome::Failed
+    );
+
+    // 316-9(a): Single HR leaver matching multiple Netlify member entries -> Failed past grace
+    // (NOT Ambiguous).
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
+            member_json("mem-cleo-1", "Cleo Wu", "cleo@northwind.example", "Developer"),
+            member_json("mem-cleo-2", "Cleo Wu SSO", "CLEO@northwind.example", "Reviewer")
+        ]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[LEAVERS_REMOVED.id].outcome(),
+        Outcome::Failed
+    );
+
+    // 316-9(b): HR-side email collision (two HR people share one email) -> Ambiguous / InsufficientEvidence.
+    let mut collided_roster = sample_hr_roster();
+    collided_roster.roster.people.push(Person {
+        id: "wkr-cleo-active".to_owned(),
+        status: Status::Active,
+        source_status: "ACTIVE".to_owned(),
+        start_date: Some(NaiveDate::from_ymd_opt(2025, 1, 1).unwrap()),
+        end_date: None,
+        work_email: Some("cleo@northwind.example".to_owned()),
+        manager_id: None,
+        department: Some("Engineering".to_owned()),
+        title: Some("Contractor".to_owned()),
+    });
+    let collected = run_fixture(&fake, &settings, Some(collided_roster)).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[LEAVERS_REMOVED.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 316-36(a): Mid-pagination failure on `/members` after page 1 returns members -> Partial coverage.
+    let page2 = fake.link(&format!("/api/v1/{ACCOUNT_SLUG}/members?page=2&per_page=100"));
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![
+            Page::ok(json!([member_json(
+                "mem-ana",
+                "Ana Lin",
+                "ana@northwind.example",
+                "Owner"
+            )]))
+            .header("Link", &format!("<{page2}>; rel=\"next\"")),
+        ],
+    );
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=2&per_page=100"),
+        vec![Page::status(StatusCode::BAD_GATEWAY)],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let leavers = by_rule(&results)[LEAVERS_REMOVED.id];
+    assert_eq!(leavers.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(leavers.collection().coverage.state(), CoverageState::Partial);
+    assert!(
+        leavers
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::PaginationGap)
+    );
+}
+
+#[tokio::test]
+async fn env_non_secret_key_allowlist_and_documented_public_prefixes_replay_offline() {
+    let fake = FakeNetlify::start().await;
+    let base_settings = full_settings();
+
+    // (a) Netlify-documented public client prefix (`NEXT_PUBLIC_*`) passes Rules 7 & 8 even with
+    // an empty allowlist.
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+            false,
+            &[("all", "public-maps-key")]
+        )]))],
+    );
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "NEXT_PUBLIC_PUBLISHABLE_TOKEN",
+            false,
+            &[("all", "pk_live_public")]
+        )]))],
+    );
+    let collected = run_fixture(&fake, &base_settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(
+        map[ENV_SENSITIVE_VARS_MARKED_SECRET.id].outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        map[ENV_PRODUCTION_SECRETS_ISOLATED.id].outcome(),
+        Outcome::Passed
+    );
+
+    // (b) `VITE_FIREBASE_API_KEY` and `PUBLIC_MAPBOX_TOKEN` are NOT listed in Netlify's framework
+    // prefix docs, so they fail when `non_secret_key_allowlist` is empty/unset, and pass once
+    // explicitly allowlisted by the operator (with offline Judge replay).
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "PUBLIC_MAPBOX_TOKEN",
+            false,
+            &[("all", "pk.public-mapbox")]
+        )]))],
+    );
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "VITE_FIREBASE_API_KEY",
+            false,
+            &[("all", "AIzaPublicKey")]
+        )]))],
+    );
+    let collected = run_fixture(&fake, &base_settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(
+        map[ENV_SENSITIVE_VARS_MARKED_SECRET.id].outcome(),
+        Outcome::Failed
+    );
+    assert_eq!(
+        map[ENV_PRODUCTION_SECRETS_ISOLATED.id].outcome(),
+        Outcome::Failed
+    );
+
+    let mut allowlisted_settings = base_settings.clone();
+    let allowlist_value = NON_SECRET_KEY_ALLOWLIST.normalized(SettingValue::Names {
+        names: vec![
+            "VITE_FIREBASE_API_KEY".to_owned(),
+            "PUBLIC_MAPBOX_TOKEN".to_owned(),
+        ],
+    });
+    allowlisted_settings.insert(
+        ENV_SENSITIVE_VARS_MARKED_SECRET.id.to_owned(),
+        Settings::defaults(ENV_MARKED_SECRET_PARAMETERS.parameters)
+            .with(NON_SECRET_KEY_ALLOWLIST.key, allowlist_value.clone()),
+    );
+    allowlisted_settings.insert(
+        ENV_PRODUCTION_SECRETS_ISOLATED.id.to_owned(),
+        Settings::defaults(ENV_PRODUCTION_ISOLATED_PARAMETERS.parameters)
+            .with(NON_SECRET_KEY_ALLOWLIST.key, allowlist_value),
+    );
+    let collected = run_fixture(&fake, &allowlisted_settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        collected.receipt.replay(),
+        Some(collected.receipt.outcomes.clone())
+    );
+    let map = by_rule(&results);
+    assert_eq!(
+        map[ENV_SENSITIVE_VARS_MARKED_SECRET.id].outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        map[ENV_PRODUCTION_SECRETS_ISOLATED.id].outcome(),
+        Outcome::Passed
+    );
+
+    // (c) A credential-named key (`STRIPE_API_KEY`) outside the allowlist STILL fails both rules.
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([
+            env_var_json("VITE_FIREBASE_API_KEY", false, &[("all", "AIzaPublicKey")]),
+            env_var_json("STRIPE_API_KEY", false, &[("all", SECRET_CANARY)])
+        ]))],
+    );
+    let collected = run_fixture(&fake, &allowlisted_settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(
+        map[ENV_SENSITIVE_VARS_MARKED_SECRET.id].outcome(),
+        Outcome::Failed
+    );
+    assert_eq!(
+        map[ENV_PRODUCTION_SECRETS_ISOLATED.id].outcome(),
+        Outcome::Failed
+    );
+
+    // A variable explicitly marked `is_secret: true` with context `"all"` still fails Rule 8 even
+    // if its key is listed in `non_secret_key_allowlist`.
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "VITE_FIREBASE_API_KEY",
+            true,
+            &[("all", SECRET_CANARY)]
+        )]))],
+    );
+    let collected = run_fixture(&fake, &allowlisted_settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(
+        map[ENV_SENSITIVE_VARS_MARKED_SECRET.id].outcome(),
+        Outcome::Passed
+    );
+    assert_eq!(
+        map[ENV_PRODUCTION_SECRETS_ISOLATED.id].outcome(),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn nullable_wire_fields_nonprofit_plan_type_only_account_and_missing_snapshots_wrapper() {
+    let fake = FakeNetlify::start().await;
+    let settings = full_settings();
+
+    // 316-24: Explicit JSON `null` on all seven optional array/bool fields decodes cleanly without
+    // returning `SourceError::InvalidResponse`.
+    let null_account = json!({
+        "id": ACCOUNT_ID,
+        "slug": ACCOUNT_SLUG,
+        "name": "Northwind Web",
+        "type": "pro",
+        "owner_ids": null,
+        "roles_allowed": null
+    });
+    fake.set(
+        "/api/v1/accounts?page=1&per_page=100",
+        vec![Page::ok(json!([null_account.clone()]))],
+    );
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}"),
+        vec![Page::ok(null_account)],
+    );
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/sites?page=1&per_page=100"),
+        vec![Page::ok(json!([{
+            "id": SITE_APP_ID,
+            "name": "northwind-app",
+            "state": "current",
+            "custom_domain": "app.northwind.example",
+            "domain_aliases": null,
+            "ssl": true,
+            "force_ssl": true,
+            "url": "https://northwind-app.netlify.app",
+            "ssl_url": "https://northwind-app.netlify.app",
+            "managed_dns": true
+        }]))],
+    );
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/ssl"),
+        vec![Page::ok(json!({
+            "state": "provisioned",
+            "domains": null,
+            "expires_at": (Utc::now() + ChronoDuration::days(60)).to_rfc3339()
+        }))],
+    );
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?page=1&per_page=100"),
+        vec![Page::ok(json!([{
+            "key": "PUBLIC_THEME",
+            "is_secret": null,
+            "scopes": null,
+            "values": null
+        }]))],
+    );
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([]))],
+    );
+    // 316-3 list wrapper audit: `{}` missing `"snapshots"` MUST yield `InvalidResponse`.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/database/snapshots"),
+        vec![Page::ok(json!({}))],
+    );
+
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let inputs = &collected.receipt.inputs;
+    assert!(inputs.account_error.is_none());
+    assert_eq!(inputs.plan_tier(), PlanTier::Pro); // 316-25: `type`-only payload classified as Pro
+    assert!(inputs.sites_error.is_none());
+    assert!(inputs.team_env_error.is_none());
+    assert_eq!(inputs.team_env.len(), 1);
+    assert!(!inputs.team_env[0].is_secret);
+    assert!(inputs.team_env[0].scopes.is_empty());
+    assert!(matches!(
+        inputs.site_databases.get(SITE_APP_ID),
+        Some(DatabaseRead::Error {
+            error: SourceError::InvalidResponse
+        })
+    ));
+    let results = rules::results(WORKSPACE, inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(map[SITE_HTTPS_ENFORCED.id].outcome(), Outcome::Passed);
+    assert_eq!(
+        map[DATABASE_BACKUPS_CURRENT.id].outcome(),
+        Outcome::InsufficientEvidence
+    );
+
+    // 316-25: "Nonprofit" plan MUST NOT classify as Pro (stays Unknown).
+    let nonprofit = FakeNetlify::start().await;
+    nonprofit.set_plan("Nonprofit", "nonprofit", &["mem-ana", "mem-ben"]);
+    nonprofit.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "SECRETS_SCAN_SMART_DETECTION_ENABLED",
+            false,
+            &[("all", "false")]
+        )]))],
+    );
+    let collected = run_fixture(&nonprofit, &settings, Some(sample_hr_roster())).await;
+    assert_eq!(collected.receipt.inputs.plan_tier(), PlanTier::Unknown);
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let scan = by_rule(&results)[SECRETS_SCANNING_NOT_DISABLED.id];
+    assert_eq!(scan.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        scan.observations()
+            .iter()
+            .any(|o| o.key == "unknown-plan-smart-detection")
+    );
+}
+
+#[tokio::test]
+async fn rate_limit_429_exhaustion_deadline_overflow_missing_headers_and_x_ratelimit_reset() {
+    let fake = FakeNetlify::start().await;
+    let client = Netlify::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let token = Token::new(TOKEN).unwrap();
+
+    // (1) Retry exhaustion past BACKOFF_DOUBLINGS.
+    fake.set(
+        "/api/v1/accounts?page=1&per_page=100",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("Retry-After", "0")],
+    );
+    let listing = client.accounts(&token, super::deadline()).await;
+    assert_eq!(listing.error, Some(SourceError::RateLimited));
+    assert_eq!(
+        fake.hits("/api/v1/accounts?page=1&per_page=100"),
+        BACKOFF_DOUBLINGS as usize + 2
+    );
+
+    // (2) Deadline overflow: Retry-After exceeds remaining deadline -> immediate RateLimited.
+    let overflow_fake = FakeNetlify::start().await;
+    overflow_fake.set(
+        "/api/v1/accounts?page=1&per_page=100",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("Retry-After", "3600")],
+    );
+    let overflow_client = Netlify::new(overflow_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let short_deadline = Instant::now() + Duration::from_secs(5);
+    let listing = overflow_client.accounts(&token, short_deadline).await;
+    assert_eq!(listing.error, Some(SourceError::RateLimited));
+    assert_eq!(overflow_fake.hits("/api/v1/accounts?page=1&per_page=100"), 1);
+
+    // (3) Missing wait headers (neither Retry-After nor X-RateLimit-Reset) -> immediate RateLimited.
+    let no_hdr_fake = FakeNetlify::start().await;
+    no_hdr_fake.set(
+        "/api/v1/accounts?page=1&per_page=100",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS)],
+    );
+    let no_hdr_client = Netlify::new(no_hdr_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let listing = no_hdr_client.accounts(&token, super::deadline()).await;
+    assert_eq!(listing.error, Some(SourceError::RateLimited));
+    assert_eq!(no_hdr_fake.hits("/api/v1/accounts?page=1&per_page=100"), 1);
+
+    // (4) Live X-RateLimit-Reset (without Retry-After): current epoch succeeds on retry;
+    // far-future epoch overflows deadline immediately after 1 hit.
+    let reset_fake = FakeNetlify::start().await;
+    let reset_now = Utc::now().timestamp().to_string();
+    reset_fake.set(
+        "/api/v1/accounts?page=1&per_page=100",
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS).header("X-RateLimit-Reset", &reset_now),
+            Page::ok(json!([super::test_support::account_json(
+                "Pro",
+                "pro",
+                &["mem-ana", "mem-ben"]
+            )])),
+        ],
+    );
+    let reset_client = Netlify::new(reset_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let listing = reset_client.accounts(&token, super::deadline()).await;
+    assert!(listing.error.is_none());
+    assert_eq!(listing.items.len(), 1);
+    assert_eq!(reset_fake.hits("/api/v1/accounts?page=1&per_page=100"), 2);
+
+    let reset_far_fake = FakeNetlify::start().await;
+    let reset_far = (Utc::now().timestamp() + 3600).to_string();
+    reset_far_fake.set(
+        "/api/v1/accounts?page=1&per_page=100",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS).header("X-RateLimit-Reset", &reset_far)],
+    );
+    let reset_far_client = Netlify::new(reset_far_fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(Duration::from_millis(1));
+    let listing = reset_far_client
+        .accounts(&token, Instant::now() + Duration::from_secs(5))
+        .await;
+    assert_eq!(listing.error, Some(SourceError::RateLimited));
+    assert_eq!(reset_far_fake.hits("/api/v1/accounts?page=1&per_page=100"), 1);
+}
+
+#[tokio::test]
+async fn secrets_scanning_smart_detection_redacted_control_keys_and_env_dedup() {
+    let fake = FakeNetlify::start().await;
+    let settings = full_settings();
+
+    // 316-26: SECRETS_SCAN_SMART_DETECTION_ENABLED=false fails on Pro.
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([env_var_json(
+            "SECRETS_SCAN_SMART_DETECTION_ENABLED",
+            false,
+            &[("all", "false")]
+        )]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[SECRETS_SCANNING_NOT_DISABLED.id].outcome(),
+        Outcome::Failed
+    );
+
+    // 316-35(b): SECRETS_SCAN_ENABLED marked `is_secret: true` with redacted `null` value ->
+    // InsufficientEvidence (SourceUnavailable), never Passed.
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([{
+            "key": "SECRETS_SCAN_ENABLED",
+            "is_secret": true,
+            "scopes": ["builds"],
+            "values": [{ "id": "val-redacted", "context": "all", "value": null }]
+        }]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let scan = by_rule(&results)[SECRETS_SCANNING_NOT_DISABLED.id];
+    assert_eq!(scan.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        scan.collection()
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::SourceUnavailable)
+    );
+
+    // 316-35(a): Duplicate env var keys in team_env and site_env.vars deduplicate by key so
+    // observation keys stay unique and pass portable export verification.
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            {
+                "key": "TEAM_API_TOKEN",
+                "is_secret": false,
+                "scopes": ["builds"],
+                "values": [{ "id": "v1", "context": "all", "value": SECRET_CANARY }]
+            },
+            {
+                "key": "TEAM_API_TOKEN",
+                "is_secret": false,
+                "scopes": ["builds", "functions"],
+                "values": [{ "id": "v2", "context": "all", "value": SECRET_CANARY }]
+            }
+        ]))],
+    );
+    fake.set(
+        &format!("/api/v1/accounts/{ACCOUNT_ID}/env?site_id={SITE_APP_ID}&page=1&per_page=100"),
+        vec![Page::ok(json!([
+            {
+                "key": "SITE_API_TOKEN",
+                "is_secret": false,
+                "scopes": ["builds"],
+                "values": [{ "id": "v3", "context": "all", "value": SECRET_CANARY }]
+            },
+            {
+                "key": "SITE_API_TOKEN",
+                "is_secret": false,
+                "scopes": ["runtime"],
+                "values": [{ "id": "v4", "context": "all", "value": SECRET_CANARY }]
+            }
+        ]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(
+        map[ENV_SENSITIVE_VARS_MARKED_SECRET.id].outcome(),
+        Outcome::Failed
+    );
+    assert_eq!(
+        map[ENV_PRODUCTION_SECRETS_ISOLATED.id].outcome(),
+        Outcome::Failed
+    );
+}
+
+#[tokio::test]
+async fn database_backups_short_retention_zero_snapshots_and_free_zero_db_not_applicable() {
+    let fake = FakeNetlify::start().await;
+    let mut settings = full_settings();
+    settings.insert(
+        DATABASE_BACKUPS_CURRENT.id.to_owned(),
+        Settings::defaults(DATABASE_BACKUPS_PARAMETERS.parameters)
+            .with(
+                super::rules::MAX_SNAPSHOT_AGE_DAYS.key,
+                SettingValue::Days { days: 1 },
+            )
+            .with(
+                MIN_SNAPSHOT_RETENTION_DAYS.key,
+                SettingValue::Days { days: 14 },
+            ),
+    );
+
+    // 316-26: Short retention (5d < 14d on Pro plan supporting 30d) -> Failed.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/database/snapshots"),
+        vec![Page::ok(json!({
+            "snapshots": [snapshot_json("snap-short", 4, 5)]
+        }))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[DATABASE_BACKUPS_CURRENT.id].outcome(),
+        Outcome::Failed
+    );
+
+    // 316-26: Provisioned DB with zero snapshots -> Failed.
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/database/snapshots"),
+        vec![Page::ok(json!({ "snapshots": [] }))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(
+        by_rule(&results)[DATABASE_BACKUPS_CURRENT.id].outcome(),
+        Outcome::Failed
+    );
+
+    // 316-36(b): Free plan (3d cap) with min_snapshot_retention_days=14 and ZERO DB sites ->
+    // NotApplicable with Complete coverage (never OutOfLicence / InsufficientEvidence).
+    fake.set_plan("Free", "free", &["mem-ana"]);
+    fake.set(
+        &format!("/api/v1/sites/{SITE_APP_ID}/database/snapshots"),
+        vec![Page::status(StatusCode::NOT_FOUND)],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let db = by_rule(&results)[DATABASE_BACKUPS_CURRENT.id];
+    assert_eq!(db.outcome(), Outcome::NotApplicable);
+    assert_eq!(db.collection().coverage.state(), CoverageState::Complete);
+}
+
+#[tokio::test]
+async fn owner_count_below_min_mismatch_and_owner_roster_unlisted_ids() {
+    let fake = FakeNetlify::start().await;
+    let mut settings = full_settings();
+
+    // 316-26: Pro plan with 1 Owner and min=2 -> OWNER_COUNT Failed.
+    fake.set_plan("Pro", "pro", &["mem-ana"]);
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
+            member_json("mem-dev", "Dev Roy", "dev@northwind.example", "Developer")
+        ]))],
+    );
+    settings.insert(
+        OWNER_COUNT.id.to_owned(),
+        Settings::defaults(rules::OWNER_COUNT_PARAMETERS.parameters).with(
+            OWNER_COUNT_RANGE.key,
+            SettingValue::Range { min: 2, max: 5 },
+        ),
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    assert_eq!(by_rule(&results)[OWNER_COUNT.id].outcome(), Outcome::Failed);
+
+    // 316-26: owner_ids contains an ID not in members ("mem-ghost") while observed Owner count
+    // falls within 1..=5 -> OWNER_COUNT InsufficientEvidence (owner_ids_mismatch) and
+    // OWNER_ROSTER_APPROVED Failed (unlisted_owner_ids).
+    let settings = full_settings();
+    fake.set_plan("Pro", "pro", &["mem-ana", "mem-ghost"]);
+    fake.set(
+        &format!("/api/v1/{ACCOUNT_SLUG}/members?page=1&per_page=100"),
+        vec![Page::ok(json!([
+            member_json("mem-ana", "Ana Lin", "ana@northwind.example", "Owner"),
+            member_json("mem-ben", "Ben Park", "ben@northwind.example", "Owner")
+        ]))],
+    );
+    let collected = run_fixture(&fake, &settings, Some(sample_hr_roster())).await;
+    let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
+    verify_all_portable(&results);
+    let map = by_rule(&results);
+    assert_eq!(map[OWNER_COUNT.id].outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(map[OWNER_ROSTER_APPROVED.id].outcome(), Outcome::Failed);
 }

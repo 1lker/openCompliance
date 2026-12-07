@@ -21,8 +21,8 @@ use tokio::time::Instant;
 use url::Url;
 
 use super::rules::{
-    Account, AuditEvent, Certificate, CertificateRead, DatabaseRead, DatabaseSnapshot, EnvContext,
-    EnvVar, Member, ScanOverrides, Site, SourceError,
+    Account, AuditEvent, Certificate, CertificateRead, CurrentUser, DatabaseRead, DatabaseSnapshot,
+    EnvContext, EnvVar, Member, ScanOverrides, Site, SourceError,
 };
 
 /// The production Netlify API origin.
@@ -175,23 +175,50 @@ fn parse_link_header_next(header_value: &str) -> Option<String> {
     None
 }
 
+/// Deserializes optional fields that Netlify's Swagger v2.65.0 schema
+/// (`https://open-api.netlify.com/swagger.json`) allows to be omitted or explicitly `null`
+/// (such as `domain_aliases`, `owner_ids`, `roles_allowed`, `domains`, `is_secret`, `scopes`,
+/// and `values`) into `T::default()`, while still rejecting mismatched JSON types.
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 // --- Private raw wire types (strictly discarding secret values during deserialization) ---
 
+/// Authenticated caller from `GET /api/v1/user` (`getCurrentUser` in
+/// `https://open-api.netlify.com/swagger.json`).
+#[derive(Deserialize)]
+struct RawUser {
+    id: String,
+    #[serde(default)]
+    email: Option<String>,
+}
+
+/// Team membership metadata from `GET /api/v1/accounts` and `GET /api/v1/accounts/{account_id}`
+/// (`definitions.accountMembership` in `https://open-api.netlify.com/swagger.json` defines `type`,
+/// `type_name`, `type_id`, `owner_ids`, and `roles_allowed`; live responses may also include
+/// `type_slug`).
 #[derive(Deserialize)]
 struct RawAccount {
     id: String,
     slug: String,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default, rename = "type")]
+    account_type: Option<String>,
     #[serde(default)]
     type_name: Option<String>,
     #[serde(default)]
     type_slug: Option<String>,
     #[serde(default)]
     type_id: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     owner_ids: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     roles_allowed: Vec<String>,
 }
 
@@ -201,6 +228,7 @@ impl From<RawAccount> for Account {
             id: raw.id,
             slug: raw.slug,
             name: raw.name,
+            account_type: raw.account_type,
             type_name: raw.type_name,
             type_slug: raw.type_slug,
             type_id: raw.type_id,
@@ -294,7 +322,7 @@ struct RawSite {
     state: Option<String>,
     #[serde(default)]
     custom_domain: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     domain_aliases: Vec<String>,
     #[serde(default)]
     ssl: Option<bool>,
@@ -314,7 +342,7 @@ struct RawSite {
 struct RawCertificate {
     #[serde(default)]
     state: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     domains: Vec<String>,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
@@ -324,12 +352,18 @@ struct RawCertificate {
     expires_at: Option<DateTime<Utc>>,
 }
 
-/// Reduces an environment variable `values[].value` during JSON parsing to a 2-state flag so no
-/// arbitrary secret string is ever allocated or retained in memory.
+/// Reduces an environment variable `values[].value` during JSON parsing to a 3-state flag so no
+/// arbitrary secret string is ever allocated or retained in memory, while distinguishing
+/// redacted/omitted values (`Missing`) from non-false plaintext (`Other`).
+///
+/// Under Netlify Secrets Controller (`https://open-api.netlify.com/swagger.json`, `envVar.is_secret`;
+/// `https://docs.netlify.com/build/environment-variables/secrets-controller/`), variables with
+/// `is_secret: true` redact `values[].value` to `null` outside the `dev` context.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum RawFlag {
     False,
     #[default]
+    Missing,
     Other,
 }
 
@@ -364,11 +398,11 @@ impl<'de> Deserialize<'de> for RawFlag {
             }
 
             fn visit_none<E>(self) -> Result<Self::Value, E> {
-                Ok(RawFlag::Other)
+                Ok(RawFlag::Missing)
             }
 
             fn visit_unit<E>(self) -> Result<Self::Value, E> {
-                Ok(RawFlag::Other)
+                Ok(RawFlag::Missing)
             }
 
             fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
@@ -409,11 +443,11 @@ struct RawEnvVarUpdatedBy {
 #[derive(Deserialize)]
 struct RawEnvVar {
     key: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     is_secret: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     scopes: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     values: Vec<RawEnvVarValue>,
     #[serde(default)]
     updated_at: Option<DateTime<Utc>>,
@@ -448,6 +482,9 @@ struct RawDatabaseSnapshot {
     metadata: Option<RawSnapshotMetadata>,
 }
 
+// Swagger v2.65.0 (`https://open-api.netlify.com/swagger.json`, `listSiteDatabaseSnapshots`)
+// returns `{ "snapshots": [...] }`. Never default `snapshots` to an empty `Vec` so an unexpected
+// object `{}` missing `"snapshots"` returns `SourceError::InvalidResponse` rather than passing.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum RawSnapshotsResponse {
@@ -656,6 +693,25 @@ impl Netlify {
         }
     }
 
+    /// `GET /api/v1/user` (`getCurrentUser` in `https://open-api.netlify.com/swagger.json`).
+    pub async fn current_user(
+        &self,
+        token: &Token,
+        deadline: Instant,
+    ) -> Result<CurrentUser, SourceError> {
+        let url = self.endpoint(&["user"], &[])?;
+        let fetched = self.fetch(url, token, deadline, false).await?;
+        let raw: RawUser =
+            serde_json::from_slice(&fetched.bytes).map_err(|_| SourceError::InvalidResponse)?;
+        if raw.id.trim().is_empty() {
+            return Err(SourceError::InvalidResponse);
+        }
+        Ok(CurrentUser {
+            id: raw.id,
+            email: raw.email,
+        })
+    }
+
     /// `GET /api/v1/accounts`
     pub async fn accounts(&self, token: &Token, deadline: Instant) -> Listing<Account> {
         let listing = self
@@ -825,12 +881,16 @@ impl Netlify {
         let mut vars = Vec::with_capacity(listing.items.len());
         let mut scan_disabled = BTreeSet::new();
         let mut smart_disabled = BTreeSet::new();
+        let mut scan_redacted = BTreeSet::new();
+        let mut smart_redacted = BTreeSet::new();
         let mut omit_keys_present = false;
         let mut omit_paths_present = false;
         let mut omit_values_present = false;
 
         for raw in listing.items {
             let key_upper = raw.key.trim().to_ascii_uppercase();
+            let is_scan_enabled = key_upper == "SECRETS_SCAN_ENABLED";
+            let is_smart_enabled = key_upper == "SECRETS_SCAN_SMART_DETECTION_ENABLED";
             if key_upper == "SECRETS_SCAN_OMIT_KEYS" {
                 omit_keys_present = true;
             } else if key_upper == "SECRETS_SCAN_OMIT_PATHS" {
@@ -839,15 +899,33 @@ impl Netlify {
                 omit_values_present = true;
             }
 
+            if raw.is_secret && raw.values.is_empty() {
+                if is_scan_enabled {
+                    scan_redacted.insert("all".to_owned());
+                } else if is_smart_enabled {
+                    smart_redacted.insert("all".to_owned());
+                }
+            }
+
             let mut contexts = Vec::with_capacity(raw.values.len());
             for entry in raw.values {
                 let ctx_name = entry.context.unwrap_or_else(|| "all".to_owned());
-                if entry.value == RawFlag::False {
-                    if key_upper == "SECRETS_SCAN_ENABLED" {
-                        scan_disabled.insert(ctx_name.clone());
-                    } else if key_upper == "SECRETS_SCAN_SMART_DETECTION_ENABLED" {
-                        smart_disabled.insert(ctx_name.clone());
+                match entry.value {
+                    RawFlag::False => {
+                        if is_scan_enabled {
+                            scan_disabled.insert(ctx_name.clone());
+                        } else if is_smart_enabled {
+                            smart_disabled.insert(ctx_name.clone());
+                        }
                     }
+                    RawFlag::Missing if raw.is_secret => {
+                        if is_scan_enabled {
+                            scan_redacted.insert(ctx_name.clone());
+                        } else if is_smart_enabled {
+                            smart_redacted.insert(ctx_name.clone());
+                        }
+                    }
+                    RawFlag::Missing | RawFlag::Other => {}
                 }
                 contexts.push(EnvContext {
                     context: ctx_name,
@@ -871,6 +949,8 @@ impl Netlify {
             scan_overrides: ScanOverrides {
                 scan_disabled_contexts: scan_disabled.into_iter().collect(),
                 smart_detection_disabled_contexts: smart_disabled.into_iter().collect(),
+                scan_redacted_contexts: scan_redacted.into_iter().collect(),
+                smart_detection_redacted_contexts: smart_redacted.into_iter().collect(),
                 omit_keys_present,
                 omit_paths_present,
                 omit_values_present,

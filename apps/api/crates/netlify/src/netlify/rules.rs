@@ -36,7 +36,8 @@ pub const PERM_ENV_READ: &str = "Team Owner role (env vars read)";
 pub const PERM_DB_SNAPSHOTS_READ: &str = "Team Owner or Developer role (database snapshots read)";
 
 /// Sensitive environment variable key patterns inspected by the secret-marking and isolation rules.
-/// Netlify's built-in `SECRETS_SCAN_*` configuration flags are excluded from this match.
+/// Netlify's built-in `SECRETS_SCAN_*` configuration flags and Netlify-documented browser-bundled
+/// framework prefixes are excluded from this match.
 const SENSITIVE_KEY_PATTERNS: &[&str] = &[
     "SECRET",
     "TOKEN",
@@ -55,6 +56,22 @@ const SENSITIVE_KEY_PATTERNS: &[&str] = &[
     "DATABASE_URL",
     "CONNECTION_STRING",
     "WEBHOOK_SECRET",
+];
+
+/// Framework-specific client-side environment variable prefixes explicitly documented by Netlify
+/// as embedded into browser-accessible site builds (never secrets, and incompatible with Secrets
+/// Controller build-output scanning):
+/// `https://docs.netlify.com/build/frameworks/use-environment-variables-with-frameworks/`
+///
+/// Prefixes not listed in Netlify's documentation (such as `VITE_` or `PUBLIC_`) are not
+/// implicitly treated as public; operators can allowlist individual keys via
+/// [`NON_SECRET_KEY_ALLOWLIST`].
+const NETLIFY_PUBLIC_KEY_PREFIXES: &[&str] = &[
+    "NEXT_PUBLIC_",
+    "REACT_APP_",
+    "GATSBY_",
+    "NUXT_ENV_",
+    "VUE_APP_",
 ];
 
 const fn identity(
@@ -204,7 +221,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Matches every person recorded as a leaver in the workspace's latest HR roster to the Netlify team member list by work email without regard to case. A leaver still present after their end date plus Leaver grace days fails; if no leaver is due yet, the result is not applicable.",
             passes_when: "Both the HR roster and Netlify member list were read in full, at least one leaver was judged, and every leaver past their end date plus grace days is absent from the Netlify team.",
             fails_when: "A leaver whose end date plus Leaver grace days is before the run date still appears in the Netlify team member list.",
-            insufficient_when: "No complete HR roster exists, the Netlify member list could not be read in full or is empty, or a leaver is still present while Leaver grace days is unset, their end date or work email is missing, or their email matches ambiguously.",
+            insufficient_when: "No complete HR roster exists, the Netlify member list could not be read in full or is empty, an active Netlify member has no email so unmatched leavers cannot be verified, or a leaver is still present while Leaver grace days is unset, their end date or work email is missing, or multiple HR roster people share the same work email.",
         }],
     },
     CatalogRule {
@@ -237,34 +254,34 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Fix DNS/CAA records so Let's Encrypt can provision and renew the certificate, or upload a renewed custom X.509 certificate under Domain management > HTTPS.",
         versions: &[RuleVersion {
             version: SITE_TLS_CERTIFICATE_VALID.version,
-            checks: "Reads the TLS certificate of every active site with a custom domain or domain aliases, verifying provisioned state, domain coverage (including single-label wildcards), and expiry against Minimum certificate days remaining when configured.",
-            passes_when: "Every active custom-domain site has a provisioned, unexpired TLS certificate covering all configured custom domains and aliases, with remaining validity beyond Minimum certificate days remaining when set.",
-            fails_when: "An active custom-domain site has no TLS certificate, a certificate in an error or unprovisioned state, a missing custom domain or alias on the certificate, or a certificate that is expired or expiring within Minimum certificate days remaining.",
-            insufficient_when: "The site list or a site's TLS certificate could not be read, or a certificate reports an undocumented state or omits expires_at.",
+            checks: "Reads the TLS certificate of every active site with a custom domain or domain aliases, verifying active state (provisioned, issued, or ready), domain coverage (including single-label wildcards), and expiry against Minimum certificate days remaining when configured.",
+            passes_when: "Every active custom-domain site has an active (provisioned, issued, or ready), unexpired TLS certificate covering all configured custom domains and aliases, with remaining validity beyond Minimum certificate days remaining when set.",
+            fails_when: "An active custom-domain site has no TLS certificate, a certificate in an error or unprovisioned state, a missing custom domain or alias on the certificate, or a certificate that is expired or expiring within Minimum certificate days remaining (regardless of state).",
+            insufficient_when: "The site list or a site's TLS certificate could not be read, or a non-expiring certificate reports an undocumented state or omits expires_at.",
         }],
     },
     CatalogRule {
         rule: ENV_SENSITIVE_VARS_MARKED_SECRET,
         resource_scope: "Team-level and per-site environment variable metadata and legacy build_settings.env key names of the connected Netlify team.",
-        how_to_fix: "Edit each flagged variable under Project configuration > Environment variables and enable Contains secret values (is_secret: true), and migrate any variables out of legacy build_settings.env.",
+        how_to_fix: "Edit each flagged variable under Project configuration > Environment variables and enable Contains secret values (is_secret: true), add intentionally public browser keys to Non-secret key allowlist in Settings, and migrate any variables out of legacy build_settings.env.",
         versions: &[RuleVersion {
             version: ENV_SENSITIVE_VARS_MARKED_SECRET.version,
-            checks: "Inspects environment variable key names and is_secret flags across team-level and per-site variables (never reading or storing arbitrary values), and checks that legacy site build_settings.env holds no keys.",
-            passes_when: "Every environment variable whose key matches a sensitive credential pattern has is_secret: true, and every active site has an empty legacy build_settings.env.",
-            fails_when: "Any sensitive-named environment variable has is_secret: false, or any active site still stores keys in legacy build_settings.env.",
-            insufficient_when: "The team, site list, or environment variable metadata could not be read in full (for example 403 missing Team Owner role for environment variables).",
+            checks: "Inspects environment variable key names and is_secret flags across team-level and per-site variables (never reading or storing arbitrary values), skipping Netlify-documented client-side public prefixes and operator-allowlisted non-secret keys, and checks that legacy site build_settings.env holds no keys.",
+            passes_when: "Every sensitive-named environment variable outside Non-secret key allowlist (and outside Netlify-documented client-side public prefixes) has is_secret: true, and every active site has an empty legacy build_settings.env.",
+            fails_when: "Any sensitive-named environment variable outside Non-secret key allowlist has is_secret: false, or any active site still stores keys in legacy build_settings.env.",
+            insufficient_when: "The team, site list, or environment variable metadata could not be read in full, or Team Owner status could not be confirmed via GET /api/v1/user on a plan that supports shared team environment variables.",
         }],
     },
     CatalogRule {
         rule: ENV_PRODUCTION_SECRETS_ISOLATED,
         resource_scope: "Team-level and per-site environment variable metadata of the connected Netlify team.",
-        how_to_fix: "Move shared team-level secrets into unique per-site environment variables and configure distinct contextual values for production instead of using All deploy contexts.",
+        how_to_fix: "Move shared team-level secrets into unique per-site environment variables, configure distinct contextual values for production instead of using All deploy contexts, or add intentionally public non-secret keys to Non-secret key allowlist in Settings.",
         versions: &[RuleVersion {
             version: ENV_PRODUCTION_SECRETS_ISOLATED.version,
-            checks: "Inspects team-level shared variables and per-site secret/sensitive variable context assignments (never storing values) to verify that secrets are neither shared team-wide across sites nor reuse a single value across production and non-production contexts.",
-            passes_when: "No team-level shared variable is secret or sensitive, and no site-level secret or sensitive variable uses context 'all' or shares a value across production and non-production contexts.",
-            fails_when: "A team-level shared variable is secret or sensitive, or a site-level secret or sensitive variable uses context 'all' or shares a value between production and non-production contexts.",
-            insufficient_when: "The team, site list, or environment variable metadata could not be read in full (for example 403 missing Team Owner role for environment variables).",
+            checks: "Inspects team-level shared variables and per-site secret/sensitive variable context assignments (never storing values) to verify that secrets are neither shared team-wide across sites nor reuse a single value across production and non-production contexts, excluding non-secret keys in Non-secret key allowlist or Netlify-documented client-side public prefixes.",
+            passes_when: "No team-level shared variable is marked secret or is a non-allowlisted sensitive key, and no site-level secret or non-allowlisted sensitive variable uses context 'all' or shares a value across production and non-production contexts.",
+            fails_when: "A team-level shared variable is marked secret or is a non-allowlisted sensitive key, or a site-level secret or non-allowlisted sensitive variable uses context 'all' or shares a value between production and non-production contexts.",
+            insufficient_when: "The team, site list, or environment variable metadata could not be read in full, or Team Owner status could not be confirmed via GET /api/v1/user on a plan that supports shared team environment variables.",
         }],
     },
     CatalogRule {
@@ -276,7 +293,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Checks only the boolean flag state of SECRETS_SCAN_ENABLED and SECRETS_SCAN_SMART_DETECTION_ENABLED (never persisting arbitrary variable values), skipping smart detection on Free and Legacy Starter plans where it is not included.",
             passes_when: "Neither team-level nor site-level environment variables set SECRETS_SCAN_ENABLED to false, and on Personal, Pro, and Enterprise plans none sets SECRETS_SCAN_SMART_DETECTION_ENABLED to false.",
             fails_when: "Team-level or site-level environment variables set SECRETS_SCAN_ENABLED to false, or on a plan that includes smart detection set SECRETS_SCAN_SMART_DETECTION_ENABLED to false.",
-            insufficient_when: "The team, site list, or environment variable flags could not be read in full, or SECRETS_SCAN_SMART_DETECTION_ENABLED=false was observed while the plan tier could not be determined.",
+            insufficient_when: "The team, site list, or environment variable flags could not be read in full, Team Owner status could not be confirmed via GET /api/v1/user on a plan supporting shared variables, a SECRETS_SCAN_* control variable is marked is_secret: true with a redacted value, or SECRETS_SCAN_SMART_DETECTION_ENABLED=false was observed while the plan tier could not be determined.",
         }],
     },
     CatalogRule {
@@ -316,6 +333,19 @@ fn valid_site_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+/// Validates a Netlify environment variable key name per
+/// `https://docs.netlify.com/build/environment-variables/overview/#limitations`:
+/// 1 to 255 ASCII alphanumeric or underscore characters, starting with an ASCII letter.
+fn valid_env_var_key(value: &str) -> bool {
+    let bytes = value.trim().as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 255
+        && bytes[0].is_ascii_alphabetic()
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
 }
 
 pub const OWNER_COUNT_RANGE: Parameter = Parameter {
@@ -410,6 +440,20 @@ pub const MIN_SNAPSHOT_RETENTION_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
+/// Operator-approved non-secret environment variable keys per `out/IAN-395/tests-netlify.json`
+/// (`nonSecretKeyAllowlist`). Keys are case-sensitive per Swagger v2.65.0
+/// (`https://open-api.netlify.com/swagger.json`, `definitions.envVar.properties.key`).
+pub const NON_SECRET_KEY_ALLOWLIST: Parameter = Parameter {
+    key: "non_secret_key_allowlist",
+    label: "Non-secret key allowlist",
+    description: "Optional case-sensitive Netlify environment variable key names approved to remain non-secret (is_secret: false) even when matching a sensitive key pattern.",
+    kind: Kind::Names,
+    default: None,
+    valid_name: valid_env_var_key,
+    name_hint: "Netlify environment variable key such as VITE_MAPS_API_KEY",
+    ignore_case: false,
+};
+
 pub const OWNER_COUNT_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: OWNER_COUNT.id,
     parameters: &[OWNER_COUNT_RANGE],
@@ -440,24 +484,36 @@ pub const TLS_CERT_PARAMETERS: RuleParameters = RuleParameters {
     parameters: &[MIN_CERT_DAYS_REMAINING],
 };
 
+pub const ENV_MARKED_SECRET_PARAMETERS: RuleParameters = RuleParameters {
+    rule_id: ENV_SENSITIVE_VARS_MARKED_SECRET.id,
+    parameters: &[NON_SECRET_KEY_ALLOWLIST],
+};
+
+pub const ENV_PRODUCTION_ISOLATED_PARAMETERS: RuleParameters = RuleParameters {
+    rule_id: ENV_PRODUCTION_SECRETS_ISOLATED.id,
+    parameters: &[NON_SECRET_KEY_ALLOWLIST],
+};
+
 pub const DATABASE_BACKUPS_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: DATABASE_BACKUPS_CURRENT.id,
     parameters: &[MAX_SNAPSHOT_AGE_DAYS, MIN_SNAPSHOT_RETENTION_DAYS],
 };
 
-/// All seven parameterized Netlify rules.
-pub const PARAMETERS: [RuleParameters; 7] = [
+/// All nine parameterized Netlify rules.
+pub const PARAMETERS: [RuleParameters; 9] = [
     OWNER_COUNT_PARAMETERS,
     OWNER_ROSTER_PARAMETERS,
     LEAVERS_PARAMETERS,
     AUDIT_LOG_PARAMETERS,
     SITE_HTTPS_PARAMETERS,
     TLS_CERT_PARAMETERS,
+    ENV_MARKED_SECRET_PARAMETERS,
+    ENV_PRODUCTION_ISOLATED_PARAMETERS,
     DATABASE_BACKUPS_PARAMETERS,
 ];
 
-/// Offline replay judges matching the seven parameterized rules.
-pub const JUDGES: [Judge; 7] = [
+/// Offline replay judges matching the nine parameterized rules.
+pub const JUDGES: [Judge; 9] = [
     Judge {
         rule_id: OWNER_COUNT.id,
         rule_version: OWNER_COUNT.version,
@@ -487,6 +543,16 @@ pub const JUDGES: [Judge; 7] = [
         rule_id: SITE_TLS_CERTIFICATE_VALID.id,
         rule_version: SITE_TLS_CERTIFICATE_VALID.version,
         judge: judge_tls_cert,
+    },
+    Judge {
+        rule_id: ENV_SENSITIVE_VARS_MARKED_SECRET.id,
+        rule_version: ENV_SENSITIVE_VARS_MARKED_SECRET.version,
+        judge: judge_env_marked_secret,
+    },
+    Judge {
+        rule_id: ENV_PRODUCTION_SECRETS_ISOLATED.id,
+        rule_version: ENV_PRODUCTION_SECRETS_ISOLATED.version,
+        judge: judge_env_production_isolated,
     },
     Judge {
         rule_id: DATABASE_BACKUPS_CURRENT.id,
@@ -550,43 +616,73 @@ pub enum PlanTier {
     Unknown,
 }
 
+fn normalize_plan_label(raw: &str) -> String {
+    raw.split(|ch: char| ch.is_ascii_whitespace() || ch == '-' || ch == '_')
+        .filter(|part| !part.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn classify_plan_label(raw: &str) -> PlanTier {
+    match normalize_plan_label(raw).as_str() {
+        "free" | "credit based free" | "free (credit based)" => PlanTier::Free,
+        "personal" | "credit based personal" | "personal (credit based)" => PlanTier::Personal,
+        "pro" | "credit based pro" | "pro (credit based)" => PlanTier::Pro,
+        "enterprise"
+        | "credit based enterprise"
+        | "enterprise (credit based)"
+        | "enterprise high performance"
+        | "high performance enterprise" => PlanTier::Enterprise,
+        "legacy free" | "free legacy" => PlanTier::LegacyFree,
+        "starter" | "legacy starter" | "starter legacy" => PlanTier::LegacyStarter,
+        "legacy pro" | "pro legacy" => PlanTier::LegacyPro,
+        "legacy enterprise"
+        | "enterprise legacy"
+        | "business"
+        | "legacy business"
+        | "business legacy" => PlanTier::LegacyEnterprise,
+        _ => PlanTier::Unknown,
+    }
+}
+
 impl PlanTier {
+    /// Classifies a Netlify account's plan from exact documented values of Swagger v2.65.0
+    /// `accountMembership.{type, type_name}` (`https://open-api.netlify.com/swagger.json`) and
+    /// live `type_slug` — never bare substrings (so `"Nonprofit"` never matches `Pro`) and never
+    /// opaque `type_id` identifiers.
+    ///
+    /// Plan tiers follow Netlify's Credit-based (`Free`, `Personal`, `Pro`, `Enterprise`:
+    /// `https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/`)
+    /// and Legacy (`Free`, `Starter`, `Pro`, `Business`/`Enterprise`:
+    /// `https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-legacy-plans/legacy-pricing-plans/`)
+    /// documentation. Note: Swagger v2.65.0 exposes no separate credit-vs-legacy boolean on
+    /// `accountMembership`, so pre-2025-09-04 Pro/Enterprise accounts that omit `"legacy"` from
+    /// their plan label classify as `Pro`/`Enterprise` and rely on runtime HTTP 400/402/404
+    /// handling on `/database/snapshots` to avoid failing on Legacy DB unavailability.
     pub fn classify(
+        account_type: Option<&str>,
         type_name: Option<&str>,
         type_slug: Option<&str>,
-        type_id: Option<&str>,
     ) -> Self {
-        let combined = [type_slug, type_name, type_id]
+        let candidates: Vec<Self> = [type_name, type_slug, account_type]
             .into_iter()
             .flatten()
-            .map(|part| part.trim().to_ascii_lowercase())
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        if combined.is_empty() {
-            return Self::Unknown;
+            .map(classify_plan_label)
+            .filter(|tier| *tier != Self::Unknown)
+            .collect();
+        if let Some(&legacy) = candidates.iter().find(|tier| {
+            matches!(
+                tier,
+                Self::LegacyFree
+                    | Self::LegacyStarter
+                    | Self::LegacyPro
+                    | Self::LegacyEnterprise
+            )
+        }) {
+            return legacy;
         }
-        let legacy = combined.contains("legacy");
-        if combined.contains("enterprise")
-            || combined.contains("high-performance")
-            || combined.contains("business")
-        {
-            if legacy {
-                Self::LegacyEnterprise
-            } else {
-                Self::Enterprise
-            }
-        } else if combined.contains("pro") {
-            if legacy { Self::LegacyPro } else { Self::Pro }
-        } else if combined.contains("personal") {
-            Self::Personal
-        } else if combined.contains("starter") {
-            Self::LegacyStarter
-        } else if combined.contains("free") {
-            if legacy { Self::LegacyFree } else { Self::Free }
-        } else {
-            Self::Unknown
-        }
+        candidates.first().copied().unwrap_or(Self::Unknown)
     }
 
     pub fn label(self) -> &'static str {
@@ -666,15 +762,15 @@ impl PlanTier {
 /// Outcome of one evaluated Netlify rule, matching the connector contract outcomes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = NetlifyCheckOutcome)]
-pub enum CheckOutcome {
+#[schema(as = NetlifyOutcome)]
+pub enum Outcome {
     Passed,
     Failed,
     InsufficientEvidence,
     NotApplicable,
 }
 
-impl CheckOutcome {
+impl Outcome {
     pub fn from_contract(outcome: ContractOutcome) -> Self {
         match outcome {
             ContractOutcome::Passed => Self::Passed,
@@ -700,12 +796,22 @@ impl CheckOutcome {
 #[schema(as = NetlifyCheckSummary)]
 pub struct CheckSummary {
     pub rule_id: String,
-    pub rule_version: String,
     pub title: String,
     pub check_id: String,
-    pub outcome: CheckOutcome,
+    pub outcome: Outcome,
     pub coverage: CoverageState,
     pub coverage_reasons: Vec<CoverageReason>,
+}
+
+/// Authenticated user identity returned by `GET /api/v1/user` (`getCurrentUser` in
+/// `https://open-api.netlify.com/swagger.json`), used to verify Team Owner role for shared env vars.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = NetlifyCurrentUser)]
+pub struct CurrentUser {
+    pub id: String,
+    #[schema(required = true)]
+    pub email: Option<String>,
 }
 
 /// Metadata of the connected Netlify team (`accountMembership`).
@@ -717,6 +823,10 @@ pub struct Account {
     pub slug: String,
     #[schema(required = true)]
     pub name: Option<String>,
+    /// Swagger v2.65.0 `accountMembership.type` (`https://open-api.netlify.com/swagger.json`).
+    #[serde(default)]
+    #[schema(required = true)]
+    pub account_type: Option<String>,
     #[schema(required = true)]
     pub type_name: Option<String>,
     #[schema(required = true)]
@@ -877,6 +987,13 @@ pub struct ScanOverrides {
     pub scan_disabled_contexts: Vec<String>,
     /// Contexts where `SECRETS_SCAN_SMART_DETECTION_ENABLED` was set to `"false"`.
     pub smart_detection_disabled_contexts: Vec<String>,
+    /// Contexts where `SECRETS_SCAN_ENABLED` is marked `is_secret: true` with a redacted value.
+    #[serde(default)]
+    pub scan_redacted_contexts: Vec<String>,
+    /// Contexts where `SECRETS_SCAN_SMART_DETECTION_ENABLED` is marked `is_secret: true` with a
+    /// redacted value.
+    #[serde(default)]
+    pub smart_detection_redacted_contexts: Vec<String>,
     pub omit_keys_present: bool,
     pub omit_paths_present: bool,
     pub omit_values_present: bool,
@@ -949,6 +1066,12 @@ pub struct Inputs {
     pub account: Option<Account>,
     #[schema(required = true)]
     pub account_error: Option<SourceError>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub current_user: Option<CurrentUser>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub current_user_error: Option<SourceError>,
     pub members: Vec<Member>,
     #[schema(required = true)]
     pub members_error: Option<SourceError>,
@@ -973,12 +1096,45 @@ impl Inputs {
     pub fn plan_tier(&self) -> PlanTier {
         match &self.account {
             Some(account) => PlanTier::classify(
+                account.account_type.as_deref(),
                 account.type_name.as_deref(),
                 account.type_slug.as_deref(),
-                account.type_id.as_deref(),
             ),
             None => PlanTier::Unknown,
         }
+    }
+
+    /// Confirms whether the authorizing token holder from `GET /api/v1/user`
+    /// (`https://open-api.netlify.com/swagger.json`) is a Team Owner on the target team via
+    /// `account.owner_ids` or `members`. Required on plans supporting shared environment variables
+    /// because `GET /api/v1/accounts/{account_id}/env` silently omits shared variables with HTTP
+    /// 200 unless requested by a Team Owner
+    /// (`https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/#get-environment-variables`).
+    pub fn is_confirmed_team_owner(&self) -> bool {
+        let Some(user) = &self.current_user else {
+            return false;
+        };
+        let user_id = user.id.trim();
+        if user_id.is_empty() {
+            return false;
+        }
+        if self
+            .account
+            .as_ref()
+            .is_some_and(|account| account.owner_ids.iter().any(|id| id.trim() == user_id))
+        {
+            return true;
+        }
+        let user_email = given(&user.email).map(normalize_email);
+        latest_by_id(&self.members, |m| &m.id)
+            .into_iter()
+            .any(|member| {
+                member.is_owner()
+                    && (member.id.trim() == user_id
+                        || user_email.as_deref().is_some_and(|email| {
+                            given(&member.email).map(normalize_email).as_deref() == Some(email)
+                        }))
+            })
     }
 
     pub fn target(&self) -> Target {
@@ -1012,7 +1168,7 @@ impl Inputs {
 pub struct Receipt {
     pub rule_versions: BTreeMap<String, String>,
     pub inputs: Inputs,
-    pub outcomes: BTreeMap<String, CheckOutcome>,
+    pub outcomes: BTreeMap<String, Outcome>,
 }
 
 impl Receipt {
@@ -1026,7 +1182,7 @@ impl Receipt {
             .map(|result| {
                 (
                     result.collection().rule.id.to_owned(),
-                    CheckOutcome::from_contract(result.outcome()),
+                    Outcome::from_contract(result.outcome()),
                 )
             })
             .collect();
@@ -1039,7 +1195,7 @@ impl Receipt {
 
     /// Replays all ten checks offline from the stored inputs and settings. Returns `None` if the
     /// receipt names an unknown rule or version.
-    pub fn replay(&self) -> Option<BTreeMap<String, CheckOutcome>> {
+    pub fn replay(&self) -> Option<BTreeMap<String, Outcome>> {
         if self.rule_versions.len() != ALL.len() {
             return None;
         }
@@ -1053,7 +1209,7 @@ impl Receipt {
             .map(|result| {
                 (
                     result.collection().rule.id.to_owned(),
-                    CheckOutcome::from_contract(result.outcome()),
+                    Outcome::from_contract(result.outcome()),
                 )
             })
             .collect();
@@ -1108,14 +1264,25 @@ pub fn granted(inputs: &Inputs) -> [(&'static str, Option<bool>); 7] {
     } else {
         None
     };
+    let shared_supported = inputs.plan_tier().supports_shared_env_vars() != Some(false);
+    let env_auth_failed = inputs.team_env_error == Some(SourceError::Authentication)
+        || inputs.current_user_error == Some(SourceError::Authentication)
+        || inputs
+            .site_env
+            .values()
+            .any(|read| read.error == Some(SourceError::Authentication));
+    let shared_owner_unconfirmed =
+        shared_supported && !env_auth_failed && !inputs.is_confirmed_team_owner();
     let env_denied = inputs.team_env_error == Some(SourceError::PermissionDenied)
+        || shared_owner_unconfirmed
         || inputs
             .site_env
             .values()
             .any(|read| read.error == Some(SourceError::PermissionDenied));
     let env_ok = (inputs.team_env_error.is_none()
-        && inputs.plan_tier().supports_shared_env_vars() != Some(false))
-        || inputs.site_env.values().any(|read| read.error.is_none());
+        && shared_supported
+        && inputs.is_confirmed_team_owner())
+        || (!shared_supported && inputs.site_env.values().any(|read| read.error.is_none()));
     let env_state = if env_denied {
         Some(false)
     } else if env_ok {
@@ -1186,8 +1353,19 @@ fn normalize_domain(value: &str) -> String {
     value.trim().trim_end_matches('.').to_ascii_lowercase()
 }
 
+pub(crate) fn is_netlify_documented_public_prefix(key: &str) -> bool {
+    let trimmed = key.trim();
+    NETLIFY_PUBLIC_KEY_PREFIXES
+        .iter()
+        .any(|prefix| trimmed.starts_with(prefix))
+}
+
 pub(crate) fn is_sensitive_key(key: &str) -> bool {
-    let upper = key.trim().to_ascii_uppercase();
+    let trimmed = key.trim();
+    if is_netlify_documented_public_prefix(trimmed) {
+        return false;
+    }
+    let upper = trimmed.to_ascii_uppercase();
     if upper.starts_with("SECRETS_SCAN_") {
         return false;
     }
@@ -1948,6 +2126,8 @@ struct LeaverJudged {
     passed: usize,
     undecided: usize,
     still_active: BTreeMap<NaiveDate, usize>,
+    #[serde(default)]
+    emailless_members: usize,
 }
 
 impl LeaverJudged {
@@ -1967,13 +2147,18 @@ impl LeaverJudged {
         }
         let passed = (self.passed > 0).then_some(LeaverStanding::NoAccount);
         let undecided = (self.undecided > 0).then_some(LeaverStanding::NoEndDate);
-        leaver_verdict(
+        let verdict = leaver_verdict(
             passed.into_iter().chain(undecided).chain(
                 self.still_active
                     .keys()
                     .map(|&end| leaver_still_active(Some(end), grace, today)),
             ),
-        )
+        );
+        if self.emailless_members > 0 && verdict == ContractOutcome::Passed {
+            ContractOutcome::InsufficientEvidence
+        } else {
+            verdict
+        }
     }
 }
 
@@ -2042,9 +2227,11 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         .with_settings(settings.clone())
     };
 
-    if let Some(err) = inputs.account_error.or(inputs.members_error) {
+    if inputs.account_error.is_some() || inputs.members_error.is_some() {
+        let mut coverage = Coverage::complete();
         let mut facts = Vec::new();
         if let Some(account_err) = inputs.account_error {
+            coverage = coverage.and(inputs.account.is_some(), coverage_reason(account_err));
             facts.push(error_observation(
                 "error-account",
                 PERM_ACCOUNT_READ,
@@ -2054,6 +2241,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             ));
         }
         if let Some(members_err) = inputs.members_error {
+            coverage = coverage.and(!inputs.members.is_empty(), coverage_reason(members_err));
             facts.push(error_observation(
                 "error-members",
                 PERM_MEMBERS_READ,
@@ -2063,7 +2251,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             ));
         }
         return not_judged(
-            Coverage::interrupted(false, coverage_reason(err)),
+            coverage,
             facts,
             format!(
                 "Leaver removal could not be judged for Netlify team {}.",
@@ -2123,27 +2311,34 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let grace = settings.days(LEAVER_GRACE_DAYS.key).map(u32::from);
     let today = observed_at.date_naive();
 
+    // Swagger v2.65.0 (`https://open-api.netlify.com/swagger.json`, `definitions.member`) does not
+    // require `email`, and exposes no suspended-member state: every returned member holds active
+    // access. Track email-less members so unmatched leavers never pass on incomplete identity data,
+    // and treat multiple Netlify members matching one HR leaver's email as unremoved access.
     let mut by_email: BTreeMap<String, Vec<&Member>> = BTreeMap::new();
+    let mut emailless_members: Vec<&Member> = Vec::new();
     for &member in &members {
         if let Some(email) = given(&member.email) {
             by_email
                 .entry(normalize_email(email))
                 .or_default()
                 .push(member);
+        } else {
+            emailless_members.push(member);
         }
     }
-    let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
+    // Count how many distinct HR roster people share each work email; reserve `Ambiguous` for
+    // HR-side collisions only.
+    let mut hr_email_counts: BTreeMap<String, usize> = BTreeMap::new();
     for person in &hr.roster.people {
-        if let Some(key) = person.key(MatchKey::WorkEmail)
-            && let Some([member]) = by_email.get(&key).map(Vec::as_slice)
-        {
-            *holders.entry(member.id.as_str()).or_default() += 1;
+        if let Some(key) = person.key(MatchKey::WorkEmail) {
+            *hr_email_counts.entry(key).or_default() += 1;
         }
     }
 
     struct EvaluatedLeaver<'a> {
         person: &'a Person,
-        member: Option<&'a Member>,
+        members: Vec<&'a Member>,
         standing: LeaverStanding,
     }
 
@@ -2156,33 +2351,21 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             let Some(key) = person.key(MatchKey::WorkEmail) else {
                 return EvaluatedLeaver {
                     person,
-                    member: None,
+                    members: Vec::new(),
                     standing: LeaverStanding::NoWorkEmail,
                 };
             };
-            let matched = match by_email.get(&key).map(Vec::as_slice).unwrap_or_default() {
-                [] => None,
-                [member] => Some(*member),
-                _ => {
-                    return EvaluatedLeaver {
-                        person,
-                        member: None,
-                        standing: LeaverStanding::Ambiguous,
-                    };
-                }
-            };
-            let standing = match matched {
-                None => LeaverStanding::NoAccount,
-                Some(member)
-                    if holders.get(member.id.as_str()).copied().unwrap_or_default() > 1 =>
-                {
-                    LeaverStanding::Ambiguous
-                }
-                Some(_) => leaver_still_active(person.end_date, grace, today),
+            let matched = by_email.get(&key).cloned().unwrap_or_default();
+            let standing = if matched.is_empty() {
+                LeaverStanding::NoAccount
+            } else if hr_email_counts.get(&key).copied().unwrap_or_default() > 1 {
+                LeaverStanding::Ambiguous
+            } else {
+                leaver_still_active(person.end_date, grace, today)
             };
             EvaluatedLeaver {
                 person,
-                member: matched,
+                members: matched,
                 standing,
             }
         })
@@ -2205,6 +2388,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
 
     let mut judged = LeaverJudged {
         readable: true,
+        emailless_members: emailless_members.len(),
         ..LeaverJudged::default()
     };
     let mut no_account = 0usize;
@@ -2244,12 +2428,14 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         }
     }
 
-    let outcome = leaver_verdict(evaluated_leavers.iter().map(|l| l.standing));
-    let coverage = if waiting_grace > 0 {
-        Coverage::complete().and(true, CoverageReason::UnconfirmedRoster)
-    } else {
-        Coverage::complete()
-    };
+    let outcome = judged.outcome(grace, today);
+    let mut coverage = Coverage::complete();
+    if waiting_grace > 0 {
+        coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
+    }
+    if !emailless_members.is_empty() {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+    }
     let total = evaluated_leavers.len();
     let mut facts = vec![
         obs(
@@ -2274,6 +2460,30 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             observed_at,
         ),
     ];
+    if !emailless_members.is_empty() {
+        let sample_ids: Vec<&str> = emailless_members
+            .iter()
+            .take(10)
+            .map(|member| member.id.as_str())
+            .collect();
+        let extra = if emailless_members.len() > sample_ids.len() {
+            format!(" (+{} more)", emailless_members.len() - sample_ids.len())
+        } else {
+            String::new()
+        };
+        facts.push(obs(
+            "evidence-gap-emailless-members",
+            "Evidence gap",
+            format!(
+                "{} active Netlify team member(s) in team {} have no email address (member IDs: {}{extra}), so unmatched departed personnel cannot be verified as removed.",
+                emailless_members.len(),
+                inputs.account_slug,
+                sample_ids.join(", "),
+            ),
+            SOURCE,
+            observed_at,
+        ));
+    }
     if waiting_grace > 0 {
         facts.push(obs(
             "evidence-gap-grace-days",
@@ -2309,10 +2519,16 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 || "with no end date recorded".to_owned(),
                 |end| format!("on {}", day(end)),
             );
-            let member_role = leaver
-                .member
-                .and_then(|m| given(&m.team_role))
-                .unwrap_or("unknown role");
+            let member_role = if leaver.members.is_empty() {
+                "unknown role".to_owned()
+            } else {
+                leaver
+                    .members
+                    .iter()
+                    .map(|member| given(&member.team_role).unwrap_or("unknown role"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
             let (label, detail) = match leaver.standing {
                 LeaverStanding::ActiveAfterGrace => (
                     "Member still present",
@@ -2354,18 +2570,19 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 LeaverStanding::Ambiguous => (
                     "Undecided",
                     format!(
-                        "{email} left {left}. Multiple Netlify members share this email or multiple roster people reach this member."
+                        "{email} left {left}. More than one person on the {source} roster shares this work email."
                     ),
                 ),
             };
-            let obs_source = match leaver.member {
-                Some(member) => {
-                    format!(
-                        "{source} person {}; {SOURCE}, member {}",
-                        person.id, member.id
-                    )
-                }
-                None => format!("{source} person {}", person.id),
+            let obs_source = if leaver.members.is_empty() {
+                format!("{source} person {}", person.id)
+            } else {
+                let ids: Vec<&str> = leaver.members.iter().map(|m| m.id.as_str()).collect();
+                format!(
+                    "{source} person {}; {SOURCE}, member(s) {}",
+                    person.id,
+                    ids.join(", ")
+                )
             };
             observations.push(obs(
                 format!("leaver-{}-{}", leaver.standing.order(), person.id),
@@ -2848,7 +3065,11 @@ struct TlsCertJudged {
 
 impl TlsCertJudged {
     fn consistent(&self) -> bool {
-        (self.valid_cert_count > 0) == self.earliest_expires_at.is_some()
+        (self.valid_cert_count == 0 || self.earliest_expires_at.is_some())
+            && (self.earliest_expires_at.is_none()
+                || self.valid_cert_count > 0
+                || self.undecided_sites > 0
+                || self.failed_sites > 0)
     }
 }
 
@@ -2983,6 +3204,12 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                     state.as_deref(),
                     Some("error" | "failed" | "unprovisioned" | "expired" | "revoked" | "invalid")
                 );
+                // Swagger v2.65.0 (`https://open-api.netlify.com/swagger.json`,
+                // `sniCertificate.state`) leaves `state` unconstrained; Netlify returns
+                // `"provisioned"`, `"issued"`, or `"ready"` for active certificates
+                // (`https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/`).
+                let active_state =
+                    matches!(state.as_deref(), Some("provisioned" | "issued" | "ready"));
                 let missing_domains: Vec<&str> = required_domains
                     .iter()
                     .map(String::as_str)
@@ -3017,36 +3244,31 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                             missing_domains.join(", "),
                         ),
                     });
-                } else if state.as_deref() != Some("provisioned") {
-                    undecided_sites = undecided_sites.saturating_add(1);
-                    rows.push(CertRow {
-                        site,
-                        rank: 1,
-                        label: "Undocumented certificate state",
-                        detail: format!(
-                            "Site {} ({}): certificate state '{}' is not 'provisioned', so validity is undecided.",
-                            site.display_name(),
-                            site.id,
-                            state.as_deref().unwrap_or("absent"),
-                        ),
-                    });
                 } else if let Some(expires_at) = certificate.expires_at {
-                    valid_cert_count = valid_cert_count.saturating_add(1);
+                    // Evaluate `expires_at` before falling into an undecided state so expired or
+                    // expiring certificates always fail regardless of `state`.
                     earliest_expires_at = Some(
                         earliest_expires_at.map_or(expires_at, |earliest| earliest.min(expires_at)),
                     );
+                    if active_state {
+                        valid_cert_count = valid_cert_count.saturating_add(1);
+                    } else {
+                        undecided_sites = undecided_sites.saturating_add(1);
+                    }
                     let remaining = expires_at - observed_at;
                     let remaining_days = remaining.num_days();
+                    let state_label = state.as_deref().unwrap_or("absent");
                     if remaining <= Duration::zero() {
                         rows.push(CertRow {
                             site,
                             rank: 0,
                             label: "Expired TLS certificate",
                             detail: format!(
-                                "Site {} ({}): certificate covering [{}] expired on {}.",
+                                "Site {} ({}): certificate covering [{}] (state '{}') expired on {}.",
                                 site.display_name(),
                                 site.id,
                                 required_domains.join(", "),
+                                state_label,
                                 when(Some(expires_at)),
                             ),
                         });
@@ -3056,10 +3278,24 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                             rank: 0,
                             label: "TLS certificate expiring soon",
                             detail: format!(
-                                "Site {} ({}): certificate covering [{}] expires on {} ({remaining_days} days remaining, minimum required: {min_days} days).",
+                                "Site {} ({}): certificate covering [{}] (state '{}') expires on {} ({remaining_days} days remaining, minimum required: {min_days} days).",
                                 site.display_name(),
                                 site.id,
                                 required_domains.join(", "),
+                                state_label,
+                                when(Some(expires_at)),
+                            ),
+                        });
+                    } else if !active_state {
+                        rows.push(CertRow {
+                            site,
+                            rank: 1,
+                            label: "Undocumented certificate state",
+                            detail: format!(
+                                "Site {} ({}): certificate state '{}' is not an active state (provisioned, issued, or ready), so validity is undecided (expires {}).",
+                                site.display_name(),
+                                site.id,
+                                state_label,
                                 when(Some(expires_at)),
                             ),
                         });
@@ -3069,9 +3305,10 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                             rank: 2,
                             label: "Valid TLS certificate",
                             detail: format!(
-                                "Site {} ({}): provisioned certificate covers [{}], expires {} ({remaining_days} days remaining).",
+                                "Site {} ({}): active certificate (state '{}') covers [{}], expires {} ({remaining_days} days remaining).",
                                 site.display_name(),
                                 site.id,
+                                state_label,
                                 required_domains.join(", "),
                                 when(Some(expires_at)),
                             ),
@@ -3079,16 +3316,31 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
                     }
                 } else {
                     undecided_sites = undecided_sites.saturating_add(1);
-                    rows.push(CertRow {
-                        site,
-                        rank: 1,
-                        label: "Missing expiry timestamp",
-                        detail: format!(
-                            "Site {} ({}): certificate is provisioned but omitted expires_at.",
-                            site.display_name(),
-                            site.id,
-                        ),
-                    });
+                    if active_state {
+                        rows.push(CertRow {
+                            site,
+                            rank: 1,
+                            label: "Missing expiry timestamp",
+                            detail: format!(
+                                "Site {} ({}): certificate (state '{}') omitted expires_at.",
+                                site.display_name(),
+                                site.id,
+                                state.as_deref().unwrap_or("absent"),
+                            ),
+                        });
+                    } else {
+                        rows.push(CertRow {
+                            site,
+                            rank: 1,
+                            label: "Undocumented certificate state",
+                            detail: format!(
+                                "Site {} ({}): certificate state '{}' is not an active state and omitted expires_at, so validity is undecided.",
+                                site.display_name(),
+                                site.id,
+                                state.as_deref().unwrap_or("absent"),
+                            ),
+                        });
+                    }
                 }
             }
         }
@@ -3173,7 +3425,43 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
     })
 }
 
-// --- Rule 7: netlify-env-sensitive-vars-marked-secret (NO parameters / NO judge) ---
+// --- Rule 7: netlify-env-sensitive-vars-marked-secret ---
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnvMarkedSecretJudged {
+    coverage_complete: bool,
+    legacy_env_site_count: u32,
+    /// Exact key names of unmasked (`is_secret: false`) sensitive-pattern variables observed
+    /// across team and active site scopes (never values).
+    unmasked_sensitive_keys: Vec<String>,
+}
+
+fn judge_env_marked_secret(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged
+        .settings
+        .conforms(ENV_MARKED_SECRET_PARAMETERS.parameters)
+    {
+        return None;
+    }
+    let inputs: EnvMarkedSecretJudged = serde_json::from_value(judged.judged.clone()).ok()?;
+    let allowlisted = judged
+        .settings
+        .names(NON_SECRET_KEY_ALLOWLIST.key)
+        .unwrap_or_default();
+    let allowlist: BTreeSet<&str> = allowlisted.iter().map(String::as_str).collect();
+    let has_unmasked = inputs
+        .unmasked_sensitive_keys
+        .iter()
+        .any(|key| !allowlist.contains(key.trim()));
+    if inputs.legacy_env_site_count > 0 || has_unmasked {
+        Some(ContractOutcome::Failed)
+    } else if !inputs.coverage_complete {
+        Some(ContractOutcome::InsufficientEvidence)
+    } else {
+        Some(ContractOutcome::Passed)
+    }
+}
 
 fn collect_env_coverage(inputs: &Inputs, facts: &mut Vec<Observation>) -> Coverage {
     let observed_at = inputs.observed_at;
@@ -3199,15 +3487,49 @@ fn collect_env_coverage(inputs: &Inputs, facts: &mut Vec<Observation>) -> Covera
         ));
     }
     let shared_supported = inputs.plan_tier().supports_shared_env_vars() != Some(false);
-    if shared_supported && let Some(err) = inputs.team_env_error {
-        coverage = coverage.and(!inputs.team_env.is_empty(), coverage_reason(err));
-        facts.push(error_observation(
-            "error-team-env",
-            PERM_ENV_READ,
-            "GET /api/v1/accounts/{account_id}/env",
-            err,
-            observed_at,
-        ));
+    if shared_supported {
+        if let Some(err) = inputs.team_env_error {
+            coverage = coverage.and(!inputs.team_env.is_empty(), coverage_reason(err));
+            facts.push(error_observation(
+                "error-team-env",
+                PERM_ENV_READ,
+                "GET /api/v1/accounts/{account_id}/env",
+                err,
+                observed_at,
+            ));
+        } else if !inputs.is_confirmed_team_owner() {
+            // Netlify silently omits shared team environment variables on HTTP 200 unless the
+            // caller is a Team Owner:
+            // https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/#get-environment-variables
+            coverage = coverage.and(
+                !inputs.team_env.is_empty() || !inputs.site_env.is_empty(),
+                CoverageReason::MissingPermission,
+            );
+            let detail = if let Some(err) = inputs.current_user_error {
+                format!(
+                    "GET /api/v1/user could not confirm Team Owner status ({}); Netlify silently omits shared team environment variables from HTTP 200 GET /api/v1/accounts/{{account_id}}/env responses for non-Owner tokens. Required permission: {PERM_ENV_READ}.",
+                    error_text(err),
+                )
+            } else if let Some(user) = &inputs.current_user {
+                format!(
+                    "Authorizing user {} ({}) is not confirmed as a Team Owner on team {}; Netlify silently omits shared team environment variables from HTTP 200 GET /api/v1/accounts/{{account_id}}/env responses for non-Owner tokens. Required permission: {PERM_ENV_READ}.",
+                    user.id,
+                    given(&user.email).unwrap_or("no email"),
+                    inputs.account_slug,
+                )
+            } else {
+                format!(
+                    "Authorizing token holder could not be confirmed as a Team Owner via GET /api/v1/user; Netlify silently omits shared team environment variables from HTTP 200 GET /api/v1/accounts/{{account_id}}/env responses for non-Owner tokens. Required permission: {PERM_ENV_READ}.",
+                )
+            };
+            facts.push(obs(
+                "error-team-env-owner",
+                "Missing permission",
+                detail,
+                format!("{SOURCE}, GET /api/v1/user"),
+                observed_at,
+            ));
+        }
     }
     let active_sites: Vec<&Site> = latest_by_id(&inputs.sites, |s| &s.id)
         .into_iter()
@@ -3257,27 +3579,37 @@ fn evaluate_env_marked_secret(
     inputs: &Inputs,
     started_at: DateTime<Utc>,
 ) -> CheckResult {
+    let settings = inputs.settings_for(&ENV_MARKED_SECRET_PARAMETERS);
+    let allowlisted = settings
+        .names(NON_SECRET_KEY_ALLOWLIST.key)
+        .unwrap_or_default();
+    let allowlist: BTreeSet<&str> = allowlisted.iter().map(String::as_str).collect();
     let observed_at = inputs.observed_at;
     let mut facts = Vec::new();
     let coverage = collect_env_coverage(inputs, &mut facts);
 
     let mut findings: Vec<(String, String, String)> = Vec::new();
     let mut checked_sensitive = 0usize;
+    let mut legacy_env_site_count = 0u32;
+    let mut unmasked_sensitive_keys: BTreeSet<String> = BTreeSet::new();
 
     if inputs.plan_tier().supports_shared_env_vars() != Some(false) {
-        for var in &inputs.team_env {
-            if is_sensitive_key(&var.key) {
+        for var in latest_by_id(&inputs.team_env, |v| v.key.trim()) {
+            let key = var.key.trim();
+            if is_sensitive_key(key) {
                 checked_sensitive += 1;
                 if !var.is_secret {
-                    findings.push((
-                        format!("finding-team-{}", var.key),
-                        "Unmasked team sensitive variable".to_owned(),
-                        format!(
-                            "Team-level variable '{}' matches a sensitive pattern but has is_secret: false (scopes: [{}]).",
-                            var.key,
-                            var.scopes.join(", "),
-                        ),
-                    ));
+                    unmasked_sensitive_keys.insert(key.to_owned());
+                    if !allowlist.contains(key) {
+                        findings.push((
+                            format!("finding-team-{key}"),
+                            "Unmasked team sensitive variable".to_owned(),
+                            format!(
+                                "Team-level variable '{key}' matches a sensitive pattern but has is_secret: false (scopes: [{}]).",
+                                var.scopes.join(", "),
+                            ),
+                        ));
+                    }
                 }
             }
         }
@@ -3288,6 +3620,7 @@ fn evaluate_env_marked_secret(
             continue;
         }
         if !site.legacy_env_keys.is_empty() {
+            legacy_env_site_count = legacy_env_site_count.saturating_add(1);
             let mut keys = site.legacy_env_keys.clone();
             keys.sort_unstable();
             keys.dedup();
@@ -3304,21 +3637,24 @@ fn evaluate_env_marked_secret(
             ));
         }
         if let Some(read) = inputs.site_env.get(&site.id) {
-            for var in &read.vars {
-                if is_sensitive_key(&var.key) {
+            for var in latest_by_id(&read.vars, |v| v.key.trim()) {
+                let key = var.key.trim();
+                if is_sensitive_key(key) {
                     checked_sensitive += 1;
                     if !var.is_secret {
-                        findings.push((
-                            format!("finding-site-{}-{}", site.id, var.key),
-                            "Unmasked site sensitive variable".to_owned(),
-                            format!(
-                                "Site {} ({}) variable '{}' matches a sensitive pattern but has is_secret: false (scopes: [{}]).",
-                                site.display_name(),
-                                site.id,
-                                var.key,
-                                var.scopes.join(", "),
-                            ),
-                        ));
+                        unmasked_sensitive_keys.insert(key.to_owned());
+                        if !allowlist.contains(key) {
+                            findings.push((
+                                format!("finding-site-{}-{key}", site.id),
+                                "Unmasked site sensitive variable".to_owned(),
+                                format!(
+                                    "Site {} ({}) variable '{key}' matches a sensitive pattern but has is_secret: false (scopes: [{}]).",
+                                    site.display_name(),
+                                    site.id,
+                                    var.scopes.join(", "),
+                                ),
+                            ));
+                        }
                     }
                 }
             }
@@ -3326,9 +3662,15 @@ fn evaluate_env_marked_secret(
     }
 
     findings.sort_by(|a, b| a.0.cmp(&b.0));
+    let coverage_complete = coverage.state() == CoverageState::Complete;
+    let judged = EnvMarkedSecretJudged {
+        coverage_complete,
+        legacy_env_site_count,
+        unmasked_sensitive_keys: unmasked_sensitive_keys.into_iter().collect(),
+    };
     let evaluated = if !findings.is_empty() {
         ContractOutcome::Failed
-    } else if coverage.state() != CoverageState::Complete {
+    } else if !coverage_complete {
         ContractOutcome::InsufficientEvidence
     } else {
         ContractOutcome::Passed
@@ -3345,6 +3687,7 @@ fn evaluate_env_marked_secret(
         SOURCE,
         observed_at,
     ));
+    let judged_value = serde_json::to_value(&judged).unwrap_or_default();
     let description = format!(
         "Sensitive environment variable secret marking for Netlify team {} ({} finding(s)).",
         inputs.account_slug,
@@ -3385,10 +3728,50 @@ fn evaluate_env_marked_secret(
             observations,
             description.clone(),
         )
+        .with_judged(judged_value.clone())
+        .with_settings(settings.clone())
     })
 }
 
-// --- Rule 8: netlify-env-production-secrets-isolated (NO parameters / NO judge) ---
+// --- Rule 8: netlify-env-production-secrets-isolated ---
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnvProductionIsolatedJudged {
+    coverage_complete: bool,
+    /// Violations involving variables explicitly marked `is_secret: true` (never exempted by
+    /// `non_secret_key_allowlist`).
+    marked_secret_violation_count: u32,
+    /// Exact key names of non-secret (`is_secret: false`) sensitive-pattern variables that are
+    /// shared team-wide or mix production and non-production contexts (never values).
+    sensitive_named_violation_keys: Vec<String>,
+}
+
+fn judge_env_production_isolated(judged: &Judged<'_>) -> Option<ContractOutcome> {
+    if !judged
+        .settings
+        .conforms(ENV_PRODUCTION_ISOLATED_PARAMETERS.parameters)
+    {
+        return None;
+    }
+    let inputs: EnvProductionIsolatedJudged = serde_json::from_value(judged.judged.clone()).ok()?;
+    let allowlisted = judged
+        .settings
+        .names(NON_SECRET_KEY_ALLOWLIST.key)
+        .unwrap_or_default();
+    let allowlist: BTreeSet<&str> = allowlisted.iter().map(String::as_str).collect();
+    let has_sensitive_violation = inputs
+        .sensitive_named_violation_keys
+        .iter()
+        .any(|key| !allowlist.contains(key.trim()));
+    if inputs.marked_secret_violation_count > 0 || has_sensitive_violation {
+        Some(ContractOutcome::Failed)
+    } else if !inputs.coverage_complete {
+        Some(ContractOutcome::InsufficientEvidence)
+    } else {
+        Some(ContractOutcome::Passed)
+    }
+}
 
 fn secret_mixes_contexts(var: &EnvVar) -> Option<String> {
     let mut prod_value_ids: BTreeSet<&str> = BTreeSet::new();
@@ -3424,25 +3807,45 @@ fn evaluate_env_production_isolated(
     inputs: &Inputs,
     started_at: DateTime<Utc>,
 ) -> CheckResult {
+    let settings = inputs.settings_for(&ENV_PRODUCTION_ISOLATED_PARAMETERS);
+    let allowlisted = settings
+        .names(NON_SECRET_KEY_ALLOWLIST.key)
+        .unwrap_or_default();
+    let allowlist: BTreeSet<&str> = allowlisted.iter().map(String::as_str).collect();
     let observed_at = inputs.observed_at;
     let mut facts = Vec::new();
     let coverage = collect_env_coverage(inputs, &mut facts);
 
     let mut findings: Vec<(String, String, String)> = Vec::new();
     let mut secret_vars_checked = 0usize;
+    let mut marked_secret_violation_count = 0u32;
+    let mut sensitive_named_violation_keys: BTreeSet<String> = BTreeSet::new();
 
     if inputs.plan_tier().supports_shared_env_vars() != Some(false) {
-        for var in &inputs.team_env {
-            if var.is_secret || is_sensitive_key(&var.key) {
+        for var in latest_by_id(&inputs.team_env, |v| v.key.trim()) {
+            let key = var.key.trim();
+            if var.is_secret {
                 secret_vars_checked += 1;
+                marked_secret_violation_count = marked_secret_violation_count.saturating_add(1);
                 findings.push((
-                    format!("finding-team-shared-{}", var.key),
+                    format!("finding-team-shared-{key}"),
                     "Secret shared team-wide".to_owned(),
                     format!(
-                        "Team-level shared variable '{}' is secret/sensitive (is_secret: {}); move secrets into unique per-site variables.",
-                        var.key, var.is_secret,
+                        "Team-level shared variable '{key}' is marked secret (is_secret: true); move secrets into unique per-site variables.",
                     ),
                 ));
+            } else if is_sensitive_key(key) {
+                secret_vars_checked += 1;
+                sensitive_named_violation_keys.insert(key.to_owned());
+                if !allowlist.contains(key) {
+                    findings.push((
+                        format!("finding-team-shared-{key}"),
+                        "Secret shared team-wide".to_owned(),
+                        format!(
+                            "Team-level shared variable '{key}' matches a sensitive pattern (is_secret: false); move secrets into unique per-site variables.",
+                        ),
+                    ));
+                }
             }
         }
     }
@@ -3452,20 +3855,38 @@ fn evaluate_env_production_isolated(
             continue;
         }
         if let Some(read) = inputs.site_env.get(&site.id) {
-            for var in &read.vars {
-                if var.is_secret || is_sensitive_key(&var.key) {
+            for var in latest_by_id(&read.vars, |v| v.key.trim()) {
+                let key = var.key.trim();
+                if var.is_secret {
                     secret_vars_checked += 1;
                     if let Some(reason) = secret_mixes_contexts(var) {
+                        marked_secret_violation_count =
+                            marked_secret_violation_count.saturating_add(1);
                         findings.push((
-                            format!("finding-site-context-{}-{}", site.id, var.key),
+                            format!("finding-site-context-{}-{key}", site.id),
                             "Production secret not isolated".to_owned(),
                             format!(
-                                "Site {} ({}) secret variable '{}': {reason}.",
+                                "Site {} ({}) secret variable '{key}': {reason}.",
                                 site.display_name(),
                                 site.id,
-                                var.key,
                             ),
                         ));
+                    }
+                } else if is_sensitive_key(key) {
+                    secret_vars_checked += 1;
+                    if let Some(reason) = secret_mixes_contexts(var) {
+                        sensitive_named_violation_keys.insert(key.to_owned());
+                        if !allowlist.contains(key) {
+                            findings.push((
+                                format!("finding-site-context-{}-{key}", site.id),
+                                "Production secret not isolated".to_owned(),
+                                format!(
+                                    "Site {} ({}) secret variable '{key}': {reason}.",
+                                    site.display_name(),
+                                    site.id,
+                                ),
+                            ));
+                        }
                     }
                 }
             }
@@ -3473,9 +3894,15 @@ fn evaluate_env_production_isolated(
     }
 
     findings.sort_by(|a, b| a.0.cmp(&b.0));
+    let coverage_complete = coverage.state() == CoverageState::Complete;
+    let judged = EnvProductionIsolatedJudged {
+        coverage_complete,
+        marked_secret_violation_count,
+        sensitive_named_violation_keys: sensitive_named_violation_keys.into_iter().collect(),
+    };
     let evaluated = if !findings.is_empty() {
         ContractOutcome::Failed
-    } else if coverage.state() != CoverageState::Complete {
+    } else if !coverage_complete {
         ContractOutcome::InsufficientEvidence
     } else {
         ContractOutcome::Passed
@@ -3492,6 +3919,7 @@ fn evaluate_env_production_isolated(
         SOURCE,
         observed_at,
     ));
+    let judged_value = serde_json::to_value(&judged).unwrap_or_default();
     let description = format!(
         "Production secret isolation for Netlify team {} ({} finding(s)).",
         inputs.account_slug,
@@ -3532,6 +3960,8 @@ fn evaluate_env_production_isolated(
             observations,
             description.clone(),
         )
+        .with_judged(judged_value.clone())
+        .with_settings(settings.clone())
     })
 }
 
@@ -3546,10 +3976,11 @@ fn evaluate_secrets_scanning(
     let plan = inputs.plan_tier();
     let smart_supported = plan.supports_smart_secret_detection();
     let mut facts = Vec::new();
-    let coverage = collect_env_coverage(inputs, &mut facts);
+    let mut coverage = collect_env_coverage(inputs, &mut facts);
 
     let mut findings: Vec<(String, String, String)> = Vec::new();
     let mut smart_unknown_plan = false;
+    let mut redacted_notes: Vec<String> = Vec::new();
     let mut bypass_notes: Vec<String> = Vec::new();
 
     let mut inspect_scope = |scope_key: &str, scope_label: &str, overrides: &ScanOverrides| {
@@ -3583,6 +4014,20 @@ fn evaluate_secrets_scanning(
                     smart_unknown_plan = true;
                 }
             }
+        }
+        if !overrides.scan_redacted_contexts.is_empty() {
+            redacted_notes.push(format!(
+                "{scope_label}: SECRETS_SCAN_ENABLED redacted in context(s) {}",
+                overrides.scan_redacted_contexts.join(", "),
+            ));
+        }
+        if !overrides.smart_detection_redacted_contexts.is_empty()
+            && smart_supported != Some(false)
+        {
+            redacted_notes.push(format!(
+                "{scope_label}: SECRETS_SCAN_SMART_DETECTION_ENABLED redacted in context(s) {}",
+                overrides.smart_detection_redacted_contexts.join(", "),
+            ));
         }
         let mut flags = Vec::new();
         if overrides.omit_keys_present {
@@ -3637,6 +4082,19 @@ fn evaluate_secrets_scanning(
             observed_at,
         ));
     }
+    if !redacted_notes.is_empty() {
+        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        facts.push(obs(
+            "redacted-scan-control-keys",
+            "Redacted secret scanning flag",
+            format!(
+                "Secret scanning control variable(s) are marked is_secret: true with redacted values and cannot be verified: {}.",
+                redacted_notes.join("; "),
+            ),
+            SOURCE,
+            observed_at,
+        ));
+    }
     if !bypass_notes.is_empty() {
         facts.push(obs(
             "bypass-flags",
@@ -3653,7 +4111,10 @@ fn evaluate_secrets_scanning(
     findings.sort_by(|a, b| a.0.cmp(&b.0));
     let evaluated = if !findings.is_empty() {
         ContractOutcome::Failed
-    } else if coverage.state() != CoverageState::Complete || smart_unknown_plan {
+    } else if coverage.state() != CoverageState::Complete
+        || smart_unknown_plan
+        || !redacted_notes.is_empty()
+    {
         ContractOutcome::InsufficientEvidence
     } else {
         ContractOutcome::Passed
@@ -3758,10 +4219,11 @@ fn judge_database_backups(judged: &Judged<'_>) -> Option<ContractOutcome> {
     let max_age_days = judged.settings.days(MAX_SNAPSHOT_AGE_DAYS.key)?;
     let max_age = Duration::try_days(i64::from(max_age_days))?;
     let min_retention = judged.settings.days(MIN_SNAPSHOT_RETENTION_DAYS.key);
-    let plan_capped = matches!(
-        (min_retention, inputs.plan_retention_cap_days),
-        (Some(min), Some(cap)) if min > cap
-    );
+    let plan_capped = inputs.db_site_count > 0
+        && matches!(
+            (min_retention, inputs.plan_retention_cap_days),
+            (Some(min), Some(cap)) if min > cap
+        );
     let stale = inputs
         .oldest_newest_snapshot_at
         .is_some_and(|newest| judged.finished_at - newest > max_age);
@@ -3904,25 +4366,10 @@ fn evaluate_database_backups(
     let max_age = Duration::days(i64::from(max_age_days));
     let min_retention = settings.days(MIN_SNAPSHOT_RETENTION_DAYS.key);
     let plan_retention_cap_days = plan.db_snapshot_retention_days();
-    let plan_capped = matches!(
+    let retention_exceeds_plan = matches!(
         (min_retention, plan_retention_cap_days),
         (Some(min), Some(cap)) if min > cap
     );
-    if plan_capped {
-        coverage = coverage.and(true, CoverageReason::OutOfLicence);
-        facts.push(obs(
-            "plan-retention-cap",
-            "Retention exceeds plan ceiling",
-            format!(
-                "Configured minimum snapshot retention ({} days) exceeds the {} ceiling ({} days).",
-                min_retention.unwrap_or_default(),
-                plan.label(),
-                plan_retention_cap_days.unwrap_or_default(),
-            ),
-            SOURCE,
-            observed_at,
-        ));
-    }
 
     let mut db_site_count = 0u32;
     let mut sites_with_snapshots = 0u32;
@@ -4031,7 +4478,7 @@ fn evaluate_database_backups(
 
                 let age = observed_at - latest_at;
                 let stale = age > max_age;
-                let short_retention = !plan_capped
+                let short_retention = !retention_exceeds_plan
                     && min_retention.is_some_and(|min| {
                         site_retention_secs.is_some_and(|secs| secs < i64::from(min) * 86_400)
                     });
@@ -4039,7 +4486,10 @@ fn evaluate_database_backups(
                     (0, "Stale database snapshot")
                 } else if short_retention {
                     (0, "Snapshot retention too short")
-                } else if min_retention.is_some() && !plan_capped && site_retention_secs.is_none() {
+                } else if min_retention.is_some()
+                    && !retention_exceeds_plan
+                    && site_retention_secs.is_none()
+                {
                     (1, "Snapshot retention unknown")
                 } else {
                     (2, "Database snapshot current")
@@ -4064,6 +4514,22 @@ fn evaluate_database_backups(
     }
 
     rows.sort_by(|a, b| (a.rank, &a.site.id).cmp(&(b.rank, &b.site.id)));
+    let plan_capped = db_site_count > 0 && retention_exceeds_plan;
+    if plan_capped {
+        coverage = coverage.and(true, CoverageReason::OutOfLicence);
+        facts.push(obs(
+            "plan-retention-cap",
+            "Retention exceeds plan ceiling",
+            format!(
+                "Configured minimum snapshot retention ({} days) exceeds the {} ceiling ({} days).",
+                min_retention.unwrap_or_default(),
+                plan.label(),
+                plan_retention_cap_days.unwrap_or_default(),
+            ),
+            SOURCE,
+            observed_at,
+        ));
+    }
     let judged = DatabaseBackupsJudged {
         readable,
         sites_complete,
