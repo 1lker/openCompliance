@@ -524,10 +524,8 @@ pub fn result(
                             ));
                         }
                         let approved_logins = ok.iter().map(|owner| owner.login.clone()).collect();
-                        let unapproved_logins = unapproved
-                            .iter()
-                            .map(|owner| owner.login.clone())
-                            .collect();
+                        let unapproved_logins =
+                            unapproved.iter().map(|owner| owner.login.clone()).collect();
                         InputsSource::Approved {
                             listed_count: total,
                             all_logins,

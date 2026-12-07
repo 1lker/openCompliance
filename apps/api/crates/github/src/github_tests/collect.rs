@@ -931,12 +931,7 @@ pub async fn code_security_configurations(
                 // https://docs.github.com/en/rest/code-security/configurations#get-repositories-associated-with-a-code-security-configuration
                 match tokio::time::timeout(
                     limit,
-                    transport.read_alert_pages(
-                        &token,
-                        &path,
-                        &[("status", "all")],
-                        Paging::Cursor,
-                    ),
+                    transport.read_alert_pages(&token, &path, &[("status", "all")], Paging::Cursor),
                 )
                 .await
                 .unwrap_or(Err(Unlisted::Failed(SourceError::Unavailable)))

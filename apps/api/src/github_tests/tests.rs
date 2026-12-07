@@ -1623,9 +1623,7 @@ async fn repository_issues_inner(
                 .unwrap();
             (
                 start,
-                format!(
-                    "/repos/{owner}/{name}/issues?labels={labels}&state={state}&after={after}"
-                ),
+                format!("/repos/{owner}/{name}/issues?labels={labels}&state={state}&after={after}"),
             )
         }
         (None, Some(page)) => {
@@ -1712,10 +1710,8 @@ async fn repository_issues_inner(
     let mut response = Json(items).into_response();
     if start + 2 < filtered.len() {
         let host = headers[header::HOST].to_str().unwrap().to_owned();
-        let mut params: Vec<(&str, String)> = vec![
-            ("state", state),
-            ("per_page", "100".to_owned()),
-        ];
+        let mut params: Vec<(&str, String)> =
+            vec![("state", state), ("per_page", "100".to_owned())];
         if start == 0 {
             // Live api.github.com emits both `after` and `page=2` on page 1 of `/issues`,
             // then cursor-only links on page 2+.
@@ -2996,10 +2992,7 @@ async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster
     let rule = rules::ACCOUNTS_LINKED_TO_PEOPLE.id;
     let source = Synthetic::new(&EVERY);
     source.with(|github| {
-        github.members = vec![
-            (1, "priya-shah", "enabled"),
-            (2, "tomas-berg", "enabled"),
-        ];
+        github.members = vec![(1, "priya-shah", "enabled"), (2, "tomas-berg", "enabled")];
         github.outside_collaborators = Vec::new();
         github.invitations = Vec::new();
     });
@@ -3114,9 +3107,19 @@ async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster
             .execute(pool)
             .await
             .unwrap();
-            assert!(github_schedule::run_once(state, schedule_settings).await.unwrap());
-            let (status, report) =
-                call(router, operator, Method::GET, "/api/connectors/github/tests", None).await;
+            assert!(
+                github_schedule::run_once(state, schedule_settings)
+                    .await
+                    .unwrap()
+            );
+            let (status, report) = call(
+                router,
+                operator,
+                Method::GET,
+                "/api/connectors/github/tests",
+                None,
+            )
+            .await;
             assert_eq!(status, StatusCode::OK, "{report}");
             outcome_by_rule(&report["organization"])[rule].clone()
         }
@@ -3154,7 +3157,12 @@ async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster
         now + ChronoDuration::minutes(10),
         vec![
             person("f-1", "priya@northwind.example", Status::Active, None),
-            person("f-2", "tomas@northwind.example", Status::Leaver, Some(left_60)),
+            person(
+                "f-2",
+                "tomas@northwind.example",
+                Status::Leaver,
+                Some(left_60),
+            ),
         ],
     )
     .await;
@@ -3169,7 +3177,12 @@ async fn a_scheduled_job_judges_linked_people_with_only_its_workspaces_hr_roster
         now,
         vec![
             person("w-1", "priya@northwind.example", Status::Active, None),
-            person("w-2", "tomas@northwind.example", Status::Leaver, Some(left_30)),
+            person(
+                "w-2",
+                "tomas@northwind.example",
+                Status::Leaver,
+                Some(left_30),
+            ),
         ],
     )
     .await;

@@ -84,7 +84,11 @@ fn assert_exports_and_replays(result: &CheckResult, expected: Outcome) -> portab
     )
     .unwrap();
     assert_eq!(verified.outcome, expected);
-    for forged_outcome in [Outcome::Passed, Outcome::Failed, Outcome::InsufficientEvidence] {
+    for forged_outcome in [
+        Outcome::Passed,
+        Outcome::Failed,
+        Outcome::InsufficientEvidence,
+    ] {
         if forged_outcome == expected {
             continue;
         }
@@ -541,7 +545,11 @@ fn offline_replay_refuses_impossible_counts_unnormalized_inputs_and_non_conformi
     // Untrimmed records omit `omittedUnapproved` and `omittedUnset`.
     let small = judged(&Ok(vec![account(1, "priya-shah")]), &approved);
     let small_bundle = portable::export(WORKSPACE, &small).unwrap();
-    assert!(small_bundle.record["judged"].get("omittedUnapproved").is_none());
+    assert!(
+        small_bundle.record["judged"]
+            .get("omittedUnapproved")
+            .is_none()
+    );
     assert!(small_bundle.record["judged"].get("omittedUnset").is_none());
 
     // Non-conforming recorded settings are refused: missing setting, wrong label, unnormalized
@@ -722,13 +730,8 @@ fn large_unset_approved_owners_list_fits_portable_export_and_replays_insufficien
             listed_obs > 0 && listed_obs < total,
             "expected partial owner-* observations for {total} owners, got {listed_obs}"
         );
-        let kept_logins = bundle.record["judged"]["owners"]
-            .as_array()
-            .unwrap()
-            .len();
-        let omitted_unset = bundle.record["judged"]["omittedUnset"]
-            .as_u64()
-            .unwrap() as usize;
+        let kept_logins = bundle.record["judged"]["owners"].as_array().unwrap().len();
+        let omitted_unset = bundle.record["judged"]["omittedUnset"].as_u64().unwrap() as usize;
         assert!(omitted_unset > 0);
         assert_eq!(kept_logins + omitted_unset, total);
 

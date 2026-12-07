@@ -226,7 +226,11 @@ fn assert_exports_and_replays(result: &CheckResult, expected: Outcome) -> portab
     )
     .unwrap();
     assert_eq!(verified.outcome, expected);
-    for forged_outcome in [Outcome::Passed, Outcome::Failed, Outcome::InsufficientEvidence] {
+    for forged_outcome in [
+        Outcome::Passed,
+        Outcome::Failed,
+        Outcome::InsufficientEvidence,
+    ] {
         if forged_outcome == expected {
             continue;
         }
@@ -1328,8 +1332,11 @@ fn large_unlinked_dual_invitation_and_conflicting_populations_fit_export_and_rep
         .collect();
     let conflict_login_refs: Vec<&str> = conflict_logins.iter().map(String::as_str).collect();
     let conflict_link_refs: Vec<&str> = conflict_links.iter().map(String::as_str).collect();
-    let conflict_settings =
-        build_settings(Some(&conflict_link_refs), Some(&conflict_login_refs), Some(14));
+    let conflict_settings = build_settings(
+        Some(&conflict_link_refs),
+        Some(&conflict_login_refs),
+        Some(14),
+    );
     let conflict_members: Vec<Account> = conflict_logins
         .iter()
         .enumerate()
@@ -1887,7 +1894,12 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
     let link_refs: Vec<&str> = link_entries.iter().map(String::as_str).collect();
     let large_linked_settings = build_settings(Some(&link_refs), Some(&[]), Some(14));
     let mut large_linked_people: Vec<Person> = (1..350usize)
-        .map(|n| active_person(&format!("w-l-{n}"), &format!("user-{n:04}@northwind.example")))
+        .map(|n| {
+            active_person(
+                &format!("w-l-{n}"),
+                &format!("user-{n:04}@northwind.example"),
+            )
+        })
         .collect();
     large_linked_people.push(leaver_person(
         "w-l-0",
@@ -1948,11 +1960,8 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
             email: Some(format!("dual-invite-{n:04}@external.example")),
         })
         .collect();
-    let large_dual_accounts = org_accounts(
-        vec![account(1, "user-0001-dev")],
-        Vec::new(),
-        dual_invites,
-    );
+    let large_dual_accounts =
+        org_accounts(vec![account(1, "user-0001-dev")], Vec::new(), dual_invites);
     let large_dual = linked_people::result(
         &test.workspace,
         org_target(),
@@ -1986,7 +1995,10 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
             .unwrap();
         (a, b, c)
     };
-    assert_eq!(replay_export(test, &linked_id).await.outcome, Outcome::Failed);
+    assert_eq!(
+        replay_export(test, &linked_id).await.outcome,
+        Outcome::Failed
+    );
     assert_eq!(
         replay_export(test, &unlinked_id).await.outcome,
         Outcome::Failed

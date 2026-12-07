@@ -359,7 +359,11 @@ fn applied_non_default_configuration_must_enable_every_required_feature() {
             "secret_scanning_push_protection=not_set",
             "dependabot_alerts=disabled",
         ] {
-            assert!(obs.detail.contains(token), "{status}: {token}: {}", obs.detail);
+            assert!(
+                obs.detail.contains(token),
+                "{status}: {token}: {}",
+                obs.detail
+            );
         }
     }
 
@@ -486,7 +490,11 @@ fn omitted_feature_or_unresolved_applied_configuration_is_insufficient_evidence(
 
     // When the omitted feature is NOT required, the same applied configuration passes.
     assert_eq!(
-        decided(&omitted_facts, &selected, &settings(Some(&["secret_scanning"]))),
+        decided(
+            &omitted_facts,
+            &selected,
+            &settings(Some(&["secret_scanning"]))
+        ),
         Outcome::Passed
     );
 
@@ -1749,7 +1757,11 @@ fn many_applied_configurations_fit_export_size_and_replay_accurately() {
         "ID 400",
         "secret_scanning=disabled",
     ] {
-        assert!(failing_obs.detail.contains(token), "{token}: {}", failing_obs.detail);
+        assert!(
+            failing_obs.detail.contains(token),
+            "{token}: {}",
+            failing_obs.detail
+        );
     }
 
     // 400 distinct weak configurations (all 400 failing): failing repository observations are
@@ -1790,7 +1802,10 @@ fn many_applied_configurations_fit_export_size_and_replay_accurately() {
             obs.key.starts_with("repository-") && obs.detail.contains("dependabot_alerts=not_set")
         })
         .count();
-    assert!(listed_failing > 0, "failing repo observations must remain listed");
+    assert!(
+        listed_failing > 0,
+        "failing repo observations must remain listed"
+    );
     let exported = portable::export(WORKSPACE, &all_weak_result).unwrap();
     assert!(exported.record["judged"]["omittedApplied"].is_object());
 

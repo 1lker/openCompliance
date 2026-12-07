@@ -544,8 +544,9 @@ enum OmittedFeatureState {
 impl OmittedFeatureState {
     fn merge(self, state: Option<FeatureState>) -> Self {
         match (self, state) {
-            (Self::NotEnabled, _)
-            | (_, Some(FeatureState::Disabled | FeatureState::NotSet)) => Self::NotEnabled,
+            (Self::NotEnabled, _) | (_, Some(FeatureState::Disabled | FeatureState::NotSet)) => {
+                Self::NotEnabled
+            }
             (Self::NotShown, _) | (_, None) => Self::NotShown,
             (Self::Enabled, Some(FeatureState::Enabled)) => Self::Enabled,
         }
@@ -1468,7 +1469,10 @@ pub fn result(
             let missing_features = resolved_repos
                 .iter()
                 .filter(|repo| {
-                    matches!(repo.resolution, RepoResolution::AppliedMissingFeatures { .. })
+                    matches!(
+                        repo.resolution,
+                        RepoResolution::AppliedMissingFeatures { .. }
+                    )
                 })
                 .count();
             if non_compliant > 0 || missing_features > 0 {
@@ -1486,7 +1490,11 @@ pub fn result(
             summary.transitional
         ));
         parts.push(format!("{} not applied", summary.failed));
-        format!("{} in-scope repositories: {}.", summary.in_scope, parts.join(", "))
+        format!(
+            "{} in-scope repositories: {}.",
+            summary.in_scope,
+            parts.join(", ")
+        )
     };
     detail.push(fact(
         "in-scope-repositories".to_owned(),
@@ -1646,7 +1654,11 @@ pub fn result(
         let judged = serde_json::to_value(&inputs).unwrap_or_default();
 
         let mut facts = detail.clone();
-        facts.extend(kept_repo_indices.iter().map(|&index| repo_facts[index].clone()));
+        facts.extend(
+            kept_repo_indices
+                .iter()
+                .map(|&index| repo_facts[index].clone()),
+        );
         if kept_repo_indices.len() < repo_facts.len() {
             facts.push(left_out(repo_facts.len() - kept_repo_indices.len()));
         }
