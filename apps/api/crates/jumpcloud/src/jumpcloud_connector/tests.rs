@@ -49,7 +49,7 @@ fn private_policy() -> AccessPolicy {
 }
 
 fn demo_policy() -> AccessPolicy {
-    AccessPolicy::new("https://demo.northwind.example", true, true).unwrap()
+    AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap()
 }
 
 fn fixed_time(rfc3339: &str) -> DateTime<Utc> {
