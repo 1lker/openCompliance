@@ -283,7 +283,7 @@ pub(super) async fn propose(
 }
 
 /// The digest of the check's current evidence, as a decision reads it.
-async fn evidence_digest(pool: &PgPool, workspace: &str, check_id: &str) -> String {
+pub(super) async fn evidence_digest(pool: &PgPool, workspace: &str, check_id: &str) -> String {
     let mut connection = pool.acquire().await.unwrap();
     let check = crate::checks::read_for_operators(&mut connection, workspace, check_id)
         .await

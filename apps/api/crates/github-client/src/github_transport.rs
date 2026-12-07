@@ -63,6 +63,19 @@ impl fmt::Display for SourceError {
 
 impl std::error::Error for SourceError {}
 
+/// Failure reading a single pull request snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureError {
+    PullRequestNotFound,
+    Source(SourceError),
+}
+
+impl From<SourceError> for CaptureError {
+    fn from(error: SourceError) -> Self {
+        Self::Source(error)
+    }
+}
+
 pub struct Repository<'a> {
     pub owner: &'a str,
     pub name: &'a str,
@@ -241,9 +254,9 @@ impl GitHubTransport {
         credentials: &AppCredentials,
         repository: Repository<'_>,
         number: NonZeroU64,
-    ) -> Result<Capture, SourceError> {
+    ) -> Result<Capture, CaptureError> {
         if !repository.valid() {
-            return Err(SourceError::Configuration);
+            return Err(SourceError::Configuration.into());
         }
         let token = self
             .installation_token(credentials, TokenScope::Name(repository.name), false)
@@ -257,7 +270,7 @@ impl GitHubTransport {
         &self,
         source: &WindowSource,
         number: NonZeroU64,
-    ) -> Result<Capture, SourceError> {
+    ) -> Result<Capture, CaptureError> {
         let repository = source.repository().ok_or(SourceError::InvalidResponse)?;
         self.read_snapshot(&source.token, &repository, number, None)
             .await
@@ -334,7 +347,7 @@ impl GitHubTransport {
         repository: &Repository<'_>,
         number: NonZeroU64,
         expected_identity: Option<(NonZeroU64, NonZeroU64)>,
-    ) -> Result<Capture, SourceError> {
+    ) -> Result<Capture, CaptureError> {
         #[derive(Deserialize)]
         struct PullDetail {
             id: Option<NonZeroU64>,
@@ -360,14 +373,17 @@ impl GitHubTransport {
             &number_path,
             "events",
         ];
-        let detail: PullDetail = decode(
-            self.send(
+        let response = self
+            .respond(
                 self.client.get(self.url(&pull_scope)).bearer_auth(token),
                 true,
             )
-            .await?,
-        )
-        .await?;
+            .await
+            .map_err(|refused| match refused {
+                (Some(StatusCode::NOT_FOUND), _) => CaptureError::PullRequestNotFound,
+                (_, error) => CaptureError::Source(error),
+            })?;
+        let detail: PullDetail = decode(response).await?;
         let repository_id = detail.pull.repository_id();
         if expected_identity
             .is_some_and(|(pull, repo)| detail.id != Some(pull) || repository_id != Some(repo))
@@ -375,7 +391,7 @@ impl GitHubTransport {
                 .pull
                 .matches_scope(number, repository.owner, repository.name)
         {
-            return Err(SourceError::InvalidResponse);
+            return Err(CaptureError::Source(SourceError::InvalidResponse));
         }
         let ((reviews, review_failure), (events, dismissal_failure)) = tokio::join!(
             self.pages::<PullRequestReview>(token, &review_scope),
@@ -925,7 +941,7 @@ mod tests {
                     id
                 )
                 .await,
-            Err(SourceError::Configuration)
+            Err(CaptureError::Source(SourceError::Configuration))
         ));
         assert!(matches!(
             transport
@@ -938,7 +954,7 @@ mod tests {
                     id
                 )
                 .await,
-            Err(SourceError::Authentication)
+            Err(CaptureError::Source(SourceError::Authentication))
         ));
     }
 }

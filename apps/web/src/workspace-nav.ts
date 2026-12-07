@@ -88,6 +88,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   entra: "What Open Compliance reads from Microsoft Entra ID, when it runs and how its tests ran.",
   okta: "What Open Compliance reads from Okta, when it runs and how its tests ran.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
+  github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
 export function viewDescription(key: View): string | undefined {

@@ -1,3 +1,5 @@
+use std::num::NonZeroU64;
+
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Postgres, Transaction};
@@ -10,6 +12,7 @@ use super::constants::{
 use crate::{
     access::{self, Member},
     control_register::{LATEST_CONTROL_REVISION, TODAY_UTC, date_overdue, member_admitted},
+    github_inventory,
     people::{NamesPeople, PersonRef, person_json},
     route_guard::{ASSIGNED_WORK, Admits, MANAGE_PROGRAM},
 };
@@ -536,28 +539,39 @@ fn task_select() -> String {
     )
 }
 
-/// A page of the workspace's tasks; with `owner`, only the tasks that member owns.
+/// A page of the workspace's tasks; with `owner`, only the tasks that member owns. GitHub
+/// organization check tasks appear only while their check was read through `github_installation`,
+/// matching the Tests catalog rule.
 pub(crate) async fn list(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     owner: Option<&str>,
     before: Option<i64>,
     filter: Filter<'_>,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<(Vec<RemediationTask>, Option<String>), Error> {
     let (check, kind, source) = match filter {
         Filter::All => (None, None, None),
         Filter::Check(check) => (Some(check), None, None),
         Filter::Source(kind, source) => (None, Some(kind), Some(source)),
     };
+    let organization_rules = github_inventory::organization_rule_ids();
     let mut tasks = sqlx::query_as::<_, RemediationTask>(&format!(
         "{} AND ($2::bigint IS NULL OR task.id < $2)
            AND ($4::text IS NULL OR {follows})
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
            AND ($7::text IS NULL OR task.owner_member_id = $7)
+           AND {current_org}
          ORDER BY task.id DESC LIMIT $3",
         task_select(),
         follows = follows_check("$4"),
+        current_org = github_inventory::current_organization_check(
+            "task.workspace_id",
+            "task.failure_check_id",
+            "$8",
+            "$9",
+        ),
     ))
     .bind(workspace)
     .bind(before)
@@ -566,6 +580,8 @@ pub(crate) async fn list(
     .bind(kind)
     .bind(source)
     .bind(owner)
+    .bind(&organization_rules)
+    .bind(github_installation.map(|installation| installation.to_string()))
     .fetch_all(&mut **tx)
     .await?;
     let next = if tasks.len() > PAGE_SIZE {
@@ -600,16 +616,15 @@ async fn source(
     workspace: &str,
     kind: SourceKind,
     source: &str,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Source, Error> {
-    let vendor_finding;
-    let sql = match kind {
-        SourceKind::GithubScheduledCheck => return Err(Error::NotEligible),
-        // The failing runs no complete pass has fixed are the current failure; the earliest is
-        // where it was found.
-        SourceKind::ConnectorCheck => {
+    if kind == SourceKind::ConnectorCheck {
+        let organization_rules = github_inventory::organization_rule_ids();
+        let sql = format!(
             "SELECT connector_check_subject($1, c.id),
                     (COALESCE(first.checked_at, c.checked_at) AT TIME ZONE 'UTC')::date, COALESCE(first.id, c.id),
                     c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
+                    AND {current_record}
              FROM checks c
              JOIN connector_check_records record ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
              LEFT JOIN LATERAL (
@@ -620,13 +635,41 @@ async fn source(
                  WHERE (earlier_record.workspace_id, earlier_record.provider, earlier_record.rule_id,
                         earlier_record.target_id)
                      = (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                   AND {current_earlier}
                    AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
                    AND connector_check_fixed_by($1, earlier.id) IS NULL
                  ORDER BY earlier.checked_at, earlier.id
                  LIMIT 1
              ) first ON true
              WHERE c.workspace_id = $1 AND c.id = $2
-             FOR SHARE OF c"
+             FOR SHARE OF c",
+            current_record = github_inventory::current_organization_record("record", "$3", "$4"),
+            current_earlier =
+                github_inventory::current_organization_record("earlier_record", "$3", "$4"),
+        );
+        let (subject, discovered_on, first_failure, eligible) =
+            sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool)>(&sql)
+                .bind(workspace)
+                .bind(source)
+                .bind(&organization_rules)
+                .bind(github_installation.map(|installation| installation.to_string()))
+                .fetch_optional(&mut **tx)
+                .await?
+                .ok_or(Error::NotFound)?;
+        return if eligible {
+            Ok(Source {
+                subject,
+                discovered_on,
+                first_failure,
+            })
+        } else {
+            Err(Error::NotEligible)
+        };
+    }
+    let vendor_finding;
+    let sql = match kind {
+        SourceKind::GithubScheduledCheck | SourceKind::ConnectorCheck => {
+            return Err(Error::NotEligible);
         }
         SourceKind::ReviewDisposition => {
             "SELECT d.check_id, (d.recorded_at AT TIME ZONE 'UTC')::date, NULL::text,
@@ -714,8 +757,9 @@ pub(crate) async fn due_date_defaults(
     workspace: &str,
     kind: SourceKind,
     id: &str,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<DueDateDefaults, Error> {
-    let found = source(tx, workspace, kind, id).await?;
+    let found = source(tx, workspace, kind, id, github_installation).await?;
     let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(&mut **tx)
         .await?;
@@ -751,6 +795,7 @@ pub(crate) async fn open(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     input: Opening,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     let actor = member.member_id.as_str();
@@ -812,7 +857,14 @@ pub(crate) async fn open(
             Err(Error::Conflict)
         };
     }
-    let found = source(tx, workspace, input.source_kind, &input.source_id).await?;
+    let found = source(
+        tx,
+        workspace,
+        input.source_kind,
+        &input.source_id,
+        github_installation,
+    )
+    .await?;
     if access::require_admitted_member(tx, workspace, &input.owner_member_id, &REMEDIATION_OWNERS)
         .await
         .is_err()
@@ -825,6 +877,7 @@ pub(crate) async fn open(
         .bind(&found.subject)
         .execute(&mut **tx)
         .await?;
+    let organization_rules = github_inventory::organization_rule_ids();
     let existing = sqlx::query_as::<
         _,
         (
@@ -840,11 +893,20 @@ pub(crate) async fn open(
                 task.fixed_at IS NOT NULL
          FROM remediation_tasks task
          WHERE task.workspace_id = $1 AND task.source_kind = $2 AND task.source_id = $3 AND {TASK_OPEN}
-         ORDER BY task.id DESC LIMIT 1 FOR UPDATE"
+           AND {current_org}
+         ORDER BY task.id DESC LIMIT 1 FOR UPDATE",
+        current_org = github_inventory::current_organization_check(
+            "task.workspace_id",
+            "task.failure_check_id",
+            "$4",
+            "$5",
+        ),
     ))
     .bind(workspace)
     .bind(input.source_kind)
     .bind(&found.subject)
+    .bind(&organization_rules)
+    .bind(github_installation.map(|installation| installation.to_string()))
     .fetch_optional(&mut **tx)
     .await?;
     let id = match existing {

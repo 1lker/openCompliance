@@ -26,7 +26,7 @@ use crate::{
         self, Classification, DocumentUpload, NewDocumentFields, OwnerCheck, TITLE_LIMIT,
         settings::DocumentLimits,
     },
-    github_routes, people, valid_id,
+    github_inventory, github_routes, people, valid_id,
 };
 
 pub mod constants;
@@ -152,6 +152,7 @@ pub async fn list(
         _ => return Err(invalid_request()),
     };
     let member = access::current_member(&state, &headers).await?;
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let (tasks, next_before) = store::list(
         &mut tx,
@@ -159,6 +160,7 @@ pub async fn list(
         member.contribution_scope(),
         before,
         filter,
+        github_installation,
     )
     .await
     .map_err(store_error)?;
@@ -203,6 +205,7 @@ pub async fn assign(
         .transpose()?;
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let task = store::open(
         &mut tx,
         &member,
@@ -215,6 +218,7 @@ pub async fn assign(
             due_on: input.due_on,
             due_reason,
         },
+        github_installation,
     )
     .await
     .map_err(store_error)?;
@@ -246,12 +250,14 @@ pub async fn due_dates(
         return Err(invalid_request());
     }
     let member = access::current_member(&state, &headers).await?;
+    let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let defaults = store::due_date_defaults(
         &mut tx,
         &member.workspace_id,
         query.source_kind,
         &query.source_id,
+        github_installation,
     )
     .await
     .map_err(store_error)?;
