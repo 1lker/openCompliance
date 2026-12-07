@@ -4781,6 +4781,62 @@
       ]
     },
     {
+      "rule": "github.accounts-linked-to-current-people",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-accounts-linked-to-current-people"
+      },
+      "review": "Evidences that every GitHub organization member, outside collaborator and pending invitation belongs to a current person on the complete HR people roster (or a leaver within the operator's grace days) or an approved service account, so access is removed when people leave. Returning equipment and post-employment duties are not read. For the EU and UK packs, removing leavers' and unlinked accounts directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling unneeded accounts (CE-4.3).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.change-approval",
       "source": {
         "file": "tests-github.json",
@@ -4941,6 +4997,45 @@
           "edition": "2022-2554-l2-2024-2025",
           "requirements": [
             "RTS-1774-ART-16"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.default-code-security-configuration",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-default-code-security-configuration"
+      },
+      "review": "Evidences that the organization sets default code security configurations enabling the operator's required scanning features for new repositories and attaches configurations to selected repositories. Whether individual scanners actually ran on private repositories is evidenced by the per-repository scanning tests. For the EU and UK packs, enforcing baseline security configurations across repositories directly evidences NIS2 configuration management (CIR-6.3.1) and DORA data and system security controls (RTS-1774-ART-11, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
           ]
         }
       ]
@@ -5286,6 +5381,46 @@
           "edition": "v3.3",
           "requirements": [
             "CE-4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.org-owners-approved",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-org-owners-approved"
+      },
+      "review": "Evidences that every GitHub organization member holding the owner (admin) role is on the operator's approved owner list. Privileged utility programs (A.8.18) are not read. For the EU and UK packs, restricting organization owners to approved administrators directly evidences NIS2 privileged-account restriction (CIR-11.3.2) and DORA privileged access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
           ]
         }
       ]
@@ -5685,6 +5820,45 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "github.security-issues-resolved-within-time",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-security-issues-resolved-within-time"
+      },
+      "review": "Evidences that GitHub issues carrying the operator's security label in every selected repository are resolved within the set time, checking both open issues and closed issues in the audit period with pull requests excluded. For the EU pack, tracking and remediating security issues within set timeframes directly evidences NIS2 vulnerability handling (CIR-6.10.1) and DORA vulnerability remediation (RTS-1774-ART-10, RTS-1774-ART-34).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.10.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-10",
+            "RTS-1774-ART-34"
           ]
         }
       ]

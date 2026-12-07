@@ -51,6 +51,9 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 /// it no longer counts as in progress. Returns the new run's ID.
 pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
     lock(&mut tx, &config.workspace).await?;
     close_runs(&mut tx, &config.workspace, None).await?;
     let id = sqlx::query_scalar(

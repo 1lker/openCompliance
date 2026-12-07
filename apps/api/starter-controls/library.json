@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 28,
+  "version": 29,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -206,6 +206,9 @@
       "scope": "The whole compliance program and the systems in program scope.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.security-issues-resolved-within-time@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -809,7 +812,8 @@
         "google-workspace.leavers-suspended@1",
         "rippling.leavers-have-end-date@1",
         "slack.leavers-deactivated@1",
-        "azure-rbac-no-disabled-accounts@1"
+        "azure-rbac-no-disabled-accounts@1",
+        "github.accounts-linked-to-current-people@1"
       ],
       "mappings": [
         {
@@ -1046,6 +1050,9 @@
       "scope": "Every system in program scope.",
       "evidenceType": "record",
       "reviewInterval": "quarterly",
+      "connectorTests": [
+        "github.accounts-linked-to-current-people@1"
+      ],
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -1212,7 +1219,8 @@
         "aws-iam-no-full-admin-custom-policies@1",
         "google-cloud.iam-sa-no-admin-roles@1",
         "azure-rbac-owner-count-max@1",
-        "azure-rbac-no-guest-owners@1"
+        "azure-rbac-no-guest-owners@1",
+        "github.org-owners-approved@1"
       ],
       "mappings": [
         {
@@ -1732,7 +1740,8 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "github.code-scanning-enabled@1",
-        "github.code-scanning-critical-high-within-sla@1"
+        "github.code-scanning-critical-high-within-sla@1",
+        "github.default-code-security-configuration@1"
       ],
       "mappings": [
         {
@@ -2316,7 +2325,9 @@
         "azure-unsupported-online-service-runtimes@1",
         "microsoft-entra-id-device-os-version-inventory@1",
         "google-workspace.chromeos-mobile-os-eol@1",
-        "google-workspace.chrome-browser-version-extensions@1"
+        "google-workspace.chrome-browser-version-extensions@1",
+        "github.default-code-security-configuration@1",
+        "github.security-issues-resolved-within-time@1"
       ],
       "mappings": [
         {
@@ -2484,7 +2495,8 @@
         "aws-ssm-app-control-compliance@1",
         "aws-ssm-os-version-and-eol@1",
         "azure-machine-config-windows-hardening@1",
-        "google-workspace.chrome-browser-policies@1"
+        "google-workspace.chrome-browser-policies@1",
+        "github.default-code-security-configuration@1"
       ],
       "mappings": [
         {
@@ -2990,7 +3002,8 @@
         "aws-redshift-port-not-open-to-internet@1",
         "aws-redshiftserverless-not-public@1",
         "github.repository-visibility-approved@1",
-        "google-cloud.bq-dataset-not-public@1"
+        "google-cloud.bq-dataset-not-public@1",
+        "github.default-code-security-configuration@1"
       ],
       "mappings": [
         {

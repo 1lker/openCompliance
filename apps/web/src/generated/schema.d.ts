@@ -1204,54 +1204,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/crowdstrike-falcon": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["readCrowdstrikeFalconConnection"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/crowdstrike-falcon/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["runCrowdstrikeFalconNow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/crowdstrike-falcon/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["configureCrowdstrikeFalconSchedule"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/connectors/entra": {
         parameters: {
             query?: never;
@@ -1812,54 +1764,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/connectors/microsoft-defender-endpoint": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["readMicrosoftDefenderEndpointConnection"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/microsoft-defender-endpoint/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["runMicrosoftDefenderEndpointNow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/connectors/microsoft-defender-endpoint/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["configureMicrosoftDefenderEndpointSchedule"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/connectors/okta": {
         parameters: {
             query?: never;
@@ -2398,6 +2302,22 @@ export interface paths {
         get: operations["listProwlerControlEvidence"];
         put?: never;
         post: operations["attachProwlerControlEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/restore-drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlRestoreDrills"];
+        put?: never;
+        post: operations["attachControlRestoreDrill"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3486,6 +3406,22 @@ export interface paths {
         get: operations["listIncidentTimeline"];
         put?: never;
         post: operations["appendIncidentTimeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/installation/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readInstallationIdentity"];
+        put?: never;
+        post: operations["confirmInstallationIdentity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4841,6 +4777,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recovery/drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRestoreDrills"];
+        put?: never;
+        post: operations["recordRestoreDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recovery/drills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRestoreDrill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -6007,6 +5975,7 @@ export interface components {
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
+            restoreDrill?: null | components["schemas"]["ActivityRestoreDrill"];
             reviewer: null | components["schemas"]["PersonRef"];
             riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
             /** @description The risk a risk acceptance event is about. */
@@ -6040,6 +6009,16 @@ export interface components {
             access: components["schemas"]["Member"];
             events: components["schemas"]["ActivityEvent"][];
             nextBefore: string | null;
+        };
+        ActivityRestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
         };
         ActivityRiskAcceptance: {
             proposedBy: components["schemas"]["PersonRef"];
@@ -6484,6 +6463,12 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Request body to attach an existing restore drill to a control. */
+        AttachRestoreDrill: {
+            memberId: string;
+            restoreDrillId: string;
+            workspaceId: string;
+        };
         AttachScopeEntry: {
             /** Format: int32 */
             expectedRevision: number;
@@ -6505,6 +6490,8 @@ export interface components {
         AttentionGroups: {
             /** @description Unresolved reviewer follow-ups. */
             auditorFollowUps: components["schemas"]["AttentionGroup"];
+            /** @description Open connector remediation tasks whose connector is currently disconnected. */
+            disconnectedRemediations: components["schemas"]["AttentionGroup"];
             /** @description Approved exceptions past expiry whose check still fails and has no verified retest. */
             expiredExceptions: components["schemas"]["AttentionGroup"];
             /**
@@ -6537,6 +6524,13 @@ export interface components {
         AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
         AttentionRow: {
             checkId: string | null;
+            /** @description True when the remediation task's connector is currently disconnected. */
+            connectorDisconnected?: boolean;
+            /**
+             * Format: date-time
+             * @description When the remediation task's connector was disconnected; present when `connector_disconnected` is true.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * @description The control an evidence request asks evidence for, or whose review opened a remediation
              *     task.
@@ -6576,6 +6570,11 @@ export interface components {
             access: components["schemas"]["Member"];
             coveredBy: null | components["schemas"]["CoveringException"];
             exception: null | components["schemas"]["CheckException"];
+            /**
+             * @description Connector remediation tasks following this check that an operator closed without proof while
+             *     the connector was disconnected, oldest first.
+             */
+            remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
         AuditEngagement: {
             /**
@@ -7623,7 +7622,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review";
+        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof";
         /**
          * @description Permanent closure timeliness recorded when a finding is marked fixed.
          * @enum {string}
@@ -7679,6 +7678,25 @@ export interface components {
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
+        /**
+         * @description Conflict response returned when an administrator attempts to confirm a `drill` installation as
+         *     `production`.
+         */
+        ConfirmIdentityConflict: {
+            error: string;
+            message: string;
+        };
+        /** @description Request body for confirming installation identity. */
+        ConfirmInstallationIdentity: {
+            memberId: string;
+            mode: components["schemas"]["ConfirmableInstallationMode"];
+            workspaceId: string;
+        };
+        /**
+         * @description Identity modes an administrator may confirm an installation as.
+         * @enum {string}
+         */
+        ConfirmableInstallationMode: "production" | "drill";
         ConflictedControl: {
             controlId: string;
             owner: components["schemas"]["PersonRef"];
@@ -7866,7 +7884,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "crowdstrike_falcon" | "microsoft_defender_endpoint";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -8135,6 +8153,40 @@ export interface components {
         ControlResponse: {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
+        };
+        /** @description A restore drill attached to a control as evidence. */
+        ControlRestoreDrillLink: {
+            /** Format: date-time */
+            attachedAt: string;
+            attachedBy: components["schemas"]["PersonRef"];
+            attachedByMemberId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            performedBy: components["schemas"]["PersonRef"];
+            performedByMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            restoreDrillId: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
+            verifyRecoveryReport: components["schemas"]["RecoveryVerificationReport"];
+        };
+        /** @description Cursor-paged list of restore drills attached to a control. */
+        ControlRestoreDrillPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["ControlRestoreDrillLink"][];
+            nextBefore: string | null;
+        };
+        /** @description API response containing one control restore-drill attachment. */
+        ControlRestoreDrillResponse: {
+            access: components["schemas"]["Member"];
+            link: components["schemas"]["ControlRestoreDrillLink"];
         };
         /** @description One recorded review. */
         ControlReview: {
@@ -8776,165 +8828,6 @@ export interface components {
             privateKey: string;
             slug: string;
         };
-        /** @description Full assessment stored in the receipt and returned on the connection view. */
-        CrowdstrikeFalconAssessment: {
-            computers: components["schemas"]["CrowdstrikeFalconComputerResult"][];
-            coverage: components["schemas"]["ConnectorCoverage"];
-            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** Format: int32 */
-            covered: number;
-            /** Format: int32 */
-            excluded: number;
-            /** Format: int32 */
-            inScope: number;
-            /** @description Research names of unset parameters that block deciding. */
-            missingParameters: string[];
-            outcome: components["schemas"]["CrowdstrikeFalconOutcome"];
-            /** @description Whether the latest device roster was complete. */
-            rosterComplete: boolean;
-            /** @description Human-readable name of the device connector that supplied the roster, if any. */
-            rosterSource: string | null;
-            /** Format: int32 */
-            stale: number;
-            /** Format: int32 */
-            undecided: number;
-            /** Format: int32 */
-            unmatched: number;
-            /** @description Device IDs of in-scope computers that matched no Falcon host. */
-            unmatchedComputers: string[];
-            /** @description Falcon hosts that matched no in-scope computer. */
-            unmatchedHosts: components["schemas"]["CrowdstrikeFalconUnmatchedHost"][];
-            /** Format: int32 */
-            withoutSerial: number;
-        };
-        /** @description Per-computer result stored in the full DB receipt. */
-        CrowdstrikeFalconComputerResult: {
-            agentVersion: string | null;
-            deviceId: string;
-            hostname: string | null;
-            /** Format: date-time */
-            lastSeen: string | null;
-            matchedBy: null | components["schemas"]["CrowdstrikeFalconMatchedBy"];
-            matchedFalconDeviceId: string | null;
-            platform: components["schemas"]["DeviceRosterPlatform"];
-            reason: string;
-            serialNumber: string | null;
-            standing: components["schemas"]["CrowdstrikeFalconComputerStanding"];
-        };
-        /**
-         * @description What the rule established for one device on the roster.
-         * @enum {string}
-         */
-        CrowdstrikeFalconComputerStanding: "covered" | "stale" | "unmatched" | "ambiguous" | "last_seen_unknown" | "no_match_key" | "platform_unknown" | "excluded" | "out_of_scope" | "not_decided";
-        CrowdstrikeFalconConnection: {
-            access: components["schemas"]["Member"];
-            /** @description The tenant's CrowdStrike cloud base URL, such as `https://api.crowdstrike.com`. */
-            baseUrl: string | null;
-            /** @description Whether this workspace has a CrowdStrike Falcon tenant connected in deployment settings. */
-            configured: boolean;
-            /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
-            disconnected: boolean;
-            health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["CrowdstrikeFalconRun"];
-            /**
-             * Format: date-time
-             * @description Null while the schedule is off or the connector is disconnected.
-             */
-            nextRunAt: string | null;
-            /** @description Current operator parameters resolved from the test's settings; null where unset. */
-            parameters: components["schemas"]["CrowdstrikeFalconParameters"];
-            /** @description Whether a run currently holds the schedule lease. */
-            running: boolean;
-            schedule: null | components["schemas"]["CrowdstrikeFalconSchedule"];
-            scopes: components["schemas"]["CrowdstrikeFalconScope"][];
-        };
-        /**
-         * @description How a roster computer was matched to a CrowdStrike Falcon host.
-         * @enum {string}
-         */
-        CrowdstrikeFalconMatchedBy: "serial" | "hostname";
-        CrowdstrikeFalconOperatorRequest: {
-            memberId: string;
-            workspaceId: string;
-        };
-        /** @enum {string} */
-        CrowdstrikeFalconOutcome: "passed" | "failed" | "insufficient_evidence";
-        /** @description Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`). */
-        CrowdstrikeFalconParameters: {
-            /** @description Normalized excluded serial numbers (`None` while unset; `Some([])` when confirmed none). */
-            excludedSerialNumbers: string[] | null;
-            /**
-             * Format: int32
-             * @description Maximum allowed computers without a serial number; null while unset.
-             */
-            maxComputersWithoutSerial: number | null;
-            /**
-             * Format: int32
-             * @description Minimum of `max_computers_without_serial` range; must be `0` to decide (fails closed if `> 0`).
-             */
-            maxComputersWithoutSerialMin: number | null;
-            /**
-             * Format: int32
-             * @description Longest whole number of days since `last_seen`; null while unset.
-             */
-            maxDaysSinceLastSeen: number | null;
-        };
-        CrowdstrikeFalconRun: {
-            assessment: components["schemas"]["CrowdstrikeFalconAssessment"];
-            checkId: string;
-            failure: null | components["schemas"]["CrowdstrikeFalconRunFailure"];
-            /** Format: date-time */
-            finishedAt: string;
-            outcome: components["schemas"]["CrowdstrikeFalconOutcome"];
-            /** Format: date-time */
-            startedAt: string;
-            trigger: components["schemas"]["CrowdstrikeFalconRunTrigger"];
-        };
-        /**
-         * @description Why a run failed before reading hosts.
-         * @enum {string}
-         */
-        CrowdstrikeFalconRunFailure: "secret_unreadable" | "token_refused" | "rate_limited" | "token_unavailable";
-        /**
-         * @description Who started a run.
-         * @enum {string}
-         */
-        CrowdstrikeFalconRunTrigger: "scheduled" | "manual";
-        /** @description The workspace's CrowdStrike Falcon schedule as an operator saved it. */
-        CrowdstrikeFalconSchedule: {
-            enabled: boolean;
-            /**
-             * Format: int32
-             * @description Hours between scheduled runs.
-             */
-            intervalHours: number;
-        };
-        CrowdstrikeFalconScheduleRequest: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-            memberId: string;
-            workspaceId: string;
-        };
-        CrowdstrikeFalconScope: {
-            /**
-             * @description Whether the latest run's host listing was allowed under this scope; null before the first
-             *     run or when token issuance failed before CrowdStrike answered on scopes.
-             */
-            granted: boolean | null;
-            purpose: string;
-            scope: string;
-        };
-        /** @description A Falcon host that matched no in-scope managed computer on the roster. */
-        CrowdstrikeFalconUnmatchedHost: {
-            agentVersion: string | null;
-            deviceId: string;
-            hostname: string | null;
-            /** Format: date-time */
-            lastSeen: string | null;
-            platformName: string | null;
-            serialNumber: string | null;
-        };
         /**
          * @description NIST SP 800-61 Rev. 3 / CSF 2.0 functions.
          * @enum {string}
@@ -9308,11 +9201,6 @@ export interface components {
             /** @description `pending`, `sent`, `failed` or `suppressed`. */
             status: string;
         };
-        /**
-         * @description The operating system platform of a managed device, mapped into one common vocabulary.
-         * @enum {string}
-         */
-        DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
             evidenceRevisionDigest: string;
@@ -10836,10 +10724,12 @@ export interface components {
             overdue: boolean;
             owner: null | components["schemas"]["PersonRef"];
             severity: null | components["schemas"]["Severity"];
-            status: components["schemas"]["RemediationTaskStatus"];
+            status: components["schemas"]["FindingRemediationStatus"];
             /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
             unowned: boolean;
         };
+        /** @enum {string} */
+        FindingRemediationStatus: "open" | "fixed" | "verified";
         FindingRequestBinding: {
             memberId: string;
             requestId: string;
@@ -11648,7 +11538,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "fixed" | "returned" | "verified";
+        HistoryKind: "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -12022,6 +11912,29 @@ export interface components {
             conflictedControls: components["schemas"]["ConflictedControl"][];
             error: string;
         };
+        /** @description Current installation identity and pause state. */
+        InstallationIdentity: {
+            collectionPaused: boolean;
+            /** Format: date-time */
+            confirmedAt?: string | null;
+            confirmedBy?: string | null;
+            mode: components["schemas"]["InstallationMode"];
+            /** Format: date-time */
+            restoredAt?: string | null;
+            /** Format: date-time */
+            restoredFromBackupAt?: string | null;
+            sourceBackupDigest?: string | null;
+        };
+        /** @description API response for reading or confirming installation identity. */
+        InstallationIdentityResponse: {
+            access: components["schemas"]["Member"];
+            identity: components["schemas"]["InstallationIdentity"];
+        };
+        /**
+         * @description Current identity mode of this Open Compliance installation.
+         * @enum {string}
+         */
+        InstallationMode: "production" | "drill" | "unconfirmed";
         InternalAuditDetail: {
             areasCovered: string | null;
             /** Format: date */
@@ -12604,174 +12517,6 @@ export interface components {
             /** @description The presets of an internal member; empty for an external or deactivated member. */
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
-        };
-        /** @description Full assessment produced by [`assess`] and persisted inside the run's receipt. */
-        MicrosoftDefenderEndpointAssessment: {
-            computers: components["schemas"]["MicrosoftDefenderEndpointComputerResult"][];
-            coverage: components["schemas"]["ConnectorCoverage"];
-            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** Format: int32 */
-            excluded: number;
-            /** Format: int32 */
-            inScope: number;
-            missingParameters: string[];
-            /** Format: int32 */
-            notOnboarded: number;
-            /** Format: int32 */
-            onboarded: number;
-            outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
-            /** Format: date-time */
-            rosterAsOf: string | null;
-            rosterSource: string | null;
-            /** Format: int32 */
-            stale: number;
-            /** Format: int32 */
-            undecided: number;
-            /** Format: int32 */
-            unmatched: number;
-            unmatchedComputers: components["schemas"]["MicrosoftDefenderEndpointUnmatchedComputer"][];
-            unmatchedMachines: components["schemas"]["MicrosoftDefenderEndpointUnmatchedMachine"][];
-        };
-        /** @description Evidence recorded for one managed device from the roster. */
-        MicrosoftDefenderEndpointComputerResult: {
-            deviceId: string;
-            entraDeviceId: string | null;
-            healthStatus: string | null;
-            /** Format: date-time */
-            lastSeen: string | null;
-            matchedBy: null | components["schemas"]["MicrosoftDefenderEndpointMatchedBy"];
-            matchedMachineId: string | null;
-            name: string | null;
-            onboardingStatus: string | null;
-            platform: components["schemas"]["DeviceRosterPlatform"];
-            reason: string;
-            serialNumber: string | null;
-            standing: components["schemas"]["MicrosoftDefenderEndpointComputerStanding"];
-        };
-        /**
-         * @description Per-computer evaluation standing.
-         * @enum {string}
-         */
-        MicrosoftDefenderEndpointComputerStanding: "onboarded" | "not_onboarded" | "stale" | "unmatched" | "onboarding_unknown" | "last_seen_unknown" | "ambiguous" | "no_match_key" | "platform_unknown" | "excluded" | "out_of_scope";
-        MicrosoftDefenderEndpointConnection: {
-            access: components["schemas"]["Member"];
-            clientId: string | null;
-            /** @description Whether this workspace has a Microsoft Defender for Endpoint tenant configured. */
-            configured: boolean;
-            credentialSource: null | components["schemas"]["MicrosoftDefenderEndpointCredentialSource"];
-            /**
-             * @description True when disconnected in the connector inventory: scheduled runs stop and Run now is
-             *     refused until reconnected.
-             */
-            disconnected: boolean;
-            health: components["schemas"]["ConnectorHealth"];
-            latestRun: null | components["schemas"]["MicrosoftDefenderEndpointRun"];
-            /**
-             * Format: date-time
-             * @description Null while the schedule is off or the connector is disconnected.
-             */
-            nextRunAt: string | null;
-            permissions: components["schemas"]["MicrosoftDefenderEndpointPermission"][];
-            /** @description True while a run currently holds the workspace lease. */
-            running: boolean;
-            schedule: null | components["schemas"]["MicrosoftDefenderEndpointSchedule"];
-            /** @description Current resolved settings for the sensor coverage rule. */
-            settings: components["schemas"]["MicrosoftDefenderEndpointSettings"];
-            tenantId: string | null;
-        };
-        /**
-         * @description How this connector's Entra app registration authenticates to the token endpoint.
-         * @enum {string}
-         */
-        MicrosoftDefenderEndpointCredentialSource: "client_secret" | "client_certificate";
-        /**
-         * @description Key that matched a managed computer on the device roster to a Defender machine.
-         * @enum {string}
-         */
-        MicrosoftDefenderEndpointMatchedBy: "entra_device_id" | "hostname";
-        MicrosoftDefenderEndpointOperatorRequest: {
-            memberId: string;
-            workspaceId: string;
-        };
-        /**
-         * @description Overall check outcome.
-         * @enum {string}
-         */
-        MicrosoftDefenderEndpointOutcome: "passed" | "failed" | "insufficient_evidence";
-        MicrosoftDefenderEndpointPermission: {
-            /** @description Whether the latest run was allowed under this permission; null before Defender has answered. */
-            granted: boolean | null;
-            permission: string;
-            purpose: string;
-        };
-        MicrosoftDefenderEndpointRun: {
-            assessment: components["schemas"]["MicrosoftDefenderEndpointAssessment"];
-            checkId: string;
-            failure: null | components["schemas"]["MicrosoftDefenderEndpointRunFailure"];
-            /** Format: date-time */
-            finishedAt: string;
-            outcome: components["schemas"]["MicrosoftDefenderEndpointOutcome"];
-            /** Format: date-time */
-            startedAt: string;
-            trigger: components["schemas"]["MicrosoftDefenderEndpointRunTrigger"];
-        };
-        /**
-         * @description Why token acquisition failed before the Defender API could be called.
-         * @enum {string}
-         */
-        MicrosoftDefenderEndpointRunFailure: "credential_unreadable" | "not_rsa_key" | "consent_missing" | "token_refused" | "rate_limited" | "token_unavailable";
-        /**
-         * @description Who initiated a collection run.
-         * @enum {string}
-         */
-        MicrosoftDefenderEndpointRunTrigger: "scheduled" | "manual";
-        /** @description The workspace's Defender schedule as an operator saved it. */
-        MicrosoftDefenderEndpointSchedule: {
-            enabled: boolean;
-            /**
-             * Format: int32
-             * @description Hours between scheduled runs (`1..=168`).
-             */
-            intervalHours: number;
-        };
-        MicrosoftDefenderEndpointScheduleRequest: {
-            enabled: boolean;
-            /** Format: int32 */
-            intervalHours: number;
-            memberId: string;
-            workspaceId: string;
-        };
-        /** @description Effective settings for one evaluation of the Defender sensor coverage rule. */
-        MicrosoftDefenderEndpointSettings: {
-            /**
-             * @description `None` while `excluded_device_names` is unset; `Some(list)` once confirmed empty (`none`)
-             *     or populated by an operator.
-             */
-            excludedDeviceNames: string[] | null;
-            /**
-             * Format: int32
-             * @description Longest whole days since `lastSeen` for an onboarded machine to count as reporting.
-             */
-            maxDaysSinceLastSeen: number;
-        };
-        /** @description A managed computer on the device roster with no matching Defender machine. */
-        MicrosoftDefenderEndpointUnmatchedComputer: {
-            deviceId: string;
-            entraDeviceId: string | null;
-            name: string | null;
-            platform: components["schemas"]["DeviceRosterPlatform"];
-            serialNumber: string | null;
-        };
-        /** @description A Defender machine not uniquely matched to any managed computer on the device roster. */
-        MicrosoftDefenderEndpointUnmatchedMachine: {
-            aadDeviceId: string | null;
-            computerDnsName: string | null;
-            healthStatus: string | null;
-            /** Format: date-time */
-            lastSeen: string | null;
-            machineId: string;
-            onboardingStatus: string | null;
-            osPlatform: string | null;
         };
         /** @enum {string} */
         MigrationCheck: "ok" | "pending" | "dirty" | "incompatible" | "unavailable";
@@ -14798,6 +14543,19 @@ export interface components {
             reportFileId?: string | null;
             summary: string;
         };
+        /** @description Request body to record a restore drill. */
+        RecordRestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            memberId: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            requestId: string;
+            sourceBackupDigest: string;
+            verifyRecoveryResult: components["schemas"]["RecoveryVerificationReport"];
+            workspaceId: string;
+        };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
             certificate?: null | components["schemas"]["CertificateInput"];
             decision: components["schemas"]["VendorReviewDecision"];
@@ -14853,6 +14611,30 @@ export interface components {
         RecordedEvidenceStatus: "current" | "stale" | "earlier_only" | "none";
         /** @enum {string} */
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
+        /**
+         * @description Database ledger state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryDatabaseState: "unavailable" | "empty" | "pending" | "incompatible" | "current";
+        /**
+         * @description Private evidence verification state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryPrivateEvidence: "verified" | "not_referenced" | "store_required" | "invalid_store" | "unverified" | "not_checked";
+        /**
+         * @description Transient sign-in state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryTransientSignIn: "absent" | "present" | "not_checked";
+        /**
+         * @description Structured output of `open-compliance-api verify-recovery`, also accepted when recording a
+         *     restore drill.
+         */
+        RecoveryVerificationReport: {
+            database: components["schemas"]["RecoveryDatabaseState"];
+            privateEvidence: components["schemas"]["RecoveryPrivateEvidence"];
+            transientSignIn: components["schemas"]["RecoveryTransientSignIn"];
+        };
         ReenterScopeEntry: {
             /** @description The latest, retired period this new period follows. */
             expectedPeriodId: string;
@@ -14950,6 +14732,26 @@ export interface components {
             reason: string;
             requestId: string;
         };
+        /**
+         * @description A connector remediation task closed without proof while its connector was disconnected,
+         *     shown alongside the failed check in auditor engagement views and handoffs.
+         */
+        RemediationClosureWithoutProof: {
+            /** Format: date-time */
+            closedAt: string;
+            closedBy: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            connectorDisconnectedAt?: string | null;
+            /** Format: date */
+            dueOn?: string | null;
+            /** Format: date-time */
+            failedAt: string;
+            failureCheckId: string;
+            /** Format: date-time */
+            openedAt: string;
+            reason: string;
+            taskId: string;
+        };
         RemediationHistoryEntry: {
             actor?: null | components["schemas"]["RemediationPerson"];
             /** Format: date */
@@ -14983,8 +14785,24 @@ export interface components {
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
             closedBy?: null | components["schemas"]["ClosedBy"];
+            /**
+             * Format: date-time
+             * @description For a task closed without proof while its connector was disconnected, the disconnect
+             *     timestamp recorded at closure (preserved even if the connector reconnects later).
+             */
+            closedConnectorDisconnectedAt?: string | null;
             /** @description Why the task was closed, for a task closed by decision. */
             closureNote?: string | null;
+            /**
+             * @description True when the task depends on a connector for proof and that connector is currently
+             *     disconnected.
+             */
+            connectorDisconnected: boolean;
+            /**
+             * Format: date-time
+             * @description When the task's connector was disconnected; null while connected or for non-connector tasks.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * Format: date
              * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
@@ -15055,7 +14873,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        RemediationTaskStatus: "open" | "fixed" | "verified";
+        RemediationTaskStatus: "open" | "fixed" | "verified" | "closed_without_proof";
         ReopenEngagement: {
             memberId: string;
             reason: string;
@@ -15338,6 +15156,33 @@ export interface components {
         RequirementState: "no_control" | "mapped" | "section";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
+        };
+        /** @description A recorded workspace restore drill. */
+        RestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            performedBy: components["schemas"]["PersonRef"];
+            performedByMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
+            verifyRecoveryReport: components["schemas"]["RecoveryVerificationReport"];
+        };
+        /** @description Cursor-paged list of restore drills for a workspace. */
+        RestoreDrillPage: {
+            access: components["schemas"]["Member"];
+            drills: components["schemas"]["RestoreDrill"][];
+            nextBefore: string | null;
+        };
+        /** @description API response containing one restore drill. */
+        RestoreDrillResponse: {
+            access: components["schemas"]["Member"];
+            drill: components["schemas"]["RestoreDrill"];
         };
         ResumeDsrClock: {
             memberId: string;
@@ -16208,6 +16053,11 @@ export interface components {
             checkId: string;
             coveredBy?: null | components["schemas"]["CoveringException"];
             exception?: null | components["schemas"]["CheckException"];
+            /**
+             * @description Connector remediation tasks following this check that an operator closed without proof while
+             *     the connector was disconnected, oldest first.
+             */
+            remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
         /** @description The exact version and digest frozen when the engagement was created. */
         SelectedDocumentVersion: {
@@ -18139,6 +17989,13 @@ export interface components {
         };
         WorkItem: {
             checkId: string | null;
+            /** @description True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects. */
+            connectorDisconnected?: boolean;
+            /**
+             * Format: date-time
+             * @description When a remediation task's connector was disconnected; present when `connector_disconnected` is true.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * Format: int64
              * @description Records this row stands for. Above one, the row is every item of its kind in its group, and
@@ -22600,7 +22457,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence */
+            /** @description Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23991,7 +23848,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24138,7 +23995,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The role belongs to another AWS account than the configured one */
+            /** @description The role belongs to another AWS account than the configured one; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24259,7 +24116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress, or the connector is disconnected */
+            /** @description A run is already in progress, or the connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24384,211 +24241,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, or was disconnected while it was verified */
+            /** @description The connector is disconnected, or was disconnected while it was verified; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    readCrowdstrikeFalconConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The workspace's CrowdStrike Falcon connection, scopes, current parameters and latest run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CrowdstrikeFalconConnection"];
-                };
-            };
-            /** @description A session is required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access is required; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The connection could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    runCrowdstrikeFalconNow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrowdstrikeFalconOperatorRequest"];
-            };
-        };
-        responses: {
-            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it ends */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CrowdstrikeFalconConnection"];
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A session is required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No CrowdStrike Falcon tenant is connected to this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A run is already in progress (crowdstrike_falcon_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The run could not be started */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    configureCrowdstrikeFalconSchedule: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrowdstrikeFalconScheduleRequest"];
-            };
-        };
-        responses: {
-            /** @description The schedule is saved; returns the updated connection */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CrowdstrikeFalconConnection"];
-                };
-            };
-            /** @description Invalid request or schedule interval */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A session is required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No CrowdStrike Falcon tenant is connected to this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The schedule could not be saved */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24690,7 +24344,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress, or the connector is disconnected */
+            /** @description A run is already in progress, or the connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24922,6 +24576,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description GitHub refused the code (`github_code_refused`), for example because it was already used or expired, or GitHub could not be reached */
             502: {
                 headers: {
@@ -24991,7 +24654,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected or its selection leaves out the configured repository */
+            /** @description The connector is disconnected or its selection leaves out the configured repository; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25268,7 +24931,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected */
+            /** @description The GitHub connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25432,7 +25095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided */
+            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25584,7 +25247,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected, or no repository is selected */
+            /** @description The GitHub connector is disconnected, or no repository is selected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25662,7 +25325,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected */
+            /** @description The GitHub connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25758,7 +25421,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository */
+            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25870,7 +25533,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress */
+            /** @description A run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25986,6 +25649,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     returnGoogleWorkspaceConsent: {
@@ -26040,7 +25712,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleRun"];
                 };
             };
-            /** @description Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which */
+            /** @description Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -26136,7 +25808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No grant is stored */
+            /** @description No grant is stored; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26430,7 +26102,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The connector is disconnected */
+            /** @description The connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26538,7 +26210,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -26581,6 +26253,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     reconnectConnector: {
@@ -26588,7 +26269,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -26638,7 +26319,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -26710,7 +26391,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -26766,7 +26447,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here */
+            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26791,7 +26472,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, crowdstrike_falcon or microsoft_defender_endpoint */
+                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
                 provider: string;
             };
             cookie?: never;
@@ -26834,7 +26515,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected or cannot be validated here */
+            /** @description The connector is disconnected or cannot be validated here; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26845,209 +26526,6 @@ export interface operations {
             };
             /** @description The current secret reference cannot be read */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    readMicrosoftDefenderEndpointConnection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The workspace's Microsoft Defender for Endpoint connection, required permissions, current settings, and latest sensor-coverage run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MicrosoftDefenderEndpointConnection"];
-                };
-            };
-            /** @description A session is required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Operator access is required; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The connection could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    runMicrosoftDefenderEndpointNow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MicrosoftDefenderEndpointOperatorRequest"];
-            };
-        };
-        responses: {
-            /** @description The run started; the connection shows it in progress, and its result replaces the latest run when it finishes */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MicrosoftDefenderEndpointConnection"];
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A session is required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Microsoft Defender for Endpoint tenant is connected to this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A run is already in progress (microsoft_defender_endpoint_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The run could not be started */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    configureMicrosoftDefenderEndpointSchedule: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MicrosoftDefenderEndpointScheduleRequest"];
-            };
-        };
-        responses: {
-            /** @description The schedule is saved; returns the updated connection */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MicrosoftDefenderEndpointConnection"];
-                };
-            };
-            /** @description Invalid request or schedule interval */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A session is required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Role, member or request origin was refused; or the route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description No Microsoft Defender for Endpoint tenant is connected to this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The schedule could not be saved */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27243,7 +26721,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27525,7 +27003,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27715,7 +27193,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page */
+            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -27763,7 +27241,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The connection was replaced while its token was revoked; nothing was deleted */
+            /** @description The connection was replaced while its token was revoked; nothing was deleted; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27817,6 +27295,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description The run could not be recorded */
             500: {
@@ -27929,7 +27416,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace */
+            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27984,7 +27471,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Slack refused the token, or it belongs to another team */
+            /** @description Slack refused the token, or it belongs to another team; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30445,6 +29932,158 @@ export interface operations {
                 };
             };
             /** @description Prowler evidence could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlRestoreDrills: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 restore drills attached to this control, newest attachments first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Attached restore drills could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachControlRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachRestoreDrill"];
+            };
+        };
+        responses: {
+            /** @description This restore drill is already attached to the control */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillResponse"];
+                };
+            };
+            /** @description Restore drill attached as evidence to the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid control or restore drill ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or control ownership refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or restore drill unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill link could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -33310,7 +32949,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The domain is already listed */
+            /** @description The domain is already listed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -33375,7 +33014,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No domain is listed, or a run is already in progress */
+            /** @description No domain is listed, or a run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -36618,6 +36257,131 @@ export interface operations {
             };
         };
     };
+    readInstallationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current installation identity and collection pause state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationIdentityResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Installation identity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmInstallationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmInstallationIdentity"];
+            };
+        };
+        responses: {
+            /** @description Installation identity confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationIdentityResponse"];
+                };
+            };
+            /** @description Invalid confirmation request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Installation was already confirmed as drill and cannot be switched to production; restore the backup again and confirm it as production */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmIdentityConflict"];
+                };
+            };
+            /** @description Installation identity could not be confirmed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listInternalAudits: {
         parameters: {
             query?: {
@@ -39514,7 +39278,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Neither email nor a webhook is configured */
+            /** @description Neither email nor a webhook is configured; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44957,6 +44721,220 @@ export interface operations {
             };
         };
     };
+    listRestoreDrills: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 restore-drill records in this workspace, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drills could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordRestoreDrill"];
+            };
+        };
+        responses: {
+            /** @description Matching restore drill already recorded for this requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Restore drill recorded in workspace activity */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid restore drill payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description requestId was already used for a different restore drill */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Restore drill ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded restore drill */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid restore drill ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -45386,7 +45364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Proof is unavailable, ineligible, or conflicts with an existing verification */
+            /** @description Proof is unavailable, ineligible, or conflicts with an existing verification; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45490,7 +45468,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task closed by decision with the note, or replayed with the same note */
+            /** @description Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -45535,7 +45513,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes by a passing run or by fix evidence, or the task closed with another note */
+            /** @description The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note */
             409: {
                 headers: {
                     [name: string]: unknown;

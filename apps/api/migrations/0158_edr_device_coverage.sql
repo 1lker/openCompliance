@@ -175,5 +175,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'management_review_completed', 'management_review_created', 'management_review_revised',
     'nonconformity_created', 'nonconformity_effectiveness_reviewed',
     'nonconformity_revised',
+    'remediation_closed_without_proof',
+    'installation_identity_confirmed', 'restore_drill_recorded',
     'crowdstrike_falcon_collected', 'crowdstrike_falcon_schedule_configured',
     'microsoft_defender_endpoint_collected', 'microsoft_defender_endpoint_schedule_configured'));

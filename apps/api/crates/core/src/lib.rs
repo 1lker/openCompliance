@@ -7,6 +7,7 @@ pub mod api_tokens;
 pub mod capabilities;
 pub mod config;
 pub mod evidence_store;
+pub mod installation_identity;
 pub mod limits;
 pub mod oidc_provider;
 pub mod oidc_store;
