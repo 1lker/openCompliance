@@ -771,6 +771,7 @@ fn openapi_contract_lists_error_code_enum_and_shared_limits() {
         "PlaceholdersNotFilled",
         "InvalidControlList",
         "InvalidPack",
+        "TestSettingInvalidError",
     ] {
         assert_eq!(
             schemas[schema_name]["properties"]["error"]["$ref"].as_str(),
