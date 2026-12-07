@@ -2064,7 +2064,11 @@ fn the_openapi_schema_name_check_finds_collisions_and_respects_schema_as() {
     assert_eq!(collisions.len(), 3, "{collisions:?}");
     assert!(collisions.iter().any(|c| c.starts_with("ImportSource:")));
     assert!(collisions.iter().any(|c| c.starts_with("ProductionOnly:")));
-    assert!(collisions.iter().any(|c| c.starts_with("CustomCoverageStatement:")));
+    assert!(
+        collisions
+            .iter()
+            .any(|c| c.starts_with("CustomCoverageStatement:"))
+    );
     assert!(stale.is_empty());
 
     // Exact allowlist clears only that pair; a stale entry fails, and a 3rd colliding declaration
