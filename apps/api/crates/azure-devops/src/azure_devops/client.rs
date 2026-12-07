@@ -1370,16 +1370,16 @@ impl AdoClient {
                     Some(reported_total.map_or(parsed_total, |prev| prev.max(parsed_total)));
             }
             for item in raw.items {
-                let id = item.id.trim();
+                let id = item.id.trim().to_owned();
                 if id.is_empty() {
                     return Err(SourceError::InvalidResponse {
                         detail: "Azure DevOps user entitlement response contained a blank id"
                             .to_owned(),
                     });
                 }
-                if seen_ids.insert(id.to_owned()) {
+                if seen_ids.insert(id.clone()) {
                     let mut model = item.into_model();
-                    model.id = id.to_owned();
+                    model.id = id;
                     users.push(model);
                 }
             }
