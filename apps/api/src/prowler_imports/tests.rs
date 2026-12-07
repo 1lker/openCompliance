@@ -28,7 +28,6 @@ use crate::{
     control_register::prowler::{ImportScope, offline as legacy_offline},
     evidence_store::{EvidenceStore, MAX_OBJECT_BYTES},
     prowler_imports::{offline::VERIFICATION_FORMAT_V1, versions},
-    route_guard_app::tests::sign_in_as,
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -100,6 +99,49 @@ fn aws_config(workspace: &str, account_id: &str) -> Arc<aws_connector::Config> {
     aws_connector::Config::from_settings(|key| values.get(key).cloned(), false, true)
         .unwrap()
         .unwrap()
+}
+
+async fn sign_in_as(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    presets: &[Preset],
+) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    if !presets.is_empty() {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(presets)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
 }
 
 async fn send_json(
