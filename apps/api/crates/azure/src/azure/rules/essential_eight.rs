@@ -32,10 +32,10 @@ use crate::{
         catalog::CatalogRule,
         portable::{Judge, Judged},
     },
-    test_settings::{
-        self, Kind, Parameter, RuleParameters, Settings, State, Value as SettingValue,
-    },
+    test_settings::{self, Kind, Parameter, RuleParameters, Settings, State},
 };
+#[cfg(any(test, feature = "test-support"))]
+use crate::test_settings::Value as SettingValue;
 
 const ASSESSMENTS_READ: &str = "Microsoft.Security/assessments/read";
 const SUB_ASSESSMENTS_READ: &str = "Microsoft.Security/assessments/subAssessments/read";
@@ -807,7 +807,10 @@ impl EssentialEightSettings {
         self.backup_restore
             .days(BACKUP_RESTORE_TEST_INTERVAL_DAYS.key)
     }
+}
 
+#[cfg(any(test, feature = "test-support"))]
+impl EssentialEightSettings {
     pub fn with_approved_backup_admins(mut self, principals: &[&str]) -> Self {
         self.backup_vault_rbac = self.backup_vault_rbac.with_for(
             PARAMETERS[0].parameters,

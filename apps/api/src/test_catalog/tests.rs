@@ -2463,9 +2463,10 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
         assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}: {body}");
         assert_eq!(body["error"], "invalid_test_setting", "{body}");
         assert_eq!(body["parameter"], "support_date_overrides", "{body}");
+        assert!(body["detail"].as_str().is_some(), "{body}");
     }
 
-    // Malformed JSON syntax still returns 400 invalid_request.
+    // Malformed JSON syntax still returns 400 invalid_request (ApiError shape, no parameter/detail).
     let (status, body) = put_raw(
         &app,
         "/api/test-catalog/aws-backup-plan-coverage-and-jobs/settings/backup_max_job_age_days",
@@ -2475,6 +2476,8 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"], "invalid_request", "{body}");
+    assert!(body.get("parameter").is_none(), "{body}");
+    assert!(body.get("detail").is_none(), "{body}");
 
     // Boundary valid values succeed with HTTP 200 and normalize canonical forms.
     let accepted_cases: [(&str, &str, Value, Value); 11] = [

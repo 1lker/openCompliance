@@ -207,7 +207,7 @@ pub fn unread(config: &Config, error: AuthError) -> Vec<CheckResult> {
 
 /// [`unread`] using the workspace's resolved Essential Eight settings so `@2` judged records
 /// carry conforming settings and replayable `Unreadable` inputs.
-pub fn unread_with_settings(
+pub(crate) fn unread_with_settings(
     config: &Config,
     error: AuthError,
     e8_settings: &EssentialEightSettings,

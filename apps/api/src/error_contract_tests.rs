@@ -780,6 +780,38 @@ fn openapi_contract_lists_error_code_enum_and_shared_limits() {
         );
     }
 
+    let put_setting_400 = &contract["paths"]["/api/test-catalog/{ruleId}/settings/{parameter}"]
+        ["put"]["responses"]["400"];
+    assert_eq!(
+        put_setting_400["content"]["application/json"]["schema"]["$ref"].as_str(),
+        Some("#/components/schemas/TestSettingBadRequest"),
+        "PUT /api/test-catalog/{{ruleId}}/settings/{{parameter}} 400 must declare both error bodies"
+    );
+    let setting_400_refs: BTreeSet<&str> = schemas["TestSettingBadRequest"]["oneOf"]
+        .as_array()
+        .expect("TestSettingBadRequest must be a oneOf union")
+        .iter()
+        .filter_map(|variant| variant["$ref"].as_str())
+        .collect();
+    assert_eq!(
+        setting_400_refs,
+        BTreeSet::from([
+            "#/components/schemas/ApiError",
+            "#/components/schemas/TestSettingInvalidError",
+        ]),
+        "TestSettingBadRequest must declare both ApiError (invalid_request) and TestSettingInvalidError"
+    );
+    assert_eq!(
+        schemas["TestSettingInvalidError"]["required"],
+        json!(["error", "parameter", "detail"]),
+        "TestSettingInvalidError must require error, parameter, and detail"
+    );
+    assert_eq!(
+        schemas["ApiError"]["required"],
+        json!(["error"]),
+        "ApiError must require error only"
+    );
+
     let expected_limits = serde_json::to_value(limits::ApiLimits::current()).unwrap();
     assert_eq!(
         contract[limits::API_LIMITS_EXTENSION],

@@ -79,6 +79,18 @@ pub struct TestSettingInvalidError {
     pub detail: String,
 }
 
+/// Body of a 400 refusal from changing a test setting: either [`TestSettingInvalidError`]
+/// (`invalid_test_setting`) when a value does not fit the parameter, or [`ApiError`]
+/// (`invalid_request`) when the request body is malformed or rejected before validation.
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+#[allow(dead_code)]
+#[schema(as = TestSettingBadRequest)]
+enum TestSettingBadRequest {
+    InvalidSetting(TestSettingInvalidError),
+    InvalidRequest(ApiError),
+}
+
 impl NamesPeople for SettingView {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         self.set_by.iter_mut().collect()
@@ -187,7 +199,7 @@ fn invalid_setting(parameter: &Parameter) -> AppError {
     request_body = Change,
     responses(
         (status = 200, description = "The test's settings after the change. A change that alters the state is recorded in Activity with the state before and after it, and applies from the next run", body = SettingsView),
-        (status = 400, description = "The value does not fit the parameter (another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed", body = TestSettingInvalidError),
+        (status = 400, description = "The value does not fit the parameter (`invalid_test_setting`: another kind, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)", body = TestSettingBadRequest),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "The member's presets do not grant test_settings, or the request origin is not allowed", body = ApiError),
         (status = 404, description = "No such test, or the test has no such setting", body = ApiError),
