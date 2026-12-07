@@ -8,21 +8,21 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    CheckException, EXCEPTION_SELECT, ExceptionResponse, conflict, current_eligible, respond,
-    validate,
+    CheckException, EXCEPTION_SELECT, ExceptionResponse, current_eligible, respond, validate,
 };
 use crate::{
-    AppState,
+    AppError, AppState, ErrorCode,
     access::{self, Member},
     check_review::{
-        CheckLock, ReviewErrorBody, ReviewFailure, authorize_member, database_error,
-        evidence_revision, invalid, not_found, require_check, store_error, unavailable,
+        CheckLock, ReviewErrorBody, authorize_member, database_error, database_write_error,
+        evidence_revision, require_check, store_error, unavailable,
     },
     check_review_store as reviews,
-    control_register::positive_id,
+    errors::{conflict, invalid, not_found},
     github_approval::Outcome,
     github_remediation_store::{self as remediations, Error as RemediationError},
     github_store,
+    validation::positive_id,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -55,10 +55,10 @@ pub async fn link(
     Path((id, exception_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<LinkVerifiedRetest>, JsonRejection>,
-) -> Result<(StatusCode, Json<ExceptionResponse>), ReviewFailure> {
+) -> Result<(StatusCode, Json<ExceptionResponse>), AppError> {
     let (mut tx, member) = authorize_member(&state, &headers).await?;
     require_check(&mut tx, &member, &id, CheckLock::None).await?;
-    let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
+    let Json(input) = payload.map_err(|_| invalid())?;
     validate(
         &member,
         &input.workspace_id,
@@ -76,7 +76,7 @@ pub async fn link(
     } else {
         let target = exception(&mut tx, &member, &id, number).await?;
         if target.evidence_revision_digest != *digest {
-            return Err(conflict("revision_changed"));
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
         // The verifier locks the remediation first. Lock both check rows afterwards, in ID order.
         let proof =
@@ -86,7 +86,7 @@ pub async fn link(
                     RemediationError::NotFound => not_found(),
                     _ => unavailable(),
                 })?
-                .ok_or_else(|| conflict("remediation_not_verified"))?;
+                .ok_or_else(|| conflict(ErrorCode::RemediationNotVerified))?;
         let locked: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM checks WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
         )
@@ -103,7 +103,7 @@ pub async fn link(
         } else {
             let target = exception(&mut tx, &member, &id, number).await?;
             if target.verified_retest.is_some() {
-                return Err(conflict("retest_already_linked"));
+                return Err(conflict(ErrorCode::RetestAlreadyLinked));
             }
             let failure = reviews::receipt(&mut tx, &member, &id, digest)
                 .await
@@ -120,13 +120,13 @@ pub async fn link(
             )
             .await
             .map_err(|_| unavailable())?
-            .ok_or_else(|| conflict("invalid_retest_proof"))?;
+            .ok_or_else(|| conflict(ErrorCode::InvalidRetestProof))?;
             if failure.evidence["status"] != "failed"
                 || capture.synthetic_example
                 || capture.change_approval_outcome != Some(Outcome::Failed)
                 || failure.capture_digest.as_deref() != Some(capture.digest.as_str())
             {
-                return Err(conflict("invalid_retest_proof"));
+                return Err(conflict(ErrorCode::InvalidRetestProof));
             }
             let passing = evidence_revision(&state, &mut tx, &member, &proof.check_id).await?;
             if passing.evidence["status"] != "passed"
@@ -135,7 +135,7 @@ pub async fn link(
                         && capture.change_approval_outcome == Some(Outcome::Passed)
                 })
             {
-                return Err(conflict("invalid_retest_proof"));
+                return Err(conflict(ErrorCode::InvalidRetestProof));
             }
             reviews::save_receipt(
                 &mut tx,
@@ -153,7 +153,7 @@ pub async fn link(
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
             ).bind(&member.workspace_id).bind(&id).bind(number).bind(digest).bind(remediation_id)
                 .bind(proof.run_id).bind(&proof.check_id).bind(&passing.digest).bind(&member.member_id).bind(&input.request_id)
-                .execute(&mut *tx).await.map_err(database_error)?;
+                .execute(&mut *tx).await.map_err(database_write_error)?;
             access::event(
                 &mut tx,
                 &member.workspace_id,
@@ -187,7 +187,7 @@ async fn exception(
     member: &Member,
     id: &str,
     number: i64,
-) -> Result<CheckException, ReviewFailure> {
+) -> Result<CheckException, AppError> {
     sqlx::query_as(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
         .bind(&member.workspace_id)
         .bind(id)
@@ -205,7 +205,7 @@ async fn replay(
     number: i64,
     remediation_id: i64,
     input: &LinkVerifiedRetest,
-) -> Result<Option<CheckException>, ReviewFailure> {
+) -> Result<Option<CheckException>, AppError> {
     let previous: Option<(i64, i64, String)> = sqlx::query_as(
         "SELECT exception_id,remediation_id,evidence_revision_digest FROM check_exception_retests
          WHERE workspace_id=$1 AND check_id=$2 AND linked_by_member_id=$3 AND request_id=$4",
@@ -224,7 +224,7 @@ async fn replay(
         || saved_remediation != remediation_id
         || saved_digest != input.evidence_revision_digest
     {
-        return Err(conflict("request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     exception(connection, member, id, number).await.map(Some)
 }

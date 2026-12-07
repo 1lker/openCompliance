@@ -13,13 +13,14 @@ use utoipa::ToSchema;
 
 use super::{Origin, PackPath, active_pack};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     connector_contract::Provider,
     control_register::{
-        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, not_found,
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION,
         starter_controls::library::{self, Library},
     },
+    errors::{database_unavailable, not_found},
     test_catalog::{CatalogRule, DirectMappings, SHIPPED, direct, rule_of},
 };
 
@@ -153,7 +154,7 @@ pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
     path: Result<Path<RequirementPath>, PathRejection>,
-) -> Result<Json<RequirementControlTests>, ApiFailure> {
+) -> Result<Json<RequirementControlTests>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     // PostgreSQL text holds no NUL byte: such a path names nothing that exists.
@@ -185,7 +186,7 @@ pub async fn read(
     .bind(&path.identifier)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if !known {
         return Err(not_found());
     }
@@ -213,8 +214,8 @@ pub async fn read(
     .bind(&path.identifier)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let tests = tests_of(&controls, library, SHIPPED, |rule_id| {
         counts(direct, &path, rule_id)
     });

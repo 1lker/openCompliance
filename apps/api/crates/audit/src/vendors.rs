@@ -19,17 +19,17 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error,
     audit_engagement::team_open,
     config::DueSoonWindow,
-    control_register::{
-        ControlQuery, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, positive_id,
-        text,
-    },
+    control_register::{ControlQuery, PAGE_SIZE, TODAY_UTC},
+    errors::{self, conflict, invalid, not_found},
+    limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_json},
+    route_guard::wrong_role_error,
     valid_id,
+    validation::{optional_text, positive_id, text},
 };
 use reviewer_reads::ReviewerRead;
 
@@ -258,7 +258,7 @@ impl Draft {
     /// the later of the approval date and the last review; a later review moves it the same way;
     /// a tier change after approval moves it to the interval after `today`; any other change
     /// keeps it. A proposed or ended vendor has no next review.
-    fn settle(mut self, before: Option<&Draft>, today: NaiveDate) -> Result<Self, ApiFailure> {
+    fn settle(mut self, before: Option<&Draft>, today: NaiveDate) -> Result<Self, AppError> {
         let rule = tiering::rule()?;
         if let Some(answers) = &self.tier_answers
             && let Some(tier) = rule.tier(self.data_shared, answers)
@@ -285,14 +285,14 @@ impl Draft {
             && self.dpa_reference.is_none()
             && self.dpa_exemption_reason.is_none()
         {
-            return Err(api_error(StatusCode::BAD_REQUEST, "dpa_reference_required"));
+            return Err(errors::invalid_code(ErrorCode::DpaReferenceRequired));
         }
         Ok(self)
     }
 
-    fn require_open(&self) -> Result<(), ApiFailure> {
+    fn require_open(&self) -> Result<(), AppError> {
         if self.status == VendorStatus::Ended {
-            return Err(api_error(StatusCode::CONFLICT, "vendor_ended"));
+            return Err(conflict(ErrorCode::VendorEnded));
         }
         Ok(())
     }
@@ -516,7 +516,7 @@ pub struct ListQuery {
 }
 
 /// Comma-separated values of a list filter; an absent or empty filter matches everything.
-fn filter_values(raw: Option<&str>) -> Result<Option<Vec<&str>>, ApiFailure> {
+fn filter_values(raw: Option<&str>) -> Result<Option<Vec<&str>>, AppError> {
     let Some(raw) = raw.filter(|raw| !raw.is_empty()) else {
         return Ok(None);
     };
@@ -535,7 +535,7 @@ struct ListFilters {
 }
 
 impl ListFilters {
-    fn parse(query: &ListQuery) -> Result<Self, ApiFailure> {
+    fn parse(query: &ListQuery) -> Result<Self, AppError> {
         let statuses = filter_values(query.status.as_deref())?
             .map(|values| {
                 values
@@ -617,7 +617,7 @@ pub(crate) struct VendorFields {
 }
 
 impl VendorFields {
-    fn normalize(&mut self) -> Result<(), ApiFailure> {
+    fn normalize(&mut self) -> Result<(), AppError> {
         self.name = text(&self.name, TITLE_MAX)?;
         self.service = text(&self.service, TEXT_MAX)?;
         self.country = text(&self.country, TITLE_MAX)?;
@@ -683,12 +683,12 @@ pub(crate) struct VendorWriteBinding {
 }
 
 impl VendorWriteBinding {
-    fn bind(&self, member: &Member) -> Result<(), ApiFailure> {
+    fn bind(&self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) {
             return Err(invalid());
@@ -773,14 +773,7 @@ pub struct OffboardVendor {
     confirmation: String,
 }
 
-fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, ApiFailure> {
-    value
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| text(value, maximum))
-        .transpose()
-}
-
-fn optional_catalog_vendor_id(value: Option<&str>) -> Result<Option<String>, ApiFailure> {
+fn optional_catalog_vendor_id(value: Option<&str>) -> Result<Option<String>, AppError> {
     let Some(trimmed) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
@@ -795,7 +788,7 @@ fn valid_date(date: Option<NaiveDate>) -> bool {
     date.is_none_or(|date| (1..=9999).contains(&date.year()))
 }
 
-fn request_digest(action: &str, request: &impl Serialize) -> Result<[u8; 32], ApiFailure> {
+fn request_digest(action: &str, request: &impl Serialize) -> Result<[u8; 32], AppError> {
     let bytes = serde_json::to_vec(request).map_err(|_| invalid())?;
     let mut hasher = Sha256::new();
     hasher.update(action.as_bytes());
@@ -822,14 +815,14 @@ enum Reader {
 async fn vendor_member(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member, Reader), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member, Reader), AppError> {
     let (tx, member) = access::guard(state, headers).await?;
     let reader = if member.is_operator() {
         Reader::Operator
     } else if member.is_reviewer() {
         Reader::Reviewer
     } else {
-        return Err(crate::route_guard::wrong_role());
+        return Err(wrong_role_error());
     };
     Ok((tx, member, reader))
 }
@@ -870,7 +863,7 @@ async fn readable_vendor(
     member: &Member,
     reader: Reader,
     id: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let selected = sqlx::query_scalar::<_, bool>(&format!(
         "SELECT {} FROM vendor_current v WHERE (v.workspace_id,v.vendor_id)=($1,$2)",
         selected_for("$3")
@@ -880,7 +873,7 @@ async fn readable_vendor(
     .bind(&member.member_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     if reader == Reader::Reviewer && !selected {
         return Err(not_found());
@@ -913,7 +906,7 @@ pub async fn list(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
-) -> Result<Json<VendorPage>, ApiFailure> {
+) -> Result<Json<VendorPage>, AppError> {
     let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -954,7 +947,7 @@ pub async fn list(
     .bind(filters.owners.as_deref())
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut vendors = sqlx::query_as::<_, Vendor>(&format!(
         "SELECT {} FROM vendor_current v {joins}
          WHERE {filter} AND ($10::bigint IS NULL OR v.vendor_id<$10)
@@ -976,7 +969,7 @@ pub async fn list(
     .bind(due_soon_days(window))
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let owners = sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(&format!(
         "SELECT {owner} FROM (
             SELECT DISTINCT v.workspace_id,v.owner_member_id
@@ -994,7 +987,7 @@ pub async fn list(
     .bind(reviewer)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(|sqlx::types::Json(person)| person)
     .collect();
@@ -1004,7 +997,7 @@ pub async fn list(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let mut page = VendorPage {
         access: member,
         tiering: tiering::rule()?.clone(),
@@ -1034,7 +1027,7 @@ pub async fn detail(
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<VendorDetail>, ApiFailure> {
+) -> Result<Json<VendorDetail>, AppError> {
     let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let id = positive_id(&id)?;
     readable_vendor(&mut tx, &member, reader, id).await?;
@@ -1044,7 +1037,7 @@ pub async fn detail(
     let (mut revisions, revisions_next_before) =
         revision_page(&mut tx, &member, id, None, due).await?;
     let mut reviews = reviews::latest(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut vendor]);
     people::as_seen_by(member.role, &mut revisions);
     people::as_seen_by(member.role, &mut reviews);
@@ -1066,7 +1059,7 @@ async fn revision_page(
     id: i64,
     before: Option<i32>,
     due: Option<i32>,
-) -> Result<(Vec<Vendor>, Option<String>), ApiFailure> {
+) -> Result<(Vec<Vendor>, Option<String>), AppError> {
     let mut revisions = sqlx::query_as::<_, Vendor>(&format!(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision<$3)
@@ -1081,7 +1074,7 @@ async fn revision_page(
     .bind(due)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
         revisions.last().map(|vendor| vendor.revision.to_string())
@@ -1112,7 +1105,7 @@ pub async fn revisions(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<VendorRevisionPage>, ApiFailure> {
+) -> Result<Json<VendorRevisionPage>, AppError> {
     let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1125,7 +1118,7 @@ pub async fn revisions(
     reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Revisions).await?;
     let (mut revisions, next_before) =
         revision_page(&mut tx, &member, id, before, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut revisions);
     Ok(Json(VendorRevisionPage {
         access: member,
@@ -1139,7 +1132,7 @@ async fn current(
     member: &Member,
     id: i64,
     due: Option<i32>,
-) -> Result<Vendor, ApiFailure> {
+) -> Result<Vendor, AppError> {
     at_revision(connection, member, id, None, due).await
 }
 
@@ -1149,7 +1142,7 @@ async fn at_revision(
     id: i64,
     revision: Option<i32>,
     due: Option<i32>,
-) -> Result<Vendor, ApiFailure> {
+) -> Result<Vendor, AppError> {
     sqlx::query_as::<_, Vendor>(&format!(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision=$3)
@@ -1163,7 +1156,7 @@ async fn at_revision(
     .bind(due)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -1185,7 +1178,7 @@ pub async fn create(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<CreateVendor>, JsonRejection>,
-) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let (mut tx, member, _) = vendor_member(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.bind(&member)?;
@@ -1203,7 +1196,7 @@ pub async fn create(
     .bind(&input.catalog_vendor_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     let due = due_soon_days(window);
     let Some(id) = created else {
         let (id, saved) = sqlx::query_as::<_, (i64, Vec<u8>)>(
@@ -1216,12 +1209,12 @@ pub async fn create(
         .bind(&input.binding.request_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if saved != digest {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let vendor = at_revision(&mut tx, &member, id, Some(1), due).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(VendorResponse {
@@ -1282,7 +1275,7 @@ pub async fn create(
     )
     .await?;
     let vendor = at_revision(&mut tx, &member, id, Some(1), due).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(VendorResponse {
@@ -1302,7 +1295,7 @@ async fn insert_revision(
     draft: &Draft,
     request_id: &str,
     digest: &[u8; 32],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(&format!(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
              revised_by_member_id,request_id,request_digest)
@@ -1347,7 +1340,7 @@ async fn insert_revision(
     .bind(digest.as_slice())
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -1365,7 +1358,7 @@ async fn begin_revision(
     id: i64,
     binding: &VendorRevisionBinding,
     digest: &[u8; 32],
-) -> Result<Revise, ApiFailure> {
+) -> Result<Revise, AppError> {
     binding.binding.bind(member)?;
     if binding.expected_revision < 1 {
         return Err(invalid());
@@ -1377,7 +1370,7 @@ async fn begin_revision(
     .bind(id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let saved = sqlx::query_as::<_, (i32, Vec<u8>)>(
         "SELECT revision,request_digest FROM vendor_revisions
@@ -1389,10 +1382,10 @@ async fn begin_revision(
     .bind(&binding.binding.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((revision, saved)) = saved {
         if saved != digest || revision - 1 != binding.expected_revision {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         return Ok(Revise::Replayed(revision));
     }
@@ -1403,9 +1396,9 @@ async fn begin_revision(
     .bind(id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if revision != binding.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     let draft = sqlx::query_as::<_, Draft>(&format!(
         "SELECT {DRAFT_COLUMNS} FROM vendor_revisions WHERE (workspace_id,vendor_id,revision)=($1,$2,$3)"
@@ -1415,7 +1408,7 @@ async fn begin_revision(
     .bind(revision)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(Revise::Current(Box::new(draft), revision))
 }
 
@@ -1433,8 +1426,8 @@ async fn revise(
     window: Option<Extension<DueSoonWindow>>,
     id: &str,
     change: Change<'_>,
-    apply: impl FnOnce(Draft, NaiveDate, &Member) -> Result<Draft, ApiFailure>,
-) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    apply: impl FnOnce(Draft, NaiveDate, &Member) -> Result<Draft, AppError>,
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let id = positive_id(id)?;
     let due = due_soon_days(window);
     let (status, revision) =
@@ -1453,7 +1446,7 @@ async fn revise(
                 .await?;
                 let revision = current
                     .checked_add(1)
-                    .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+                    .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
                 insert_revision(
                     &mut tx,
                     &member,
@@ -1469,7 +1462,7 @@ async fn revise(
             }
         };
     let vendor = at_revision(&mut tx, &member, id, Some(revision), due).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(VendorResponse {
@@ -1483,17 +1476,17 @@ async fn revise(
 async fn writer(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     let (tx, member, _) = vendor_member(state, headers).await?;
     Ok((tx, member))
 }
 
 /// Today's date in UTC on the database clock.
-pub(crate) async fn today(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+pub(crate) async fn today(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
     sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -1516,7 +1509,7 @@ pub async fn edit(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<EditVendor>, JsonRejection>,
-) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.fields.normalize()?;
@@ -1563,7 +1556,7 @@ pub async fn answer_tier(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AnswerTierQuestions>, JsonRejection>,
-) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let digest = request_digest("tier", &input)?;
@@ -1611,7 +1604,7 @@ pub async fn approve(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ApproveVendor>, JsonRejection>,
-) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.conditions = optional_text(input.conditions.as_deref(), TEXT_MAX)?;
@@ -1631,7 +1624,7 @@ pub async fn approve(
         },
         |mut draft, _, member| {
             if draft.status != VendorStatus::Proposed {
-                return Err(api_error(StatusCode::CONFLICT, "vendor_not_proposed"));
+                return Err(conflict(ErrorCode::VendorNotProposed));
             }
             draft.status = VendorStatus::Approved;
             draft.approved_by_member_id = Some(member.member_id.clone());
@@ -1666,7 +1659,7 @@ pub async fn start_use(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<StartVendorUse>, JsonRejection>,
-) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let digest = request_digest("use", &input)?;
@@ -1681,7 +1674,7 @@ pub async fn start_use(
         },
         |mut draft, _, _| {
             if draft.status != VendorStatus::Approved {
-                return Err(api_error(StatusCode::CONFLICT, "approval_required"));
+                return Err(conflict(ErrorCode::ApprovalRequired));
             }
             draft.status = VendorStatus::InUse;
             Ok(draft)
@@ -1710,7 +1703,7 @@ pub async fn offboard(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<OffboardVendor>, JsonRejection>,
-) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.confirmation = text(&input.confirmation, TEXT_MAX)?;

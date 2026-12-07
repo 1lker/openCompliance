@@ -13,12 +13,12 @@ use axum::{
 };
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Role},
-    api_error,
     config::DueSoonWindow,
-    control_register::{invalid, positive_id},
+    errors::{self, conflict, invalid, invalid_code},
     people, valid_id,
+    validation::positive_id,
 };
 
 pub mod closure;
@@ -49,7 +49,7 @@ pub use types::{
 use constants::PAGE_SIZE;
 use policy::effective_policy;
 use store::{
-    EFFECTIVE_STATUS_SQL, Reader, VulnerabilityRow, bind_session, check_history_replay, conflict,
+    EFFECTIVE_STATUS_SQL, Reader, VulnerabilityRow, bind_session, check_history_replay,
     due_soon_days, load_detail, load_history_page, load_vulnerability, lock_vulnerability,
     materialize_expired_acceptance_if_needed, max_found_day, record_event, record_history,
     request_digest, require_active_scope_entry, require_readable_vulnerability,
@@ -77,7 +77,7 @@ pub async fn list(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<VulnerabilityListQuery>, QueryRejection>,
-) -> Result<Json<VulnerabilityPage>, ApiFailure> {
+) -> Result<Json<VulnerabilityPage>, AppError> {
     let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let filters = query.normalize()?;
@@ -127,7 +127,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut vulnerabilities = Vec::with_capacity(rows.len().min(PAGE_SIZE));
     for row in rows {
@@ -166,9 +166,9 @@ pub async fn list(
     .bind(due_soon)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut vulnerabilities);
 
     Ok(Json(VulnerabilityPage {
@@ -198,7 +198,7 @@ pub async fn create(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<CreateVulnerability>, JsonRejection>,
-) -> Result<(StatusCode, Json<VulnerabilityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<VulnerabilityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(
@@ -257,11 +257,11 @@ pub async fn create(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if let Some((existing_id, saved_digest)) = replay {
         if saved_digest.as_deref() != Some(digest.as_slice()) {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let vulnerability = load_vulnerability(
             &mut tx,
@@ -271,7 +271,7 @@ pub async fn create(
             due_soon_days(window),
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(VulnerabilityResponse {
@@ -283,7 +283,7 @@ pub async fn create(
 
     let max_day = max_found_day(&mut tx).await?;
     if found_at > max_day {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_found_date"));
+        return Err(invalid_code(ErrorCode::InvalidFoundDate));
     }
 
     access::require_workspace_role(
@@ -313,9 +313,9 @@ pub async fn create(
         .bind(key)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if duplicate {
-            return Err(conflict("duplicate_external_key"));
+            return Err(conflict(ErrorCode::DuplicateExternalKey));
         }
     }
 
@@ -357,8 +357,8 @@ pub async fn create(
     .bind(digest.as_slice())
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| conflict("request_id_reused"))?;
+    .map_err(errors::database_input)?
+    .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
 
     let summary = format!(
         "Recorded {} vulnerability; due date {} ({} days from found date {}).",
@@ -381,7 +381,7 @@ pub async fn create(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(VulnerabilityResponse {
@@ -408,11 +408,11 @@ pub async fn detail(
     Path(id): Path<String>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
-) -> Result<Json<VulnerabilityDetail>, ApiFailure> {
+) -> Result<Json<VulnerabilityDetail>, AppError> {
     let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
     let id = positive_id(&id)?;
     let detail = load_detail(&mut tx, &member, reader, id, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
 
@@ -436,21 +436,19 @@ pub async fn history(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<VulnerabilityHistoryQuery>, QueryRejection>,
-) -> Result<Json<VulnerabilityHistoryPage>, ApiFailure> {
+) -> Result<Json<VulnerabilityHistoryPage>, AppError> {
     let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query
         .before
         .as_deref()
-        .map(|value| {
-            positive_id(value).map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_cursor"))
-        })
+        .map(|value| positive_id(value).map_err(|_| invalid_code(ErrorCode::InvalidCursor)))
         .transpose()?;
     require_readable_vulnerability(&mut tx, &member, reader, id).await?;
     let (mut history, next_before) =
         load_history_page(&mut tx, &member.workspace_id, id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut history);
     Ok(Json(VulnerabilityHistoryPage {
         access: member,
@@ -479,7 +477,7 @@ pub async fn update(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<UpdateVulnerability>, JsonRejection>,
-) -> Result<Json<VulnerabilityResponse>, ApiFailure> {
+) -> Result<Json<VulnerabilityResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -529,7 +527,7 @@ pub async fn update(
             due_soon_days(window),
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(VulnerabilityResponse {
             access: member,
             vulnerability,
@@ -539,7 +537,7 @@ pub async fn update(
     let today = today_utc(&mut tx).await?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
-        return Err(conflict("vulnerability_not_open"));
+        return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
 
     access::require_workspace_role(
@@ -583,7 +581,7 @@ pub async fn update(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let summary = format!("Updated details (status: {}).", input.status.as_str());
     record_history(
@@ -606,7 +604,7 @@ pub async fn update(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(VulnerabilityResponse {
         access: member,
         vulnerability,

@@ -19,19 +19,19 @@ use super::{
     period_revision,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     control_register::{
         ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TODAY_UTC,
         date_overdue,
         evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::active_in},
-        invalid,
         manual_evidence::EvidenceDates,
-        not_found, positive_id, record_activity,
+        record_activity,
         revisions::require_control,
     },
+    errors::{self, conflict, forbidden, invalid, not_found},
     valid_id,
+    validation::positive_id,
 };
 
 /// SQL: a member of the workspace (`$1`) as a person, by the shared people lookup. Whether they may
@@ -161,7 +161,7 @@ pub struct EvidencePeriodPage {
     next_before: Option<NaiveDate>,
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(value: Option<String>) -> Result<Option<T>, ApiFailure> {
+fn parse<T: for<'de> Deserialize<'de>>(value: Option<String>) -> Result<Option<T>, AppError> {
     value
         .map(|value| {
             serde_json::from_value(serde_json::Value::String(value)).map_err(|_| invalid())
@@ -169,7 +169,7 @@ fn parse<T: for<'de> Deserialize<'de>>(value: Option<String>) -> Result<Option<T
         .transpose()
 }
 
-fn valid_day(day: Option<NaiveDate>) -> Result<(), ApiFailure> {
+fn valid_day(day: Option<NaiveDate>) -> Result<(), AppError> {
     match day {
         Some(day) if !(1..=9999).contains(&day.year()) => Err(invalid()),
         _ => Ok(()),
@@ -197,8 +197,8 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<PeriodQuery>, QueryRejection>,
-) -> Result<Json<EvidencePeriodPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<EvidencePeriodPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     for day in [query.from, query.to, query.before] {
@@ -267,8 +267,8 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let DbJson(mut periods) = snapshot.periods;
     let next_before = if periods.len() > PAGE_SIZE {
         periods.truncate(PAGE_SIZE);
@@ -339,15 +339,15 @@ pub async fn request(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RequestPeriodEvidence>, JsonRejection>,
-) -> Result<(StatusCode, Json<PeriodRequestResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<PeriodRequestResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if input.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(&input.request_id)
         || input.expected_revision < 1
@@ -368,9 +368,9 @@ pub async fn request(
         if saved.period_start != input.period_start
             || saved.control_revision != input.expected_revision
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(PeriodRequestResponse {
@@ -379,7 +379,7 @@ pub async fn request(
             }),
         ));
     }
-    let requested = request_period(
+    let requested = request_period_inner(
         &mut tx,
         PeriodRequestInput {
             workspace: &member.workspace_id,
@@ -392,7 +392,10 @@ pub async fn request(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(|error| match error {
+        PeriodRequestError::Read(error) => errors::database_unavailable(error),
+        PeriodRequestError::Write(error) => errors::database_input(error),
+    })?;
     let saved = match requested {
         PeriodRequestOutcome::Created { revision } => {
             record_activity(
@@ -406,20 +409,20 @@ pub async fn request(
             requested_after_insert(&mut tx, &member, id, &input.request_id).await?
         }
         PeriodRequestOutcome::NoSchedule => {
-            return Err(api_error(StatusCode::CONFLICT, "evidence_schedule_missing"));
+            return Err(conflict(ErrorCode::EvidenceScheduleMissing));
         }
         PeriodRequestOutcome::Overlaps => {
-            return Err(api_error(StatusCode::CONFLICT, "period_overlaps"));
+            return Err(conflict(ErrorCode::PeriodOverlaps));
         }
         PeriodRequestOutcome::NotPeriodStart => return Err(invalid()),
         PeriodRequestOutcome::NotRequired => {
-            return Err(api_error(StatusCode::CONFLICT, "period_not_required"));
+            return Err(conflict(ErrorCode::PeriodNotRequired));
         }
         PeriodRequestOutcome::RevisionChanged => {
-            return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(PeriodRequestResponse {
@@ -434,7 +437,7 @@ async fn requested_after_insert(
     member: &Member,
     id: i64,
     request_id: &str,
-) -> Result<RequestedPeriod, ApiFailure> {
+) -> Result<RequestedPeriod, AppError> {
     requested(
         connection,
         &member.workspace_id,
@@ -443,7 +446,7 @@ async fn requested_after_insert(
         request_id,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))
 }
 
 async fn requested(
@@ -452,7 +455,7 @@ async fn requested(
     id: i64,
     requested_by: &str,
     request_id: &str,
-) -> Result<Option<RequestedPeriod>, ApiFailure> {
+) -> Result<Option<RequestedPeriod>, AppError> {
     sqlx::query_as(&format!(
         "SELECT request.id::text AS id,request.control_revision,period.period_start,period.period_end,
                 {} AS assignee,COALESCE({},'null'::jsonb) AS reassigned_from,request.due_on
@@ -470,7 +473,7 @@ async fn requested(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 pub(super) struct PeriodRequestInput<'a> {
@@ -515,6 +518,19 @@ struct PeriodPlan {
     revised_by_member_id: String,
 }
 
+enum PeriodRequestError {
+    Read(sqlx::Error),
+    Write(sqlx::Error),
+}
+
+impl PeriodRequestError {
+    fn into_sqlx(self) -> sqlx::Error {
+        match self {
+            Self::Read(error) | Self::Write(error) => error,
+        }
+    }
+}
+
 /// Requests evidence for one period of the control's schedule that requires evidence under the
 /// revision it is judged by ([`period_answer`]). The caller holds the control row lock, so the
 /// overlap check and the insert see one committed state; the period keys in the database back
@@ -527,6 +543,15 @@ pub(super) async fn request_period(
     connection: &mut PgConnection,
     input: PeriodRequestInput<'_>,
 ) -> Result<PeriodRequestOutcome, sqlx::Error> {
+    request_period_inner(connection, input)
+        .await
+        .map_err(PeriodRequestError::into_sqlx)
+}
+
+async fn request_period_inner(
+    connection: &mut PgConnection,
+    input: PeriodRequestInput<'_>,
+) -> Result<PeriodRequestOutcome, PeriodRequestError> {
     let current = current_definition();
     let plan = sqlx::query_as::<_, PeriodPlan>(&format!(
         "WITH control AS ({current}),
@@ -564,7 +589,8 @@ pub(super) async fn request_period(
     .bind(input.control)
     .bind(input.day)
     .fetch_optional(&mut *connection)
-    .await?;
+    .await
+    .map_err(PeriodRequestError::Read)?;
     let Some(plan) = plan else {
         return Ok(PeriodRequestOutcome::NoSchedule);
     };
@@ -626,7 +652,7 @@ pub(super) async fn request_period(
         },
         Ok(None) => PeriodRequestOutcome::Overlaps,
         Err(error) if overlap_violation(&error) => PeriodRequestOutcome::Overlaps,
-        Err(error) => return Err(error),
+        Err(error) => return Err(PeriodRequestError::Write(error)),
     })
 }
 
@@ -646,7 +672,7 @@ pub(crate) async fn requested_period_dates(
     member: &Member,
     control: i64,
     request: i64,
-) -> Result<EvidenceDates, ApiFailure> {
+) -> Result<EvidenceDates, AppError> {
     let period: Option<(NaiveDate, NaiveDate)> = sqlx::query_as(
         "SELECT period_start,period_end FROM control_evidence_request_periods
          WHERE (workspace_id,control_id,evidence_request_id)=($1,$2,$3)",
@@ -656,7 +682,7 @@ pub(crate) async fn requested_period_dates(
     .bind(request)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(
         period.map_or_else(EvidenceDates::default, |(from, to)| EvidenceDates {
             covers_from: Some(from),

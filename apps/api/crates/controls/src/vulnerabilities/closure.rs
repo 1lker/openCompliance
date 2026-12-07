@@ -11,9 +11,9 @@ use sqlx::FromRow;
 use super::{
     constants::{EVIDENCE_NOTE_MAX, EVIDENCE_REFERENCE_MAX},
     store::{
-        Reader, bind_session, check_history_replay, conflict, due_soon_days, load_detail,
-        load_vulnerability, lock_vulnerability, materialize_expired_acceptance_if_needed,
-        record_event, record_history, request_digest, require_evidence_document, today_utc,
+        Reader, bind_session, check_history_replay, due_soon_days, load_detail, load_vulnerability,
+        lock_vulnerability, materialize_expired_acceptance_if_needed, record_event, record_history,
+        request_digest, require_evidence_document, today_utc,
     },
     types::{
         AcceptanceDecisionKind, DecideFalsePositive, DecideVulnerabilityAcceptance,
@@ -24,10 +24,11 @@ use super::{
     },
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
+    ApiError, AppError, AppState, ErrorCode, access,
     config::DueSoonWindow,
-    control_register::{invalid, not_found, positive_id},
+    errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     valid_id,
+    validation::positive_id,
 };
 
 #[utoipa::path(
@@ -50,7 +51,7 @@ pub async fn fix(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<FixVulnerability>, JsonRejection>,
-) -> Result<Json<VulnerabilityResponse>, ApiFailure> {
+) -> Result<Json<VulnerabilityResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -71,10 +72,7 @@ pub async fn fix(
         .map(positive_id)
         .transpose()?;
     if note.is_none() && reference.is_none() && document_id.is_none() {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "closure_evidence_required",
-        ));
+        return Err(invalid_code(ErrorCode::ClosureEvidenceRequired));
     }
     let canonical = serde_json::json!({
         "id": id,
@@ -94,7 +92,7 @@ pub async fn fix(
             due_soon_days(window),
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(VulnerabilityResponse {
             access: member,
             vulnerability,
@@ -104,7 +102,7 @@ pub async fn fix(
     let today = today_utc(&mut tx).await?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
-        return Err(conflict("vulnerability_not_open"));
+        return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
     if let Some(doc_id) = document_id {
         require_evidence_document(&mut tx, &member.workspace_id, doc_id).await?;
@@ -144,7 +142,7 @@ pub async fn fix(
     .bind(document_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let summary = if closed_timeliness == "late" {
         format!(
@@ -177,7 +175,7 @@ pub async fn fix(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(VulnerabilityResponse {
         access: member,
         vulnerability,
@@ -204,7 +202,7 @@ pub async fn reopen(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ReopenVulnerability>, JsonRejection>,
-) -> Result<Json<VulnerabilityResponse>, ApiFailure> {
+) -> Result<Json<VulnerabilityResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -228,7 +226,7 @@ pub async fn reopen(
             due_soon_days(window),
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(VulnerabilityResponse {
             access: member,
             vulnerability,
@@ -238,7 +236,7 @@ pub async fn reopen(
     let today = today_utc(&mut tx).await?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status == "open" || locked.status == "in_progress" {
-        return Err(conflict("vulnerability_already_open"));
+        return Err(conflict(ErrorCode::VulnerabilityAlreadyOpen));
     }
 
     sqlx::query(
@@ -261,7 +259,7 @@ pub async fn reopen(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let summary = format!("Reopened: {reason}");
     let summary_truncated: String = summary.chars().take(EVIDENCE_NOTE_MAX).collect();
@@ -285,7 +283,7 @@ pub async fn reopen(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(VulnerabilityResponse {
         access: member,
         vulnerability,
@@ -323,7 +321,7 @@ pub async fn propose_acceptance(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ProposeVulnerabilityAcceptance>, JsonRejection>,
-) -> Result<(StatusCode, Json<VulnerabilityDetail>), ApiFailure> {
+) -> Result<(StatusCode, Json<VulnerabilityDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -347,22 +345,22 @@ pub async fn propose_acceptance(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some(saved) = replay {
         if saved.vulnerability_id != id || saved.reason != reason || saved.expires_on != expires_on
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let today = today_utc(&mut tx).await?;
         if expires_on <= today {
-            return Err(api_error(StatusCode::BAD_REQUEST, "invalid_expiry_date"));
+            return Err(invalid_code(ErrorCode::InvalidExpiryDate));
         }
         materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
         if locked.status != "open" && locked.status != "in_progress" {
-            return Err(conflict("vulnerability_not_open"));
+            return Err(conflict(ErrorCode::VulnerabilityNotOpen));
         }
         let pending = sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (
@@ -376,9 +374,9 @@ pub async fn propose_acceptance(
         .bind(today)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if pending {
-            return Err(conflict("acceptance_pending"));
+            return Err(conflict(ErrorCode::AcceptancePending));
         }
 
         let inserted = sqlx::query_scalar::<_, i64>(
@@ -396,9 +394,9 @@ pub async fn propose_acceptance(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         if inserted.is_none() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
 
         let summary = format!(
@@ -433,7 +431,7 @@ pub async fn propose_acceptance(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((status, Json(detail)))
 }
 
@@ -460,7 +458,7 @@ pub async fn decide_acceptance(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<DecideVulnerabilityAcceptance>, JsonRejection>,
-) -> Result<Json<VulnerabilityDetail>, ApiFailure> {
+) -> Result<Json<VulnerabilityDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let acceptance_id = positive_id(&acceptance_id)?;
@@ -484,7 +482,7 @@ pub async fn decide_acceptance(
     .bind(acceptance_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let replay = sqlx::query_as::<_, (i64, i64, Option<String>, Option<String>)>(
@@ -497,7 +495,7 @@ pub async fn decide_acceptance(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if let Some((vuln_id, prop_id, saved_decision, saved_reason)) = replay {
         if vuln_id != id
@@ -505,7 +503,7 @@ pub async fn decide_acceptance(
             || saved_decision.as_deref() != Some(input.decision.as_str())
             || saved_reason.as_deref() != Some(reason.as_str())
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let detail = load_detail(
             &mut tx,
@@ -515,23 +513,23 @@ pub async fn decide_acceptance(
             due_soon_days(window),
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(detail));
     }
 
     if target.decision.is_some() {
-        return Err(conflict("acceptance_already_decided"));
+        return Err(conflict(ErrorCode::AcceptanceAlreadyDecided));
     }
     let today = today_utc(&mut tx).await?;
     if target.expires_on < today {
-        return Err(conflict("acceptance_lapsed"));
+        return Err(conflict(ErrorCode::AcceptanceLapsed));
     }
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
-        return Err(conflict("vulnerability_not_open"));
+        return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
     if target.proposed_by_member_id == member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "approver_is_proposer"));
+        return Err(forbidden(ErrorCode::ApproverIsProposer));
     }
 
     let updated = sqlx::query(
@@ -552,9 +550,9 @@ pub async fn decide_acceptance(
     .bind(&input.request_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if updated.rows_affected() != 1 {
-        return Err(conflict("acceptance_already_decided"));
+        return Err(conflict(ErrorCode::AcceptanceAlreadyDecided));
     }
 
     let (history_kind, event_kind, summary) = match input.decision {
@@ -573,7 +571,7 @@ pub async fn decide_acceptance(
             .bind(&member.member_id)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             (
                 "acceptance_approved",
                 "vulnerability_acceptance_approved",
@@ -601,7 +599,7 @@ pub async fn decide_acceptance(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
 
@@ -635,7 +633,7 @@ pub async fn propose_false_positive(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ProposeFalsePositive>, JsonRejection>,
-) -> Result<(StatusCode, Json<VulnerabilityDetail>), ApiFailure> {
+) -> Result<(StatusCode, Json<VulnerabilityDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -658,18 +656,18 @@ pub async fn propose_false_positive(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some(saved) = replay {
         if saved.vulnerability_id != id || saved.reason != reason {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let today = today_utc(&mut tx).await?;
         materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
         if locked.status != "open" && locked.status != "in_progress" {
-            return Err(conflict("vulnerability_not_open"));
+            return Err(conflict(ErrorCode::VulnerabilityNotOpen));
         }
         let pending = sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (
@@ -681,9 +679,9 @@ pub async fn propose_false_positive(
         .bind(id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if pending {
-            return Err(conflict("false_positive_pending"));
+            return Err(conflict(ErrorCode::FalsePositivePending));
         }
 
         let inserted = sqlx::query_scalar::<_, i64>(
@@ -700,9 +698,9 @@ pub async fn propose_false_positive(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         if inserted.is_none() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
 
         record_history(
@@ -733,7 +731,7 @@ pub async fn propose_false_positive(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((status, Json(detail)))
 }
 
@@ -760,7 +758,7 @@ pub async fn decide_false_positive(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<DecideFalsePositive>, JsonRejection>,
-) -> Result<Json<VulnerabilityDetail>, ApiFailure> {
+) -> Result<Json<VulnerabilityDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let proposal_id = positive_id(&proposal_id)?;
@@ -784,7 +782,7 @@ pub async fn decide_false_positive(
     .bind(proposal_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let replay = sqlx::query_as::<_, (i64, i64, Option<String>, Option<String>)>(
@@ -797,7 +795,7 @@ pub async fn decide_false_positive(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if let Some((vuln_id, prop_id, saved_decision, saved_reason)) = replay {
         if vuln_id != id
@@ -805,7 +803,7 @@ pub async fn decide_false_positive(
             || saved_decision.as_deref() != Some(input.decision.as_str())
             || saved_reason.as_deref() != Some(reason.as_str())
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let detail = load_detail(
             &mut tx,
@@ -815,20 +813,20 @@ pub async fn decide_false_positive(
             due_soon_days(window),
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(detail));
     }
 
     if target.decision.is_some() {
-        return Err(conflict("false_positive_already_decided"));
+        return Err(conflict(ErrorCode::FalsePositiveAlreadyDecided));
     }
     let today = today_utc(&mut tx).await?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
-        return Err(conflict("vulnerability_not_open"));
+        return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
     if target.proposed_by_member_id == member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "second_person_required"));
+        return Err(forbidden(ErrorCode::SecondPersonRequired));
     }
 
     let updated = sqlx::query(
@@ -849,9 +847,9 @@ pub async fn decide_false_positive(
     .bind(&input.request_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if updated.rows_affected() != 1 {
-        return Err(conflict("false_positive_already_decided"));
+        return Err(conflict(ErrorCode::FalsePositiveAlreadyDecided));
     }
 
     let (history_kind, event_kind, summary) = match input.decision {
@@ -872,7 +870,7 @@ pub async fn decide_false_positive(
             .bind(&member.member_id)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             (
                 "false_positive_confirmed",
                 "vulnerability_false_positive_confirmed",
@@ -897,7 +895,7 @@ pub async fn decide_false_positive(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
 
@@ -922,7 +920,7 @@ pub async fn select_for_reviewer(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<SelectVulnerabilityForEngagement>, JsonRejection>,
-) -> Result<(StatusCode, Json<VulnerabilityDetail>), ApiFailure> {
+) -> Result<(StatusCode, Json<VulnerabilityDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -958,7 +956,7 @@ pub async fn select_for_reviewer(
             due_soon_days(window),
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, Json(detail)));
     }
 
@@ -971,7 +969,7 @@ pub async fn select_for_reviewer(
     .bind(engagement_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let inserted = sqlx::query(
@@ -986,7 +984,7 @@ pub async fn select_for_reviewer(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected();
 
     let status = if inserted == 1 {
@@ -1023,7 +1021,7 @@ pub async fn select_for_reviewer(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((status, Json(detail)))
 }
 
@@ -1047,7 +1045,7 @@ pub async fn unselect_for_reviewer(
     Path((id, engagement_id)): Path<(String, String)>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
-) -> Result<Json<VulnerabilityDetail>, ApiFailure> {
+) -> Result<Json<VulnerabilityDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     if !valid_id(&engagement_id) {
@@ -1065,7 +1063,7 @@ pub async fn unselect_for_reviewer(
     .bind(&engagement_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if removed.is_none() {
         return Err(not_found());
     }
@@ -1077,7 +1075,7 @@ pub async fn unselect_for_reviewer(
     .bind(&engagement_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let summary = match engagement_title {
         Some(title) => format!("Removed reviewer selection for engagement '{title}'."),
         None => "Removed reviewer selection for audit engagement.".to_owned(),
@@ -1109,6 +1107,6 @@ pub async fn unselect_for_reviewer(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

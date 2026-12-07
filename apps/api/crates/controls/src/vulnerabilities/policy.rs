@@ -3,7 +3,7 @@
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection};
@@ -13,14 +13,14 @@ use super::{
         DEFAULT_CRITICAL_DAYS, DEFAULT_HIGH_DAYS, DEFAULT_LOW_DAYS, DEFAULT_MEDIUM_DAYS,
         DEFAULT_SEVERITY_SCALE, DEFAULT_SOURCE_CITATION, MIN_DEADLINE_DAYS,
     },
-    store::{bind_session, conflict, record_event, request_digest},
+    store::{bind_session, record_event, request_digest},
     types::{
         SeverityScale, UpdateVulnerabilityPolicy, VulnerabilityPolicy, VulnerabilityPolicyResponse,
     },
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
-    control_register::invalid,
+    ApiError, AppError, AppState, ErrorCode, access,
+    errors::{self, conflict, invalid, invalid_code},
     people::{PersonRef, person_sql},
 };
 
@@ -42,7 +42,7 @@ struct StoredPolicyRow {
 pub async fn effective_policy(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<VulnerabilityPolicy, ApiFailure> {
+) -> Result<VulnerabilityPolicy, AppError> {
     let row = sqlx::query_as::<_, StoredPolicyRow>(concat!(
         "SELECT p.critical_days, p.high_days, p.medium_days, p.low_days,
                 p.default_severity_scale, p.close_missing_on_complete_scan,
@@ -55,7 +55,7 @@ pub async fn effective_policy(
     .bind(workspace_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     match row {
         Some(stored) => {
@@ -63,7 +63,7 @@ pub async fn effective_policy(
                 "cvss_v3" => SeverityScale::CvssV3,
                 "cvss_v4" => SeverityScale::CvssV4,
                 "qualitative" => SeverityScale::Qualitative,
-                _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+                _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
             };
             Ok(VulnerabilityPolicy {
                 critical_days: stored.critical_days,
@@ -95,11 +95,11 @@ pub async fn effective_policy(
     }
 }
 
-fn validate_days(days: i32) -> Result<i32, ApiFailure> {
+fn validate_days(days: i32) -> Result<i32, AppError> {
     if days >= MIN_DEADLINE_DAYS {
         Ok(days)
     } else {
-        Err(api_error(StatusCode::BAD_REQUEST, "invalid_deadline_days"))
+        Err(invalid_code(ErrorCode::InvalidDeadlineDays))
     }
 }
 
@@ -115,10 +115,10 @@ fn validate_days(days: i32) -> Result<i32, ApiFailure> {
 pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<VulnerabilityPolicyResponse>, ApiFailure> {
+) -> Result<Json<VulnerabilityPolicyResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let policy = effective_policy(&mut tx, &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(VulnerabilityPolicyResponse {
         access: member,
         policy,
@@ -141,7 +141,7 @@ pub async fn update(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<UpdateVulnerabilityPolicy>, JsonRejection>,
-) -> Result<Json<VulnerabilityPolicyResponse>, ApiFailure> {
+) -> Result<Json<VulnerabilityPolicyResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(
@@ -165,14 +165,14 @@ pub async fn update(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if let Some(saved_digest) = replay {
         if saved_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let policy = effective_policy(&mut tx, &member.workspace_id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(VulnerabilityPolicyResponse {
             access: member,
             policy,
@@ -200,10 +200,10 @@ pub async fn update(
     .bind(digest.as_slice())
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if inserted.is_none() {
-        return Err(conflict("request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
 
     // Existing vulnerabilities keep their recorded due_date and policy_days_at_recording.
@@ -233,11 +233,11 @@ pub async fn update(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     record_event(&mut tx, &member, "vulnerability_policy_updated", None).await?;
     let policy = effective_policy(&mut tx, &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(VulnerabilityPolicyResponse {
         access: member,
         policy,

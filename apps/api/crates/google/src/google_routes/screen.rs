@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use open_compliance_google_workspace::{
@@ -20,14 +20,14 @@ use utoipa::ToSchema;
 
 use super::{Config, collect, grant, hidden, lock_policy, roster};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         Provider,
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
+    errors,
     limits::FOLLOW_UP_TEXT_LIMIT,
 };
 
@@ -118,7 +118,7 @@ pub struct Status {
     pub(crate) roster: Roster,
 }
 
-fn configured(config: GoogleConfig, member: &Member) -> Result<Arc<Config>, ApiFailure> {
+fn configured(config: GoogleConfig, member: &Member) -> Result<Arc<Config>, AppError> {
     config
         .filter(|config| config.workspace() == member.workspace_id)
         .map(|Extension(config)| config)
@@ -218,7 +218,7 @@ async fn operator_write(
         Member,
         Arc<Config>,
     ),
-    ApiFailure,
+    AppError,
 > {
     state.access.require_origin(headers)?;
     let (mut tx, member) = access::guard(state, headers).await?;
@@ -241,13 +241,13 @@ pub async fn status(
     State(state): State<AppState>,
     config: GoogleConfig,
     headers: HeaderMap,
-) -> Result<Json<Status>, ApiFailure> {
+) -> Result<Json<Status>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured(config, &member)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(status))
 }
 
@@ -278,19 +278,15 @@ pub async fn configure_schedule(
     config: GoogleConfig,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Status>, ApiFailure> {
+) -> Result<Json<Status>, AppError> {
     let (mut tx, member, config) = operator_write(&state, config, &headers).await?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         if config.seal().is_none() {
-            return Err(api_error(StatusCode::CONFLICT, "unattended_not_set_up"));
+            return Err(errors::conflict(ErrorCode::UnattendedNotSetUp));
         }
         crate::connector_inventory::require_connected(
             &mut tx,
@@ -300,10 +296,10 @@ pub async fn configure_schedule(
         .await?;
         if grant::read(&mut tx, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .is_none()
         {
-            return Err(api_error(StatusCode::CONFLICT, "google_not_connected"));
+            return Err(errors::conflict(ErrorCode::GoogleNotConnected));
         }
     }
     sqlx::query(
@@ -321,7 +317,7 @@ pub async fn configure_schedule(
     .bind(payload.enabled)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -330,11 +326,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(status))
 }
 
@@ -372,21 +368,20 @@ pub async fn decide(
     Path(user_id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<DecisionRequest>, JsonRejection>,
-) -> Result<Json<Status>, ApiFailure> {
+) -> Result<Json<Status>, AppError> {
     let (mut tx, member, config) = operator_write(&state, config, &headers).await?;
-    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let reason = payload.reason.trim();
     if reason.is_empty() || reason.chars().count() > FOLLOW_UP_TEXT_LIMIT {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     roster::lock(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
-    let not_found = || api_error(StatusCode::CONFLICT, "roster_difference_not_found");
+        .map_err(errors::database_unavailable)?;
+    let not_found = || errors::conflict(ErrorCode::RosterDifferenceNotFound);
     let snapshot = roster::read(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let difference = snapshot
         .differences(None)
         .into_iter()
@@ -400,7 +395,7 @@ pub async fn decide(
                     .map(Roles::of)
             });
             if payload.decision == roster::Decision::Exclude && payload.shown_roles != found {
-                return Err(api_error(StatusCode::CONFLICT, "roster_roles_changed"));
+                return Err(errors::conflict(ErrorCode::RosterRolesChanged));
             }
             roster::Subject::Difference(difference, found)
         }
@@ -416,7 +411,7 @@ pub async fn decide(
         reason,
     )
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .ok_or_else(not_found)?;
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
@@ -428,11 +423,11 @@ pub async fn decide(
     .bind(decided.to_string())
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(status))
 }
 
@@ -462,16 +457,16 @@ pub async fn disconnect(
     State(state): State<AppState>,
     config: GoogleConfig,
     headers: HeaderMap,
-) -> Result<Json<Disconnect>, ApiFailure> {
+) -> Result<Json<Disconnect>, AppError> {
     let (mut tx, member, config) = operator_write(&state, config.clone(), &headers).await?;
     let resources = [config.customer().to_owned()];
     let started = begin_ending(&mut tx, &member.workspace_id, &resources, &member.member_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if started.stored.is_none() {
-        return Err(api_error(StatusCode::CONFLICT, "google_not_connected"));
+        return Err(errors::conflict(ErrorCode::GoogleNotConnected));
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let ending = revoke(Some(&config), &member.workspace_id, started).await;
 
@@ -482,11 +477,11 @@ pub async fn disconnect(
     }
     forget(&mut tx, &member.workspace_id, &member.member_id, &ending)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let status = read_status(&mut tx, &config, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Disconnect {
         revoked_at_google: ending.revoked_at_google,
         status,

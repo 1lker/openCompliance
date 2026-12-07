@@ -8,8 +8,8 @@ use crate::my_work::sources::governance::{
     EFFECTIVE_INTERNAL_AUDIT_DUE, EFFECTIVE_MANAGEMENT_REVIEW_DUE,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
+    ApiError, AppError, AppState,
+    access::Member,
     config::DueSoonWindow,
     control_register::{
         CONTROL_OWNERS, OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
@@ -18,7 +18,7 @@ use crate::{
         member_admitted,
         reviews::review_due_on,
     },
-    github_inventory,
+    errors, github_inventory,
     people::{PersonRef, person_json},
     remediation_tasks::{self, REMEDIATION_OWNERS},
     vendors,
@@ -297,7 +297,7 @@ pub async fn list(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
-) -> Result<Json<NeedsAttention>, ApiFailure> {
+) -> Result<Json<NeedsAttention>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let vendor_group = |kind: &str| {
         group(
@@ -634,8 +634,8 @@ pub async fn list(
     .bind(github_installation)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(NeedsAttention {
         access: member,
         as_of: snapshot.as_of,

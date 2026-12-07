@@ -6,9 +6,9 @@ use sqlx::PgConnection;
 
 use super::{Reader, reviewed_by};
 use crate::{
-    ApiFailure,
-    access::{self, Member},
-    control_register::not_found,
+    AppError,
+    access::Member,
+    errors::{self, not_found},
 };
 
 /// What a reviewer read of the vendor.
@@ -38,7 +38,7 @@ pub(super) async fn record(
     reader: Reader,
     vendor_id: i64,
     read: ReviewerRead,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if reader != Reader::Reviewer {
         return Ok(());
     }
@@ -56,7 +56,7 @@ pub(super) async fn record(
     .bind(read.kind())
     .execute(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .rows_affected();
     if recorded == 0 {
         return Err(not_found());

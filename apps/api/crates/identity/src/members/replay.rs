@@ -78,7 +78,8 @@ pub async fn record(
     .bind(request_id)
     .bind(request_value(request)?)
     .execute(connection)
-    .await?;
+    .await
+    .map_err(MemberError::InputDatabase)?;
     Ok(())
 }
 

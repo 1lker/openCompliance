@@ -21,12 +21,14 @@ use super::{
     settle_exceptions,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{TODAY_UTC, invalid, not_found, positive_id, text},
+    control_register::TODAY_UTC,
+    errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
+    limits,
     people::{NamesPeople, PersonRef},
     valid_id,
+    validation::{positive_id, text},
 };
 
 /// SQL: the newest acceptance of the risk `risk` at or before the revision `snapshot.revision`,
@@ -277,21 +279,17 @@ fn binding(
     workspace_id: &str,
     member_id: &str,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(request_id) {
         return Err(invalid());
     }
     Ok(())
-}
-
-fn conflict(code: &'static str) -> ApiFailure {
-    api_error(StatusCode::CONFLICT, code)
 }
 
 /// The risk's current snapshot, as the register lists it.
@@ -300,7 +298,7 @@ async fn current_risk(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     member: &Member,
     id: i64,
-) -> Result<ProgramRisk, ApiFailure> {
+) -> Result<ProgramRisk, AppError> {
     let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN LATERAL (
@@ -314,7 +312,7 @@ async fn current_risk(
     .bind(id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     settle_exceptions(
         state,
@@ -336,7 +334,7 @@ async fn owner_accepted_risk(
     id: i64,
     revision: i32,
     accepted_at: DateTime<Utc>,
-) -> Result<ProgramRisk, ApiFailure> {
+) -> Result<ProgramRisk, AppError> {
     let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
         "SELECT {OWNER_ACCEPTED_FIELDS} FROM program_risks risk
          JOIN program_risk_snapshots snapshot
@@ -350,7 +348,7 @@ async fn owner_accepted_risk(
     .bind(accepted_at)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     settle_exceptions(
         state,
@@ -367,7 +365,7 @@ async fn proposal(
     member: &Member,
     risk: i64,
     acceptance: i64,
-) -> Result<Option<Proposal>, ApiFailure> {
+) -> Result<Option<Proposal>, AppError> {
     sqlx::query_as::<_, Proposal>(
         "SELECT acceptance.id, acceptance.risk_id, acceptance.risk_revision, acceptance.reason_code, acceptance.reason,
                 acceptance.review_on, acceptance.proposed_by_member_id, decision.decision
@@ -382,7 +380,7 @@ async fn proposal(
     .bind(acceptance)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn record_event(
@@ -391,7 +389,7 @@ async fn record_event(
     kind: &str,
     risk: i64,
     acceptance: i64,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id,member_id,kind,risk_id,risk_acceptance_id)
          VALUES ($1,$2,$3,$4,$5)",
@@ -403,7 +401,7 @@ async fn record_event(
     .bind(acceptance)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -426,8 +424,8 @@ pub async fn propose(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ProposeRiskAcceptance>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProgramRiskResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<ProgramRiskResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(
@@ -436,8 +434,8 @@ pub async fn propose(
         &input.member_id,
         &input.request_id,
     )?;
-    let reason = text(&input.reason, 2000)
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_reason"))?;
+    let reason = text(&input.reason, limits::TEXT_MAX)
+        .map_err(|_| invalid_code(ErrorCode::InvalidReason))?;
     if input.expected_revision < 1 {
         return Err(invalid());
     }
@@ -457,7 +455,7 @@ pub async fn propose(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let status = if let Some(saved) = replay {
         if saved.risk_id != id
             || saved.risk_revision != input.expected_revision
@@ -465,20 +463,20 @@ pub async fn propose(
             || saved.reason != reason
             || saved.review_on != input.review_on
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let current = current_revision(&mut tx, &member, id).await?;
         if current != input.expected_revision {
-            return Err(conflict("revision_changed"));
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
         let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         if !(1..=9999).contains(&input.review_on.year()) || input.review_on <= today {
-            return Err(api_error(StatusCode::BAD_REQUEST, "invalid_review_date"));
+            return Err(invalid_code(ErrorCode::InvalidReviewDate));
         }
         let accepts = sqlx::query_scalar::<_, bool>(
             "SELECT treatment_strategy IS NOT DISTINCT FROM 'accept'::risk_treatment_strategy
@@ -489,9 +487,9 @@ pub async fn propose(
         .bind(current)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if !accepts {
-            return Err(conflict("treatment_not_accept"));
+            return Err(conflict(ErrorCode::TreatmentNotAccept));
         }
         let open = sqlx::query_scalar::<_, Option<String>>(&format!(
             "SELECT CASE WHEN decision.decision IS NULL AND NOT {overdue} THEN 'acceptance_pending'
@@ -510,12 +508,12 @@ pub async fn propose(
         .bind(current)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .flatten();
         if let Some(code) = open {
             return Err(conflict(match code.as_str() {
-                "acceptance_pending" => "acceptance_pending",
-                _ => "acceptance_in_force",
+                "acceptance_pending" => ErrorCode::AcceptancePending,
+                _ => ErrorCode::AcceptanceInForce,
             }));
         }
         let acceptance = sqlx::query_scalar::<_, i64>(
@@ -534,13 +532,13 @@ pub async fn propose(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| conflict("request_id_reused"))?;
+        .map_err(errors::database_input)?
+        .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
         record_event(&mut tx, &member, "risk_acceptance_proposed", id, acceptance).await?;
         StatusCode::CREATED
     };
     let risk = current_risk(&state, &mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProgramRiskResponse {
@@ -569,8 +567,8 @@ pub async fn decide(
     Path((id, acceptance_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<DecideRiskAcceptance>, JsonRejection>,
-) -> Result<Json<ProgramRiskResponse>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<ProgramRiskResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let acceptance_id = positive_id(&acceptance_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -583,8 +581,8 @@ pub async fn decide(
     if input.single_operator && input.decision != RiskAcceptanceDecisionKind::Approved {
         return Err(invalid());
     }
-    let reason = text(&input.reason, 2000)
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_reason"))?;
+    let reason = text(&input.reason, limits::TEXT_MAX)
+        .map_err(|_| invalid_code(ErrorCode::InvalidReason))?;
     require_risk(&mut tx, &member, id, true).await?;
     let target = proposal(&mut tx, &member, id, acceptance_id)
         .await?
@@ -599,7 +597,7 @@ pub async fn decide(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((risk, acceptance, decision, saved_reason, single_operator)) = replay {
         if risk != id
             || acceptance != target.id
@@ -607,27 +605,27 @@ pub async fn decide(
             || saved_reason != reason
             || single_operator != input.single_operator
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let risk = current_risk(&state, &mut tx, &member, id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(ProgramRiskResponse {
             access: member,
             risk,
         }));
     }
     if target.decision.is_some() {
-        return Err(conflict("acceptance_already_decided"));
+        return Err(conflict(ErrorCode::AcceptanceAlreadyDecided));
     }
     if current_revision(&mut tx, &member, id).await? != target.risk_revision {
-        return Err(conflict("revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if target.review_on < today {
-        return Err(conflict("acceptance_lapsed"));
+        return Err(conflict(ErrorCode::AcceptanceLapsed));
     }
     // Who may decide is asked only of a decision that can still be made: an exact retry, a decided
     // acceptance, a reassessed risk and a lapsed proposal answer first.
@@ -635,7 +633,7 @@ pub async fn decide(
         not_independent(&mut tx, &member, id, &target).await?,
         input.single_operator,
     ) {
-        (Some(refusal), false) => return Err(api_error(StatusCode::FORBIDDEN, refusal)),
+        (Some(refusal), false) => return Err(forbidden(refusal)),
         (None, true) => return Err(invalid()),
         _ => {}
     }
@@ -655,9 +653,9 @@ pub async fn decide(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if inserted.is_none() {
-        return Err(conflict("request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     let kind = match input.decision {
         RiskAcceptanceDecisionKind::Approved => "risk_acceptance_approved",
@@ -665,7 +663,7 @@ pub async fn decide(
     };
     record_event(&mut tx, &member, kind, id, target.id).await?;
     let risk = current_risk(&state, &mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskResponse {
         access: member,
         risk,
@@ -679,9 +677,9 @@ async fn not_independent(
     member: &Member,
     risk: i64,
     proposal: &Proposal,
-) -> Result<Option<&'static str>, ApiFailure> {
+) -> Result<Option<ErrorCode>, AppError> {
     if member.member_id == proposal.proposed_by_member_id {
-        return Ok(Some("approver_is_proposer"));
+        return Ok(Some(ErrorCode::ApproverIsProposer));
     }
     let owner = sqlx::query_scalar::<_, String>(
         "SELECT owner_member_id FROM program_risk_snapshots
@@ -691,8 +689,8 @@ async fn not_independent(
     .bind(risk)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)?;
-    Ok((owner == member.member_id).then_some("approver_is_risk_owner"))
+    .map_err(errors::database_unavailable)?;
+    Ok((owner == member.member_id).then_some(ErrorCode::ApproverIsRiskOwner))
 }
 
 #[utoipa::path(
@@ -716,8 +714,8 @@ pub async fn accept_by_owner(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AcceptResidualRisk>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProgramRiskResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<ProgramRiskResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(
@@ -739,11 +737,11 @@ pub async fn accept_by_owner(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let (status, saved_revision, accepted_at) =
         if let Some((saved_risk, saved_revision, accepted_at)) = replay {
             if saved_risk != id || saved_revision != input.expected_revision {
-                return Err(conflict("request_id_reused"));
+                return Err(conflict(ErrorCode::RequestIdReused));
             }
             (StatusCode::OK, saved_revision, accepted_at)
         } else {
@@ -758,15 +756,15 @@ pub async fn accept_by_owner(
             .bind(id)
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if owner != member.member_id {
-                return Err(api_error(StatusCode::FORBIDDEN, "not_risk_owner"));
+                return Err(forbidden(ErrorCode::NotRiskOwner));
             }
             if current != input.expected_revision {
-                return Err(conflict("revision_changed"));
+                return Err(conflict(ErrorCode::RevisionChanged));
             }
             if strategy != Some(super::RiskTreatmentStrategy::Accept) {
-                return Err(conflict("treatment_not_accept"));
+                return Err(conflict(ErrorCode::TreatmentNotAccept));
             }
             let already = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS (SELECT 1 FROM program_risk_owner_acceptances
@@ -777,9 +775,9 @@ pub async fn accept_by_owner(
             .bind(current)
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if already {
-                return Err(conflict("already_accepted"));
+                return Err(conflict(ErrorCode::AlreadyAccepted));
             }
             let inserted = sqlx::query_as::<_, (i32, DateTime<Utc>)>(
                 "INSERT INTO program_risk_owner_acceptances
@@ -795,15 +793,15 @@ pub async fn accept_by_owner(
             .bind(&input.request_id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             let Some((saved_revision, accepted_at)) = inserted else {
-                return Err(conflict("request_id_reused"));
+                return Err(conflict(ErrorCode::RequestIdReused));
             };
             (StatusCode::CREATED, saved_revision, accepted_at)
         };
     let risk =
         owner_accepted_risk(&state, &mut tx, &member, id, saved_revision, accepted_at).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProgramRiskResponse {

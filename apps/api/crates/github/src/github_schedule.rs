@@ -6,7 +6,7 @@ use axum::{
         Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -14,14 +14,14 @@ use sqlx::{Acquire, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     collection_catch_up::{
         CatchUp, CatchUpSettings, CoverageLag, Resume, RunBudget, SourceLimits, Step,
         WindowCollector, catch_up,
     },
     connector_contract::schedule::{INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
+    errors,
     evidence_store::EvidenceStore,
     github_approval::Outcome,
     github_inventory, github_repositories,
@@ -34,7 +34,7 @@ use crate::{
         RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
     },
     github_window_store::{self as windows, WindowStoreError},
-    oidc_store,
+    oidc_store, validation,
 };
 
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -93,25 +93,23 @@ pub async fn history(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<HistoryQuery>, QueryRejection>,
-) -> Result<Json<ScheduleResponse>, ApiFailure> {
+) -> Result<Json<ScheduleResponse>, AppError> {
     let member = access::current_member(&state, &headers).await?;
-    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_schedule_cursor");
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid_code(ErrorCode::InvalidScheduleCursor))?;
     let before = query
         .before
-        .map(|value| {
-            value
-                .parse::<i64>()
-                .ok()
-                .filter(|id| *id > 0 && value.bytes().all(|byte| byte.is_ascii_digit()))
-                .ok_or_else(invalid)
-        })
+        .as_deref()
+        .map(parse_history_cursor)
         .transpose()?;
 
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let response = read_response(&state, &mut tx, member, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -135,16 +133,12 @@ pub async fn configure(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<ScheduleResponse>, ApiFailure> {
+) -> Result<Json<ScheduleResponse>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     let member = access::current_member(&state, &headers).await?;
     if member.workspace_id != payload.workspace_id || member.member_id != payload.member_id {
@@ -157,19 +151,23 @@ pub async fn configure(
         let connection =
             github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
         let (selected, nothing_decided) = {
-            let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+            let mut database = state
+                .pool
+                .acquire()
+                .await
+                .map_err(errors::database_unavailable)?;
             let installation = connection.installation_id();
             (
                 github_repositories::selected(&mut database, &member.workspace_id, installation)
                     .await
-                    .map_err(access::unavailable)?,
+                    .map_err(errors::database_unavailable)?,
                 github_repositories::nothing_decided(
                     &mut database,
                     &member.workspace_id,
                     installation,
                 )
                 .await
-                .map_err(access::unavailable)?,
+                .map_err(errors::database_unavailable)?,
             )
         };
         // Selected repositories are collected by ID; while nothing is decided, the bootstrap
@@ -177,15 +175,12 @@ pub async fn configure(
         let repository_id = match selected.first() {
             Some(repository) => repository.id,
             None if !nothing_decided => {
-                return Err(api_error(
-                    StatusCode::CONFLICT,
-                    "connector_repository_not_selected",
-                ));
+                return Err(errors::conflict(ErrorCode::ConnectorRepositoryNotSelected));
             }
             None => {
                 tokio::time::timeout(PREPARE_TIMEOUT, connection.prepare_window())
                     .await
-                    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+                    .map_err(|_| AppError::bad_gateway(ErrorCode::SourceTimeout))?
                     .map_err(github_routes::source_error)?
                     .repository_id
             }
@@ -198,7 +193,11 @@ pub async fn configure(
         None
     };
 
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     schedules::configure(
         &mut tx,
@@ -208,7 +207,7 @@ pub async fn configure(
         payload.enabled,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -217,9 +216,9 @@ pub async fn configure(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let response = read_response(&state, &mut tx, member, None).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -228,10 +227,10 @@ async fn read_response(
     tx: &mut Transaction<'_, Postgres>,
     member: Member,
     before: Option<i64>,
-) -> Result<ScheduleResponse, ApiFailure> {
+) -> Result<ScheduleResponse, AppError> {
     let history = schedules::read(tx, &member.workspace_id, before)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let installation = github_routes::connection(state)
         .filter(|connection| connection.workspace() == member.workspace_id)
         .map(|connection| connection.installation_id());
@@ -240,7 +239,7 @@ async fn read_response(
         Some(installation) => Some(
             github_repositories::report(tx, &member.workspace_id, installation)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
                 .roll_up,
         ),
         None => None,
@@ -790,9 +789,27 @@ fn aggregate(complete: bool, outcomes: &[Outcome]) -> Outcome {
     }
 }
 
+fn parse_history_cursor(value: &str) -> Result<i64, AppError> {
+    validation::parse_positive_id(value)
+        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidScheduleCursor))
+}
+
 #[cfg(test)]
 mod tests {
+    use axum::http::StatusCode;
+
     use super::*;
+
+    #[test]
+    fn history_cursor_uses_canonical_positive_id_and_preserves_error_code() {
+        assert_eq!(parse_history_cursor("1").unwrap(), 1);
+        assert_eq!(parse_history_cursor("42").unwrap(), 42);
+        for bad in ["01", "0", "-1", "+1", "", "abc", "99999999999999999999"] {
+            let err = parse_history_cursor(bad).unwrap_err();
+            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad}");
+            assert_eq!(err.code(), ErrorCode::InvalidScheduleCursor, "{bad}");
+        }
+    }
 
     #[test]
     fn scheduled_pass_requires_complete_coverage_and_evidence() {

@@ -4,22 +4,19 @@
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{
-    AuditEngagement, AuditTarget, EngagementActor, conflict, engagement_in_scope, event, invalid,
-    not_found,
-};
+use super::{AuditEngagement, AuditTarget, EngagementActor, engagement_in_scope, event};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role, ended as access_ended},
-    api_error,
     capabilities::UNCHANGED_INTERNAL_MEMBER,
+    errors::{self, conflict, invalid, not_found},
     members::{
         replay::{self, Request},
         store,
@@ -147,16 +144,16 @@ pub struct ReopenEngagement {
 }
 
 /// Selections, dispositions and the team are read-only once the engagement is completed.
-pub(crate) fn require_not_completed(engagement: &AuditEngagement) -> Result<(), ApiFailure> {
+pub(crate) fn require_not_completed(engagement: &AuditEngagement) -> Result<(), AppError> {
     if engagement.completed_at.is_some() {
-        return Err(conflict("engagement_completed"));
+        return Err(conflict(ErrorCode::EngagementCompleted));
     }
     Ok(())
 }
 
-pub(crate) fn require_changeable(engagement: &AuditEngagement) -> Result<(), ApiFailure> {
+pub(crate) fn require_changeable(engagement: &AuditEngagement) -> Result<(), AppError> {
     if engagement.revoked_at.is_some() {
-        return Err(conflict("engagement_revoked"));
+        return Err(conflict(ErrorCode::EngagementRevoked));
     }
     require_not_completed(engagement)
 }
@@ -164,7 +161,7 @@ pub(crate) fn require_changeable(engagement: &AuditEngagement) -> Result<(), Api
 pub(crate) fn require_ordered_window(
     starts_on: NaiveDate,
     ends_on: NaiveDate,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     window::ordered(starts_on, ends_on)
 }
 
@@ -173,7 +170,7 @@ pub(crate) async fn check_window(
     starts_on: NaiveDate,
     ends_on: NaiveDate,
     maximum: Option<MaxAccessWindow>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     window::check(connection, starts_on, ends_on, maximum).await
 }
 
@@ -181,7 +178,7 @@ pub(crate) async fn require_reviewer_member(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     access::require_workspace_role(connection, workspace, member, Role::Reviewer).await
 }
 
@@ -193,7 +190,7 @@ pub(crate) async fn add_reviewer(
     engagement: &str,
     member: &str,
     lead: bool,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     let other_lead = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM audit_engagement_reviewers
          WHERE workspace_id = $1 AND engagement_id = $2 AND lead AND removed_at IS NULL AND member_id <> $3)",
@@ -203,7 +200,7 @@ pub(crate) async fn add_reviewer(
     .bind(member)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let lead = lead || !other_lead;
     if lead && other_lead {
         sqlx::query(
@@ -215,7 +212,7 @@ pub(crate) async fn add_reviewer(
         .bind(member)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     let changed = sqlx::query(
         "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
@@ -233,7 +230,7 @@ pub(crate) async fn add_reviewer(
     .bind(&actor.member_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected()
         == 1;
     if changed {
@@ -268,7 +265,7 @@ pub(crate) async fn reviewers(
     connection: &mut PgConnection,
     member: &Member,
     engagement: &str,
-) -> Result<Vec<EngagementReviewer>, ApiFailure> {
+) -> Result<Vec<EngagementReviewer>, AppError> {
     sqlx::query_as(&format!(
         "SELECT {REVIEWER_FIELDS}
          WHERE r.workspace_id = $1 AND r.engagement_id = $2 AND ($3 OR r.removed_at IS NULL)
@@ -279,7 +276,7 @@ pub(crate) async fn reviewers(
     .bind(member.is_operator())
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn reviewer(
@@ -287,7 +284,7 @@ async fn reviewer(
     workspace: &str,
     engagement: &str,
     member: &str,
-) -> Result<EngagementReviewer, ApiFailure> {
+) -> Result<EngagementReviewer, AppError> {
     sqlx::query_as(&format!(
         "SELECT {REVIEWER_FIELDS}
          WHERE r.workspace_id = $1 AND r.engagement_id = $2 AND r.member_id = $3"
@@ -297,7 +294,7 @@ async fn reviewer(
     .bind(member)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -313,10 +310,10 @@ pub(crate) async fn end_closed_sessions(
     connection: &mut PgConnection,
     workspace: &str,
     engagement: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     access_ended::end_team_sessions(connection, workspace, engagement)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -338,7 +335,7 @@ pub async fn invite(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<InviteReviewer>, JsonRejection>,
-) -> Result<Json<InvitedReviewer>, ApiFailure> {
+) -> Result<Json<InvitedReviewer>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id.clone(), input.member_id.clone()).validate(&member)?;
@@ -347,7 +344,7 @@ pub async fn invite(
     }
     store::lock_workspace(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     require_changeable(&engagement)?;
     let (reviewer_id, access_code) = match input.person {
@@ -420,7 +417,7 @@ pub async fn invite(
     };
     add_reviewer(&mut tx, &member, &id, &reviewer_id, input.lead).await?;
     let reviewer = reviewer(&mut tx, &member.workspace_id, &id, &reviewer_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(InvitedReviewer {
         access: member,
         reviewer,
@@ -446,7 +443,7 @@ pub async fn remove(
     Path((id, reviewer_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
-) -> Result<Json<EngagementReviewer>, ApiFailure> {
+) -> Result<Json<EngagementReviewer>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
@@ -465,7 +462,7 @@ pub async fn remove(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .rows_affected()
         == 1;
     if removed {
@@ -478,10 +475,10 @@ pub async fn remove(
         .await?;
         access_ended::end_sessions(&mut tx, &member.workspace_id, &reviewer_id)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     let reviewer = reviewer(&mut tx, &member.workspace_id, &id, &reviewer_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(reviewer))
 }
 
@@ -503,13 +500,13 @@ pub async fn release(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
-) -> Result<Json<AuditEngagement>, ApiFailure> {
+) -> Result<Json<AuditEngagement>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.released_at.is_some() {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(engagement));
     }
     require_changeable(&engagement)?;
@@ -522,7 +519,7 @@ pub async fn release(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     event(
         &mut tx,
         &member,
@@ -531,7 +528,7 @@ pub async fn release(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }
 
@@ -555,7 +552,7 @@ pub async fn extend(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ExtendAccess>, JsonRejection>,
-) -> Result<Json<AuditEngagement>, ApiFailure> {
+) -> Result<Json<AuditEngagement>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
@@ -564,10 +561,10 @@ pub async fn extend(
     require_changeable(&engagement)?;
     let (Some(starts_on), Some(ends_on)) = (engagement.access_starts_on, engagement.access_ends_on)
     else {
-        return Err(conflict("no_access_window"));
+        return Err(conflict(ErrorCode::NoAccessWindow));
     };
     if input.access_ends_on <= ends_on {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_access_window"));
+        return Err(errors::invalid_code(ErrorCode::InvalidAccessWindow));
     }
     check_window(
         &mut tx,
@@ -589,7 +586,7 @@ pub async fn extend(
     .bind(&member.member_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     sqlx::query(
         "UPDATE audit_engagements SET access_ends_on = $3 WHERE workspace_id = $1 AND id = $2",
     )
@@ -598,7 +595,7 @@ pub async fn extend(
     .bind(input.access_ends_on)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     event(
         &mut tx,
         &member,
@@ -607,7 +604,7 @@ pub async fn extend(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }
 
@@ -629,7 +626,7 @@ pub async fn complete(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
-) -> Result<Json<AuditEngagement>, ApiFailure> {
+) -> Result<Json<AuditEngagement>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.validate(&member)?;
@@ -644,17 +641,17 @@ pub async fn complete(
         .bind(&member.member_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if lead != Some(true) {
-            return Err(api_error(StatusCode::FORBIDDEN, "lead_reviewer_required"));
+            return Err(errors::forbidden(ErrorCode::LeadReviewerRequired));
         }
     }
     if engagement.completed_at.is_some() {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(engagement));
     }
     if engagement.revoked_at.is_some() {
-        return Err(conflict("engagement_revoked"));
+        return Err(conflict(ErrorCode::EngagementRevoked));
     }
     sqlx::query(
         "UPDATE audit_engagements SET completed_at = statement_timestamp(), completed_by_member_id = $3
@@ -665,7 +662,7 @@ pub async fn complete(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     super::policies::freeze(&mut tx, &engagement).await?;
     super::assurance::freeze_scope(&mut tx, &engagement).await?;
     event(
@@ -683,7 +680,7 @@ pub async fn complete(
         &UNCHANGED_INTERNAL_MEMBER,
     );
     let engagement = engagement_in_scope(&mut tx, &operator_view, &id, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }
 
@@ -705,17 +702,17 @@ pub async fn reopen(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ReopenEngagement>, JsonRejection>,
-) -> Result<Json<AuditEngagement>, ApiFailure> {
+) -> Result<Json<AuditEngagement>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     binding(input.workspace_id, input.member_id).validate(&member)?;
     let reason = window::reason(&input.reason)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_some() {
-        return Err(conflict("engagement_revoked"));
+        return Err(conflict(ErrorCode::EngagementRevoked));
     }
     if engagement.completed_at.is_none() {
-        return Err(conflict("engagement_not_completed"));
+        return Err(conflict(ErrorCode::EngagementNotCompleted));
     }
     let change = sqlx::query_scalar::<_, i64>(
         "INSERT INTO audit_engagement_access_changes
@@ -729,7 +726,7 @@ pub async fn reopen(
     .bind(&member.member_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     sqlx::query(
         "UPDATE audit_engagements SET completed_at = NULL, completed_by_member_id = NULL
          WHERE workspace_id = $1 AND id = $2",
@@ -738,7 +735,7 @@ pub async fn reopen(
     .bind(&id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     event(
         &mut tx,
         &member,
@@ -747,6 +744,6 @@ pub async fn reopen(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }

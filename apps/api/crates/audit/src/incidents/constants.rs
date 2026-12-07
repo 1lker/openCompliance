@@ -7,7 +7,8 @@
 //! - NIST SP 800-61 Rev. 3 (April 2025, CSF 2.0 Community Profile)
 
 pub use crate::audit_engagement::MAX_SELECTIONS;
-pub use crate::control_register::{BODY_LIMIT, PAGE_SIZE, TEXT_MAX, TITLE_MAX};
+pub use crate::control_register::PAGE_SIZE;
+pub use crate::limits::{BODY_LIMIT, TEXT_MAX, TITLE_MAX};
 
 use super::types::{ChecklistStep, IncidentSeverity, SeverityTierSetting};
 

@@ -14,12 +14,12 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, setting},
-    control_register::{PAGE_SIZE, date_state, invalid},
-    github_inventory,
+    control_register::{PAGE_SIZE, date_state},
+    errors, github_inventory,
     route_guard::Admits,
 };
 use sources::{SOURCES, exception_decisions};
@@ -631,7 +631,7 @@ async fn undecidable_exceptions(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     github_installation: Option<NonZeroU64>,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     let offered = |kind: fn(WorkKind) -> bool| {
         SOURCES
             .iter()
@@ -644,7 +644,7 @@ async fn undecidable_exceptions(
             Some(
                 exception_decisions::candidate_ids(tx, member, github_installation)
                     .await
-                    .map_err(access::unavailable)?,
+                    .map_err(errors::database_unavailable)?,
             )
         } else {
             return Ok(Vec::new());
@@ -652,7 +652,7 @@ async fn undecidable_exceptions(
     if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    Ok(undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await?)
+    undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await
 }
 
 #[utoipa::path(
@@ -670,9 +670,9 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<QueueQuery>, QueryRejection>,
-) -> Result<Json<MyWork>, ApiFailure> {
+) -> Result<Json<MyWork>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    query.map_err(|_| invalid())?;
+    query.map_err(|_| errors::invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let undecidable = undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
@@ -686,8 +686,8 @@ pub async fn list(
         github_installation,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     // Two sources may ask one member for the same kind of work; the kind is named once.
     let mut asked: Vec<WorkKind> = Vec::new();
     for kind in asking(&member).map(|source| source.kind) {
@@ -724,14 +724,14 @@ pub async fn list_group(
     window: Option<Extension<DueSoonWindow>>,
     group: Result<Path<WorkState>, PathRejection>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<MyWorkPage>, ApiFailure> {
+) -> Result<Json<MyWorkPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Path(group) = group.map_err(|_| invalid())?;
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Path(group) = group.map_err(|_| errors::invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let cursor = query
         .cursor
         .as_deref()
-        .map(|cursor| Cursor::parse(cursor).ok_or_else(invalid))
+        .map(|cursor| Cursor::parse(cursor).ok_or_else(errors::invalid))
         .transpose()?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
@@ -746,8 +746,8 @@ pub async fn list_group(
         github_installation,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MyWorkPage {
         access: member,
         as_of: snapshot.as_of,

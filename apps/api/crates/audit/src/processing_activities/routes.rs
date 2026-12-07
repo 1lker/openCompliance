@@ -26,9 +26,10 @@ use super::{
     validate_actor, validate_binding,
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access,
+    ApiError, AppError, AppState, access,
     config::DueSoonWindow,
-    control_register::{invalid, positive_id},
+    errors::{self, invalid},
+    validation::positive_id,
 };
 
 fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<i32> {
@@ -42,7 +43,7 @@ fn attachment_response(
     filename: &str,
     digest: &str,
     bytes: Vec<u8>,
-) -> Result<Attachment, ApiFailure> {
+) -> Result<Attachment, AppError> {
     let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\""))
         .map_err(|_| invalid())?;
     let digest_value = HeaderValue::from_str(digest).map_err(|_| invalid())?;
@@ -74,7 +75,7 @@ pub async fn list(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<ListActivitiesQuery>, QueryRejection>,
-) -> Result<Json<ProcessingActivityPage>, ApiFailure> {
+) -> Result<Json<ProcessingActivityPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -86,7 +87,7 @@ pub async fn list(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProcessingActivityPage {
         access: member,
         summary,
@@ -116,7 +117,7 @@ pub async fn create(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<CreateProcessingActivity>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProcessingActivityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProcessingActivityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_binding(
@@ -127,7 +128,7 @@ pub async fn create(
     )?;
     let (status, activity) =
         store::create_activity(&mut tx, &member, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProcessingActivityResponse {
@@ -156,7 +157,7 @@ pub async fn detail(
     Path(id): Path<String>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
-) -> Result<Json<ProcessingActivityDetail>, ApiFailure> {
+) -> Result<Json<ProcessingActivityDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let activity = store::read_activity(
@@ -174,7 +175,7 @@ pub async fn detail(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProcessingActivityDetail {
         access: member,
         activity,
@@ -206,7 +207,7 @@ pub async fn list_revisions(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<PagedQuery>, QueryRejection>,
-) -> Result<Json<ProcessingActivityRevisionPage>, ApiFailure> {
+) -> Result<Json<ProcessingActivityRevisionPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -223,7 +224,7 @@ pub async fn list_revisions(
         due_soon_days(window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProcessingActivityRevisionPage {
         access: member,
         revisions,
@@ -254,7 +255,7 @@ pub async fn revise(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ReviseProcessingActivity>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProcessingActivityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProcessingActivityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -266,7 +267,7 @@ pub async fn revise(
     )?;
     let (status, activity) =
         store::revise_activity(&mut tx, &member, id, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProcessingActivityResponse {
@@ -299,7 +300,7 @@ pub async fn record_review(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<RecordActivityReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProcessingActivityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProcessingActivityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -311,7 +312,7 @@ pub async fn record_review(
     )?;
     let (status, activity) =
         store::record_review(&mut tx, &member, id, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProcessingActivityResponse {
@@ -344,7 +345,7 @@ pub async fn change_owner(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ChangeActivityOwner>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProcessingActivityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProcessingActivityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -356,7 +357,7 @@ pub async fn change_owner(
     )?;
     let (status, activity) =
         store::change_owner(&mut tx, &member, id, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProcessingActivityResponse {
@@ -389,7 +390,7 @@ pub async fn change_review_interval(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ChangeActivityReviewInterval>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProcessingActivityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProcessingActivityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -401,7 +402,7 @@ pub async fn change_review_interval(
     )?;
     let (status, activity) =
         store::change_review_interval(&mut tx, &member, id, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProcessingActivityResponse {
@@ -434,7 +435,7 @@ pub async fn change_status(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<ChangeActivityStatus>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProcessingActivityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProcessingActivityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -446,7 +447,7 @@ pub async fn change_status(
     )?;
     let (status, activity) =
         store::change_status(&mut tx, &member, id, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProcessingActivityResponse {
@@ -478,14 +479,14 @@ pub async fn list_dpia_screenings(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<PagedQuery>, QueryRejection>,
-) -> Result<Json<DpiaScreeningPage>, ApiFailure> {
+) -> Result<Json<DpiaScreeningPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (screenings, next_before) =
         store::list_dpia_screenings(&mut tx, &member.workspace_id, id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(DpiaScreeningPage {
         access: member,
         screenings,
@@ -517,7 +518,7 @@ pub async fn record_dpia_screening(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<RecordDpiaScreening>, JsonRejection>,
-) -> Result<(StatusCode, Json<DpiaScreeningResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<DpiaScreeningResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -529,7 +530,7 @@ pub async fn record_dpia_screening(
     )?;
     let (status, activity, screening) =
         store::record_dpia_screening(&mut tx, &member, id, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(DpiaScreeningResponse {
@@ -562,7 +563,7 @@ pub async fn list_dpia_records(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<PagedQuery>, QueryRejection>,
-) -> Result<Json<DpiaRecordPage>, ApiFailure> {
+) -> Result<Json<DpiaRecordPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -573,7 +574,7 @@ pub async fn list_dpia_records(
         .transpose()?;
     let (records, next_before) =
         store::list_dpia_records(&mut tx, &member.workspace_id, id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(DpiaRecordPage {
         access: member,
         records,
@@ -604,7 +605,7 @@ pub async fn record_dpia(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<RecordDpia>, JsonRejection>,
-) -> Result<(StatusCode, Json<DpiaRecordResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<DpiaRecordResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -616,7 +617,7 @@ pub async fn record_dpia(
     )?;
     let (status, activity, record) =
         store::record_dpia(&mut tx, &member, id, &input, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(DpiaRecordResponse {
@@ -645,7 +646,7 @@ pub async fn direct_export(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<DirectExportQuery>, QueryRejection>,
-) -> Result<Attachment, ApiFailure> {
+) -> Result<Attachment, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let cutoff = query
@@ -664,7 +665,7 @@ pub async fn direct_export(
     )
     .await?;
     store::record_direct_export_event(&mut tx, &member).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let suffix = cutoff
         .as_ref()
         .map(|c| format!("-{}", c.label.replace(':', "-")))
@@ -699,13 +700,13 @@ pub async fn list_exports(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<PagedQuery>, QueryRejection>,
-) -> Result<Json<ProcessingActivityExportPage>, ApiFailure> {
+) -> Result<Json<ProcessingActivityExportPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (exports, next_before) =
         store::list_saved_exports(&mut tx, &member.workspace_id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProcessingActivityExportPage {
         access: member,
         exports,
@@ -733,7 +734,7 @@ pub async fn create_export(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateProcessingActivityExport>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProcessingActivityExportResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProcessingActivityExportResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_binding(
@@ -743,7 +744,7 @@ pub async fn create_export(
         &input.request_id,
     )?;
     let (status, export) = store::create_saved_export(&mut tx, &member, &input).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ProcessingActivityExportResponse {
@@ -771,11 +772,11 @@ pub async fn download_export(
     State(state): State<AppState>,
     Path(export_id): Path<String>,
     headers: HeaderMap,
-) -> Result<Attachment, ApiFailure> {
+) -> Result<Attachment, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let export_id = positive_id(&export_id)?;
     let stored = store::load_saved_export(&mut tx, &member.workspace_id, export_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let filename = format!(
         "processing-activities-{}-export-{}.{}",
         stored.processing_role.as_str(),
@@ -812,13 +813,13 @@ pub async fn list_engagement_exports(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<PagedQuery>, QueryRejection>,
-) -> Result<Json<EngagementProcessingExportPage>, ApiFailure> {
+) -> Result<Json<EngagementProcessingExportPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (exports, next_before) =
         store::list_engagement_exports(&mut tx, &member, &id, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(EngagementProcessingExportPage {
         access: member,
         exports,
@@ -848,13 +849,13 @@ pub async fn select_engagement_export(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SelectEngagementProcessingExport>, JsonRejection>,
-) -> Result<(StatusCode, Json<EngagementProcessingExportResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<EngagementProcessingExportResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_actor(&member, &input.workspace_id, &input.member_id)?;
     let (status, selection) =
         store::select_engagement_export(&mut tx, &member, &id, &input.export_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(EngagementProcessingExportResponse {
@@ -886,11 +887,11 @@ pub async fn remove_engagement_export(
     State(state): State<AppState>,
     Path((id, export_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<StatusCode, ApiFailure> {
+) -> Result<StatusCode, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let export_id = positive_id(&export_id)?;
     store::remove_engagement_export(&mut tx, &member, &id, export_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -915,11 +916,11 @@ pub async fn download_engagement_export(
     State(state): State<AppState>,
     Path((id, export_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Attachment, ApiFailure> {
+) -> Result<Attachment, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let export_id = positive_id(&export_id)?;
     let stored = store::download_engagement_export(&mut tx, &member, &id, export_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let filename = format!(
         "processing-activities-{}-export-{}.{}",
         stored.processing_role.as_str(),
