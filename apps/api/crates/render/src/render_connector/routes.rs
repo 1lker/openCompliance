@@ -834,7 +834,13 @@ pub async fn run_now(
             &collected,
         )
         .await
-        .map_err(|error| AppError::database_unavailable(error, ErrorCode::RenderRunUnavailable))?;
+        .map_err(|_| {
+            tracing::error!(
+                code = ErrorCode::RenderRunUnavailable.as_str(),
+                "Database operation failed"
+            );
+            AppError::internal(ErrorCode::RenderRunUnavailable)
+        })?;
         store::release(&mut tx, &claim)
             .await
             .map_err(errors::database_unavailable)?;
