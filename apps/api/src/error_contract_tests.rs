@@ -237,7 +237,9 @@ fn source_uses_one_error_mapping_and_shared_helpers_outside_excluded_connector_c
     let lib_src = fs::read_to_string(manifest_dir.join("src/lib.rs")).unwrap();
     let lib_prod = non_test_lines(&lib_src);
     assert!(
-        lib_prod.iter().any(|(_, line)| line.contains("pub fn app(")),
+        lib_prod
+            .iter()
+            .any(|(_, line)| line.contains("pub(crate) fn api_routes(")),
         "non_test_lines must scan apps/api/src/lib.rs production code"
     );
     let mut body_limit_calls = 0usize;
@@ -1229,6 +1231,16 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     .await;
 
     // 26. github / github_schedule
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
+         VALUES ($1, 1, 1, statement_timestamp(), 24, true,
+                 statement_timestamp() + interval '24 hours')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     assert_check_constraint_returns_400(
         &pool,
         &workspace,
