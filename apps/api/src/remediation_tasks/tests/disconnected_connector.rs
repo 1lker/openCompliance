@@ -599,6 +599,27 @@ async fn disconnect_github_settle_one_reconnect_and_prove_other_end_to_end() {
         find_my_work_item(&work_new_fail, "failed_check", &new_failure).is_some(),
         "{work_new_fail}"
     );
+
+    // Disconnecting GitHub again and trying to close already-proven T2 without proof is refused.
+    let (status, _) = f
+        .call(
+            "/api/connectors/inventory/github/disconnect",
+            &operator,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, proven_refusal) = f
+        .call(
+            &format!("/api/remediations/{t2_id}/close"),
+            &operator,
+            Some(json!({"workspaceId": w, "memberId": "operator", "note": "Already closed by proof."})),
+        )
+        .await;
+    assert_eq!(
+        (status, proven_refusal["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_conflict"))
+    );
 }
 
 #[tokio::test]
