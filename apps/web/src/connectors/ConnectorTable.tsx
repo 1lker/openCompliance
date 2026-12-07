@@ -6,7 +6,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { InlineRow, RegisterTable, TightStack } from "../ui/layout";
-import { EntryPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionState } from "./connectionState";
@@ -90,7 +90,7 @@ function supportingText(row: ConnectorRow): string {
 
 /** A cell whose own read has not answered keeps its height, so the row does not move when it does. */
 function Pending() {
-  return <EntryPendingSkeleton label="" />;
+  return <CellPendingSkeleton />;
 }
 
 const NOT_AVAILABLE = "Not available";
@@ -279,7 +279,6 @@ export default function ConnectorTable({ rows, layout, onAction }: {
     renderCell: (row) => row.kind === "inventory" && (
       <MoreMenu
         label={`Actions for ${providerDisplay[row.provider].label}`}
-        size="lg"
         alignment="end"
         items={actionsFor(row.connector, (action) => onAction(row.connector, action))}
       />
@@ -304,7 +303,7 @@ export default function ConnectorTable({ rows, layout, onAction }: {
       : [identity, health, ...(ran ? [runs] : []), ...(referenced ? [secret] : []), ...(connected ? [actions] : [])];
   return (
     <RegisterTable
-      kind="log"
+      kind="records"
       aria-label="Connectors"
       data={rows}
       idKey="provider"

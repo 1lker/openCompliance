@@ -172,17 +172,17 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
     const templateId = item.kind === "not_adopted" ? templateOf({ starterEntryId: item.policy.starterEntryId })
       : item.row.status === "missing" && item.row.policies.length === 0 ? templateOf({ controlId: item.row.controlId }) : undefined;
     const main = item.kind === "not_adopted"
-      ? <Button label="Add control" variant="ghost" size="sm" isDisabled={!canAct}
+      ? <Button label="Add control" variant="ghost" isDisabled={!canAct}
         onClick={(event) => onAddStarter(item.policy.starterEntryId, event.currentTarget)} />
       : item.row.status === "missing"
-        ? <Button label={actionLabel} variant="ghost" size="sm" isDisabled={!canAct} onClick={() => onAct(item.row)} />
+        ? <Button label={actionLabel} variant="ghost" isDisabled={!canAct} onClick={() => onAct(item.row)} />
         : null;
     if (main === null) return null;
     return (
       <Actions>
         {main}
         {templateId !== undefined && (
-          <Button label="Use template" variant="ghost" size="sm" isDisabled={!canAct}
+          <Button label="Use template" variant="ghost" isDisabled={!canAct}
             onClick={(event) => onUseTemplate(templateId, event.currentTarget)} />
         )}
       </Actions>
@@ -191,14 +191,15 @@ export default function RequiredPolicies({ state, actionLabel, hasPolicies, canA
   const control = (item: ListedRow) => (item.kind === "adopted"
     ? <RequiredFor title={item.row.title} needs={item.row.needs} requirements={item.row.requirements} />
     : <RequiredFor title={item.policy.title} needs={item.policy.needs} requirements={item.policy.requirements} />);
-  // Next review keeps a fixed 130 px so an overdue date never clips from 640 px up; the other columns share what remains
-  // with minWidth 0 so all five fit without sideways scroll.
+  // Next review keeps a fixed 152 px (matching PolicyRegister) so an overdue date never clips inside balanced cell
+  // padding from 640 px up; the other columns share what remains with minWidth 0 so all five fit without sideways
+  // scroll and both row actions stay on one line on desktop.
   const wide: TableColumn<ListedRow>[] = [
-    { key: "control", header: "Required policy", width: proportional(2.92, { minWidth: 0 }), renderCell: control },
-    { key: "policy", header: "Linked policy", width: proportional(1.95, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
-    { key: "status", header: "Status", width: proportional(1.7, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
-    { key: "nextReview", header: "Next review", width: pixel(130), renderCell: (item) => <NextReview row={adopted(item)} /> },
-    { key: "action", header: "Action", width: proportional(1.88, { minWidth: 0 }), renderCell: action },
+    { key: "control", header: "Required policy", width: proportional(2.55, { minWidth: 0 }), renderCell: control },
+    { key: "policy", header: "Linked policy", width: proportional(1.65, { minWidth: 0 }), renderCell: (item) => <LinkedPolicy row={adopted(item)} /> },
+    { key: "status", header: "Status", width: proportional(1.45, { minWidth: 0 }), renderCell: (item) => <RowStatus row={adopted(item)} /> },
+    { key: "nextReview", header: "Next review", width: pixel(152), renderCell: (item) => <NextReview row={adopted(item)} /> },
+    { key: "action", header: "Action", width: proportional(2.75, { minWidth: 0 }), renderCell: action },
   ];
   const stacked: TableColumn<ListedRow>[] = [{
     key: "control", header: "Required policy", width: proportional(1),

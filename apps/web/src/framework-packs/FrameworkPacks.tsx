@@ -232,7 +232,6 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
   const rowAction = (pack: PackSummary) => pack.active ? (
     <MoreMenu
       label={`Actions for ${pack.name}`}
-      size="lg"
       alignment="end"
       isDisabled={busyKey !== undefined}
       items={[
@@ -248,7 +247,6 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
       label="Activate"
       aria-label={`Activate ${pack.name}`}
       variant="ghost"
-      size="sm"
       isLoading={busyKey === packKey(pack)}
       isDisabled={busyKey !== undefined}
       onClick={() => { toast.clearFailures(); setActive.reset(); setActivating(pack); }}
