@@ -311,14 +311,12 @@ fn normalize_u64(values: Option<Vec<u64>>) -> Option<Vec<u64>> {
 
 /// Exact representable `chrono::DateTime<Utc>` day-span check (no arbitrary cap).
 fn valid_day_span(days: u32, now: DateTime<Utc>) -> bool {
-    TimeDelta::try_days(i64::from(days))
-        .is_some_and(|d| now.checked_add_signed(d).is_some() && now.checked_sub_signed(d).is_some())
+    checked_days(now, days).is_some()
 }
 
 /// Exact representable `chrono::DateTime<Utc>` hour-span check (no arbitrary cap).
 fn valid_hour_span(hours: u32, now: DateTime<Utc>) -> bool {
-    TimeDelta::try_hours(i64::from(hours))
-        .is_some_and(|d| now.checked_add_signed(d).is_some() && now.checked_sub_signed(d).is_some())
+    checked_hours(now, hours).is_some()
 }
 
 /// Checked `observed_at + days`, returning `None` if `days` overflows `chrono::TimeDelta` or
@@ -327,18 +325,26 @@ pub(crate) fn checked_future_cutoff(
     observed_at: DateTime<Utc>,
     days: u32,
 ) -> Option<DateTime<Utc>> {
-    let delta = TimeDelta::try_days(i64::from(days))?;
+    let delta = checked_days(observed_at, days)?;
     observed_at.checked_add_signed(delta)
 }
 
-/// Checked `TimeDelta::try_days(i64::from(days))`.
-pub(crate) fn checked_days(days: u32) -> Option<TimeDelta> {
-    TimeDelta::try_days(i64::from(days))
+/// Checked `TimeDelta::try_days(i64::from(days))` verified to fit inside representable
+/// `chrono::DateTime<Utc>` bounds relative to `observed_at` (matching `Parameters::validate`).
+pub(crate) fn checked_days(observed_at: DateTime<Utc>, days: u32) -> Option<TimeDelta> {
+    let delta = TimeDelta::try_days(i64::from(days))?;
+    observed_at.checked_sub_signed(delta)?;
+    observed_at.checked_add_signed(delta)?;
+    Some(delta)
 }
 
-/// Checked `TimeDelta::try_hours(i64::from(hours))`.
-pub(crate) fn checked_hours(hours: u32) -> Option<TimeDelta> {
-    TimeDelta::try_hours(i64::from(hours))
+/// Checked `TimeDelta::try_hours(i64::from(hours))` verified to fit inside representable
+/// `chrono::DateTime<Utc>` bounds relative to `observed_at` (matching `Parameters::validate`).
+pub(crate) fn checked_hours(observed_at: DateTime<Utc>, hours: u32) -> Option<TimeDelta> {
+    let delta = TimeDelta::try_hours(i64::from(hours))?;
+    observed_at.checked_sub_signed(delta)?;
+    observed_at.checked_add_signed(delta)?;
+    Some(delta)
 }
 
 impl Parameters {

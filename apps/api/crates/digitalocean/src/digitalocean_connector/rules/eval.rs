@@ -154,7 +154,7 @@ pub(super) fn spaces_keys_rotated(
         };
     };
 
-    let Some(limit) = checked_days(max_days) else {
+    let Some(limit) = checked_days(observed_at, max_days) else {
         observations.push(obs(
             "param-max-spaces-key-age-days",
             "Out-of-range parameter: maxSpacesKeyAgeDays",
@@ -840,7 +840,7 @@ pub(super) fn microvm_tokens_expire(
                             observed_at,
                         ));
                     }
-                    Some(max_days) => match checked_days(max_days) {
+                    Some(max_days) => match checked_days(observed_at, max_days) {
                         None => {
                             missing_param = true;
                             observations.push(obs(

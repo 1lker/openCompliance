@@ -2633,17 +2633,17 @@ async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards
         "invalid dynamic segments must never send HTTP requests"
     );
 
-    // redact_log_endpoint strips credentials, query strings, and fragments.
+    // redact_log_endpoint strips credentials, path tokens, query strings, and fragments.
     assert_eq!(
-        redact_log_endpoint("https://user:supersecret@logs.example.com:6514/ingest?token=abc#frag"),
-        "https://logs.example.com:6514/ingest"
+        redact_log_endpoint("https://user:supersecret@logs.example.com:6514/ingest/tok?token=abc#frag"),
+        "https://logs.example.com:6514"
     );
     assert_eq!(
         redact_log_endpoint("syslog+tls://user:pw@logs.example.com:6514"),
         "syslog+tls://logs.example.com:6514"
     );
     assert_eq!(
-        redact_log_endpoint("logs.northwind.example:6514?apiKey=secret#frag"),
+        redact_log_endpoint("user:pw@logs.northwind.example:6514/secret?apiKey=secret#frag"),
         "logs.northwind.example:6514"
     );
 

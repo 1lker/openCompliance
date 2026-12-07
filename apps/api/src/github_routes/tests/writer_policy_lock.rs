@@ -1156,15 +1156,26 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                     "mongodb_atlas" => "/api/connectors/mongodb-atlas/connect",
                     _ => unreachable!(),
                 };
-                let (status, _) =
-                    request_fixture(&app, &cookie, Method::POST, connect_path, json!({})).await;
+                let status = request_fixture_response(
+                    &app,
+                    &cookie,
+                    Method::POST,
+                    connect_path,
+                    json!({}),
+                )
+                .await
+                .status();
                 assert_eq!(status, StatusCode::OK, "pre-connect {provider}");
             }
 
             gate.armed.store(true, Ordering::SeqCst);
             let request = tokio::spawn({
                 let (app, cookie) = (app.clone(), cookie.clone());
-                async move { request_fixture(&app, &cookie, Method::POST, path, json!({})).await }
+                async move {
+                    request_fixture_response(&app, &cookie, Method::POST, path, json!({}))
+                        .await
+                        .status()
+                }
             });
             if tokio::time::timeout(Duration::from_secs(5), gate.reached.notified())
                 .await
@@ -1185,7 +1196,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             finish_mode_change(change).await;
             gate.release.notify_one();
 
-            let (status, _) = request.await.unwrap();
+            let status = request.await.unwrap();
             if status != StatusCode::UNAUTHORIZED {
                 failures.push(format!(
                     "{path}: answered {status} instead of 401 when sign-in mode changed during upstream call"

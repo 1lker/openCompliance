@@ -1814,7 +1814,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
 
     let policy = crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
     let demo_policy =
-        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, false).unwrap();
+        crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let heroku_file = dir.path().join("heroku-token");
     let render_file = dir.path().join("render-token");

@@ -1893,7 +1893,7 @@ async fn tier_gated_plan_not_included_and_missing_hr_roster_preserve_complete_ve
             StatusCode::BAD_REQUEST,
             json!({
                 "error": 400,
-                "errorCode": "ENCRYPTION_AT_REST_NOT_SUPPORTED",
+                "errorCode": "CANNOT_USE_ENCRYPTION_AT_REST_TENANT",
                 "detail": "Encryption at Rest requires M10+ clusters"
             }),
         )],
@@ -1961,7 +1961,7 @@ async fn rule_19_end_to_end_decodes_documented_violated_policy_metadata() {
             "resourceId": "cls-noncomp-1",
             "resourceName": CLUSTER_NAME,
             "resourceType": "CLUSTER",
-            "violatedPolicies": [{
+            "resourcePoliciesCausingNonCompliance": [{
                 "resourcePolicyId": "rp-documented-001",
                 "resourcePolicyName": "block-public-access"
             }]

@@ -755,7 +755,8 @@ async fn digitalocean_concurrent_run_409_disconnect_race_and_scheduled_claim_due
     // 4. 319-18: While disconnected in connector_inventory, claim_due MUST NOT claim or advance next_due_at
     sqlx::query(
         "UPDATE connector_inventory
-         SET disconnected_at = statement_timestamp()
+         SET disconnected_at = statement_timestamp(),
+             disconnected_by_member_id = updated_by_member_id
          WHERE workspace_id = $1 AND provider = 'digitalocean'",
     )
     .bind(&workspace)

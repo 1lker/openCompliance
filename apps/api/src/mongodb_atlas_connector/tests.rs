@@ -584,6 +584,14 @@ async fn mongodb_atlas_in_flight_verify_and_run_races_and_scheduled_collection()
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let (sched_status, _) = post(
+        &router,
+        "/api/connectors/mongodb-atlas/schedule",
+        Some(&operator),
+        json!({"intervalHours": 24, "enabled": true}),
+    )
+    .await;
+    assert_eq!(sched_status, StatusCode::OK);
 
     let (run_entered, run_release) =
         fake.gate_path(&format!("/api/atlas/v2/orgs/{ORG_ID}/settings"));
@@ -637,7 +645,7 @@ async fn mongodb_atlas_in_flight_verify_and_run_races_and_scheduled_collection()
     let past_due = Utc::now() - Duration::hours(2);
     sqlx::query(
         "UPDATE mongodb_atlas_check_schedules
-         SET enabled = true, interval_hours = 24, next_due_at = $2, lease_until = NULL
+         SET enabled = true, next_due_at = $2, lease_until = NULL
          WHERE workspace_id = $1",
     )
     .bind(&workspace)

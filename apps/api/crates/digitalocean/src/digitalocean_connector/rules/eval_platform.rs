@@ -418,7 +418,7 @@ pub(super) fn database_backups_present(
         };
     };
 
-    let Some(limit) = checked_hours(max_hours) else {
+    let Some(limit) = checked_hours(observed_at, max_hours) else {
         observations.push(obs(
             "param-max-backup-age-hours",
             "Out-of-range parameter: maxBackupAgeHours",

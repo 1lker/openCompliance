@@ -2031,6 +2031,17 @@ fn large_population_observations_bound_within_portable_max_bytes_with_failures_f
     let now = Utc::now();
     let mut inputs = northwind_passing_inputs(now);
     let members = inputs.team_members.get_mut("team-nw-1").unwrap();
+    for i in 0..200 {
+        members.push(TeamMember {
+            id: format!("tm-absent-{i:04}"),
+            user_id: Some(format!("usr-absent-{i:04}")),
+            email: format!("user-absent-{i:04}@northwind.example"),
+            member_role: Some("member".to_owned()),
+            two_factor_authentication: None,
+            federated: Some(false),
+            identity_provider: None,
+        });
+    }
     for i in 0..600 {
         members.push(TeamMember {
             id: format!("tm-fail-{i:04}"),
@@ -2072,10 +2083,23 @@ fn large_population_observations_bound_within_portable_max_bytes_with_failures_f
         .find(|obs| obs.key == "observations-not-listed")
         .expect("expected observations-not-listed row");
     assert!(omitted.detail.contains("not listed"));
-    assert_eq!(res.observations()[0].key, "summary");
     assert!(
-        res.observations()[1].key.starts_with("fail-"),
-        "failing observations must appear first"
+        res.observations().iter().any(|obs| obs.key == "summary"),
+        "summary observation must be retained during export trimming"
+    );
+    let fail_kept = res
+        .observations()
+        .iter()
+        .filter(|obs| obs.key.starts_with("fail-"))
+        .count();
+    let non_fail_kept = res
+        .observations()
+        .iter()
+        .filter(|obs| obs.key.starts_with("mfa-absent-"))
+        .count();
+    assert!(
+        fail_kept > 0 && non_fail_kept == 0,
+        "failing observations must be prioritized ahead of non-failing rows when trimming (fail_kept={fail_kept}, non_fail_kept={non_fail_kept})"
     );
 
     // Tampering with exported bundle JSON must be caught by portable::verify and Bundle::replay.

@@ -578,7 +578,7 @@ pub(super) fn droplet_backups_enabled(
         .iter()
         .map(|p| (p.droplet_id, p))
         .collect();
-    let Some(limit) = checked_days(max_days) else {
+    let Some(limit) = checked_days(observed_at, max_days) else {
         observations.push(obs(
             "param-max-droplet-backup-age-days",
             "Out-of-range parameter: maxDropletBackupAgeDays",
@@ -753,7 +753,7 @@ pub(super) fn volume_snapshots_recent(
             .or_insert(snap.created_at);
     }
 
-    let Some(limit) = checked_days(max_days) else {
+    let Some(limit) = checked_days(observed_at, max_days) else {
         observations.push(obs(
             "param-max-vol-snap-age-days",
             "Out-of-range parameter: maxVolumeSnapshotAgeDays",
@@ -1289,7 +1289,7 @@ pub(super) fn secrets_manager_rotation_hygiene(
         };
     }
 
-    let Some(limit) = checked_days(max_days) else {
+    let Some(limit) = checked_days(observed_at, max_days) else {
         observations.push(obs(
             "param-max-secret-age-days",
             "Out-of-range parameter: maxSecretAgeDays",
@@ -1461,7 +1461,7 @@ pub(super) fn cspm_recent_scan_completed(
         };
     };
 
-    let Some(limit) = checked_days(max_scan_age_days) else {
+    let Some(limit) = checked_days(observed_at, max_scan_age_days) else {
         observations.push(obs(
             "param-max-scan-age-days",
             "Out-of-range parameter: maxScanAgeDays",
@@ -1750,7 +1750,7 @@ pub(super) fn cspm_no_critical_high_findings(
         };
     };
 
-    let Some(scan_limit) = checked_days(max_scan_age_days) else {
+    let Some(scan_limit) = checked_days(observed_at, max_scan_age_days) else {
         observations.push(obs(
             "param-max-scan-age-days",
             "Out-of-range parameter: maxScanAgeDays",
@@ -1797,7 +1797,7 @@ pub(super) fn cspm_no_critical_high_findings(
         };
     }
 
-    let Some(finding_limit) = checked_days(max_finding_age_days) else {
+    let Some(finding_limit) = checked_days(observed_at, max_finding_age_days) else {
         observations.push(obs(
             "param-max-finding-age-days",
             "Out-of-range parameter: maxFindingAgeDays",
