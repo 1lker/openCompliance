@@ -441,7 +441,7 @@ test("header menu links to Setup check and Connectors, and Disconnect/Reconnect 
   await dialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(dialog).toBeHidden();
   expect(disconnects).toBe(1);
-  await expect(page.getByRole("main").getByRole("status")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: /Supabase is disconnected/i })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run again" })).toBeDisabled();
 
   await menu.click();

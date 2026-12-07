@@ -7988,7 +7988,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (cloudflare_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "description": "A run is already in progress (cloudflare_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10786,7 +10786,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (netlify_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "description": "A run is already in progress (netlify_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12004,7 +12004,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (supabase_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "description": "A run is already in progress (supabase_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12237,7 +12237,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (vercel_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "description": "A run is already in progress (vercel_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -57636,6 +57636,7 @@
           "clock_not_paused",
           "clock_paused",
           "closure_evidence_required",
+          "cloudflare_run_in_progress",
           "collection_paused",
           "collection_unavailable",
           "conflict",
@@ -57820,6 +57821,7 @@
           "metrics_unavailable",
           "migration_failed",
           "missing_required_columns",
+          "netlify_run_in_progress",
           "no_access_window",
           "no_domain_listed",
           "no_library_update",
@@ -57944,6 +57946,7 @@
           "statement_too_many_framework_citations",
           "statement_too_many_receipt_links",
           "storage_unavailable",
+          "supabase_run_in_progress",
           "text_required",
           "tier_required",
           "token_unavailable",
@@ -57965,6 +57968,7 @@
           "vendor_not_proposed",
           "vendor_review_questions_unavailable",
           "vendor_tiering_unavailable",
+          "vercel_run_in_progress",
           "vulnerability_already_open",
           "vulnerability_not_open"
         ]
@@ -71768,6 +71772,14 @@
           "okta_workspace",
           "rippling_connection",
           "rippling_workspace",
+          "supabase_connection",
+          "supabase_workspace",
+          "vercel_connection",
+          "vercel_workspace",
+          "cloudflare_connection",
+          "cloudflare_workspace",
+          "netlify_connection",
+          "netlify_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",

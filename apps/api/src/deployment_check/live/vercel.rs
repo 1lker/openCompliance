@@ -287,7 +287,12 @@ mod tests {
         std::fs::write(&token_path, "vercel-fixture-token\n").unwrap();
         let ok = probes(&configured, Scope::Workspace("northwind")).await;
         assert_probe(&ok[0], Status::Ok, "configured");
-        assert!(ok[0].hint.unwrap().contains("OPEN_COMPLIANCE_VERCEL_TOKEN_FILE"));
+        assert!(
+            ok[0]
+                .hint
+                .unwrap()
+                .contains("OPEN_COMPLIANCE_VERCEL_TOKEN_FILE")
+        );
 
         assert_probe(
             &probes(&configured, Scope::Workspace("other")).await[0],

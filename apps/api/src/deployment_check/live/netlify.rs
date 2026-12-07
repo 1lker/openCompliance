@@ -197,7 +197,7 @@ mod tests {
     #[tokio::test]
     async fn netlify_probe_reports_disabled_refusals_readability_and_workspace_scope() {
         let policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
-        let demo = AccessPolicy::new("http://127.0.0.1:3000", true, false).unwrap();
+        let demo = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let token_path = dir.path().join("netlify-token");
         let token_file = token_path.to_str().unwrap();
@@ -220,7 +220,12 @@ mod tests {
         );
         let demo_probe = &probes(&demo_setup, Scope::Installation).await[0];
         assert_probe(demo_probe, Status::Failed, "public_demo");
-        assert!(demo_probe.hint.unwrap().contains("OPEN_COMPLIANCE_NETLIFY_*"));
+        assert!(
+            demo_probe
+                .hint
+                .unwrap()
+                .contains("OPEN_COMPLIANCE_NETLIFY_*")
+        );
 
         let no_oidc = load_with(
             &policy,
@@ -323,7 +328,12 @@ mod tests {
         std::fs::write(&token_path, "nfp_synthetic_valid_token_for_test\n").unwrap();
         let ok_probe = &probes(&configured, Scope::Workspace("northwind")).await[0];
         assert_probe(ok_probe, Status::Ok, "configured");
-        assert!(ok_probe.hint.unwrap().contains("OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE"));
+        assert!(
+            ok_probe
+                .hint
+                .unwrap()
+                .contains("OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE")
+        );
         assert_probe(
             &probes(&configured, Scope::Workspace("other")).await[0],
             Status::Skipped,

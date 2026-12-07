@@ -494,14 +494,24 @@ test("an unconfigured Netlify connector shows Not set up with no actions", { tag
   await expectAccessible(page);
 });
 
-test("an invalid connection payload is rejected cleanly as a load failure", async ({ page }) => {
+test("an invalid connection payload is rejected cleanly as a load failure and recovers on Retry", async ({ page }) => {
   await mockSession(page, operator);
+  let malformed = true;
   await page.route(path, (route) => route.fulfill({
-    json: { ...connection(), permissions: "invalid" },
+    json: malformed ? { ...connection(), permissions: "invalid" } : connection(),
   }));
   await page.goto("/netlify");
-  await expect(page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) }))
-    .toBeVisible({ timeout: 20_000 });
+  const loadError = page.getByRole("alert").filter({
+    has: page.getByRole("heading", { name: "Could not load the Netlify connection" }),
+  });
+  await expect(loadError).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connection" })).toHaveCount(0);
+
+  malformed = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(loadError).toHaveCount(0);
 });
 
 for (const [label, member, url] of [

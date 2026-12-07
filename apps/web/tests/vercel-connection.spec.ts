@@ -409,7 +409,7 @@ test("header menu links to Setup check and Connectors, and Disconnect and Reconn
   await expect(confirm).toBeHidden();
   expect(disconnects).toBe(1);
 
-  const notice = page.getByRole("status").filter({ hasText: /disconnected/i });
+  const notice = page.getByRole("main").getByRole("status").filter({ hasText: /Vercel is disconnected/i });
   await expect(notice).toBeVisible();
   await expect(notice.getByRole("link", { name: "Connectors" })).toHaveAttribute("href", "/connectors");
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Stopped");
@@ -548,7 +548,8 @@ test("401 on Run again returns to sign-in and 403 revalidates session access", a
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
 });
 
-for (const member of [reviewer, participant, controlOwner, complianceManager]) {
+const nonAdminMembers: readonly WorkspaceAccess[] = [reviewer, participant, controlOwner, complianceManager];
+for (const member of nonAdminMembers) {
   const label = member.presets ? member.presets.join(", ") : member.role;
   test(`non-admin member (${label}) cannot open Vercel and sends zero connector requests`, { tag: "@matrix" }, async ({ page }) => {
     await mockSession(page, member);
