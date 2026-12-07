@@ -14,7 +14,8 @@
     ],
     "scopes": {
       "user": [
-        "users:read"
+        "users:read",
+        "users:read.email"
       ]
     }
   },
