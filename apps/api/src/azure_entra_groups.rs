@@ -161,6 +161,7 @@ async fn resolve_groups_with_cache(
 
 /// Resolves each group ID through `fetch` using Entra's `members_url` and `list_all` paginator,
 /// stopping remaining lookups after a tenant-wide or token-wide failure (`403`, `401`, `429`).
+#[cfg(test)]
 pub(crate) async fn resolve_groups_with_fetch(
     fetch: &impl EntraFetch,
     group_ids: &[String],
@@ -351,13 +352,17 @@ mod tests {
         }
     }
 
-    impl EntraFetch for Arc<CountingEntraFetch> {
+    struct SharedCountingFetch(Arc<CountingEntraFetch>);
+
+    impl EntraFetch for SharedCountingFetch {
         async fn get(&self, url: String) -> Result<Value, EntraSourceError> {
-            self.requested
+            self.0
+                .requested
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push(url.clone());
-            self.responses
+            self.0
+                .responses
                 .get(&url)
                 .cloned()
                 .unwrap_or(Err(EntraSourceError::NotFound))
@@ -406,7 +411,7 @@ mod tests {
                     let token_calls = Arc::clone(&token_calls);
                     async move {
                         token_calls.fetch_add(1, Ordering::SeqCst);
-                        Ok(fetch)
+                        Ok(SharedCountingFetch(fetch))
                     }
                 }
             };
@@ -463,7 +468,7 @@ mod tests {
                 let token_calls = Arc::clone(&token_calls);
                 async move {
                     token_calls.fetch_add(1, Ordering::SeqCst);
-                    Ok(fetch)
+                    Ok(SharedCountingFetch(fetch))
                 }
             }
         };
@@ -517,7 +522,7 @@ mod tests {
                 }
             }
         };
-        let mut session = LazyGroupSession::<Arc<CountingEntraFetch>, _>::new(
+        let mut session = LazyGroupSession::<SharedCountingFetch, _>::new(
             "northwind".to_owned(),
             "northwind".to_owned(),
             acquire,
