@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
-use tokio::{net::TcpListener, time::Instant};
+use tokio::{net::TcpListener, sync::Notify, time::Instant};
 use url::Url;
 
 use super::{
@@ -86,6 +86,14 @@ impl ScriptedResponse {
     }
 }
 
+/// One-shot synchronization gate allowing tests to pause a scripted mock request in flight
+/// while another concurrent HTTP request executes against PostgreSQL.
+#[derive(Clone)]
+pub struct HoldGate {
+    pub reached: Arc<Notify>,
+    pub release: Arc<Notify>,
+}
+
 #[derive(Default)]
 struct Inner {
     expected_auth: Option<String>,
@@ -101,6 +109,8 @@ struct Inner {
     sticky_exact: HashMap<String, ScriptedResponse>,
     /// Sticky response per path-only.
     sticky_path: HashMap<String, ScriptedResponse>,
+    /// One-shot hold gates keyed by exact path.
+    holds: HashMap<String, HoldGate>,
     /// Request count per path (without query).
     hits_by_path: HashMap<String, usize>,
     /// Full path+query history recorded for assertions.
@@ -132,8 +142,23 @@ impl FakeAdo {
         Self { inner, origin }
     }
 
-    pub fn hosts(&self) -> Hosts {
+    pub(crate) fn hosts(&self) -> Hosts {
         Hosts::from_single_base(self.origin.clone())
+    }
+
+    /// Registers a one-shot hold gate that pauses the next request matching `path` until
+    /// `gate.release.notify_one()` is called.
+    pub fn hold_path(&self, path: &str) -> HoldGate {
+        let gate = HoldGate {
+            reached: Arc::new(Notify::new()),
+            release: Arc::new(Notify::new()),
+        };
+        self.inner
+            .lock()
+            .unwrap()
+            .holds
+            .insert(path.to_owned(), gate.clone());
+        gate
     }
 
     pub fn entra_token_url(&self) -> Url {
@@ -207,7 +232,7 @@ impl FakeAdo {
     }
 
     /// Creates a connected [`AdoClient`] pointing at this mock server using `EntraClientSecret`.
-    pub async fn client(&self, organization: &str) -> AdoClient {
+    pub(crate) async fn client(&self, organization: &str) -> AdoClient {
         self.client_with_budget(
             organization,
             RetryBudget {
@@ -219,7 +244,11 @@ impl FakeAdo {
         .await
     }
 
-    pub async fn client_with_budget(&self, organization: &str, budget: RetryBudget) -> AdoClient {
+    pub(crate) async fn client_with_budget(
+        &self,
+        organization: &str,
+        budget: RetryBudget,
+    ) -> AdoClient {
         let creds = Credentials {
             auth_kind: AuthKind::EntraClientSecret,
             tenant_id: Some(TEST_TENANT_ID.to_owned()),
@@ -305,6 +334,15 @@ async fn handle(
                 .collect()
         })
         .unwrap_or_default();
+
+    let hold_gate = {
+        let mut inner = state.lock().unwrap();
+        inner.holds.remove(&path)
+    };
+    if let Some(gate) = hold_gate {
+        gate.reached.notify_one();
+        gate.release.notified().await;
+    }
 
     let mut inner = state.lock().unwrap();
     inner.requests.push(path_and_query.clone());

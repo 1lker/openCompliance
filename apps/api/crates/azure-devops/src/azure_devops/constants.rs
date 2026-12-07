@@ -8,12 +8,12 @@ pub(crate) const ENTRA_LOGIN_HOST: &str = "https://login.microsoftonline.com";
 /// Scope requested from Microsoft Entra ID when calling Azure DevOps REST APIs with a service
 /// principal or managed identity bearer token.
 /// https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity?view=azure-devops
-pub const ADO_ENTRA_SCOPE: &str = "https://app.vssps.visualstudio.com/.default";
+pub(crate) const ADO_ENTRA_SCOPE: &str = "https://app.vssps.visualstudio.com/.default";
 
 /// Azure DevOps Services Microsoft Entra application/resource ID used for managed identity IMDS
 /// token requests.
 /// https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity?view=azure-devops
-pub const ADO_ENTRA_RESOURCE_ID: &str = "499b84ac-1321-427f-aa17-267ca6975798";
+pub(crate) const ADO_ENTRA_RESOURCE_ID: &str = "499b84ac-1321-427f-aa17-267ca6975798";
 
 /// Azure Instance Metadata Service (IMDS) managed identity token endpoint.
 /// https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity?view=azure-devops
@@ -104,7 +104,7 @@ pub(crate) const AUDIT_RETENTION_DAYS: u16 = 90;
 
 /// Policy type GUID for "Minimum approval count" branch policy.
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/create?view=azure-devops-rest-7.1
-pub const MIN_APPROVAL_COUNT_POLICY_TYPE_ID: &str = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd";
+pub(crate) const MIN_APPROVAL_COUNT_POLICY_TYPE_ID: &str = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd";
 
 /// AuditLog security namespace GUID for optional permission checking.
 /// https://learn.microsoft.com/en-us/azure/devops/organizations/security/namespace-reference?view=azure-devops
@@ -129,7 +129,7 @@ pub(crate) const GRAPH_SERVICE_PRINCIPAL_PREFIX: &str = "aadsp.";
 
 /// Continuation token response header documented across Policy, Graph, Projects, and AdvSec APIs.
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/groups/list?view=azure-devops-rest-7.1
-pub const CONTINUATION_TOKEN_HEADER: &str = "x-ms-continuationtoken";
+pub(crate) const CONTINUATION_TOKEN_HEADER: &str = "x-ms-continuationtoken";
 
 /// Azure DevOps PR reviewer vote values from `IdentityRefWithVote`.
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1

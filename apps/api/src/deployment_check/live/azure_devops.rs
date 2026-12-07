@@ -11,7 +11,7 @@ use crate::{
     access::AccessPolicy,
     azure_devops::{
         Config,
-        auth::{self, AuthKind, SecretMaterial},
+        auth::{AuthKind, SecretMaterial},
     },
 };
 
@@ -118,16 +118,7 @@ pub(crate) async fn credential_readable(config: &Config) -> bool {
     let Ok(buffer) = secret_file::read(path).await else {
         return false;
     };
-    let Some(material) = SecretMaterial::parse(buffer.as_str()) else {
-        return false;
-    };
-    if config.auth_kind() == AuthKind::EntraClientCertificate {
-        let valid_pem = auth::validate_certificate_pem(buffer.as_str()).is_ok();
-        drop(material);
-        return valid_pem;
-    }
-    drop(material);
-    true
+    SecretMaterial::parse_for(config.auth_kind(), buffer.as_str()).is_some()
 }
 
 async fn check(config: &Config) -> Probe {

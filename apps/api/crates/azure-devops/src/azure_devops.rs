@@ -4,7 +4,7 @@
 //! deterministic offline replay.
 
 pub mod auth;
-pub mod client;
+pub(crate) mod client;
 pub(crate) mod constants;
 pub mod routes;
 pub mod rules;
@@ -44,7 +44,7 @@ use self::{
         RunSettings,
         pr_approval::{self, ObservedPullRequest, RetrospectiveApproval},
     },
-    store::{Claim, RepositoryDecision, StoredConnection, StoredRepository},
+    store::{Claim, KnownIdentityInput, RepositoryDecision, StoredConnection, StoredRepository},
 };
 use crate::{
     access::{self, AccessPolicy},
@@ -71,7 +71,7 @@ pub(crate) const ENV_DELEGATED_TOKEN_FILE: &str =
 
 /// AES-256-GCM key derived from the server encryption secret for sealing Azure DevOps
 /// credentials at rest. Its bytes never leave this value or print.
-pub struct TokenSeal(LessSafeKey);
+pub(crate) struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -87,11 +87,11 @@ fn aad(workspace: &str, organization: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub fn new(secret: &EncryptionSecret) -> Self {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::AzureDevopsCredential))
     }
 
-    pub fn seal(
+    pub(crate) fn seal(
         &self,
         workspace: &str,
         organization: &str,
@@ -100,22 +100,20 @@ impl TokenSeal {
         server_secret::seal(&self.0, &aad(workspace, organization), secret.as_bytes()).ok()
     }
 
-    pub fn open(
+    pub(crate) fn open(
         &self,
         workspace: &str,
         organization: &str,
+        auth_kind: AuthKind,
         sealed: &[u8],
     ) -> Option<SecretMaterial> {
-        server_secret::open(
-            &self.0,
-            &aad(workspace, organization),
-            sealed,
-            SecretMaterial::from_opened,
-        )
+        server_secret::open(&self.0, &aad(workspace, organization), sealed, |plain| {
+            SecretMaterial::from_opened_for(auth_kind, plain)
+        })
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_seal() -> Arc<Self> {
+    pub(crate) fn fixture_seal() -> Arc<Self> {
         Arc::new(Self::new(&EncryptionSecret::from_bytes(&[7u8; 32])))
     }
 }
@@ -176,8 +174,13 @@ impl Config {
         let pat_file = lookup(ENV_PAT_FILE);
         let delegated_token_file = lookup(ENV_DELEGATED_TOKEN_FILE);
 
+        let managed_identity_explicit_false = managed_identity_raw
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("false") || raw == "0");
+
         if workspace.is_none()
-            && managed_identity_raw.is_none()
+            && (managed_identity_raw.is_none() || managed_identity_explicit_false)
             && client_id_raw.is_none()
             && client_secret_file.is_none()
             && client_cert_file.is_none()
@@ -278,19 +281,18 @@ impl Config {
                     "{source_env} could not be read or is not a valid regular file"
                 ))
             })?;
-            let Some(material) = SecretMaterial::parse(buffer.as_str()) else {
-                return Err(io::Error::other(format!(
-                    "{source_env} is empty or exceeds size limit"
-                )));
+            let Some(material) = SecretMaterial::parse_for(auth_kind, buffer.as_str()) else {
+                drop(buffer);
+                return Err(io::Error::other(if auth_kind == AuthKind::EntraClientCertificate {
+                    format!(
+                        "{source_env} does not hold a valid RSA private key and X.509 certificate PEM"
+                    )
+                } else {
+                    format!(
+                        "{source_env} is empty, contains control characters, or exceeds size limit"
+                    )
+                }));
             };
-            if auth_kind == AuthKind::EntraClientCertificate
-                && auth::validate_certificate_pem(buffer.as_str()).is_err()
-            {
-                drop(material);
-                return Err(io::Error::other(format!(
-                    "{source_env} does not hold a valid RSA private key and X.509 certificate PEM"
-                )));
-            }
             drop(material);
             drop(buffer);
         }
@@ -338,8 +340,13 @@ impl Config {
         self.managed_identity_client_id.as_deref()
     }
 
-    pub fn seal(&self) -> Option<&TokenSeal> {
+    pub(crate) fn seal(&self) -> Option<&TokenSeal> {
         self.seal.as_deref()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn has_seal(&self) -> bool {
+        self.seal.is_some()
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -458,6 +465,7 @@ struct ObservedRun {
 }
 
 struct RepoObservation {
+    observed_branch: Option<String>,
     window_from: DateTime<Utc>,
     prs: Result<Vec<ObservedPullRequest>, SourceError>,
     min_reviewer_policies: Result<Vec<PolicyConfiguration>, SourceError>,
@@ -868,6 +876,7 @@ async fn observe(
         repo_observations.insert(
             repo.repository_id.clone(),
             RepoObservation {
+                observed_branch: production_branch,
                 window_from: repo_window_from,
                 prs,
                 min_reviewer_policies,
@@ -904,11 +913,11 @@ fn build_run_target(
     let auth_kind = stored
         .parsed_auth_kind()
         .ok_or(Failure::CredentialUnreadable)?;
+    if auth_kind != config.auth_kind() {
+        return Err(Failure::CredentialUnreadable);
+    }
 
     let (tenant_id, client_id, secret) = if auth_kind == AuthKind::EntraManagedIdentity {
-        if config.auth_kind() != AuthKind::EntraManagedIdentity {
-            return Err(Failure::CredentialUnreadable);
-        }
         let expected_client_id = config.managed_identity_client_id().map(str::to_owned);
         if let Some(ref cid) = expected_client_id
             && !auth::valid_guid(cid)
@@ -939,7 +948,7 @@ fn build_run_target(
             .as_deref()
             .ok_or(Failure::CredentialUnreadable)?;
         let opened = seal
-            .open(&stored.workspace_id, &stored.organization, sealed)
+            .open(&stored.workspace_id, &stored.organization, auth_kind, sealed)
             .ok_or(Failure::CredentialUnreadable)?;
         (
             stored.tenant_id.clone(),
@@ -999,13 +1008,11 @@ async fn record_failed_run(
 ) -> Result<(), RunError> {
     let finished_at = Utc::now().max(started_at);
     let mut tx = pool.begin().await?;
-    if !store::still_connected(&mut tx, &claim.workspace_id, claim.claim_fence).await?
-        || connector_inventory::disconnected_held(
-            &mut tx,
-            &claim.workspace_id,
-            Provider::AzureDevops,
-        )
+    // Canonical lock order (325-56): hold `connector_inventory` FOR SHARE before locking
+    // `azure_devops_connections` FOR UPDATE.
+    if connector_inventory::disconnected_held(&mut tx, &claim.workspace_id, Provider::AzureDevops)
         .await?
+        || !store::still_connected(&mut tx, &claim.workspace_id, claim.claim_fence).await?
     {
         store::release_lease(&mut tx, claim).await?;
         tx.commit().await?;
@@ -1257,14 +1264,12 @@ pub async fn run(
     let finished_at = Utc::now().max(started_at);
 
     // 3. Persist atomically only if still connected under the same claim_fence and inventory.
+    // Canonical lock order (325-56): `connector_inventory` (FOR SHARE) before
+    // `azure_devops_connections` (FOR UPDATE), then `azure_devops_repositories`.
     let mut tx = pool.begin().await?;
-    if !store::still_connected(&mut tx, &claim.workspace_id, claim.claim_fence).await?
-        || connector_inventory::disconnected_held(
-            &mut tx,
-            &claim.workspace_id,
-            Provider::AzureDevops,
-        )
+    if connector_inventory::disconnected_held(&mut tx, &claim.workspace_id, Provider::AzureDevops)
         .await?
+        || !store::still_connected(&mut tx, &claim.workspace_id, claim.claim_fence).await?
     {
         store::release_lease(&mut tx, claim).await?;
         tx.commit().await?;
@@ -1280,7 +1285,69 @@ pub async fn run(
     } else {
         false
     };
-    let current_repos = store::list_repositories(&mut tx, &claim.workspace_id).await?;
+    let current_repos = store::list_repositories_locked(&mut tx, &claim.workspace_id).await?;
+
+    // 325-48: Persist every provider identity read by the connector for this organisation so
+    // `POST /retrospective-approvals` can verify approver IDs against known org identities.
+    {
+        let mut known_identities: Vec<KnownIdentityInput<'_>> = Vec::new();
+        if let Ok(ref listing) = observed.user_entitlements {
+            for user in &listing.users {
+                known_identities.push(KnownIdentityInput {
+                    identity_id: Some(user.id.as_str()),
+                    principal_name: user.principal_name.as_deref(),
+                    mail_address: user.mail_address.as_deref(),
+                });
+            }
+        }
+        if let Ok(ref exp) = observed.collection_admins {
+            for member in &exp.members {
+                known_identities.push(KnownIdentityInput {
+                    identity_id: member
+                        .origin_id
+                        .as_deref()
+                        .or(member.application_id.as_deref()),
+                    principal_name: member.principal_name.as_deref(),
+                    mail_address: member.mail_address.as_deref(),
+                });
+            }
+        }
+        for obs in observed.repo_observations.values() {
+            if let Ok(ref prs) = obs.prs {
+                for observed_pr in prs {
+                    let pr = &observed_pr.pull_request;
+                    if let Some(ref creator) = pr.created_by {
+                        known_identities.push(KnownIdentityInput {
+                            identity_id: Some(creator.id.as_str()),
+                            principal_name: creator.unique_name.as_deref(),
+                            mail_address: None,
+                        });
+                    }
+                    if let Some(ref closer) = pr.closed_by {
+                        known_identities.push(KnownIdentityInput {
+                            identity_id: Some(closer.id.as_str()),
+                            principal_name: closer.unique_name.as_deref(),
+                            mail_address: None,
+                        });
+                    }
+                    if let Some(ref reviewers) = pr.reviewers {
+                        for reviewer in reviewers {
+                            if !reviewer.is_container.unwrap_or(false) {
+                                known_identities.push(KnownIdentityInput {
+                                    identity_id: reviewer.id.as_deref(),
+                                    principal_name: reviewer.unique_name.as_deref(),
+                                    mail_address: None,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !known_identities.is_empty() {
+            store::record_known_identities(&mut tx, &claim.workspace_id, &known_identities).await?;
+        }
+    }
 
     let org_target = Target {
         id: stored.organization.clone(),
@@ -1491,6 +1558,15 @@ pub async fn run(
     }
 
     // Per-selected-repository checks (Rules 1, 2, 3, 9, 10, 11)
+    let emergency_label_set = settings
+        .pr_approval
+        .label(pr_approval::PARAM_EMERGENCY_LABEL.key)
+        .is_some_and(|s| !s.trim().is_empty());
+    let retro_days_set = settings
+        .pr_approval
+        .days(pr_approval::PARAM_RETRO_DAYS.key)
+        .is_some();
+
     for repo in current_repos
         .iter()
         .filter(|r| r.parsed_decision() == Some(RepositoryDecision::Selected))
@@ -1504,133 +1580,163 @@ pub async fn run(
         };
         let production_branch = repo.effective_production_branch();
 
-        // Rule 1: ado-merged-pr-approved
-        {
-            let (cov, listing_complete, prs_slice): (Coverage, bool, &[ObservedPullRequest]) =
-                match &obs.prs {
-                    Ok(list) => (Coverage::complete(), true, list.as_slice()),
-                    Err(err) => (
-                        note_source_error(err, &mut health_issues, &mut all_complete),
-                        false,
-                        &[],
-                    ),
-                };
-            let (res, eval, fitted_judged) = pr_approval::check_result(
-                &claim.workspace_id,
-                &repo.repository_id,
-                &repo.full_name(),
-                production_branch.clone(),
-                listing_complete,
-                prs_slice,
-                &settings.pr_approval,
-                cov,
-                Some(obs.window_from),
-                started_at,
-                finished_at,
-            );
-            let judged_val =
-                serde_json::to_value(&fitted_judged).expect("JudgedRepoPrs serializes");
-            if let (Ok(observed_prs), Some(branch)) = (&obs.prs, production_branch.as_deref()) {
-                // Advance per-repo checkpoint ONLY after a complete PR listing, using `started_at`
-                // as upper bound so PRs closing during `(started_at, finished_at)` are never lost.
-                store::advance_pr_checkpoint(
-                    &mut tx,
+        // 325-49: Refuse to commit PR/policy checks or advance checkpoints whenever the
+        // repository's production_branch changed mid-run while observe() was in flight.
+        if obs.observed_branch != production_branch {
+            all_complete = false;
+        } else {
+            // Rule 1: ado-merged-pr-approved
+            {
+                let (cov, listing_complete, prs_slice): (Coverage, bool, &[ObservedPullRequest]) =
+                    match &obs.prs {
+                        Ok(list) => (Coverage::complete(), true, list.as_slice()),
+                        Err(err) => (
+                            note_source_error(err, &mut health_issues, &mut all_complete),
+                            false,
+                            &[],
+                        ),
+                    };
+                let (res, eval, fitted_judged) = pr_approval::check_result(
                     &claim.workspace_id,
                     &repo.repository_id,
-                    branch,
+                    &repo.full_name(),
+                    production_branch.clone(),
+                    listing_complete,
+                    prs_slice,
+                    &settings.pr_approval,
+                    cov,
+                    Some(obs.window_from),
                     started_at,
-                )
-                .await?;
-                let verdict_by_id: BTreeMap<i64, pr_approval::PrVerdict> = eval
-                    .receipts
-                    .iter()
-                    .map(|r| (r.pull_request_id, r.verdict))
-                    .collect();
-                for observed_pr in observed_prs {
-                    let pr_id = observed_pr.pull_request.pull_request_id;
-                    if verdict_by_id
-                        .get(&pr_id)
-                        .is_some_and(|v| v.should_retain_open_emergency())
-                    {
-                        store::save_open_emergency_pr(
+                    finished_at,
+                );
+                let judged_val =
+                    serde_json::to_value(&fitted_judged).expect("JudgedRepoPrs serializes");
+                if let (Ok(observed_prs), Some(branch)) = (&obs.prs, production_branch.as_deref()) {
+                    for observed_pr in observed_prs {
+                        store::record_pr_author(
                             &mut tx,
                             &claim.workspace_id,
                             &repo.repository_id,
-                            observed_pr,
-                        )
-                        .await?;
-                    } else {
-                        store::delete_open_emergency_pr(
-                            &mut tx,
-                            &claim.workspace_id,
-                            &repo.repository_id,
-                            pr_id,
+                            observed_pr.pull_request.pull_request_id,
+                            observed_pr
+                                .pull_request
+                                .created_by
+                                .as_ref()
+                                .map(|c| c.id.as_str()),
+                            observed_pr
+                                .pull_request
+                                .created_by
+                                .as_ref()
+                                .and_then(|c| c.unique_name.as_deref()),
                         )
                         .await?;
                     }
+                    // 325-59: Advance per-repo checkpoint ONLY after a complete PR listing AND
+                    // when emergency settings are configured so unjudgeable PRs are neither
+                    // skipped nor copied unboundedly into `azure_devops_open_emergency_prs`.
+                    if emergency_label_set && retro_days_set {
+                        store::advance_pr_checkpoint(
+                            &mut tx,
+                            &claim.workspace_id,
+                            &repo.repository_id,
+                            branch,
+                            started_at,
+                        )
+                        .await?;
+                        let verdict_by_id: BTreeMap<i64, pr_approval::PrVerdict> = eval
+                            .receipts
+                            .iter()
+                            .map(|r| (r.pull_request_id, r.verdict))
+                            .collect();
+                        for observed_pr in observed_prs {
+                            let pr_id = observed_pr.pull_request.pull_request_id;
+                            if verdict_by_id
+                                .get(&pr_id)
+                                .is_some_and(|v| v.should_retain_open_emergency())
+                            {
+                                store::save_open_emergency_pr(
+                                    &mut tx,
+                                    &claim.workspace_id,
+                                    &repo.repository_id,
+                                    observed_pr,
+                                )
+                                .await?;
+                            } else {
+                                store::delete_open_emergency_pr(
+                                    &mut tx,
+                                    &claim.workspace_id,
+                                    &repo.repository_id,
+                                    pr_id,
+                                )
+                                .await?;
+                            }
+                        }
+                    }
                 }
+                pr_receipts.extend(eval.receipts);
+                let res = attach_permission_observation(
+                    res,
+                    obs.prs.as_ref().err(),
+                    &repo_target.name,
+                    finished_at,
+                );
+                check_results.push((res, judged_val));
             }
-            pr_receipts.extend(eval.receipts);
-            let res = attach_permission_observation(
-                res,
-                obs.prs.as_ref().err(),
-                &repo_target.name,
-                finished_at,
-            );
-            check_results.push((res, judged_val));
-        }
 
-        // Rule 2: ado-min-reviewers-policy & Rule 3: ado-creator-vote-not-counted
-        {
-            let (cov, policies_complete, policies): (Coverage, bool, &[PolicyConfiguration]) =
-                match &obs.min_reviewer_policies {
-                    Ok(list) => (Coverage::complete(), true, list.as_slice()),
-                    Err(err) => (
-                        note_source_error(err, &mut health_issues, &mut all_complete),
-                        false,
-                        &[],
+            // Rule 2: ado-min-reviewers-policy & Rule 3: ado-creator-vote-not-counted
+            {
+                let (cov, policies_complete, policies): (Coverage, bool, &[PolicyConfiguration]) =
+                    match &obs.min_reviewer_policies {
+                        Ok(list) => (Coverage::complete(), true, list.as_slice()),
+                        Err(err) => (
+                            note_source_error(err, &mut health_issues, &mut all_complete),
+                            false,
+                            &[],
+                        ),
+                    };
+                let judged_min = JudgedMinReviewers::from_policies(
+                    production_branch.clone(),
+                    policies_complete,
+                    policies,
+                );
+                let judged_min_val =
+                    serde_json::to_value(&judged_min).expect("JudgedMinReviewers serializes");
+                let res_min = attach_permission_observation(
+                    rules::min_reviewers_check(
+                        repo_target.clone(),
+                        &judged_min,
+                        &settings.min_reviewers,
+                        cov.clone(),
+                        started_at,
+                        finished_at,
                     ),
-                };
-            let judged_min = JudgedMinReviewers::from_policies(
-                production_branch.clone(),
-                policies_complete,
-                policies,
-            );
-            let judged_min_val =
-                serde_json::to_value(&judged_min).expect("JudgedMinReviewers serializes");
-            let res_min = attach_permission_observation(
-                rules::min_reviewers_check(
-                    &claim.workspace_id,
-                    repo_target.clone(),
-                    &judged_min,
-                    &settings.min_reviewers,
-                    cov.clone(),
-                    started_at,
+                    obs.min_reviewer_policies.as_ref().err(),
+                    &repo_target.name,
                     finished_at,
-                ),
-                obs.min_reviewer_policies.as_ref().err(),
-                &repo_target.name,
-                finished_at,
-            );
-            check_results.push((res_min, judged_min_val));
+                );
+                check_results.push((res_min, judged_min_val));
 
-            let judged_creator =
-                JudgedCreatorVote::from_policies(production_branch, policies_complete, policies);
-            let judged_creator_val =
-                serde_json::to_value(&judged_creator).expect("JudgedCreatorVote serializes");
-            let res_creator = attach_permission_observation(
-                rules::creator_vote_check(
-                    repo_target.clone(),
-                    &judged_creator,
-                    cov,
-                    started_at,
+                let judged_creator = JudgedCreatorVote::from_policies(
+                    production_branch,
+                    policies_complete,
+                    policies,
+                );
+                let judged_creator_val =
+                    serde_json::to_value(&judged_creator).expect("JudgedCreatorVote serializes");
+                let res_creator = attach_permission_observation(
+                    rules::creator_vote_check(
+                        repo_target.clone(),
+                        &judged_creator,
+                        cov,
+                        started_at,
+                        finished_at,
+                    ),
+                    obs.min_reviewer_policies.as_ref().err(),
+                    &repo_target.name,
                     finished_at,
-                ),
-                obs.min_reviewer_policies.as_ref().err(),
-                &repo_target.name,
-                finished_at,
-            );
-            check_results.push((res_creator, judged_creator_val));
+                );
+                check_results.push((res_creator, judged_creator_val));
+            }
         }
 
         // Rules 9, 10, 11: Advanced Security
@@ -1860,7 +1966,7 @@ pub async fn run(
     Ok(())
 }
 
-pub async fn run_logged(
+pub(crate) async fn run_logged(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,

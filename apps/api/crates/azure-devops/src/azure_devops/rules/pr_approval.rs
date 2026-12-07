@@ -12,8 +12,8 @@ use utoipa::ToSchema;
 use super::{COLLECTOR_VERSION, SOURCE_NAME, fitting, normalize_ref_name, valid_short_text};
 use crate::{
     azure_devops::{
-        auth::valid_guid,
-        client::{PullRequest, ReviewerVote},
+        auth::{valid_email, valid_guid},
+        client::{IdentityRef, PullRequest, ReviewerVote},
         constants::{
             SCOPE_CODE, VALID_VOTES, VOTE_APPROVED, VOTE_APPROVED_WITH_SUGGESTIONS, VOTE_REJECTED,
         },
@@ -87,6 +87,11 @@ pub const CATALOG: CatalogRule = CatalogRule {
 pub struct RetrospectiveApproval {
     pub approver_member_id: String,
     pub approver_ado_id: Option<String>,
+    /// Canonical Azure DevOps identity GUID resolved from `azure_devops_identities` when the
+    /// operator supplied a known org email/UPN, so offline replay proves independence even when
+    /// the pull request creator lacks `uniqueName`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approver_resolved_id: Option<String>,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
 }
@@ -94,13 +99,13 @@ pub struct RetrospectiveApproval {
 /// Complete observed input for one pull request, ready for pure evaluation and offline replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ObservedPullRequest {
-    pub pull_request: PullRequest,
+pub(crate) struct ObservedPullRequest {
+    pub(crate) pull_request: PullRequest,
     /// `Some(labels)` when labels were read completely (or not needed because PR had an approval);
     /// `None` when labels could not be read.
-    pub labels: Option<Vec<String>>,
+    pub(crate) labels: Option<Vec<String>>,
     /// Retrospective approval recorded in Open Compliance for this `(repository_id, pr_id)`.
-    pub retrospective_approval: Option<RetrospectiveApproval>,
+    pub(crate) retrospective_approval: Option<RetrospectiveApproval>,
 }
 
 /// Exact verdict for one completed pull request.
@@ -181,12 +186,13 @@ impl PrVerdict {
     pub const fn should_retain_open_emergency(self) -> bool {
         matches!(
             self,
-            Self::EmergencyInsideWindow
-                | Self::RetroApproverUnverifiable
-                | Self::MissingEmergencyLabelSetting
-                | Self::MissingRetroApprovalTimeSetting
+            Self::EmergencyInsideWindow | Self::RetroApproverUnverifiable
         )
     }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Receipt recorded per completed pull request inside `azure_devops_runs.receipt`.
@@ -197,6 +203,8 @@ pub struct PrReceipt {
     pub pull_request_id: i64,
     pub repository_id: String,
     pub repository_name: String,
+    #[serde(default)]
+    pub status: Option<String>,
     pub target_ref_name: Option<String>,
     pub closed_date: Option<DateTime<Utc>>,
     pub created_by_id: Option<String>,
@@ -206,6 +214,8 @@ pub struct PrReceipt {
     pub last_merge_commit: Option<String>,
     pub bypass_policy: Option<bool>,
     pub bypass_reason: Option<String>,
+    #[serde(default = "default_true")]
+    pub reviewers_present: bool,
     pub reviewers: Vec<PrReviewerReceipt>,
     pub labels_read: bool,
     pub labels: Vec<String>,
@@ -237,6 +247,8 @@ pub struct CompactRetroApproval {
     pub approver_member_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approver_ado_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approver_resolved_id: Option<String>,
     pub approved_at: DateTime<Utc>,
 }
 
@@ -302,13 +314,14 @@ enum RetroApproverCheck {
 
 /// Verifies retrospective approver independence from the pull request creator using provider IDs.
 /// Fails closed to [`RetroApproverCheck::Unverifiable`] whenever independence cannot be proven
-/// (missing `approver_ado_id`, or incomparable identifier domains such as GUID vs nickname or email
-/// when the creator has no `uniqueName`).
+/// (missing/malformed provider ID, or incomparable identifier domains such as email when the
+/// creator has no `uniqueName` and no resolved GUID is present).
 fn classify_retro_approver(
     creator_id: &str,
     creator_unique_name: Option<&str>,
     approver_member_id: &str,
     approver_ado_id: Option<&str>,
+    approver_resolved_id: Option<&str>,
 ) -> RetroApproverCheck {
     let creator_id = creator_id.trim();
     let creator_unique = creator_unique_name.map(str::trim).filter(|s| !s.is_empty());
@@ -318,18 +331,34 @@ fn classify_retro_approver(
     {
         return RetroApproverCheck::SameAsCreator;
     }
-    let Some(ado_id) = approver_ado_id.map(str::trim).filter(|s| !s.is_empty()) else {
+    let ado_id = approver_ado_id.map(str::trim).filter(|s| !s.is_empty());
+    let resolved_id = approver_resolved_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if ado_id.is_none() && resolved_id.is_none() {
         return RetroApproverCheck::Unverifiable;
-    };
-    if ado_id.eq_ignore_ascii_case(creator_id)
-        || creator_unique.is_some_and(|u| ado_id.eq_ignore_ascii_case(u))
-    {
-        return RetroApproverCheck::SameAsCreator;
     }
-    if valid_guid(ado_id) && valid_guid(creator_id) {
+    for candidate in [ado_id, resolved_id].into_iter().flatten() {
+        if candidate.eq_ignore_ascii_case(creator_id)
+            || creator_unique.is_some_and(|u| candidate.eq_ignore_ascii_case(u))
+        {
+            return RetroApproverCheck::SameAsCreator;
+        }
+    }
+    if valid_guid(creator_id)
+        && [ado_id, resolved_id]
+            .into_iter()
+            .flatten()
+            .any(valid_guid)
+    {
         return RetroApproverCheck::Independent;
     }
-    if ado_id.contains('@') && creator_unique.is_some_and(|u| u.contains('@')) {
+    if creator_unique.is_some_and(valid_email)
+        && [ado_id, resolved_id]
+            .into_iter()
+            .flatten()
+            .any(valid_email)
+    {
         return RetroApproverCheck::Independent;
     }
     RetroApproverCheck::Unverifiable
@@ -407,6 +436,7 @@ fn evaluate_unapproved_path(
                 creator_unique_name,
                 &retro.approver_member_id,
                 retro.approver_ado_id.as_deref(),
+                retro.approver_resolved_id.as_deref(),
             ) {
                 RetroApproverCheck::Independent => {
                     return (
@@ -416,11 +446,14 @@ fn evaluate_unapproved_path(
                     );
                 }
                 RetroApproverCheck::Unverifiable => {
-                    return (
-                        PrVerdict::RetroApproverUnverifiable,
-                        Some(matched_label),
-                        Some(deadline),
-                    );
+                    if observed_at <= deadline {
+                        return (
+                            PrVerdict::RetroApproverUnverifiable,
+                            Some(matched_label),
+                            Some(deadline),
+                        );
+                    }
+                    // Past deadline with no verified independent approval: fall through to Failed.
                 }
                 RetroApproverCheck::SameAsCreator => {}
             }
@@ -467,7 +500,7 @@ pub(crate) fn evaluate_compact_unapproved(
 /// Requires `status == "completed"` and normalized `targetRefName == production_branch` per
 /// Microsoft Learn `PullRequestStatus`.
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1
-pub fn evaluate_pr(
+pub(crate) fn evaluate_pr(
     repository_id: &str,
     repository_name: &str,
     production_branch: &str,
@@ -519,6 +552,7 @@ fn evaluate_pr_with_compact(
         pull_request_id: pr.pull_request_id,
         repository_id: repository_id.to_owned(),
         repository_name: repository_name.to_owned(),
+        status: pr.status.clone(),
         target_ref_name: pr.target_ref_name.clone(),
         closed_date: pr.closed_date,
         created_by_id: pr.created_by.as_ref().map(|c| c.id.clone()),
@@ -531,6 +565,7 @@ fn evaluate_pr_with_compact(
             .completion_options
             .as_ref()
             .and_then(|o| o.bypass_reason.clone()),
+        reviewers_present: pr.reviewers.is_some(),
         reviewers: reviewer_receipts(pr.reviewers.as_deref()),
         labels_read,
         labels: labels.clone(),
@@ -638,6 +673,7 @@ fn evaluate_pr_with_compact(
             .map(|retro| CompactRetroApproval {
                 approver_member_id: retro.approver_member_id.clone(),
                 approver_ado_id: retro.approver_ado_id.clone(),
+                approver_resolved_id: retro.approver_resolved_id.clone(),
                 approved_at: retro.approved_at,
             });
 
@@ -742,7 +778,7 @@ pub fn evaluate_repo(
 }
 
 /// Evaluates observed pull requests into both full [`PrReceipt`]s and compact [`JudgedRepoPrs`].
-pub fn evaluate_observed_repo(
+pub(crate) fn evaluate_observed_repo(
     repository_id: &str,
     repository_name: &str,
     production_branch: Option<String>,
@@ -854,7 +890,7 @@ pub fn evaluate_observed_repo(
 /// compact replayable judged inputs, and observations trimmed to guarantee `portable::fits`
 /// (`<= 64 KiB`). Returns the fitted `(CheckResult, RepoPrEvaluation, JudgedRepoPrs)`.
 #[allow(clippy::too_many_arguments)]
-pub fn check_result(
+pub(crate) fn check_result(
     workspace: &str,
     repository_id: &str,
     repository_name: &str,
@@ -1048,6 +1084,118 @@ pub fn check_result(
     let mut settled_eval = evaluation;
     settled_eval.outcome = settled;
     (result, settled_eval, final_judged)
+}
+
+/// Re-evaluates raw evidence carried inside a [`PrReceipt`] (`status`, `target_ref_name`,
+/// `created_by`, `closed_date`, `reviewers`, `labels`, `retrospective_approval`) against
+/// `production_branch`, `settings`, and `observed_at` to detect any receipt tampering during
+/// offline `Receipt::replay()`.
+pub(crate) fn verify_pr_receipt(
+    receipt: &PrReceipt,
+    production_branch: &str,
+    settings: &Settings,
+    observed_at: DateTime<Utc>,
+) -> Result<(), String> {
+    if !receipt.labels_read && !receipt.labels.is_empty() {
+        return Err(format!(
+            "PR #{} receipt carries labels despite labels_read = false",
+            receipt.pull_request_id
+        ));
+    }
+    if !receipt.reviewers_present && !receipt.reviewers.is_empty() {
+        return Err(format!(
+            "PR #{} receipt carries reviewers despite reviewers_present = false",
+            receipt.pull_request_id
+        ));
+    }
+    let observed = ObservedPullRequest {
+        pull_request: PullRequest {
+            pull_request_id: receipt.pull_request_id,
+            title: None,
+            status: receipt.status.clone(),
+            created_by: receipt
+                .created_by_id
+                .as_ref()
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty())
+                .map(|id| IdentityRef {
+                    id,
+                    unique_name: receipt.created_by_unique_name.clone(),
+                    display_name: None,
+                }),
+            closed_by: receipt
+                .closed_by_id
+                .as_ref()
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty())
+                .map(|id| IdentityRef {
+                    id,
+                    unique_name: None,
+                    display_name: None,
+                }),
+            closed_date: receipt.closed_date,
+            target_ref_name: receipt.target_ref_name.clone(),
+            last_merge_source_commit: receipt.last_merge_source_commit.clone(),
+            last_merge_commit: receipt.last_merge_commit.clone(),
+            reviewers: if receipt.reviewers_present {
+                Some(
+                    receipt
+                        .reviewers
+                        .iter()
+                        .map(|r| ReviewerVote {
+                            id: r.id.clone(),
+                            unique_name: r.unique_name.clone(),
+                            display_name: None,
+                            vote: r.vote,
+                            is_required: r.is_required,
+                            is_container: r.is_container,
+                            has_declined: r.has_declined,
+                            voted_for: r.voted_for.clone(),
+                        })
+                        .collect(),
+                )
+            } else {
+                None
+            },
+            completion_options: None,
+        },
+        labels: if receipt.labels_read {
+            Some(receipt.labels.clone())
+        } else {
+            None
+        },
+        retrospective_approval: receipt.retrospective_approval.clone(),
+    };
+    let replayed = evaluate_pr(
+        &receipt.repository_id,
+        &receipt.repository_name,
+        production_branch,
+        &observed,
+        settings,
+        observed_at,
+    );
+    if replayed.verdict != receipt.verdict {
+        return Err(format!(
+            "PR #{} raw evidence re-evaluated to {:?}, disagreeing with recorded verdict {:?}",
+            receipt.pull_request_id, replayed.verdict, receipt.verdict
+        ));
+    }
+    if replayed.outcome != receipt.outcome {
+        return Err(format!(
+            "PR #{} raw evidence outcome '{}' disagrees with recorded '{}'",
+            receipt.pull_request_id, replayed.outcome, receipt.outcome
+        ));
+    }
+    if replayed.emergency_label_matched != receipt.emergency_label_matched
+        || replayed.retrospective_approval_days != receipt.retrospective_approval_days
+        || replayed.retrospective_deadline != receipt.retrospective_deadline
+    {
+        return Err(format!(
+            "PR #{} emergency metadata disagrees with re-evaluated raw evidence",
+            receipt.pull_request_id
+        ));
+    }
+    Ok(())
 }
 
 /// Offline replay judge registered in `rules::JUDGES` for `portable::Bundle::replay_judged`.

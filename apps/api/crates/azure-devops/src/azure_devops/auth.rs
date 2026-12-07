@@ -86,7 +86,7 @@ impl AuthKind {
 /// Validates a GUID (`8-4-4-4-12` ASCII hex characters), as Microsoft Entra prints tenant,
 /// application (client), and object IDs.
 /// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
-pub fn valid_guid(value: &str) -> bool {
+pub(crate) fn valid_guid(value: &str) -> bool {
     let trimmed = value.trim();
     let mut parts = trimmed.split('-');
     let expected = [8usize, 4, 4, 4, 12];
@@ -101,25 +101,11 @@ pub fn valid_guid(value: &str) -> bool {
     parts.next().is_none()
 }
 
-/// Validates a Microsoft Entra `{tenant}` path segment for
-/// `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token`: either a tenant GUID or a
-/// verified Entra domain name (e.g. `contoso.onmicrosoft.com` or `contoso.com`), forbidding
-/// path separators, query/fragment delimiters, traversal (`..`), and control characters.
-/// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
-pub fn valid_tenant_id(value: &str) -> bool {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_ENTRA_DOMAIN_LEN {
+fn valid_dns_domain(domain: &str) -> bool {
+    if domain.is_empty() || domain.len() > MAX_ENTRA_DOMAIN_LEN || !domain.contains('.') {
         return false;
     }
-    if valid_guid(trimmed) {
-        return true;
-    }
-    // Verified Entra domain: at least two dot-separated DNS labels, each 1..=63 ASCII
-    // alphanumeric/hyphen chars starting and ending with ASCII alphanumeric.
-    if !trimmed.contains('.') {
-        return false;
-    }
-    trimmed.split('.').all(|label| {
+    domain.split('.').all(|label| {
         (1..=MAX_ENTRA_DOMAIN_LABEL_LEN).contains(&label.len())
             && label
                 .bytes()
@@ -133,6 +119,50 @@ pub fn valid_tenant_id(value: &str) -> bool {
                 .last()
                 .is_some_and(u8::is_ascii_alphanumeric)
     })
+}
+
+/// Maximum length in bytes of the local-part of an email/UPN per RFC 5321 section 4.5.3.1.1.
+const MAX_EMAIL_LOCAL_PART_LEN: usize = 64;
+
+/// Validates an email / Microsoft Entra UPN (e.g. `carol@northwind.example`) for retrospective
+/// approver verification: non-empty ASCII local part (at most [`MAX_EMAIL_LOCAL_PART_LEN`] bytes
+/// per RFC 5321 section 4.5.3.1.1, no control chars or header/quoting delimiters) and multi-label
+/// DNS domain (overall length at most [`crate::limits::EMAIL_MAX`] bytes).
+pub(crate) fn valid_email(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > crate::limits::EMAIL_MAX {
+        return false;
+    }
+    let Some((local, domain)) = trimmed.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && local.len() <= MAX_EMAIL_LOCAL_PART_LEN
+        && !domain.contains('@')
+        && local.bytes().all(|b| {
+            b.is_ascii_graphic()
+                && !matches!(b, b':' | b'"' | b'\\' | b',' | b'(' | b')' | b'<' | b'>' | b';')
+        })
+        && valid_dns_domain(domain)
+}
+
+/// Validates an Azure DevOps provider approver identifier: either a Microsoft Entra / Azure DevOps
+/// identity GUID or a well-formed email / UPN (`uniqueName` / `principalName`).
+pub(crate) fn valid_ado_approver_id(value: &str) -> bool {
+    valid_guid(value) || valid_email(value)
+}
+
+/// Validates a Microsoft Entra `{tenant}` path segment for
+/// `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token`: either a tenant GUID or a
+/// verified Entra domain name (e.g. `contoso.onmicrosoft.com` or `contoso.com`), forbidding
+/// path separators, query/fragment delimiters, traversal (`..`), and control characters.
+/// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
+pub(crate) fn valid_tenant_id(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_ENTRA_DOMAIN_LEN {
+        return false;
+    }
+    valid_guid(trimmed) || valid_dns_domain(trimmed)
 }
 
 /// Sealed-at-rest credential material kept only in memory while authenticating. Never prints
@@ -153,20 +183,57 @@ impl Drop for SecretMaterial {
 }
 
 impl SecretMaterial {
+    /// Parses single-line credential material (PAT, delegated token, or Entra client secret).
+    /// Trims surrounding whitespace and rejects empty values, oversized values, and any ASCII
+    /// control characters (including `\n`, `\r`, `\t`, `\0`) so multi-line or header-breaking
+    /// secret files fail at startup, `check-deployment`, and `/connect`.
     pub fn parse(raw: &str) -> Option<Self> {
         let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.len() > MAX_SECRET_BYTES || trimmed.contains('\0') {
+        if trimmed.is_empty()
+            || trimmed.len() > MAX_SECRET_BYTES
+            || trimmed.bytes().any(|b| b.is_ascii_control())
+        {
             return None;
         }
         Some(Self(trimmed.to_owned()))
+    }
+
+    /// Parses multi-line PEM credential material for `AuthKind::EntraClientCertificate`,
+    /// permitting PEM line breaks (`\n`, `\r`) while rejecting non-newline control characters and
+    /// verifying that both an RSA private key and an X.509 certificate block are present.
+    pub fn parse_pem(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > MAX_SECRET_BYTES
+            || trimmed
+                .bytes()
+                .any(|b| b.is_ascii_control() && !matches!(b, b'\n' | b'\r'))
+        {
+            return None;
+        }
+        validate_certificate_pem(trimmed).ok()?;
+        Some(Self(trimmed.to_owned()))
+    }
+
+    /// Parses credential material using the rules for `auth_kind`.
+    pub fn parse_for(auth_kind: AuthKind, raw: &str) -> Option<Self> {
+        match auth_kind {
+            AuthKind::EntraClientCertificate => Self::parse_pem(raw),
+            AuthKind::EntraClientSecret | AuthKind::Pat | AuthKind::DelegatedToken => {
+                Self::parse(raw)
+            }
+            AuthKind::EntraManagedIdentity => None,
+        }
     }
 
     pub(crate) fn as_bytes(&self) -> &[u8] {
         self.0.as_bytes()
     }
 
-    pub(crate) fn from_opened(plain: &[u8]) -> Option<Self> {
-        std::str::from_utf8(plain).ok().and_then(Self::parse)
+    pub(crate) fn from_opened_for(auth_kind: AuthKind, plain: &[u8]) -> Option<Self> {
+        std::str::from_utf8(plain)
+            .ok()
+            .and_then(|text| Self::parse_for(auth_kind, text))
     }
 
     pub(crate) fn expose(&self) -> &str {
@@ -176,7 +243,7 @@ impl SecretMaterial {
 
 /// An HTTP `Authorization` header value ready for Azure DevOps REST calls. Never prints.
 #[derive(Clone)]
-pub struct AuthHeader(header::HeaderValue);
+pub(crate) struct AuthHeader(header::HeaderValue);
 
 impl fmt::Debug for AuthHeader {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -185,7 +252,7 @@ impl fmt::Debug for AuthHeader {
 }
 
 impl AuthHeader {
-    pub fn bearer(token: &str) -> Result<Self, AuthError> {
+    pub(crate) fn bearer(token: &str) -> Result<Self, AuthError> {
         let trimmed = token.trim();
         if trimmed.is_empty() || trimmed.bytes().any(|b| b.is_ascii_control()) {
             return Err(AuthError::Unreadable);
@@ -200,7 +267,7 @@ impl AuthHeader {
 
     /// HTTP Basic authorization for a Personal Access Token (`:<pat>`, base64-encoded).
     /// https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops
-    pub fn basic_pat(pat: &str) -> Result<Self, AuthError> {
+    pub(crate) fn basic_pat(pat: &str) -> Result<Self, AuthError> {
         let trimmed = pat.trim();
         if trimmed.is_empty() || trimmed.bytes().any(|b| b.is_ascii_control()) {
             return Err(AuthError::Unreadable);
@@ -237,12 +304,12 @@ pub enum AuthError {
 
 /// Runtime credential descriptor used to acquire an [`AuthHeader`] for one collection run.
 #[derive(Clone)]
-pub struct Credentials {
-    pub auth_kind: AuthKind,
-    pub tenant_id: Option<String>,
-    pub client_id: Option<String>,
-    pub secret: Option<SecretMaterial>,
-    pub token_endpoint_url: Option<Url>,
+pub(crate) struct Credentials {
+    pub(crate) auth_kind: AuthKind,
+    pub(crate) tenant_id: Option<String>,
+    pub(crate) client_id: Option<String>,
+    pub(crate) secret: Option<SecretMaterial>,
+    pub(crate) token_endpoint_url: Option<Url>,
 }
 
 impl fmt::Debug for Credentials {
@@ -280,7 +347,7 @@ struct AssertionClaims<'a> {
 /// Default Entra v2.0 token endpoint for a validated tenant GUID or verified domain name.
 /// Builds the URL with percent-encoded path segments after rejecting invalid tenant identifiers.
 /// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
-pub fn entra_token_endpoint(tenant_id: &str) -> Option<Url> {
+pub(crate) fn entra_token_endpoint(tenant_id: &str) -> Option<Url> {
     let trimmed = tenant_id.trim();
     if !valid_tenant_id(trimmed) {
         return None;
@@ -317,7 +384,7 @@ fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
 
 /// Base64url SHA-256 thumbprint (`x5t#S256`) of the certificate's DER encoding.
 /// https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials
-pub fn thumbprint(pem: &str) -> Option<String> {
+pub(crate) fn thumbprint(pem: &str) -> Option<String> {
     let block = pem_block(pem, "CERTIFICATE")?;
     let body: String = block
         .lines()
@@ -342,7 +409,7 @@ pub fn validate_certificate_pem(pem: &str) -> Result<(), AuthError> {
 
 /// Builds a `PS256` Entra client assertion JWT signed with the certificate's RSA private key.
 /// https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials
-pub fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Result<String, AuthError> {
+pub(crate) fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Result<String, AuthError> {
     let key_block = pem_block(pem, "PRIVATE KEY").ok_or(AuthError::Unreadable)?;
     let key = EncodingKey::from_rsa_pem(key_block.as_bytes()).map_err(|_| AuthError::Unreadable)?;
     let mut header = Header::new(Algorithm::PS256);

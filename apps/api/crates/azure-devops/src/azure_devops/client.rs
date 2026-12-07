@@ -481,11 +481,19 @@ impl AdoClient {
             let count = envelope.value.len();
             let mut new_in_page: usize = 0;
             for item in envelope.value {
-                if seen_ids.insert(item.id.clone()) {
+                let id = item.id.trim();
+                let name = item.name.trim();
+                if id.is_empty() || name.is_empty() {
+                    return Err(SourceError::InvalidResponse {
+                        detail: "Azure DevOps project response contained a blank id or name"
+                            .to_owned(),
+                    });
+                }
+                if seen_ids.insert(id.to_owned()) {
                     new_in_page = new_in_page.saturating_add(1);
                     projects.push(Project {
-                        id: item.id,
-                        name: item.name,
+                        id: id.to_owned(),
+                        name: name.to_owned(),
                         visibility: item.visibility,
                         state: item.state,
                     });
@@ -556,28 +564,75 @@ impl AdoClient {
         let (envelope, _): (ValueList<RawRepository>, Option<String>) = self
             .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
             .await?;
-        Ok(envelope
-            .value
-            .into_iter()
-            .map(|repo| Repository {
-                id: repo.id,
-                name: repo.name,
-                project_id: repo
-                    .project
-                    .as_ref()
-                    .and_then(|p| p.id.clone())
-                    .unwrap_or_else(|| project_id.to_owned()),
-                project_name: repo
-                    .project
-                    .and_then(|p| p.name)
-                    .unwrap_or_else(|| project_name.to_owned()),
+        let mut repos = Vec::with_capacity(envelope.value.len());
+        for repo in envelope.value {
+            let id = repo.id.trim();
+            let name = repo.name.trim();
+            if id.is_empty() || name.is_empty() {
+                return Err(SourceError::InvalidResponse {
+                    detail: "Azure DevOps repository response contained a blank id or name"
+                        .to_owned(),
+                });
+            }
+            let resolved_project_id = match repo.project.as_ref().and_then(|p| p.id.as_deref()) {
+                Some(raw) => {
+                    let trimmed = raw.trim();
+                    if trimmed.is_empty() {
+                        return Err(SourceError::InvalidResponse {
+                            detail: "Azure DevOps repository response contained a blank project id"
+                                .to_owned(),
+                        });
+                    }
+                    trimmed.to_owned()
+                }
+                None => {
+                    let trimmed = project_id.trim();
+                    if trimmed.is_empty() {
+                        return Err(SourceError::InvalidResponse {
+                            detail: "Azure DevOps repository response lacked a project id"
+                                .to_owned(),
+                        });
+                    }
+                    trimmed.to_owned()
+                }
+            };
+            let resolved_project_name = match repo.project.as_ref().and_then(|p| p.name.as_deref())
+            {
+                Some(raw) => {
+                    let trimmed = raw.trim();
+                    if trimmed.is_empty() {
+                        return Err(SourceError::InvalidResponse {
+                            detail:
+                                "Azure DevOps repository response contained a blank project name"
+                                    .to_owned(),
+                        });
+                    }
+                    trimmed.to_owned()
+                }
+                None => {
+                    let trimmed = project_name.trim();
+                    if trimmed.is_empty() {
+                        return Err(SourceError::InvalidResponse {
+                            detail: "Azure DevOps repository response lacked a project name"
+                                .to_owned(),
+                        });
+                    }
+                    trimmed.to_owned()
+                }
+            };
+            repos.push(Repository {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                project_id: resolved_project_id,
+                project_name: resolved_project_name,
                 default_branch: repo.default_branch,
                 is_disabled: repo.is_disabled,
                 is_fork: repo.is_fork,
                 is_in_maintenance: repo.is_in_maintenance,
                 web_url: repo.web_url,
-            })
-            .collect())
+            });
+        }
+        Ok(repos)
     }
 
     // -------------------------------------------------------------------------
@@ -634,6 +689,13 @@ impl AdoClient {
             }
             let mut new_in_page: usize = 0;
             for raw in envelope.value {
+                if raw.pull_request_id <= 0 {
+                    return Err(SourceError::InvalidResponse {
+                        detail:
+                            "Azure DevOps pull request response contained a non-positive pullRequestId"
+                                .to_owned(),
+                    });
+                }
                 if seen_ids.insert(raw.pull_request_id) {
                     new_in_page = new_in_page.saturating_add(1);
                     items.push(raw.into_model());
@@ -691,6 +753,12 @@ impl AdoClient {
         let (raw, _): (RawPullRequest, Option<String>) = self
             .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
             .await?;
+        if raw.pull_request_id <= 0 {
+            return Err(SourceError::InvalidResponse {
+                detail: "Azure DevOps pull request detail contained a non-positive pullRequestId"
+                    .to_owned(),
+            });
+        }
         Ok(raw.into_model())
     }
 
@@ -901,8 +969,15 @@ impl AdoClient {
                 .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard, deadline)
                 .await?;
             for raw in envelope.value {
+                let descriptor = raw.descriptor.trim();
+                if descriptor.is_empty() {
+                    return Err(SourceError::InvalidResponse {
+                        detail: "Azure DevOps Graph group response contained a blank descriptor"
+                            .to_owned(),
+                    });
+                }
                 groups.push(GraphGroup {
-                    descriptor: raw.descriptor,
+                    descriptor: descriptor.to_owned(),
                     display_name: raw.display_name,
                     principal_name: raw.principal_name,
                     origin: raw.origin,
@@ -1295,8 +1370,17 @@ impl AdoClient {
                     Some(reported_total.map_or(parsed_total, |prev| prev.max(parsed_total)));
             }
             for item in raw.items {
-                if seen_ids.insert(item.id.clone()) {
-                    users.push(item.into_model());
+                let id = item.id.trim();
+                if id.is_empty() {
+                    return Err(SourceError::InvalidResponse {
+                        detail: "Azure DevOps user entitlement response contained a blank id"
+                            .to_owned(),
+                    });
+                }
+                if seen_ids.insert(id.to_owned()) {
+                    let mut model = item.into_model();
+                    model.id = id.to_owned();
+                    users.push(model);
                 }
             }
             let next_token = raw

@@ -21,10 +21,12 @@ use tokio::time::Instant;
 
 use super::{
     Config, ENV_CLIENT_CERTIFICATE_FILE, ENV_CLIENT_ID, ENV_CLIENT_SECRET_FILE,
-    ENV_MANAGED_IDENTITY, ENV_PAT_FILE, ENV_WORKSPACE, Failure, TokenSeal,
+    ENV_DELEGATED_TOKEN_FILE, ENV_MANAGED_IDENTITY, ENV_PAT_FILE, ENV_WORKSPACE, Failure,
+    TokenSeal,
     auth::{
         AuthError, AuthHeader, AuthKind, Credentials, SecretMaterial, client_assertion,
-        entra_token_endpoint, thumbprint, valid_guid, valid_tenant_id, validate_certificate_pem,
+        entra_token_endpoint, thumbprint, valid_ado_approver_id, valid_email, valid_guid,
+        valid_tenant_id, validate_certificate_pem,
     },
     client::{
         AdoClient, AdvSecAlert, AdvSecAlertType, CompletionOptions, IdentityRef,
@@ -457,7 +459,92 @@ fn config_load_validates_credential_sources_secret_files_and_secretless_managed_
     assert!(mi_cfg.secret_file().is_none());
     assert!(mi_cfg.seal().is_none());
     assert_eq!(mi_cfg.managed_identity_client_id(), Some(TEST_CLIENT_ID));
-    assert_ne!(ENV_CLIENT_SECRET_FILE, "");
+
+    // 325-62: OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY=false (or 0) alone is disabled
+    // rather than crashing startup (even without workspace or OIDC).
+    for disabled_val in ["false", "FALSE", "0", " false "] {
+        let env = [(ENV_MANAGED_IDENTITY, disabled_val)];
+        assert!(
+            Config::load_with(&private_policy, false, &lookup_from(&env), without_enc)
+                .unwrap()
+                .is_none(),
+            "MANAGED_IDENTITY={disabled_val:?} alone must disable connector cleanly"
+        );
+    }
+    let bad_mi_val = [(ENV_MANAGED_IDENTITY, "maybe")];
+    assert!(
+        Config::load_with(&private_policy, true, &lookup_from(&bad_mi_val), without_enc).is_err()
+    );
+
+    // 325-63: Test Config::load_with on client-secret, delegated-token, and client-certificate files!
+    let client_secret_file = dir.path().join("client-secret.txt");
+    fs::write(&client_secret_file, "entra-sp-client-secret-value\n").unwrap();
+    let cs_env = [
+        (ENV_WORKSPACE, WORKSPACE),
+        (ENV_CLIENT_SECRET_FILE, client_secret_file.to_str().unwrap()),
+    ];
+    let cs_cfg = Config::load_with(&private_policy, true, &lookup_from(&cs_env), with_enc)
+        .unwrap()
+        .expect("client-secret config loads");
+    assert_eq!(cs_cfg.auth_kind(), AuthKind::EntraClientSecret);
+    assert_eq!(cs_cfg.secret_file(), Some(client_secret_file.as_path()));
+    assert!(cs_cfg.seal().is_some());
+
+    let delegated_file = dir.path().join("delegated-token.txt");
+    fs::write(&delegated_file, "eyJhbGciOiJSUzI1NiJ9.payload.sig\n").unwrap();
+    let del_env = [
+        (ENV_WORKSPACE, WORKSPACE),
+        (ENV_DELEGATED_TOKEN_FILE, delegated_file.to_str().unwrap()),
+    ];
+    let del_cfg = Config::load_with(&private_policy, true, &lookup_from(&del_env), with_enc)
+        .unwrap()
+        .expect("delegated-token config loads");
+    assert_eq!(del_cfg.auth_kind(), AuthKind::DelegatedToken);
+    assert_eq!(del_cfg.secret_file(), Some(delegated_file.as_path()));
+    assert!(del_cfg.seal().is_some());
+
+    let (combined_pem, _) = generate_test_rsa_cert_and_pubkey();
+    let cert_file = dir.path().join("client-cert.pem");
+    fs::write(&cert_file, &combined_pem).unwrap();
+    let cert_env = [
+        (ENV_WORKSPACE, WORKSPACE),
+        (ENV_CLIENT_CERTIFICATE_FILE, cert_file.to_str().unwrap()),
+    ];
+    let cert_cfg = Config::load_with(&private_policy, true, &lookup_from(&cert_env), with_enc)
+        .unwrap()
+        .expect("multi-line PEM certificate config loads");
+    assert_eq!(cert_cfg.auth_kind(), AuthKind::EntraClientCertificate);
+    assert_eq!(cert_cfg.secret_file(), Some(cert_file.as_path()));
+    assert!(cert_cfg.seal().is_some());
+
+    // 325-62: Single-line secrets containing embedded control chars (`\n`, `\r`, `\t`) fail at
+    // startup (Config::load_with) and SecretMaterial::parse!
+    for (name, bad_contents) in [
+        ("newline-pat", "line-one\nline-two\n"),
+        ("cr-pat", "line-one\rline-two"),
+        ("tab-secret", "part1\tpart2"),
+    ] {
+        assert!(
+            SecretMaterial::parse(bad_contents).is_none(),
+            "SecretMaterial::parse must reject {name}"
+        );
+        let bad_file = dir.path().join(format!("{name}.txt"));
+        fs::write(&bad_file, bad_contents).unwrap();
+        for env_key in [
+            ENV_PAT_FILE,
+            ENV_CLIENT_SECRET_FILE,
+            ENV_DELEGATED_TOKEN_FILE,
+        ] {
+            let env = [
+                (ENV_WORKSPACE, WORKSPACE),
+                (env_key, bad_file.to_str().unwrap()),
+            ];
+            assert!(
+                Config::load_with(&private_policy, true, &lookup_from(&env), with_enc).is_err(),
+                "{env_key} must refuse {name} with control chars at startup"
+            );
+        }
+    }
 }
 
 // =============================================================================
@@ -638,6 +725,7 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
         retrospective_approval: Some(RetrospectiveApproval {
             approver_member_id: "mem-carol".to_owned(),
             approver_ado_id: Some(CAROL_GUID.to_owned()),
+            approver_resolved_id: None,
             approved_at: now - Duration::days(2),
             reason: "Verified hotfix diff after incident #42".to_owned(),
         }),
@@ -666,6 +754,7 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
         retrospective_approval: Some(RetrospectiveApproval {
             approver_member_id: "mem-carol".to_owned(),
             approver_ado_id: Some(CAROL_GUID.to_owned()),
+            approver_resolved_id: None,
             approved_at: now - Duration::days(4),
             reason: "Backdated pre-merge".to_owned(),
         }),
@@ -693,6 +782,7 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
         retrospective_approval: Some(RetrospectiveApproval {
             approver_member_id: "mem-alice".to_owned(),
             approver_ado_id: Some(ALICE_GUID.to_owned()),
+            approver_resolved_id: None,
             approved_at: now - Duration::days(2),
             reason: "Self approval".to_owned(),
         }),
@@ -707,11 +797,13 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
     );
     assert_eq!(r.verdict, PrVerdict::EmergencyPastDeadline);
 
-    // Case 6e: Unverifiable retrospective approver (missing approver_ado_id, or non-GUID/non-email
-    // nickname, or email when creator lacks uniqueName) -> InsufficientEvidence naming why!
+    // Case 6e: Unverifiable retrospective approver (missing approver_ado_id, malformed `"a@b"`,
+    // nickname, or email when creator lacks uniqueName) -> InsufficientEvidence INSIDE deadline,
+    // and MUST FAIL (`Outcome::Failed` / `EmergencyPastDeadline`) once deadline passes (325-48)!
     for (approver_ado_id, creator_has_email) in [
         (None, true),
         (Some("carol-nickname"), true),
+        (Some("a@b"), true),
         (Some("carol@northwind.example"), false),
     ] {
         let mut pr = base_pr(
@@ -725,11 +817,12 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
             pr.created_by.as_mut().unwrap().unique_name = None;
         }
         let obs = ObservedPullRequest {
-            pull_request: pr,
+            pull_request: pr.clone(),
             labels: Some(vec!["emergency".to_owned()]),
             retrospective_approval: Some(RetrospectiveApproval {
                 approver_member_id: "mem-carol".to_owned(),
                 approver_ado_id: approver_ado_id.map(str::to_owned),
+                approver_resolved_id: None,
                 approved_at: now - Duration::hours(2),
                 reason: "Reviewed".to_owned(),
             }),
@@ -737,7 +830,81 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
         let r = pr_approval::evaluate_pr(REPO_ID, REPO_NAME, PROD_BRANCH, &obs, &settings, now);
         assert_eq!(r.verdict, PrVerdict::RetroApproverUnverifiable);
         assert_eq!(r.verdict.outcome(), Outcome::InsufficientEvidence);
+        assert!(r.verdict.should_retain_open_emergency());
         assert!(r.verdict.summary().contains("provider IDs"));
+
+        // Past deadline (closed 3 days ago, 2-day window) -> Outcome::Failed!
+        let mut expired_obs = obs;
+        expired_obs.pull_request.closed_date = Some(now - Duration::days(3));
+        expired_obs
+            .retrospective_approval
+            .as_mut()
+            .unwrap()
+            .approved_at = now - Duration::days(2);
+        let expired =
+            pr_approval::evaluate_pr(REPO_ID, REPO_NAME, PROD_BRANCH, &expired_obs, &settings, now);
+        assert_eq!(expired.verdict, PrVerdict::EmergencyPastDeadline);
+        assert_eq!(expired.verdict.outcome(), Outcome::Failed);
+        assert!(!expired.verdict.should_retain_open_emergency());
+    }
+
+    // Case 6e-ii: Resolved GUID on email approver proves independence even when creator lacks
+    // `uniqueName`, and catches self-approval when resolved GUID equals creator GUID (325-48).
+    {
+        let mut pr_no_email = base_pr(
+            1096,
+            ALICE_GUID,
+            "alice@northwind.example",
+            now - Duration::days(3),
+            vec![],
+        );
+        pr_no_email.created_by.as_mut().unwrap().unique_name = None;
+        let obs_resolved_ok = ObservedPullRequest {
+            pull_request: pr_no_email.clone(),
+            labels: Some(vec!["emergency".to_owned()]),
+            retrospective_approval: Some(RetrospectiveApproval {
+                approver_member_id: "mem-carol".to_owned(),
+                approver_ado_id: Some("carol@northwind.example".to_owned()),
+                approver_resolved_id: Some(CAROL_GUID.to_owned()),
+                approved_at: now - Duration::days(2),
+                reason: "Verified by Carol".to_owned(),
+            }),
+        };
+        assert_eq!(
+            pr_approval::evaluate_pr(
+                REPO_ID,
+                REPO_NAME,
+                PROD_BRANCH,
+                &obs_resolved_ok,
+                &settings,
+                now
+            )
+            .verdict,
+            PrVerdict::EmergencyRetroApproved
+        );
+        let obs_resolved_self = ObservedPullRequest {
+            pull_request: pr_no_email,
+            labels: Some(vec!["emergency".to_owned()]),
+            retrospective_approval: Some(RetrospectiveApproval {
+                approver_member_id: "mem-alice".to_owned(),
+                approver_ado_id: Some("alice@northwind.example".to_owned()),
+                approver_resolved_id: Some(ALICE_GUID.to_owned()),
+                approved_at: now - Duration::days(2),
+                reason: "Self alias".to_owned(),
+            }),
+        };
+        assert_eq!(
+            pr_approval::evaluate_pr(
+                REPO_ID,
+                REPO_NAME,
+                PROD_BRANCH,
+                &obs_resolved_self,
+                &settings,
+                now
+            )
+            .verdict,
+            PrVerdict::EmergencyPastDeadline
+        );
     }
 
     // Case 6f: Non-completed PR status or mismatched targetRefName -> fail closed (325-28)!
@@ -867,11 +1034,47 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
         Err(ReplayError::OutcomeMismatch { .. })
     ));
 
-    // Tampering with pr_receipts fails replay (325-43).
+    // Tampering with pr_receipts (verdict, deleted receipt, AND raw evidence: reviewers,
+    // closed_date, labels, status) fails replay (325-43, 325-62).
     let mut tampered_pr_verdict = receipt.clone();
     tampered_pr_verdict.pr_receipts[0].verdict = PrVerdict::Unapproved;
     assert!(matches!(
         tampered_pr_verdict.replay(),
+        Err(ReplayError::PrReceiptMismatch(_))
+    ));
+
+    let mut tampered_reviewers = receipt.clone();
+    tampered_reviewers.pr_receipts[0].reviewers.clear();
+    assert!(matches!(
+        tampered_reviewers.replay(),
+        Err(ReplayError::PrReceiptMismatch(_))
+    ));
+
+    let mut tampered_reviewer_vote = receipt.clone();
+    tampered_reviewer_vote.pr_receipts[0].reviewers[0].vote = Some(VOTE_REJECTED);
+    assert!(matches!(
+        tampered_reviewer_vote.replay(),
+        Err(ReplayError::PrReceiptMismatch(_))
+    ));
+
+    let mut tampered_closed_date = receipt.clone();
+    tampered_closed_date.pr_receipts[2].closed_date = Some(now - Duration::days(30));
+    assert!(matches!(
+        tampered_closed_date.replay(),
+        Err(ReplayError::PrReceiptMismatch(_))
+    ));
+
+    let mut tampered_labels = receipt.clone();
+    tampered_labels.pr_receipts[2].labels.clear();
+    assert!(matches!(
+        tampered_labels.replay(),
+        Err(ReplayError::PrReceiptMismatch(_))
+    ));
+
+    let mut tampered_status = receipt.clone();
+    tampered_status.pr_receipts[0].status = Some("active".to_owned());
+    assert!(matches!(
+        tampered_status.replay(),
         Err(ReplayError::PrReceiptMismatch(_))
     ));
 
@@ -928,7 +1131,6 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
 
     // Unset minimum_approver_count -> InsufficientEvidence naming the parameter (325-22)
     let unset_res = rules::min_reviewers_check(
-        WORKSPACE,
         target.clone(),
         &judged_good,
         &unset_min_settings,
@@ -945,7 +1147,6 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
 
     // Invalid min=0 is NOT coerced to 1 -> InsufficientEvidence naming the parameter (325-22)
     let zero_res = rules::min_reviewers_check(
-        WORKSPACE,
         target.clone(),
         &judged_good,
         &invalid_zero_min,
@@ -962,7 +1163,6 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
 
     // Within [2, 3] -> PASS
     let pass_res = rules::min_reviewers_check(
-        WORKSPACE,
         target.clone(),
         &judged_good,
         &range_2_to_3,
@@ -976,7 +1176,6 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
     let mut below_policy = good_policy.clone();
     below_policy.minimum_approver_count = Some(1);
     let below_res = rules::min_reviewers_check(
-        WORKSPACE,
         target.clone(),
         &JudgedMinReviewers::from_policies(Some(PROD_BRANCH.to_owned()), true, &[below_policy]),
         &range_2_to_3,
@@ -990,7 +1189,6 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
     let mut above_policy = good_policy.clone();
     above_policy.minimum_approver_count = Some(4);
     let above_res = rules::min_reviewers_check(
-        WORKSPACE,
         target.clone(),
         &JudgedMinReviewers::from_policies(Some(PROD_BRANCH.to_owned()), true, &[above_policy]),
         &range_2_to_3,
@@ -1004,7 +1202,6 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
     let mut missing_type = good_policy.clone();
     missing_type.policy_type_id = None;
     let missing_type_min = rules::min_reviewers_check(
-        WORKSPACE,
         target.clone(),
         &JudgedMinReviewers::from_policies(
             Some(PROD_BRANCH.to_owned()),
@@ -1862,8 +2059,9 @@ fn large_population_checks_fit_64_kib_portable_export_and_verify_judged() {
         name: REPO_NAME.to_owned(),
     };
 
-    // 1. 600 completed PRs (300 approved + 300 unapproved emergency PRs -> trims judged & obs!)
-    let mut big_prs = Vec::with_capacity(600);
+    // 1. 900 completed PRs (300 approved + 600 unapproved emergency PRs -> genuinely exceeds
+    //    64 KiB before trimming so Phase 2 PR trimming MUST run and fold omitted_failed! 325-63)
+    let mut big_prs = Vec::with_capacity(900);
     for idx in 1..=300i64 {
         big_prs.push(ObservedPullRequest {
             pull_request: base_pr(
@@ -1877,7 +2075,7 @@ fn large_population_checks_fit_64_kib_portable_export_and_verify_judged() {
             retrospective_approval: None,
         });
     }
-    for idx in 301..=600i64 {
+    for idx in 301..=900i64 {
         big_prs.push(ObservedPullRequest {
             pull_request: base_pr(
                 idx,
@@ -1886,7 +2084,10 @@ fn large_population_checks_fit_64_kib_portable_export_and_verify_judged() {
                 now - Duration::days(5),
                 vec![],
             ),
-            labels: Some(vec!["emergency".to_owned(), format!("ticket-{idx}")]),
+            labels: Some(vec![
+                "emergency".to_owned(),
+                format!("incident-response-tracking-ticket-{idx:04}"),
+            ]),
             retrospective_approval: None,
         });
     }
@@ -1904,7 +2105,20 @@ fn large_population_checks_fit_64_kib_portable_export_and_verify_judged() {
         now,
     );
     assert_portable_replay(&pr_res, Outcome::Failed);
-    assert!(pr_judged.omitted_failed > 0 || pr_judged.unapproved_prs.len() <= 300);
+    assert!(
+        pr_judged.omitted_failed > 0,
+        "Phase 2 must trim unapproved_prs and fold omitted count into omitted_failed"
+    );
+    assert!(
+        pr_judged.unapproved_prs.len() < 600,
+        "Phase 2 must trim unapproved_prs below 600 (got {})",
+        pr_judged.unapproved_prs.len()
+    );
+    assert_eq!(
+        pr_judged.unapproved_prs.len() + pr_judged.omitted_failed,
+        600,
+        "retained + omitted_failed must equal total unapproved PRs"
+    );
     // Receipt::replay() also verifies trimmed JudgedRepoPrs against full pr_receipts!
     let big_receipt = Receipt {
         organization: ORG.to_owned(),
@@ -2283,6 +2497,125 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
         .expect("exact 100-item final continuation page terminates cleanly");
     assert_eq!(all_projects.len(), 200);
 
+    // 325-63: ADO HTTP PR `$top`/`$skip` multi-page pagination & truncation detection via FakeAdo!
+    let pr_path = "/northwind/Core/_apis/git/repositories/r-paged/pullrequests";
+    let make_pr_json = |id: i64| {
+        json!({
+            "pullRequestId": id,
+            "status": "completed",
+            "createdBy": {"id": ALICE_GUID, "uniqueName": "alice@northwind.example"},
+            "closedDate": fixed_time().to_rfc3339(),
+            "targetRefName": PROD_BRANCH,
+            "reviewers": [{"id": BOB_GUID, "vote": 10, "isContainer": false, "hasDeclined": false}]
+        })
+    };
+    let pr_page_1: Vec<Value> = (1..=100).map(make_pr_json).collect();
+    let pr_page_2: Vec<Value> = (101..=200).map(make_pr_json).collect();
+    let pr_page_3: Vec<Value> = (201..=225).map(make_pr_json).collect();
+    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": pr_page_1})));
+    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": pr_page_2})));
+    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": pr_page_3})));
+    let paged_prs = client
+        .completed_pull_requests(
+            "Core",
+            "r-paged",
+            PROD_BRANCH,
+            fixed_time() - Duration::days(30),
+            fixed_time(),
+            deadline,
+        )
+        .await
+        .expect("3-page $top/$skip PR listing succeeds");
+    assert_eq!(paged_prs.len(), 225);
+    let recorded = fake.recorded_requests();
+    assert!(recorded.iter().any(|r| r.contains(pr_path) && r.contains("%24skip=0")));
+    assert!(recorded.iter().any(|r| r.contains(pr_path) && r.contains("%24skip=100")));
+    assert!(recorded.iter().any(|r| r.contains(pr_path) && r.contains("%24skip=200")));
+
+    // Stuck PR pagination (page 2 repeats page 1 IDs -> new_in_page == 0) -> PaginationGap!
+    let dup_page: Vec<Value> = (1..=100).map(make_pr_json).collect();
+    fake.enqueue_path(
+        pr_path,
+        ScriptedResponse::ok_json(json!({"value": dup_page.clone()})),
+    );
+    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": dup_page})));
+    assert!(matches!(
+        client
+            .completed_pull_requests(
+                "Core",
+                "r-paged",
+                PROD_BRANCH,
+                fixed_time() - Duration::days(30),
+                fixed_time(),
+                deadline,
+            )
+            .await
+            .unwrap_err(),
+        SourceError::PaginationGap { .. }
+    ));
+
+    // Oversized PR page (> $top = 100) -> PaginationGap!
+    let huge_page: Vec<Value> = (1..=101).map(make_pr_json).collect();
+    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": huge_page})));
+    assert!(matches!(
+        client
+            .completed_pull_requests(
+                "Core",
+                "r-paged",
+                PROD_BRANCH,
+                fixed_time() - Duration::days(30),
+                fixed_time(),
+                deadline,
+            )
+            .await
+            .unwrap_err(),
+        SourceError::PaginationGap { .. }
+    ));
+
+    // 325-62: Blank upstream IDs and non-positive pullRequestId rejected as InvalidResponse!
+    fake.enqueue_path(
+        projects_path,
+        ScriptedResponse::ok_json(json!({"value": [{"id": "  ", "name": "Core"}]})),
+    );
+    assert!(matches!(
+        client.projects(deadline).await.unwrap_err(),
+        SourceError::InvalidResponse { .. }
+    ));
+    fake.enqueue_path(
+        "/northwind/Core/_apis/git/repositories",
+        ScriptedResponse::ok_json(json!({"value": [{"id": "", "name": "api"}]})),
+    );
+    assert!(matches!(
+        client.repositories("p1", "Core", deadline).await.unwrap_err(),
+        SourceError::InvalidResponse { .. }
+    ));
+    fake.enqueue_path(
+        pr_path,
+        ScriptedResponse::ok_json(json!({"value": [make_pr_json(0)]})),
+    );
+    assert!(matches!(
+        client
+            .completed_pull_requests(
+                "Core",
+                "r-paged",
+                PROD_BRANCH,
+                fixed_time() - Duration::days(30),
+                fixed_time(),
+                deadline,
+            )
+            .await
+            .unwrap_err(),
+        SourceError::InvalidResponse { .. }
+    ));
+    fake.enqueue_path(
+        "/northwind/_apis/userentitlements",
+        ScriptedResponse::ok_json(json!({"items": [{"id": "   "}], "totalCount": 1})),
+    );
+    assert!(matches!(
+        client.user_entitlements(deadline).await.unwrap_err(),
+        SourceError::InvalidResponse { .. }
+    ));
+
     // 404 on AdvSec -> AdvSecNotEnabled, 404 on Auditing -> AuditingUnavailable
     assert_eq!(
         client
@@ -2355,7 +2688,7 @@ async fn mock_server_covers_real_rsa_cert_ps256_pat_all_endpoints_null_arrays_an
         auth_kind: AuthKind::EntraClientCertificate,
         tenant_id: Some(TEST_TENANT_ID.to_owned()),
         client_id: Some(TEST_CLIENT_ID.to_owned()),
-        secret: SecretMaterial::parse(&combined_pem),
+        secret: SecretMaterial::parse_pem(&combined_pem),
         token_endpoint_url: Some(fake.entra_token_url()),
     };
     let cert_client = AdoClient::connect(fake.hosts(), ORG.to_owned(), &cert_creds, deadline)
@@ -2811,16 +3144,41 @@ fn endpoint_validation_normalization_health_dto_denial_and_secret_scrubbing() {
         .is_err()
     );
 
-    // RetrospectiveApprovalRequest refuses client-supplied `approvedAt` (325-3)
+    // RetrospectiveApprovalRequest requires approverAdoId and refuses client-supplied `approvedAt` (325-3, 325-48)
     assert!(
         serde_json::from_value::<RetrospectiveApprovalRequest>(json!({
             "repositoryId": REPO_ID,
             "pullRequestId": 1,
+            "approverAdoId": CAROL_GUID,
             "approvedAt": "2020-01-01T00:00:00Z",
             "reason": "Backdate attempt"
         }))
         .is_err()
     );
+    assert!(
+        serde_json::from_value::<RetrospectiveApprovalRequest>(json!({
+            "repositoryId": REPO_ID,
+            "pullRequestId": 1,
+            "reason": "Omitted approverAdoId"
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<RetrospectiveApprovalRequest>(json!({
+            "repositoryId": REPO_ID,
+            "pullRequestId": 1,
+            "approverAdoId": null,
+            "reason": "Null approverAdoId"
+        }))
+        .is_err()
+    );
+    assert!(valid_email("carol@northwind.example"));
+    assert!(!valid_email("a@b"));
+    assert!(!valid_email("not-an-email"));
+    assert!(valid_ado_approver_id(CAROL_GUID));
+    assert!(valid_ado_approver_id("carol@northwind.example"));
+    assert!(!valid_ado_approver_id("a@b"));
+    assert!(!valid_ado_approver_id("carol-nickname"));
 
     // ScheduleRequest distinguishes omitted (preserve), explicit null (clear), and "off" (set)
     let sched_omitted: ScheduleRequest = serde_json::from_value(json!({
@@ -2883,9 +3241,18 @@ fn endpoint_validation_normalization_health_dto_denial_and_secret_scrubbing() {
     let basic = AuthHeader::basic_pat(sentinel).unwrap();
     let seal = TokenSeal::fixture_seal();
     let sealed = seal.seal(WORKSPACE, ORG, &secret).expect("seal succeeds");
-    assert_eq!(seal.open(WORKSPACE, ORG, &sealed), Some(secret.clone()));
-    assert_eq!(seal.open("ws-other", ORG, &sealed), None);
-    assert_eq!(seal.open(WORKSPACE, "other-org", &sealed), None);
+    assert_eq!(
+        seal.open(WORKSPACE, ORG, AuthKind::EntraClientSecret, &sealed),
+        Some(secret.clone())
+    );
+    assert_eq!(
+        seal.open("ws-other", ORG, AuthKind::EntraClientSecret, &sealed),
+        None
+    );
+    assert_eq!(
+        seal.open(WORKSPACE, "other-org", AuthKind::EntraClientSecret, &sealed),
+        None
+    );
 
     let creds = Credentials {
         auth_kind: AuthKind::EntraClientSecret,

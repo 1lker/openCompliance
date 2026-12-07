@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 
 use super::{
     Failure, Trigger,
-    auth::AuthKind,
+    auth::{AuthKind, valid_email, valid_guid},
     client::{Project, Repository},
     rules::{
         JudgedRepoCoverage, Receipt, RepoCoverageDetails, RunCheckSummary, normalize_ref_name,
@@ -21,7 +21,8 @@ use super::{
 };
 use crate::{
     access::Member,
-    connector_contract::schedule::LEASE_SECONDS,
+    connector_contract::{Provider, schedule::LEASE_SECONDS},
+    connector_inventory,
     people::{PersonRef, person_sql},
 };
 
@@ -208,6 +209,8 @@ pub async fn purge_org_data(conn: &mut PgConnection, workspace: &str) -> Result<
     for table in [
         "azure_devops_open_emergency_prs",
         "azure_devops_pr_checkpoints",
+        "azure_devops_pr_authors",
+        "azure_devops_identities",
         "azure_devops_retrospective_approvals",
         "azure_devops_repositories",
         "azure_devops_projects",
@@ -318,6 +321,11 @@ pub async fn claim_due(
     if open_compliance_core::installation_identity::is_paused_held(&mut *conn).await? {
         return Ok(None);
     }
+    // Canonical lock order (325-56): hold `connector_inventory` FOR SHARE before locking
+    // `azure_devops_connections` FOR UPDATE.
+    if connector_inventory::disconnected_held(&mut *conn, workspace, Provider::AzureDevops).await? {
+        return Ok(None);
+    }
     let row = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
         "UPDATE azure_devops_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),
@@ -385,7 +393,7 @@ pub async fn release_lease(conn: &mut PgConnection, claim: &Claim) -> Result<(),
 
 /// Persists a complete listing of well-formed Azure DevOps projects, marking missing
 /// previously-known projects as `accessible = false`.
-pub async fn record_discovered_projects(
+pub(crate) async fn record_discovered_projects(
     conn: &mut PgConnection,
     workspace: &str,
     listed: &[Project],
@@ -633,7 +641,7 @@ pub fn repo_coverage_judged(
 
 /// Persists a complete listing of organisation repositories, marking missing previously-known
 /// repositories as `accessible = false`.
-pub async fn record_discovered_repositories(
+pub(crate) async fn record_discovered_repositories(
     conn: &mut PgConnection,
     workspace: &str,
     listed: &[Repository],
@@ -700,6 +708,33 @@ pub async fn list_repositories(
     .await
 }
 
+/// Reads all workspace repositories while holding `FOR SHARE` row locks in deterministic
+/// `repository_id` order so Step 3 serializes cleanly with `decide_repository` (`FOR UPDATE`).
+pub(crate) async fn list_repositories_locked(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<StoredRepository>, sqlx::Error> {
+    let mut repos = sqlx::query_as::<_, StoredRepository>(
+        "SELECT repository_id, project_id, project_name, name, default_branch,
+                production_branch, is_disabled, is_fork, is_in_maintenance, web_url,
+                accessible, decision, decided_name, out_of_scope_reason, decided_at, last_seen_at
+         FROM azure_devops_repositories
+         WHERE workspace_id = $1
+         ORDER BY repository_id
+         FOR SHARE",
+    )
+    .bind(workspace)
+    .fetch_all(conn)
+    .await?;
+    repos.sort_by(|a, b| {
+        a.project_name
+            .cmp(&b.project_name)
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| a.repository_id.cmp(&b.repository_id))
+    });
+    Ok(repos)
+}
+
 pub struct RepositoryDecisionUpdate<'a> {
     pub decision: RepositoryDecision,
     pub production_branch: Option<&'a str>,
@@ -715,7 +750,8 @@ pub async fn decide_repository(
     let previous_branch: Option<Option<String>> = sqlx::query_scalar(
         "SELECT production_branch
          FROM azure_devops_repositories
-         WHERE workspace_id = $1 AND repository_id = $2",
+         WHERE workspace_id = $1 AND repository_id = $2
+         FOR UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(repository_id)
@@ -831,7 +867,7 @@ pub async fn advance_pr_checkpoint(
     Ok(())
 }
 
-pub async fn open_emergency_prs(
+pub(crate) async fn open_emergency_prs(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<BTreeMap<String, Vec<ObservedPullRequest>>, sqlx::Error> {
@@ -851,7 +887,7 @@ pub async fn open_emergency_prs(
     Ok(out)
 }
 
-pub async fn save_open_emergency_pr(
+pub(crate) async fn save_open_emergency_pr(
     conn: &mut PgConnection,
     workspace: &str,
     repository_id: &str,
@@ -893,26 +929,199 @@ pub async fn delete_open_emergency_pr(
 }
 
 // =============================================================================
+// Known organisation identities & observed PR authors (325-48)
+// =============================================================================
+
+#[derive(Clone, Debug)]
+pub(crate) struct KnownIdentityInput<'a> {
+    pub(crate) identity_id: Option<&'a str>,
+    pub(crate) principal_name: Option<&'a str>,
+    pub(crate) mail_address: Option<&'a str>,
+}
+
+#[derive(Clone, Debug, FromRow)]
+pub(crate) struct StoredIdentity {
+    pub(crate) identity_id: Option<String>,
+    pub(crate) principal_name: Option<String>,
+    pub(crate) mail_address: Option<String>,
+}
+
+pub(crate) async fn record_known_identities(
+    conn: &mut PgConnection,
+    workspace: &str,
+    identities: &[KnownIdentityInput<'_>],
+) -> Result<(), sqlx::Error> {
+    for item in identities {
+        let identity_id = item
+            .identity_id
+            .map(str::trim)
+            .filter(|v| !v.is_empty() && valid_guid(v))
+            .map(str::to_ascii_lowercase);
+        let principal_name = item
+            .principal_name
+            .map(str::trim)
+            .filter(|v| !v.is_empty() && valid_email(v))
+            .map(str::to_ascii_lowercase);
+        let mail_address = item
+            .mail_address
+            .map(str::trim)
+            .filter(|v| !v.is_empty() && valid_email(v))
+            .map(str::to_ascii_lowercase);
+        let Some(key) = identity_id
+            .as_deref()
+            .or(principal_name.as_deref())
+            .or(mail_address.as_deref())
+        else {
+            continue;
+        };
+        sqlx::query(
+            "INSERT INTO azure_devops_identities
+                 (workspace_id, identity_key, identity_id, principal_name, mail_address,
+                  last_seen_at)
+             VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+             ON CONFLICT (workspace_id, identity_key) DO UPDATE SET
+                 identity_id = COALESCE(EXCLUDED.identity_id, azure_devops_identities.identity_id),
+                 principal_name = COALESCE(
+                     EXCLUDED.principal_name,
+                     azure_devops_identities.principal_name
+                 ),
+                 mail_address = COALESCE(
+                     EXCLUDED.mail_address,
+                     azure_devops_identities.mail_address
+                 ),
+                 last_seen_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(key)
+        .bind(identity_id.as_deref())
+        .bind(principal_name.as_deref())
+        .bind(mail_address.as_deref())
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn find_known_identities(
+    conn: &mut PgConnection,
+    workspace: &str,
+    identifier: &str,
+) -> Result<Vec<StoredIdentity>, sqlx::Error> {
+    let needle = identifier.trim().to_ascii_lowercase();
+    sqlx::query_as::<_, StoredIdentity>(
+        "SELECT identity_id, principal_name, mail_address
+         FROM azure_devops_identities
+         WHERE workspace_id = $1
+           AND (
+               lower(identity_id) = $2
+               OR lower(principal_name) = $2
+               OR lower(mail_address) = $2
+           )",
+    )
+    .bind(workspace)
+    .bind(needle)
+    .fetch_all(conn)
+    .await
+}
+
+pub(crate) async fn record_pr_author(
+    conn: &mut PgConnection,
+    workspace: &str,
+    repository_id: &str,
+    pull_request_id: i64,
+    created_by_id: Option<&str>,
+    created_by_unique_name: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    let id = created_by_id
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned);
+    let unique = created_by_unique_name
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned);
+    sqlx::query(
+        "INSERT INTO azure_devops_pr_authors
+             (workspace_id, repository_id, pull_request_id, created_by_id,
+              created_by_unique_name, updated_at)
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+         ON CONFLICT (workspace_id, repository_id, pull_request_id) DO UPDATE SET
+             created_by_id = COALESCE(EXCLUDED.created_by_id, azure_devops_pr_authors.created_by_id),
+             created_by_unique_name = COALESCE(
+                 EXCLUDED.created_by_unique_name,
+                 azure_devops_pr_authors.created_by_unique_name
+             ),
+             updated_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(repository_id)
+    .bind(pull_request_id)
+    .bind(id.as_deref())
+    .bind(unique.as_deref())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn pr_author(
+    conn: &mut PgConnection,
+    workspace: &str,
+    repository_id: &str,
+    pull_request_id: i64,
+) -> Result<Option<(Option<String>, Option<String>)>, sqlx::Error> {
+    if let Some(row) = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT created_by_id, created_by_unique_name
+         FROM azure_devops_pr_authors
+         WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3",
+    )
+    .bind(workspace)
+    .bind(repository_id)
+    .bind(pull_request_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    {
+        return Ok(Some(row));
+    }
+    sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT observed_pr->'pullRequest'->'createdBy'->>'id',
+                observed_pr->'pullRequest'->'createdBy'->>'uniqueName'
+         FROM azure_devops_open_emergency_prs
+         WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3",
+    )
+    .bind(workspace)
+    .bind(repository_id)
+    .bind(pull_request_id)
+    .fetch_optional(conn)
+    .await
+}
+
+// =============================================================================
 // Retrospective approvals for emergency changes
 // =============================================================================
 
-/// Records one immutable retrospective approval with `approved_at` stamped server-side from
-/// PostgreSQL UTC time (`DEFAULT statement_timestamp()`). Returns `Ok(None)` without overwriting
-/// if a retrospective approval already exists for `(workspace, repository_id, pull_request_id)`.
-pub async fn record_retrospective_approval(
+/// Records (or replaces with a later valid approval) one retrospective approval with `approved_at`
+/// stamped server-side from PostgreSQL UTC time (`statement_timestamp()`). Never locks the record
+/// against replacement by a later valid independent approval (325-48).
+pub(crate) async fn record_retrospective_approval(
     conn: &mut PgConnection,
     member: &Member,
     repository_id: &str,
     pull_request_id: i64,
-    approver_ado_id: Option<&str>,
+    approver_ado_id: &str,
+    approver_resolved_id: Option<&str>,
     reason: &str,
-) -> Result<Option<RetrospectiveApproval>, sqlx::Error> {
-    let approved_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+) -> Result<RetrospectiveApproval, sqlx::Error> {
+    let approved_at: DateTime<Utc> = sqlx::query_scalar(
         "INSERT INTO azure_devops_retrospective_approvals
              (workspace_id, repository_id, pull_request_id, approver_member_id,
-              approver_ado_id, reason)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (workspace_id, repository_id, pull_request_id) DO NOTHING
+              approver_ado_id, approver_resolved_id, approved_at, reason)
+         VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp(), $7)
+         ON CONFLICT (workspace_id, repository_id, pull_request_id) DO UPDATE SET
+             approver_member_id = EXCLUDED.approver_member_id,
+             approver_ado_id = EXCLUDED.approver_ado_id,
+             approver_resolved_id = EXCLUDED.approver_resolved_id,
+             approved_at = statement_timestamp(),
+             reason = EXCLUDED.reason
          RETURNING approved_at",
     )
     .bind(&member.workspace_id)
@@ -920,25 +1129,39 @@ pub async fn record_retrospective_approval(
     .bind(pull_request_id)
     .bind(&member.member_id)
     .bind(approver_ado_id)
+    .bind(approver_resolved_id)
     .bind(reason)
-    .fetch_optional(conn)
+    .fetch_one(conn)
     .await?;
 
-    Ok(approved_at.map(|approved_at| RetrospectiveApproval {
+    Ok(RetrospectiveApproval {
         approver_member_id: member.member_id.clone(),
-        approver_ado_id: approver_ado_id.map(str::to_owned),
+        approver_ado_id: Some(approver_ado_id.to_owned()),
+        approver_resolved_id: approver_resolved_id.map(str::to_owned),
         approved_at,
         reason: reason.to_owned(),
-    }))
+    })
 }
 
 pub async fn retrospective_approvals(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<BTreeMap<(String, i64), RetrospectiveApproval>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (String, i64, String, Option<String>, DateTime<Utc>, String)>(
+    #[allow(clippy::type_complexity)]
+    let rows = sqlx::query_as::<
+        _,
+        (
+            String,
+            i64,
+            String,
+            String,
+            Option<String>,
+            DateTime<Utc>,
+            String,
+        ),
+    >(
         "SELECT repository_id, pull_request_id, approver_member_id, approver_ado_id,
-                approved_at, reason
+                approver_resolved_id, approved_at, reason
          FROM azure_devops_retrospective_approvals
          WHERE workspace_id = $1",
     )
@@ -949,12 +1172,21 @@ pub async fn retrospective_approvals(
     Ok(rows
         .into_iter()
         .map(
-            |(repo_id, pr_id, approver_member_id, approver_ado_id, approved_at, reason)| {
+            |(
+                repo_id,
+                pr_id,
+                approver_member_id,
+                approver_ado_id,
+                approver_resolved_id,
+                approved_at,
+                reason,
+            )| {
                 (
                     (repo_id, pr_id),
                     RetrospectiveApproval {
                         approver_member_id,
-                        approver_ado_id,
+                        approver_ado_id: Some(approver_ado_id),
+                        approver_resolved_id,
                         approved_at,
                         reason,
                     },

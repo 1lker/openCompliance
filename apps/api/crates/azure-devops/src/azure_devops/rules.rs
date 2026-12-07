@@ -114,7 +114,7 @@ pub(crate) fn fitting(
 }
 
 /// Maps a [`SourceError`] to its connector contract [`CoverageReason`] and human description.
-pub fn coverage_from_source_error(err: &SourceError) -> (CoverageReason, String) {
+pub(crate) fn coverage_from_source_error(err: &SourceError) -> (CoverageReason, String) {
     match err {
         SourceError::Authentication => (
             CoverageReason::MissingPermission,
@@ -694,7 +694,7 @@ fn active_min_reviewer_policies(policies: &[PolicyConfiguration]) -> Vec<&Policy
 }
 
 impl JudgedMinReviewers {
-    pub fn from_policies(
+    pub(crate) fn from_policies(
         production_branch: Option<String>,
         policies_complete: bool,
         policies: &[PolicyConfiguration],
@@ -807,9 +807,7 @@ pub fn evaluate_min_reviewers(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn min_reviewers_check(
-    workspace: &str,
+pub(crate) fn min_reviewers_check(
     target: Target,
     judged: &JudgedMinReviewers,
     settings: &Settings,
@@ -819,7 +817,6 @@ pub fn min_reviewers_check(
 ) -> CheckResult {
     let (outcome, detail) = evaluate_min_reviewers(judged, settings);
     let judged_value = serde_json::to_value(judged).expect("JudgedMinReviewers serializes");
-    let _ = workspace;
     let observations = vec![Observation {
         key: "min-reviewers-policy".to_owned(),
         label: "Minimum approval count policy".to_owned(),
@@ -873,7 +870,7 @@ pub struct JudgedCreatorVote {
 }
 
 impl JudgedCreatorVote {
-    pub fn from_policies(
+    pub(crate) fn from_policies(
         production_branch: Option<String>,
         policies_complete: bool,
         policies: &[PolicyConfiguration],
@@ -935,7 +932,7 @@ pub fn evaluate_creator_vote(judged: &JudgedCreatorVote) -> (Outcome, String) {
     )
 }
 
-pub fn creator_vote_check(
+pub(crate) fn creator_vote_check(
     target: Target,
     judged: &JudgedCreatorVote,
     coverage: Coverage,
@@ -1031,7 +1028,7 @@ pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
     )
 }
 
-pub fn auditing_check(
+pub(crate) fn auditing_check(
     target: Target,
     judged: &JudgedAuditing,
     coverage: Coverage,
@@ -1114,7 +1111,7 @@ pub struct JudgedCollectionAdmins {
 }
 
 impl JudgedCollectionAdmins {
-    pub fn from_expansion(expansion: &CollectionAdminExpansion) -> Self {
+    pub(crate) fn from_expansion(expansion: &CollectionAdminExpansion) -> Self {
         let members: Vec<JudgedAdminMember> = expansion
             .members
             .iter()
@@ -1267,7 +1264,7 @@ pub fn evaluate_collection_admins(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn collection_admins_check(
+pub(crate) fn collection_admins_check(
     workspace: &str,
     target: Target,
     judged: &JudgedCollectionAdmins,
@@ -1553,7 +1550,7 @@ fn user_label(principal_name: Option<&str>, mail_address: Option<&str>, id: &str
 /// Joins Azure DevOps user entitlements with the workspace's latest HR people roster (if any),
 /// returning compact [`JudgedUsersLinked`] plus per-user observation findings (leavers, ambiguous,
 /// unmapped status).
-pub fn build_judged_users_linked(
+pub(crate) fn build_judged_users_linked(
     entitlements_complete: bool,
     reported_total: Option<usize>,
     users: &[UserEntitlement],
@@ -1771,7 +1768,7 @@ pub fn evaluate_users_linked(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn users_linked_check(
+pub(crate) fn users_linked_check(
     workspace: &str,
     target: Target,
     judged: &JudgedUsersLinked,
@@ -1994,7 +1991,7 @@ pub fn evaluate_project_visibility(
     }
 }
 
-pub fn public_project_check(
+pub(crate) fn public_project_check(
     target: Target,
     judged: &JudgedProjectVisibility,
     settings: &Settings,
@@ -2132,7 +2129,7 @@ pub fn evaluate_repo_coverage(judged: &JudgedRepoCoverage) -> Option<(Outcome, S
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn repos_covered_check(
+pub(crate) fn repos_covered_check(
     workspace: &str,
     target: Target,
     judged: &JudgedRepoCoverage,
@@ -2275,7 +2272,7 @@ pub struct JudgedAdvSecEnablement {
 }
 
 impl JudgedAdvSecEnablement {
-    pub fn from_enablement(e: &AdvSecEnablement) -> Self {
+    pub(crate) fn from_enablement(e: &AdvSecEnablement) -> Self {
         Self {
             read_status: AdvSecReadStatus::Read,
             code_security_enabled: e.code_security_enabled,
@@ -2380,7 +2377,7 @@ pub fn evaluate_advsec_scanning(
     )
 }
 
-pub fn advsec_scanning_check(
+pub(crate) fn advsec_scanning_check(
     target: Target,
     judged: &JudgedAdvSecEnablement,
     settings: &Settings,
@@ -2440,7 +2437,7 @@ pub struct AlertGroupSummary {
 }
 
 impl AlertGroupSummary {
-    pub fn from_alerts(alerts: &[AdvSecAlert]) -> Self {
+    pub(crate) fn from_alerts(alerts: &[AdvSecAlert]) -> Self {
         let mut missing_date_count = 0usize;
         let mut oldest_first_seen: Option<DateTime<Utc>> = None;
         for alert in alerts {
@@ -2607,7 +2604,7 @@ pub fn evaluate_advsec_vulns(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn advsec_vulns_check(
+pub(crate) fn advsec_vulns_check(
     workspace: &str,
     target: Target,
     judged: &JudgedAdvSecVulns,
@@ -2772,7 +2769,7 @@ pub fn evaluate_advsec_secrets(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn advsec_secrets_check(
+pub(crate) fn advsec_secrets_check(
     workspace: &str,
     target: Target,
     judged: &JudgedAdvSecSecrets,
@@ -3124,6 +3121,24 @@ impl Receipt {
             }
 
             let settings = Settings::new(entry.settings.clone());
+            match judged.production_branch.as_deref() {
+                Some(branch) => {
+                    for pr in repo_prs {
+                        if let Err(reason) =
+                            pr_approval::verify_pr_receipt(pr, branch, &settings, self.finished_at)
+                        {
+                            return Err(ReplayError::PrReceiptMismatch(reason));
+                        }
+                    }
+                }
+                None => {
+                    if !repo_prs.is_empty() {
+                        return Err(ReplayError::PrReceiptMismatch(format!(
+                            "repository {repo_id} recorded PR receipts without a production branch"
+                        )));
+                    }
+                }
+            }
             let Some((_, expected_passed, expected_failed, expected_insufficient, _)) =
                 pr_approval::evaluate_repo(judged, &settings, self.finished_at)
             else {
