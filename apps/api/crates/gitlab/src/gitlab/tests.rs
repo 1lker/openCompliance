@@ -146,8 +146,10 @@ fn assert_replays(result: &CheckResult, expected: Outcome) -> portable::Bundle {
 #[test]
 fn config_load_validates_regular_token_file_and_refuses_unsafe_modes() {
     let private_policy = AccessPolicy::new("https://app.northwind.example", false, false).unwrap();
-    let demo_policy = AccessPolicy::new("https://app.northwind.example", true, false).unwrap();
-    let example_policy = AccessPolicy::new("https://app.northwind.example", false, true).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut example_policy =
+        AccessPolicy::new("https://app.northwind.example", false, false).unwrap();
+    example_policy.approval_example = true;
     let secret = || Ok(Some(EncryptionSecret::from_bytes(&[0x33; 32])));
 
     // Unset deployment -> Ok(None).

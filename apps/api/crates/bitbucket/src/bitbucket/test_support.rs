@@ -792,6 +792,14 @@ async fn handle(
         };
         return (StatusCode::FORBIDDEN, axum::Json(body)).into_response();
     }
+    if let Some(page) = guard
+        .pages
+        .get(&key)
+        .filter(|page| page.status == StatusCode::TOO_MANY_REQUESTS)
+        .cloned()
+    {
+        return finish_response(page, &headers);
+    }
     if admin_gated && !guard.workspace_admin {
         return (
             StatusCode::FORBIDDEN,

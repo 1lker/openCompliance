@@ -244,6 +244,32 @@ pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, Conf
     {
         return Err(ConfigError::InvalidBaseUrl);
     }
+    // Inspect raw path segments BEFORE `Url::parse` normalizes away dot-segments (`/./`, `/../`)
+    // or duplicate slashes (`//`), so traversal inputs are always refused explicitly.
+    if let Some((_, after_scheme)) = trimmed.split_once("://")
+        && let Some(path_start) = after_scheme.find('/')
+    {
+        let path_only = after_scheme[path_start..]
+            .split(['?', '#'])
+            .next()
+            .unwrap_or_default();
+        if path_only != "/" {
+            let stripped = path_only.strip_prefix('/').unwrap_or(path_only);
+            let stripped = stripped.strip_suffix('/').unwrap_or(stripped);
+            for segment in stripped.split('/') {
+                let lower = segment.to_ascii_lowercase();
+                if segment.is_empty()
+                    || segment == "."
+                    || segment == ".."
+                    || lower.contains("%2e")
+                    || lower.contains("%2f")
+                    || lower.contains("%5c")
+                {
+                    return Err(ConfigError::InvalidBaseUrl);
+                }
+            }
+        }
+    }
     let parsed = Url::parse(trimmed).map_err(|_| ConfigError::InvalidBaseUrl)?;
     let Some(host) = parsed.host() else {
         return Err(ConfigError::InvalidBaseUrl);

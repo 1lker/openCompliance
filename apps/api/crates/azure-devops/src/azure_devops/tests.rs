@@ -168,7 +168,7 @@ fn assert_portable_replay(result: &CheckResult, expected: Outcome) {
     let bundle = portable::export(WORKSPACE, result).expect("bundle exports");
     let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
     assert!(bytes.len() <= 64 * 1024, "export was {} bytes", bytes.len());
-    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
     let verified = portable::verify_judged(&bytes[..], &digest, RULES, &JUDGES)
         .expect("bundle verifies and replays offline");
     assert_eq!(verified.outcome, expected);
@@ -280,8 +280,9 @@ fn catalog_rules_and_judges_cover_all_11_critical_tests_with_no_write_or_token_a
 #[test]
 fn config_load_validates_credential_sources_secret_files_and_secretless_managed_identity() {
     let private_policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
-    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, false).unwrap();
-    let example_policy = AccessPolicy::new("http://127.0.0.1:3000", false, true).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
+    let mut example_policy = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    example_policy.approval_example = true;
 
     let lookup_from = |pairs: &[(&str, &str)]| {
         let map: HashMap<String, String> = pairs

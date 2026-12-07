@@ -143,18 +143,18 @@ async fn configure_merged_pr_settings(pool: &PgPool, workspace: &str, member_id:
         (
             "bitbucket-merged-pr-approved",
             "emergency_title_marker",
-            json!({"label": "[EMERGENCY]"}),
+            json!({"kind": "label", "label": "[EMERGENCY]"}),
         ),
         (
             "bitbucket-merged-pr-approved",
             "retrospective_window_days",
-            json!({"days": 7}),
+            json!({"kind": "days", "days": 7}),
         ),
     ] {
         sqlx::query(
-            "INSERT INTO test_settings (workspace_id, rule_id, parameter_key, value, updated_by_member_id)
+            "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
              VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (workspace_id, rule_id, parameter_key) DO UPDATE SET value = EXCLUDED.value",
+             ON CONFLICT (workspace_id, rule_id, parameter) DO UPDATE SET value = EXCLUDED.value",
         )
         .bind(workspace)
         .bind(rule_id)
@@ -320,12 +320,13 @@ async fn bitbucket_connect_refuses_body_credentials_bad_slugs_discovery_failures
     // 3. In secure HTTPS mode, loopback `apiBaseUrl` is rejected with 400 (325-4).
     let secure_cfg = Config::fixture_with_secure(&ws_a, token_file.clone(), true);
     let secure_app = secure_router(&pool, secure_cfg);
+    let secure_cookie = op_a.replace("oc_loopback_session=", "__Host-oc_session=");
     let (status, _) = send_raw_origin(
         &secure_app,
         SECURE_ORIGIN,
         Method::POST,
         "/api/connectors/bitbucket/connect",
-        Some(&op_a),
+        Some(&secure_cookie),
         Some(json!({
             "bbWorkspace": TEST_BB_WORKSPACE,
             "apiBaseUrl": fake.origin.as_str()

@@ -427,7 +427,7 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
     ));
     let (res, rec) = eval_single_pr(pr_emerg_no_uuid, &settings, eval_inside_window);
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
-    assert!(rec.reason.contains("approver Bitbucket UUID"));
+    assert!(rec.reason.contains("approverBitbucketUuid"));
 
     // 11. Emergency change with pre-merge retrospective approval -> rejected (325-3).
     let mut pr_emerg_pre_merge = pr_emerg.clone();
@@ -1623,7 +1623,7 @@ fn config_load_enforces_regular_token_file_encryption_secret_and_deployment_mode
     assert!(Config::load_with(&policy, true, &lookup(&valid_entries), no_enc).is_err());
 
     // Public demo, approval example, and missing shared OIDC refused.
-    let demo_policy = AccessPolicy::new("https://compliance.example", true, false).unwrap();
+    let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     assert!(Config::load_with(&demo_policy, true, &lookup(&valid_entries), enc).is_err());
     let mut approval_policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
     approval_policy.approval_example = true;
@@ -1896,8 +1896,15 @@ fn token_seal_ssrf_workspace_slug_and_parameter_invariants() {
         let defaults = Settings::defaults(group.parameters);
         for param in group.parameters {
             assert!(
-                defaults.get(param.key).is_none(),
+                param.default.is_none(),
                 "parameter {} must have no silent default",
+                param.key
+            );
+            assert!(
+                defaults
+                    .get(param.key)
+                    .is_some_and(|setting| matches!(setting.state, crate::test_settings::State::Unset)),
+                "parameter {} default setting must start unset",
                 param.key
             );
         }
