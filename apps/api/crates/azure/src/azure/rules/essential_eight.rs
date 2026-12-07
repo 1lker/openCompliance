@@ -17,9 +17,11 @@ use crate::{
         Parameters,
         collect::{Snapshot, resource_name},
         constants,
+        groups::{GroupMemberKind, GroupResolutionError},
         routes::action_matches,
+        source::SourceError,
     },
-    connector_contract::{Outcome, RuleIdentity, catalog::CatalogRule},
+    connector_contract::{Coverage, Outcome, RuleIdentity, catalog::CatalogRule},
 };
 
 const ASSESSMENTS_READ: &str = "Microsoft.Security/assessments/read";
@@ -237,13 +239,13 @@ pub const CATALOG_DEFENDER_VULNERABILITY_SLA: CatalogRule = CatalogRule {
 pub const CATALOG_BACKUP_VAULT_RBAC_CONTROLS: CatalogRule = CatalogRule {
     rule: BACKUP_VAULT_RBAC_CONTROLS,
     resource_scope: "Direct and inherited Azure RBAC role assignments on Recovery Services and Data Protection backup vaults in each configured subscription.",
-    how_to_fix: "Move backup vaults into a dedicated subscription or remove direct and inherited Owner, Contributor, Backup Contributor, Backup Operator, User Access Administrator and custom backup write/restore roles from principals outside the approved backup administrator list. Set OPEN_COMPLIANCE_AZURE_APPROVED_BACKUP_ADMIN_PRINCIPALS to the approved principal IDs.",
+    how_to_fix: "Move backup vaults into a dedicated subscription or remove direct and inherited Owner, Contributor, Backup Contributor, Backup Operator, User Access Administrator and custom backup write/restore roles from principals outside the approved backup administrator list. Set OPEN_COMPLIANCE_AZURE_APPROVED_BACKUP_ADMIN_PRINCIPALS to the approved principal IDs. When group-assigned backup vault roles report insufficient evidence, connect Microsoft Entra ID for the same workspace and tenant (with GroupMember.ReadBasic.All) so group members can be resolved.",
     versions: &[version(
         BACKUP_VAULT_RBAC_CONTROLS,
-        "Lists Recovery Services and Data Protection backup vaults, reads direct and inherited role assignments at each vault scope ($filter=atScope()) and resolves custom role definitions. Checks that no unapproved principal holds backup access, restore, modify or delete privileges.",
-        "Every principal holding a direct or inherited backup-access, restore, modify or delete role on an in-scope vault is listed in approvedBackupAdminPrincipals, and no unexpanded group holds such a role.",
-        "Any principal outside approvedBackupAdminPrincipals holds direct or inherited backup-access, restore, modify or delete RBAC privileges on a vault.",
-        "The approvedBackupAdminPrincipals parameter is not set, a backup-access or modify role is assigned to a group whose membership ARM cannot expand, a custom role definition could not be resolved, or a subscription/vault read failed.",
+        "Lists Recovery Services and Data Protection backup vaults, reads direct and inherited role assignments at each vault scope ($filter=atScope()) and resolves custom role definitions. When Microsoft Entra ID is connected for the workspace and tenant, group-assigned backup vault roles are resolved to their transitive members through the Entra ID connector and judged against approvedBackupAdminPrincipals. Checks that no unapproved principal holds backup access, restore, modify or delete privileges.",
+        "Every principal holding a direct or inherited backup-access, restore, modify or delete role on an in-scope vault — including every transitive member of an assigned group resolved through Microsoft Entra ID — is listed in approvedBackupAdminPrincipals, and no unexpanded group holds such a role.",
+        "Any principal outside approvedBackupAdminPrincipals (directly or via a group resolved through Microsoft Entra ID) holds direct or inherited backup-access, restore, modify or delete RBAC privileges on a vault.",
+        "The approvedBackupAdminPrincipals parameter is not set, a backup-access or modify role is assigned to a ForeignGroup or to a Group without Microsoft Entra ID connected for the same workspace and tenant (or whose members could not be read from Entra ID, naming why), a custom role definition could not be resolved, or a subscription/vault read failed.",
     )],
 };
 
@@ -1284,7 +1286,7 @@ fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Eval
     eval
 }
 
-enum RoleAccess {
+pub(crate) enum RoleAccess {
     Privileged(String),
     ReadOnly,
     Unknown,
@@ -1366,7 +1368,7 @@ fn action_is_unexcluded(action: &str, not_actions: &[&str]) -> bool {
             .any(|excluded| action_matches(excluded, &lower))
 }
 
-fn classify_role(role_definition_id: &str, definitions: &[Value]) -> RoleAccess {
+pub(crate) fn classify_role(role_definition_id: &str, definitions: &[Value]) -> RoleAccess {
     let norm = normalize(role_definition_id);
     let guid = norm.rsplit('/').next().unwrap_or(norm.as_str());
     for (known_id, name) in constants::BACKUP_PRIVILEGED_ROLE_IDS {
@@ -1529,9 +1531,7 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                     );
                 }
                 RoleAccess::Privileged(role_name) => {
-                    if principal_type.eq_ignore_ascii_case("Group")
-                        || principal_type.eq_ignore_ascii_case("ForeignGroup")
-                    {
+                    if principal_type.eq_ignore_ascii_case("ForeignGroup") {
                         eval.undecided();
                         eval.fact(
                             obs_key,
@@ -1540,6 +1540,174 @@ fn backup_vault_rbac_controls(snapshot: &Snapshot, parameters: &Parameters) -> E
                                 "{vault_name}: {principal_type} {principal_id} holds {role_name}; group membership cannot be expanded via ARM."
                             ),
                         );
+                    } else if principal_type.eq_ignore_ascii_case("Group") {
+                        match snapshot.entra_group_members.get(&principal_id) {
+                            None => {
+                                eval.undecided();
+                                eval.fact(
+                                    obs_key,
+                                    "Group role assignment",
+                                    format!(
+                                        "{vault_name}: Group {principal_id} holds {role_name}; Microsoft Entra ID is not connected for this workspace, so group membership cannot be expanded."
+                                    ),
+                                );
+                            }
+                            Some(group) => {
+                                match &group.error {
+                                    Some(GroupResolutionError::EntraNotConfigured) => {
+                                        eval.undecided();
+                                        eval.fact(
+                                            obs_key,
+                                            "Group role assignment",
+                                            format!(
+                                                "{vault_name}: Group {principal_id} holds {role_name}; Microsoft Entra ID is not connected for this workspace, so group membership cannot be expanded."
+                                            ),
+                                        );
+                                        continue;
+                                    }
+                                    Some(GroupResolutionError::EntraDisconnected) => {
+                                        eval.undecided();
+                                        eval.fact(
+                                            obs_key,
+                                            "Group role assignment",
+                                            format!(
+                                                "{vault_name}: Group {principal_id} holds {role_name}; Microsoft Entra ID is disconnected, so group membership cannot be read."
+                                            ),
+                                        );
+                                        continue;
+                                    }
+                                    Some(GroupResolutionError::DifferentTenant) => {
+                                        eval.undecided();
+                                        eval.fact(
+                                            obs_key,
+                                            "Group role assignment",
+                                            format!(
+                                                "{vault_name}: Group {principal_id} holds {role_name}; the connected Microsoft Entra ID connector belongs to a different tenant, so group membership cannot be read."
+                                            ),
+                                        );
+                                        continue;
+                                    }
+                                    Some(GroupResolutionError::ReadFailed(err)) => {
+                                        eval.coverage = std::mem::replace(
+                                            &mut eval.coverage,
+                                            Coverage::complete(),
+                                        )
+                                        .and(!group.members.is_empty(), err.reason());
+                                        eval.undecided();
+                                        let reason = match *err {
+                                            SourceError::PermissionDenied => {
+                                                "Microsoft Entra ID refused to read group members (missing GroupMember.ReadBasic.All permission)"
+                                                    .to_owned()
+                                            }
+                                            SourceError::NotFound => {
+                                                "the group was not found in Microsoft Entra ID"
+                                                    .to_owned()
+                                            }
+                                            SourceError::CredentialExpired => {
+                                                "the Microsoft Entra ID credential expired or was invalid"
+                                                    .to_owned()
+                                            }
+                                            SourceError::RateLimited => {
+                                                "Microsoft Graph rate-limited the group member read"
+                                                    .to_owned()
+                                            }
+                                            SourceError::PaginationGap => {
+                                                "the Microsoft Entra ID transitive member listing was incomplete"
+                                                    .to_owned()
+                                            }
+                                            other => format!(
+                                                "group members could not be read from Microsoft Entra ID: {}",
+                                                other.describe()
+                                            ),
+                                        };
+                                        eval.fact(
+                                            obs_key.clone(),
+                                            "Group role assignment",
+                                            format!(
+                                                "{vault_name}: Group {principal_id} holds {role_name}; {reason}."
+                                            ),
+                                        );
+                                    }
+                                    None => {}
+                                }
+                                if let Some(approved_set) = &approved {
+                                    if group.members.is_empty() && group.error.is_none() {
+                                        eval.fact(
+                                            obs_key,
+                                            "Approved backup admin",
+                                            format!(
+                                                "{vault_name}: Group {principal_id} holds {role_name} and has no user or service principal members in Microsoft Entra ID."
+                                            ),
+                                        );
+                                    } else {
+                                        for (m_idx, member) in group.members.iter().enumerate() {
+                                            let member_id_norm = normalize(&member.id);
+                                            let key_id = if member_id_norm.is_empty() {
+                                                "unknown"
+                                            } else {
+                                                member_id_norm.as_str()
+                                            };
+                                            let member_key =
+                                                format!("{obs_key}-member-{m_idx}-{key_id}");
+                                            let display_suffix = member
+                                                .display_name
+                                                .as_deref()
+                                                .map(str::trim)
+                                                .filter(|name| !name.is_empty())
+                                                .map(|name| format!(" ({name})"))
+                                                .unwrap_or_default();
+                                            let kind_label = match member.kind {
+                                                GroupMemberKind::User => "User",
+                                                GroupMemberKind::ServicePrincipal => {
+                                                    "ServicePrincipal"
+                                                }
+                                                GroupMemberKind::Other => {
+                                                    eval.undecided();
+                                                    eval.fact(
+                                                        member_key,
+                                                        "Group role assignment",
+                                                        format!(
+                                                            "{vault_name}: Group {principal_id} holds {role_name} and contains an unrecognised directory member {}{display_suffix}.",
+                                                            member.id
+                                                        ),
+                                                    );
+                                                    continue;
+                                                }
+                                            };
+                                            if member_id_norm.is_empty() {
+                                                eval.undecided();
+                                                eval.fact(
+                                                    member_key,
+                                                    "Group role assignment",
+                                                    format!(
+                                                        "{vault_name}: Group {principal_id} holds {role_name} and contains a {kind_label} member without an object ID{display_suffix}."
+                                                    ),
+                                                );
+                                            } else if !approved_set.contains(&member_id_norm) {
+                                                eval.fail();
+                                                eval.fact(
+                                                    member_key,
+                                                    "Unapproved backup access",
+                                                    format!(
+                                                        "{vault_name}: unapproved {kind_label} {}{display_suffix} (via Group {principal_id}) holds {role_name}.",
+                                                        member.id
+                                                    ),
+                                                );
+                                            } else {
+                                                eval.fact(
+                                                    member_key,
+                                                    "Approved backup admin",
+                                                    format!(
+                                                        "{vault_name}: approved {kind_label} {}{display_suffix} (via Group {principal_id}) holds {role_name}.",
+                                                        member.id
+                                                    ),
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     } else if let Some(approved_set) = &approved {
                         if !approved_set.contains(&principal_id) {
                             eval.fail();

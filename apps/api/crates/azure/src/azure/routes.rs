@@ -18,6 +18,7 @@ use super::{
     Config,
     auth::{self, AuthError, CredentialSource},
     collect::{self, Refusal},
+    groups::GroupDirectory,
     rules, schedule,
     source::{Arm, Fetch, SourceError, list_all},
 };
@@ -745,25 +746,56 @@ pub struct RunStarted {
 pub async fn run_now(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
+    entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
-    state.access.require_origin(&headers)?;
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let client = schedule::client()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    run_now_with(
+        &state,
+        config,
+        entra_groups,
+        &headers,
+        |pool, config, claim, groups| {
+            tokio::spawn(async move {
+                schedule::execute_logged(&pool, &config, &client, &claim, groups.as_deref()).await
+            });
+        },
+    )
+    .await
+}
+
+/// Performs the `Run now` authorization, connection and claim checks, then invokes `spawn` to
+/// execute the claimed run. Tests use this to drive the real route flow with a recorded [`Fetch`].
+pub async fn run_now_with<F>(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
+    headers: &HeaderMap,
+    spawn: F,
+) -> Result<(StatusCode, Json<RunStarted>), ApiFailure>
+where
+    F: FnOnce(sqlx::PgPool, Arc<Config>, schedule::Claim, Option<Arc<dyn GroupDirectory>>),
+{
+    state.access.require_origin(headers)?;
+    let (mut tx, member) = access::guard(state, headers).await?;
     let Some(config) = configured_for(config, &member.workspace_id) else {
         return Err(hidden());
     };
     crate::connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Azure)
         .await?;
-    let client = schedule::client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
     let claim = schedule::claim_requested(&mut tx, &config, &member.member_id)
         .await
         .map_err(access::unavailable)?
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "azure_run_in_progress"))?;
     tx.commit().await.map_err(access::unavailable)?;
     let run_id = claim.id.to_string();
-    let pool = state.pool.clone();
-    tokio::spawn(async move { schedule::execute_logged(&pool, &config, &client, &claim).await });
+    spawn(
+        state.pool.clone(),
+        config,
+        claim,
+        entra_groups.map(|Extension(g)| g),
+    );
     Ok((
         StatusCode::ACCEPTED,
         Json(RunStarted {

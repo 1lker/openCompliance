@@ -2,7 +2,7 @@
 //! tests evaluate, each read once and to its last page.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fmt::Write,
 };
 
@@ -11,7 +11,10 @@ use serde_json::Value;
 
 use super::{
     Parameters,
-    source::{Fetch, Listing, RESOURCE_MANAGER, SourceError, list_all, query_resource_graph},
+    groups::{GroupContext, GroupMembers, GroupResolutionError},
+    source::{
+        Fetch, GRAPH, Listing, RESOURCE_MANAGER, SourceError, list_all, query_resource_graph,
+    },
 };
 
 /// API versions of the reads, verified against Microsoft Learn REST API references.
@@ -81,12 +84,20 @@ impl Refusal {
     }
 }
 
-/// The SQL servers of a subscription with each server's firewall rules.
+/// The SQL servers of a subscription with each server's firewall rules, auditing settings,
+/// databases and Transparent Data Encryption states.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SqlServers {
     pub(crate) servers: Listing,
     /// Firewall rules per server, in the order of `servers`.
     pub(crate) firewall_rules: Vec<Listing>,
+    /// Default blob auditing policy per server, in the order of `servers`.
+    pub(crate) auditing_settings: Vec<Result<Value, SourceError>>,
+    /// Databases per server, in the order of `servers`.
+    pub(crate) databases: Vec<Listing>,
+    /// Transparent Data Encryption (`transparentDataEncryption/current`) per database of
+    /// each server, in the order of `databases[server_idx].items`. `None` for `master`.
+    pub(crate) database_tde: Vec<Vec<Option<Result<Value, SourceError>>>>,
 }
 
 /// Virtual machines with each VM's instance view and Data Collection Rule associations.
@@ -162,6 +173,9 @@ pub(crate) struct Snapshot {
     pub(crate) backup_vaults: BackupVaults,
     pub(crate) web_apps: WebApps,
     pub(crate) aks_clusters: Listing,
+    pub(crate) subscription_role_assignments: Listing,
+    pub(crate) graph_users: HashMap<String, Result<Value, SourceError>>,
+    pub(crate) entra_group_members: HashMap<String, GroupMembers>,
 }
 
 impl Snapshot {
@@ -194,6 +208,9 @@ impl Snapshot {
             backup_vaults: BackupVaults::default(),
             web_apps: WebApps::default(),
             aks_clusters: Listing::default(),
+            subscription_role_assignments: Listing::default(),
+            graph_users: HashMap::new(),
+            entra_group_members: HashMap::new(),
         }
     }
 }
@@ -207,6 +224,34 @@ pub fn permissions_url(id: &str) -> String {
         "{}/providers/Microsoft.Authorization/permissions?api-version={PERMISSIONS_API}",
         subscription_url(id)
     )
+}
+
+/// URL for listing direct and inherited Azure RBAC role assignments at subscription scope.
+pub fn subscription_role_assignments_url(id: &str) -> String {
+    format!(
+        "{}/providers/Microsoft.Authorization/roleAssignments?api-version={PERMISSIONS_API}&$filter=atScope()",
+        subscription_url(id)
+    )
+}
+
+/// URL for reading a single Microsoft Entra ID user through Microsoft Graph v1.0.
+pub fn graph_user_url(principal_id: &str) -> String {
+    format!("{GRAPH}/users/{principal_id}?$select=id,userPrincipalName,userType,accountEnabled")
+}
+
+/// URL for reading an Azure SQL server's default blob auditing policy.
+pub fn sql_auditing_url(server_id: &str) -> String {
+    format!("{RESOURCE_MANAGER}{server_id}/auditingSettings/default?api-version={SQL_API}")
+}
+
+/// URL for listing databases on an Azure SQL server.
+pub fn sql_databases_url(server_id: &str) -> String {
+    format!("{RESOURCE_MANAGER}{server_id}/databases?api-version={SQL_API}")
+}
+
+/// URL for reading an Azure SQL database's current Transparent Data Encryption setting.
+pub fn sql_tde_url(database_id: &str) -> String {
+    format!("{RESOURCE_MANAGER}{database_id}/transparentDataEncryption/current?api-version={SQL_API}")
 }
 
 /// URL for listing direct and inherited Azure RBAC role assignments at a vault scope.
@@ -370,6 +415,27 @@ pub(crate) async fn snapshot(
     parameters: &Parameters,
     as_of: DateTime<Utc>,
 ) -> Snapshot {
+    snapshot_with_groups(
+        fetch,
+        id,
+        tenant,
+        parameters,
+        as_of,
+        GroupContext::NotConfigured,
+    )
+    .await
+}
+
+/// Reads every listing the shipped tests evaluate, optionally resolving Entra ID group
+/// memberships for privileged Azure Backup vault assignments through `groups`.
+pub(crate) async fn snapshot_with_groups(
+    fetch: &impl Fetch,
+    id: &str,
+    tenant: &str,
+    parameters: &Parameters,
+    as_of: DateTime<Utc>,
+    groups: GroupContext<'_>,
+) -> Snapshot {
     let (subscription, refusal) = subscription(fetch, id, tenant).await;
     if let Some(refusal) = refusal {
         return Snapshot::refused(subscription, refusal);
@@ -390,6 +456,9 @@ pub(crate) async fn snapshot(
     .await;
     let servers = list_all(fetch, url("Microsoft.Sql/servers", SQL_API)).await;
     let mut firewall_rules = Vec::with_capacity(servers.items.len());
+    let mut auditing_settings = Vec::with_capacity(servers.items.len());
+    let mut databases = Vec::with_capacity(servers.items.len());
+    let mut database_tde = Vec::with_capacity(servers.items.len());
     for server in &servers.items {
         firewall_rules.push(
             list_child(
@@ -399,6 +468,35 @@ pub(crate) async fn snapshot(
             )
             .await,
         );
+        auditing_settings.push(
+            get_child(
+                fetch,
+                server,
+                &format!("/auditingSettings/default?api-version={SQL_API}"),
+            )
+            .await,
+        );
+        let dbs = list_child(fetch, server, &format!("/databases?api-version={SQL_API}")).await;
+        let mut tde_for_server = Vec::with_capacity(dbs.items.len());
+        for db in &dbs.items {
+            if db["name"]
+                .as_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case("master"))
+            {
+                tde_for_server.push(None);
+            } else {
+                tde_for_server.push(Some(
+                    get_child(
+                        fetch,
+                        db,
+                        &format!("/transparentDataEncryption/current?api-version={SQL_API}"),
+                    )
+                    .await,
+                ));
+            }
+        }
+        databases.push(dbs);
+        database_tde.push(tde_for_server);
     }
     let key_vaults = list_all(fetch, url("Microsoft.KeyVault/vaults", KEY_VAULT_API)).await;
     let diagnostic_settings = list_all(
@@ -649,6 +747,132 @@ pub(crate) async fn snapshot(
     )
     .await;
 
+    let subscription_role_assignments =
+        list_all(fetch, subscription_role_assignments_url(id)).await;
+    let user_principal_ids: BTreeSet<String> = subscription_role_assignments
+        .items
+        .iter()
+        .filter(|assignment| {
+            assignment["properties"]["principalType"]
+                .as_str()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("User"))
+        })
+        .filter_map(|assignment| {
+            assignment["properties"]["principalId"]
+                .as_str()
+                .map(|pid| pid.trim().to_ascii_lowercase())
+                .filter(|pid| !pid.is_empty())
+        })
+        .collect();
+    let mut graph_users = HashMap::with_capacity(user_principal_ids.len());
+    for principal_id in user_principal_ids {
+        let fetched = if super::valid_guid(&principal_id) {
+            fetch.get_graph(graph_user_url(&principal_id)).await
+        } else {
+            Err(SourceError::Unavailable)
+        };
+        graph_users.insert(principal_id, fetched);
+    }
+
+    let backup_group_ids: BTreeSet<String> = rsv_roles
+        .iter()
+        .chain(dpv_roles.iter())
+        .flat_map(|listing| listing.items.iter())
+        .filter_map(|assignment| {
+            let props = &assignment["properties"];
+            let is_group = props["principalType"]
+                .as_str()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("Group"));
+            if !is_group {
+                return None;
+            }
+            let role_def_id = props["roleDefinitionId"].as_str().unwrap_or_default();
+            if !matches!(
+                super::rules::essential_eight::classify_role(role_def_id, &role_definitions.items),
+                super::rules::essential_eight::RoleAccess::Privileged(_)
+            ) {
+                return None;
+            }
+            props["principalId"]
+                .as_str()
+                .map(|pid| pid.trim().to_ascii_lowercase())
+                .filter(|pid| !pid.is_empty())
+        })
+        .collect();
+    let mut entra_group_members = HashMap::new();
+    if !backup_group_ids.is_empty() {
+        match groups {
+            GroupContext::NotConfigured => {
+                for group_id in backup_group_ids {
+                    entra_group_members.insert(
+                        group_id,
+                        GroupMembers::failed(GroupResolutionError::EntraNotConfigured),
+                    );
+                }
+            }
+            GroupContext::Disconnected => {
+                for group_id in backup_group_ids {
+                    entra_group_members.insert(
+                        group_id,
+                        GroupMembers::failed(GroupResolutionError::EntraDisconnected),
+                    );
+                }
+            }
+            GroupContext::Connected {
+                directory,
+                workspace,
+            } => match directory.tenant_for(workspace) {
+                None => {
+                    for group_id in backup_group_ids {
+                        entra_group_members.insert(
+                            group_id,
+                            GroupMembers::failed(GroupResolutionError::EntraNotConfigured),
+                        );
+                    }
+                }
+                Some(entra_tenant) if !entra_tenant.eq_ignore_ascii_case(tenant) => {
+                    for group_id in backup_group_ids {
+                        entra_group_members.insert(
+                            group_id,
+                            GroupMembers::failed(GroupResolutionError::DifferentTenant),
+                        );
+                    }
+                }
+                Some(_) => {
+                    let mut valid_ids = Vec::new();
+                    for group_id in backup_group_ids {
+                        if super::valid_guid(&group_id) {
+                            valid_ids.push(group_id);
+                        } else {
+                            entra_group_members.insert(
+                                group_id,
+                                GroupMembers::failed(GroupResolutionError::ReadFailed(
+                                    SourceError::Unavailable,
+                                )),
+                            );
+                        }
+                    }
+                    if !valid_ids.is_empty() {
+                        let mut resolved: HashMap<String, GroupMembers> = directory
+                            .resolve_groups(workspace, &valid_ids)
+                            .await
+                            .into_iter()
+                            .map(|(key, value)| (key.trim().to_ascii_lowercase(), value))
+                            .collect();
+                        for group_id in valid_ids {
+                            let members = resolved.remove(&group_id).unwrap_or_else(|| {
+                                GroupMembers::failed(GroupResolutionError::ReadFailed(
+                                    SourceError::Unavailable,
+                                ))
+                            });
+                            entra_group_members.insert(group_id, members);
+                        }
+                    }
+                }
+            },
+        }
+    }
+
     Snapshot {
         subscription,
         refusal: None,
@@ -659,6 +883,9 @@ pub(crate) async fn snapshot(
         sql: SqlServers {
             servers,
             firewall_rules,
+            auditing_settings,
+            databases,
+            database_tde,
         },
         key_vaults,
         diagnostic_settings,
@@ -701,6 +928,9 @@ pub(crate) async fn snapshot(
             configs: site_configs,
         },
         aks_clusters,
+        subscription_role_assignments,
+        graph_users,
+        entra_group_members,
     }
 }
 

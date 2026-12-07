@@ -5,17 +5,25 @@
 #
 # Run it signed in to the Azure CLI (az login) as someone who may create app registrations
 # in the tenant and assign roles on each subscription (Owner or User Access Administrator).
+# Granting tenant-wide admin consent for Microsoft Graph User.Read.All also needs a
+# Privileged Role Administrator or Global Administrator.
 # It creates an app registration and its service principal, assigns Reader on each
-# subscription, writes a new client secret to a file readable only by you
-# (mode 0600) without printing it, and prints the settings to add to the server. It grants
-# no write permission. Running it again reuses the app registration, only when exactly one
-# app has the name and you own it, and adds a new secret.
+# subscription, adds the read-only Microsoft Graph application permission User.Read.All
+# (and attempts tenant admin consent), writes a new client secret to a file readable only
+# by you (mode 0600) without printing it, and prints the settings to add to the server. It
+# grants no write permission. Running it again reuses the app registration, only when
+# exactly one app has the name and you own it, and adds a new secret.
 set -euo pipefail
 
 name="open-compliance-read-only"
 secret_file="./open-compliance-azure-client-secret"
 subscriptions=()
 roles=("Reader")
+# Microsoft Graph API ID and least-privileged User.Read.All application permission ID.
+# Needed by azure-rbac-no-guest-owners and azure-rbac-no-disabled-accounts to read userType
+# and accountEnabled via GET /v1.0/users/{id} for user principals holding Azure RBAC roles.
+graph_api_id="00000003-0000-0000-c000-000000000000"
+graph_user_read_all_role_id="df021288-bdef-4463-88db-98f22de89214"
 
 usage() {
   sed -n '4,4p' "$0" | sed 's/^#   /usage: /' >&2
@@ -84,6 +92,31 @@ for subscription in "${subscriptions[@]}"; do
     echo "Assigned $role on subscription $subscription."
   done
 done
+
+# Add Microsoft Graph application permission User.Read.All so azure-rbac-no-guest-owners
+# and azure-rbac-no-disabled-accounts can read userType and accountEnabled via
+# GET /v1.0/users/{id} for user principals holding Azure RBAC roles. User.Read.All is the
+# least-privileged Microsoft Graph application permission for those reads (read-only).
+az ad app permission add \
+  --id "$app_id" \
+  --api "$graph_api_id" \
+  --api-permissions "${graph_user_read_all_role_id}=Role" \
+  --output none
+echo "Added Microsoft Graph application permission User.Read.All."
+
+if az ad app permission admin-consent --id "$app_id" --output none; then
+  echo "Granted tenant admin consent for Microsoft Graph User.Read.All."
+else
+  cat >&2 <<WARN
+Warning: could not grant tenant admin consent for Microsoft Graph User.Read.All.
+Granting tenant admin consent requires a Privileged Role Administrator or Global Administrator.
+Have a tenant administrator run:
+  az ad app permission admin-consent --id "$app_id"
+or grant admin consent for User.Read.All in the Microsoft Entra admin center.
+Without consent, azure-rbac-no-guest-owners and azure-rbac-no-disabled-accounts will report
+insufficient evidence naming User.Read.All while all ARM checks continue to run.
+WARN
+fi
 
 # The secret goes to a temporary file beside the target and is moved into place only when the
 # reset succeeds, so a failed reset leaves no empty secret file behind.

@@ -2,8 +2,15 @@
 //! subscription through the connector contract. Rule text, permissions and parameters come
 //! from the audited research of 4 December 2026.
 
+pub mod critical;
 pub mod essential_eight;
 
+pub use critical::{
+    CATALOG_NSG_NO_ALL_PORTS, CATALOG_RBAC_NO_DISABLED_ACCOUNTS, CATALOG_RBAC_NO_GUEST_OWNERS,
+    CATALOG_RBAC_OWNER_COUNT_MAX, CATALOG_SQL_AUDITING_ENABLED, CATALOG_SQL_TDE_ENABLED,
+    GRAPH_USER_READ_ALL, NSG_NO_ALL_PORTS, RBAC_NO_DISABLED_ACCOUNTS, RBAC_NO_GUEST_OWNERS,
+    RBAC_OWNER_COUNT_MAX, SQL_AUDITING_ENABLED, SQL_TDE_ENABLED,
+};
 pub use essential_eight::{
     BACKUP_COVERAGE_AND_JOBS, BACKUP_RESTORE_JOBS, BACKUP_VAULT_IMMUTABILITY_LOCK,
     BACKUP_VAULT_RBAC_CONTROLS, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
@@ -39,8 +46,8 @@ pub(crate) const SUBSCRIPTION_READ: &str = "Microsoft.Resources/subscriptions/re
 pub(super) const PRICINGS_READ: &str = "Microsoft.Security/pricings/read";
 const SECURITY_CONTACTS_READ: &str = "Microsoft.Security/securityContacts/read";
 const STORAGE_READ: &str = "Microsoft.Storage/storageAccounts/read";
-const NSG_READ: &str = "Microsoft.Network/networkSecurityGroups/read";
-const SQL_SERVERS_READ: &str = "Microsoft.Sql/servers/read";
+pub(super) const NSG_READ: &str = "Microsoft.Network/networkSecurityGroups/read";
+pub(super) const SQL_SERVERS_READ: &str = "Microsoft.Sql/servers/read";
 const SQL_FIREWALL_READ: &str = "Microsoft.Sql/servers/firewallRules/read";
 const KEY_VAULT_READ: &str = "Microsoft.KeyVault/vaults/read";
 const DIAGNOSTIC_SETTINGS_READ: &str = "Microsoft.Insights/DiagnosticSettings/Read";
@@ -143,7 +150,7 @@ pub const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
 );
 
 /// Every shipped Azure test, in the order the connection screen lists them.
-pub const RULES: [RuleIdentity; 22] = [
+pub const RULES: [RuleIdentity; 28] = [
     DEFENDER_PLANS,
     SECURITY_CONTACT,
     ALERT_NOTIFICATIONS,
@@ -166,14 +173,34 @@ pub const RULES: [RuleIdentity; 22] = [
     BACKUP_VAULT_IMMUTABILITY_LOCK,
     BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    RBAC_OWNER_COUNT_MAX,
+    RBAC_NO_GUEST_OWNERS,
+    RBAC_NO_DISABLED_ACCOUNTS,
+    NSG_NO_ALL_PORTS,
+    SQL_AUDITING_ENABLED,
+    SQL_TDE_ENABLED,
 ];
 
-/// Every permission a run reads with: the subscription itself and each test's reads.
+/// Every Azure Resource Manager permission a run reads with: the subscription itself and each
+/// test's ARM reads (excluding Microsoft Graph application permissions).
 pub fn permissions() -> Vec<&'static str> {
     let mut all = vec![SUBSCRIPTION_READ];
     for rule in RULES {
         for permission in rule.permissions {
-            if !all.contains(permission) {
+            if permission.contains('/') && !all.contains(permission) {
+                all.push(permission);
+            }
+        }
+    }
+    all
+}
+
+/// Every Microsoft Graph application permission the shipped Azure tests read with.
+pub fn graph_permissions() -> Vec<&'static str> {
+    let mut all: Vec<&'static str> = Vec::new();
+    for rule in RULES {
+        for &permission in rule.permissions {
+            if !permission.contains('/') && !all.contains(&permission) {
                 all.push(permission);
             }
         }
@@ -200,7 +227,7 @@ pub(super) const fn version(
 }
 
 /// The catalog entries of the Azure tests, listed in the shipped test catalog.
-pub const CATALOG: [CatalogRule; 22] = [
+pub const CATALOG: [CatalogRule; 28] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
@@ -344,6 +371,12 @@ pub const CATALOG: [CatalogRule; 22] = [
     CATALOG_BACKUP_VAULT_IMMUTABILITY_LOCK,
     CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    CATALOG_RBAC_OWNER_COUNT_MAX,
+    CATALOG_RBAC_NO_GUEST_OWNERS,
+    CATALOG_RBAC_NO_DISABLED_ACCOUNTS,
+    CATALOG_NSG_NO_ALL_PORTS,
+    CATALOG_SQL_AUDITING_ENABLED,
+    CATALOG_SQL_TDE_ENABLED,
 ];
 
 /// What one rule found in one subscription.
@@ -389,6 +422,18 @@ impl Evaluation {
             "Not read",
             format!("The {what} could not be read: {}.", error.describe()),
         );
+    }
+
+    pub(super) fn partial_gap(
+        &mut self,
+        error: SourceError,
+        has_items: bool,
+        key: String,
+        detail: String,
+    ) {
+        self.coverage = std::mem::replace(&mut self.coverage, Coverage::complete())
+            .and(has_items, error.reason());
+        self.fact(key, "Not read", detail);
     }
 
     pub(super) fn fail(&mut self) {
@@ -678,7 +723,7 @@ fn storage_no_public_blob(snapshot: &Snapshot) -> Evaluation {
     })
 }
 
-fn strings<'a>(single: &'a Value, many: &'a Value) -> Vec<&'a str> {
+pub(super) fn strings<'a>(single: &'a Value, many: &'a Value) -> Vec<&'a str> {
     single
         .as_str()
         .into_iter()
@@ -1003,6 +1048,9 @@ fn evaluate(
         return eval;
     }
     if let Some(eval) = essential_eight::evaluate(rule, snapshot, parameters, as_of) {
+        return eval;
+    }
+    if let Some(eval) = critical::evaluate(rule, snapshot, parameters) {
         return eval;
     }
     match rule.id {

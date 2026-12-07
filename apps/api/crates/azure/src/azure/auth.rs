@@ -31,6 +31,8 @@ pub(crate) const LOGIN_HOST: &str = "https://login.microsoftonline.com";
 /// The one scope every token asks for: Azure Resource Manager with the roles granted to the
 /// identity.
 pub(crate) const ARM_SCOPE: &str = "https://management.azure.com/.default";
+/// Microsoft Graph scope for user directory lookups when the identity holds `User.Read.All`.
+pub(crate) const GRAPH_SCOPE: &str = "https://graph.microsoft.com/.default";
 const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 /// Lifetime of a signed client assertion: the ten minutes MSAL gives the assertions it signs.
 const ASSERTION_LIFETIME_MINUTES: i64 = 10;
@@ -221,16 +223,20 @@ async fn client_credentials(
         .map_err(|_| AuthError::Unavailable)
 }
 
-/// The Azure CLI's token for the tenant, from the signed-in CLI on this host. The CLI gets
-/// no input and as long as one connector request to answer; one that hangs is stopped with
+/// The Azure CLI's token for the tenant and scope, from the signed-in CLI on this host. The CLI
+/// gets no input and as long as one connector request to answer; one that hangs is stopped with
 /// every process it started, since it runs in a process group of its own.
-pub async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError> {
+pub async fn cli_token_for_scope(
+    program: &str,
+    tenant: &str,
+    scope: &str,
+) -> Result<String, AuthError> {
     let mut child = Command::new(program)
         .args([
             "account",
             "get-access-token",
             "--scope",
-            ARM_SCOPE,
+            scope,
             "--tenant",
             tenant,
             "--output",
@@ -265,11 +271,17 @@ pub async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError>
         .map_err(|_| AuthError::Unavailable)
 }
 
-/// A fresh Azure Resource Manager token for the configured identity.
-pub async fn token(
+/// The Azure CLI's token for the tenant, from the signed-in CLI on this host.
+pub async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError> {
+    cli_token_for_scope(program, tenant, ARM_SCOPE).await
+}
+
+/// A fresh bearer token for the configured identity and OAuth 2.0 scope.
+pub async fn token_for_scope(
     client: &reqwest::Client,
     tenant: &str,
     credentials: &Credentials,
+    scope: &str,
 ) -> Result<String, AuthError> {
     match credentials {
         Credentials::ClientSecret { client_id, file } => {
@@ -281,7 +293,7 @@ pub async fn token(
                     ("grant_type", "client_credentials"),
                     ("client_id", client_id),
                     ("client_secret", &secret),
-                    ("scope", ARM_SCOPE),
+                    ("scope", scope),
                 ],
             )
             .await
@@ -298,11 +310,29 @@ pub async fn token(
                     ("client_id", client_id),
                     ("client_assertion_type", ASSERTION_TYPE),
                     ("client_assertion", &assertion),
-                    ("scope", ARM_SCOPE),
+                    ("scope", scope),
                 ],
             )
             .await
         }
-        Credentials::AzureCli => cli_token(AZURE_CLI, tenant).await,
+        Credentials::AzureCli => cli_token_for_scope(AZURE_CLI, tenant, scope).await,
     }
+}
+
+/// A fresh Azure Resource Manager token for the configured identity.
+pub async fn token(
+    client: &reqwest::Client,
+    tenant: &str,
+    credentials: &Credentials,
+) -> Result<String, AuthError> {
+    token_for_scope(client, tenant, credentials, ARM_SCOPE).await
+}
+
+/// A fresh Microsoft Graph token for the configured identity.
+pub async fn graph_token(
+    client: &reqwest::Client,
+    tenant: &str,
+    credentials: &Credentials,
+) -> Result<String, AuthError> {
+    token_for_scope(client, tenant, credentials, GRAPH_SCOPE).await
 }

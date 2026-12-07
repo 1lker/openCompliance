@@ -8,6 +8,7 @@ use super::{
     Config,
     auth::{self, AuthError},
     collect::{self, Refusal, Snapshot, Subscription},
+    groups::{GroupContext, GroupDirectory},
     rules,
     schedule::{self, Claim, Renewal},
     source::{Arm, Fetch, SourceError},
@@ -87,11 +88,28 @@ pub async fn collect(
     config: &Config,
     lease: Option<Lease<'_>>,
 ) -> Result<Vec<CheckResult>, RunError> {
+    collect_with(fetch, config, lease, GroupContext::NotConfigured).await
+}
+
+/// Every check of one run, with optional Microsoft Entra ID group membership resolution.
+pub async fn collect_with(
+    fetch: &impl Fetch,
+    config: &Config,
+    lease: Option<Lease<'_>>,
+    groups: GroupContext<'_>,
+) -> Result<Vec<CheckResult>, RunError> {
     let mut results = Vec::new();
     for id in &config.subscriptions {
         let started_at = Utc::now();
-        let snapshot =
-            collect::snapshot(fetch, id, &config.tenant_id, &config.parameters, started_at).await;
+        let snapshot = collect::snapshot_with_groups(
+            fetch,
+            id,
+            &config.tenant_id,
+            &config.parameters,
+            started_at,
+            groups,
+        )
+        .await;
         results.extend(rules::results(
             &snapshot,
             &config.parameters,
@@ -107,6 +125,34 @@ pub async fn collect(
         }
     }
     Ok(results)
+}
+
+/// Determines whether Microsoft Entra ID group resolution is available for `workspace`,
+/// respecting both configuration and whether Entra ID is disconnected on the Connectors screen.
+pub async fn entra_group_context<'a>(
+    pool: &PgPool,
+    workspace: &'a str,
+    directory: Option<&'a dyn GroupDirectory>,
+) -> Result<GroupContext<'a>, sqlx::Error> {
+    let Some(directory) = directory.filter(|dir| dir.tenant_for(workspace).is_some()) else {
+        return Ok(GroupContext::NotConfigured);
+    };
+    let disconnected = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM connector_inventory
+                        WHERE workspace_id = $1 AND provider = $2 AND disconnected_at IS NOT NULL)",
+    )
+    .bind(workspace)
+    .bind(Provider::Entra.as_str())
+    .fetch_one(pool)
+    .await?;
+    if disconnected {
+        Ok(GroupContext::Disconnected)
+    } else {
+        Ok(GroupContext::Connected {
+            directory,
+            workspace,
+        })
+    }
 }
 
 /// The checks of a run whose token could not be had: every test of every subscription is
@@ -150,16 +196,54 @@ pub async fn execute(
     client: &reqwest::Client,
     claim: &Claim,
 ) -> Result<Summary, RunError> {
+    execute_with_groups(pool, config, client, claim, None).await
+}
+
+/// Runs the tests once with optional Microsoft Entra ID group membership resolution and records
+/// the run, checks and health. A Graph token refusal or outage never aborts the ARM run.
+pub async fn execute_with_groups(
+    pool: &PgPool,
+    config: &Config,
+    client: &reqwest::Client,
+    claim: &Claim,
+    entra_groups: Option<&dyn GroupDirectory>,
+) -> Result<Summary, RunError> {
     let lease = Lease { pool, claim };
     let (results, refused) = match auth::token(client, &config.tenant_id, &config.credentials).await
     {
-        Ok(token) => (
-            collect(&Arm::new(client.clone(), token), config, Some(lease)).await?,
-            false,
-        ),
+        Ok(arm_token) => {
+            let graph_token =
+                auth::graph_token(client, &config.tenant_id, &config.credentials).await;
+            let groups = entra_group_context(pool, &config.workspace, entra_groups).await?;
+            (
+                collect_with(
+                    &Arm::with_graph(client.clone(), arm_token, graph_token),
+                    config,
+                    Some(lease),
+                    groups,
+                )
+                .await?,
+                false,
+            )
+        }
         Err(error) => (unread(config, error), error != AuthError::Unavailable),
     };
     record_run(pool, config, claim, &results, refused).await
+}
+
+/// Runs the tests once against a supplied [`Fetch`] (such as recorded responses in tests) using
+/// real Postgres lease renewal, Entra connector disconnect lookup and result persistence.
+pub async fn execute_with_fetch(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    fetch: &impl Fetch,
+    entra_groups: Option<&dyn GroupDirectory>,
+) -> Result<Summary, RunError> {
+    let lease = Lease { pool, claim };
+    let groups = entra_group_context(pool, &config.workspace, entra_groups).await?;
+    let results = collect_with(fetch, config, Some(lease), groups).await?;
+    record_run(pool, config, claim, &results, false).await
 }
 
 /// Stores the checks of a run, finishes the run and records health, in one transaction that
