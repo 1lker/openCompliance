@@ -5198,6 +5198,8 @@ export interface components {
             accountId: string | null;
             /** @description Whether this workspace has an AWS account connected in the deployment settings. */
             configured: boolean;
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             latestRun: null | components["schemas"]["AwsRun"];
             /** @description The selected Regions; empty means every Region enabled for the account. */
@@ -5251,7 +5253,7 @@ export interface components {
             intervalHours: number;
             /**
              * Format: date-time
-             * @description Null while the schedule is off.
+             * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
         };
@@ -10380,7 +10382,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @enum {string} */
@@ -11491,7 +11493,7 @@ export interface components {
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            /** @description The check's operator parameters from the deployment settings; null where unset. */
+            /** @description The check's operator parameters from the test's settings; null where unset. */
             parameters: components["schemas"]["RipplingParameters"];
             roster: null | components["schemas"]["HrRoster"];
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
@@ -11531,7 +11533,7 @@ export interface components {
         /** @enum {string} */
         RipplingOutcome: "passed" | "failed" | "insufficient_evidence";
         /**
-         * @description The operator parameters of the check, as the deployment settings give them. `None` is a
+         * @description The operator parameters of the check, as the test's settings give them. `None` is a
          *     parameter the operator has not set: the research states no value for either.
          */
         RipplingParameters: {

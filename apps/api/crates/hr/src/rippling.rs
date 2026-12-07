@@ -21,7 +21,7 @@ use utoipa::ToSchema;
 
 use self::{
     client::{Rippling, Token},
-    rules::{Inputs, Parameters, Platform, Receipt, SourceError},
+    rules::{Inputs, Parameters, Receipt, SourceError},
 };
 use crate::{
     access,
@@ -33,14 +33,13 @@ use crate::{
         store,
     },
     connector_inventory, hr_roster,
+    test_settings::{self, Settings},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_RIPPLING_WORKSPACE";
 const TOKEN_FILE: &str = "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE";
-const PLATFORMS: &str = "OPEN_COMPLIANCE_RIPPLING_PLATFORMS";
-const SYNC_WINDOW: &str = "OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC";
 /// Every Rippling setting: the connector is configured when any of them is set.
-const SETTINGS: [&str; 4] = [WORKSPACE, TOKEN_FILE, PLATFORMS, SYNC_WINDOW];
+const SETTINGS: [&str; 2] = [WORKSPACE, TOKEN_FILE];
 /// The Activity event of a run an operator started.
 pub(crate) const COLLECTED: &str = "rippling_collected";
 
@@ -49,7 +48,6 @@ pub(crate) const COLLECTED: &str = "rippling_collected";
 pub struct Config {
     workspace: String,
     token_file: PathBuf,
-    parameters: Parameters,
     rippling: Rippling,
 }
 
@@ -58,7 +56,6 @@ impl fmt::Debug for Config {
         formatter
             .debug_struct("Config")
             .field("workspace", &self.workspace)
-            .field("parameters", &self.parameters)
             .finish_non_exhaustive()
     }
 }
@@ -70,10 +67,6 @@ fn invalid(key: &str, problem: &str) -> io::Error {
 impl Config {
     pub fn workspace(&self) -> &str {
         &self.workspace
-    }
-
-    pub fn parameters(&self) -> &Parameters {
-        &self.parameters
     }
 
     /// Where the API token is read from; the token itself stays in memory only.
@@ -114,70 +107,25 @@ impl Config {
             .filter(|file| !file.is_empty())
             .map(PathBuf::from)
             .ok_or_else(|| invalid(TOKEN_FILE, "must name the API token file on the server"))?;
-        let parameters = Parameters {
-            platforms: read(PLATFORMS).map(|value| platforms(&value)).transpose()?,
-            max_days_since_mdm_sync: read(SYNC_WINDOW)
-                .map(|value| {
-                    value
-                        .trim()
-                        .parse::<u32>()
-                        .ok()
-                        .filter(|days| *days > 0)
-                        .ok_or_else(|| invalid(SYNC_WINDOW, "must be a whole number of days"))
-                })
-                .transpose()?,
-        };
         let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
         let rippling =
             Rippling::new(origin).map_err(|_| io::Error::other("no HTTPS client for Rippling"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             token_file,
-            parameters,
             rippling,
         })))
     }
 
     /// A connector served from `origin`, such as a synthetic Rippling in tests.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture(
-        workspace: &str,
-        origin: Url,
-        token_file: PathBuf,
-        parameters: Parameters,
-    ) -> Arc<Self> {
+    pub fn fixture(workspace: &str, origin: Url, token_file: PathBuf) -> Arc<Self> {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             token_file,
-            parameters,
             rippling: Rippling::new(origin).unwrap(),
         })
     }
-}
-
-/// The platforms a setting lists, separated by commas, each once.
-fn platforms(value: &str) -> io::Result<Vec<Platform>> {
-    let mut platforms = Vec::new();
-    for item in value
-        .split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-    {
-        let platform = Platform::parse(item).ok_or_else(|| {
-            invalid(
-                PLATFORMS,
-                "must list platforms from MACOS, WINDOWS, IOS and IPADOS",
-            )
-        })?;
-        if !platforms.contains(&platform) {
-            platforms.push(platform);
-        }
-    }
-    if platforms.is_empty() {
-        return Err(invalid(PLATFORMS, "must list at least one platform"));
-    }
-    platforms.sort_unstable();
-    Ok(platforms)
 }
 
 /// Who started a run.
@@ -212,6 +160,7 @@ impl Failure {
 /// What one run read, before it is stored.
 pub struct Collected {
     started_at: DateTime<Utc>,
+    pub settings: Settings,
     pub receipt: Receipt,
     pub failure: Option<Failure>,
     pub health: HealthChange,
@@ -242,12 +191,17 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the company for one run with no database: the token, then every listing.
-pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collected {
+/// Reads the company for one run with no database: the token, then every listing, judged with
+/// `settings` as read when the run started.
+pub async fn observe(
+    config: &Config,
+    settings: &Settings,
+    deadline: tokio::time::Instant,
+) -> Collected {
     let started_at = Utc::now();
     let mut inputs = Inputs {
         observed_at: started_at,
-        parameters: config.parameters.clone(),
+        parameters: Parameters::from_settings(settings),
         missing_scopes: Vec::new(),
         workers: Vec::new(),
         workers_error: None,
@@ -310,6 +264,7 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
     let health = run_health(&inputs, failure);
     Collected {
         started_at,
+        settings: settings.clone(),
         receipt: Receipt::new(inputs),
         failure,
         health,
@@ -368,6 +323,7 @@ pub async fn store_run(
         &config.workspace,
         &receipt.inputs,
         &receipt.assessment,
+        &collected.settings,
         collected.started_at,
     );
     let check_id = store::record(connection, &config.workspace, &result).await?;
@@ -443,7 +399,7 @@ pub async fn latest_run_decided(
     .bind(workspace)
     .fetch_optional(connection)
     .await?;
-    Ok(parameters.is_some_and(|Json(parameters)| parameters.missing().is_empty()))
+    Ok(parameters.is_some_and(|Json(parameters)| parameters.decided()))
 }
 
 /// Reads the company by the deadline and records the run if it still holds the newest claim.
@@ -469,8 +425,10 @@ pub async fn run(
         {
             return Err(RunError::Disconnected);
         }
+        let settings =
+            test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
         drop(connection);
-        let collected = observe(config, deadline).await;
+        let collected = observe(config, &settings, deadline).await;
         let mut tx = pool.begin().await?;
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);

@@ -36,13 +36,20 @@ const probeLabels: Record<ProbeId, string> = {
   azure_connection: "Azure connection",
   azure_workspace: "Azure connector workspace",
   aws_account: "AWS account",
+  entra_connection: "Microsoft Entra ID connection",
+  entra_workspace: "Microsoft Entra ID connector workspace",
+  okta_connection: "Okta connection",
+  okta_workspace: "Okta connector workspace",
+  rippling_connection: "Rippling connection",
+  rippling_workspace: "Rippling connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
 };
 
 const connectorIds: readonly ProbeId[] = [
-  "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account", "prowler_workspace",
+  "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account",
+  "entra_connection", "entra_workspace", "okta_connection", "okta_workspace", "rippling_connection", "rippling_workspace", "prowler_workspace",
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
@@ -55,6 +62,12 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   azure_connection: "azure",
   azure_workspace: "azure",
   aws_account: "aws",
+  entra_connection: "entra",
+  entra_workspace: "entra",
+  okta_connection: "okta",
+  okta_workspace: "okta",
+  rippling_connection: "rippling",
+  rippling_workspace: "rippling",
   prowler_workspace: "prowler",
 };
 
