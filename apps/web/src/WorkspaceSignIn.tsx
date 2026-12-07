@@ -49,6 +49,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "trust-center": "Sign in to manage the Trust Center",
   github: "Sign in to view the GitHub connection",
   "processing-activities": "Sign in to view processing activities",
+  "data-subject-requests": "Sign in to view data subject requests",
 };
 
 export default function WorkspaceSignIn({

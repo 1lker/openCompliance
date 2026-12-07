@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, ProcessingActivitiesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -45,6 +45,7 @@ export const views = {
   tests: { label: "Tests", href: workspaceHref("tests") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
+  "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
   "trust-center": { label: "Trust Center", href: workspaceHref("trust-center") },
 } as const;
 
@@ -92,6 +93,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   okta: "What Open Compliance reads from Okta, when it runs and how its tests ran.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
   "processing-activities": "Processing activities under GDPR Article 30, with DPIA screening and review dates.",
+  "data-subject-requests": "Log GDPR rights requests, track statutory deadlines, and export pseudonymised proof.",
   github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
@@ -136,9 +138,10 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connector-coverage",
     "tests",
     "processing-activities",
+    "data-subject-requests",
     "trust-center",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "tests", "data-subject-requests"],
   tester: ["my-work", "findings"],
   participant: ["my-work", "assigned-policies"],
 };
@@ -170,6 +173,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "frameworks",
+      "data-subject-requests",
       "processing-activities",
     ],
   },
@@ -207,6 +211,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   tests: TestsIcon,
   "connector-coverage": ConnectorCoverageIcon,
   "processing-activities": ProcessingActivitiesIcon,
+  "data-subject-requests": DataSubjectRequestsIcon,
   "trust-center": TrustCenterIcon,
 };
 

@@ -344,6 +344,23 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab", "from"),
     ...screenOptions("processing-activities", () => import("./screens/ProcessingActivityRecordScreen")),
   });
+  const dataSubjectRequestsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["data-subject-requests"],
+    validateSearch: searchParams(
+      "q",
+      "queueState",
+      "requestType",
+      "verificationStatus",
+      "outcome",
+      "before",
+      "peek",
+      "request",
+      "tab",
+      "new",
+    ),
+    ...screenOptions("data-subject-requests", () => import("./screens/DataSubjectRequestsScreen")),
+  });
   const trustCenterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["trust-center"],
@@ -405,6 +422,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       connectorCoverageRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
+      dataSubjectRequestsRoute,
       trustCenterRoute,
       publicTrustCenterRoute,
       unknownPathRoute,

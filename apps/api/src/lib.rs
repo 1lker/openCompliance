@@ -336,6 +336,13 @@ mod vendors {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_audit::data_subject_requests`, with the DSR API integration tests that drive
+/// the router.
+mod data_subject_requests {
+    pub(crate) use open_compliance_audit::data_subject_requests::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_views::my_work`, with the work queue tests that use the control register's
 /// test helpers, and the helpers other modules' tests use.
 mod my_work {
@@ -458,7 +465,7 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_TESTS,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -799,6 +806,25 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         processing_activities::routes::select_engagement_export,
         processing_activities::routes::remove_engagement_export,
         processing_activities::routes::download_engagement_export,
+        data_subject_requests::list,
+        data_subject_requests::create,
+        data_subject_requests::detail,
+        data_subject_requests::list_events,
+        data_subject_requests::requester,
+        data_subject_requests::update,
+        data_subject_requests::change_owner,
+        data_subject_requests::update_identity,
+        data_subject_requests::pause_clock,
+        data_subject_requests::resume_clock,
+        data_subject_requests::extend_deadline,
+        data_subject_requests::update_workflow,
+        data_subject_requests::record_response,
+        data_subject_requests::anonymise,
+        data_subject_requests::run_retention,
+        data_subject_requests::update_settings,
+        data_subject_requests::export,
+        data_subject_requests::select_for_engagement,
+        data_subject_requests::remove_from_engagement,
         trust_center::overview,
         trust_center::update_settings,
         trust_center::publish_document,
@@ -3330,6 +3356,116 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
                 processing_activities::routes::download_engagement_export,
+            ),
+        )
+        .route(
+            "/data-subject-requests",
+            route_guard::get(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::list,
+            )
+            .post(Members(PRIVACY), data_subject_requests::create)
+            .layer(DefaultBodyLimit::max(
+                data_subject_requests::CREATE_UPDATE_BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/data-subject-requests/settings",
+            route_guard::put(Members(PRIVACY), data_subject_requests::update_settings)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/retention/run",
+            route_guard::post(Members(PRIVACY), data_subject_requests::run_retention)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/export",
+            route_guard::post(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::export,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}",
+            route_guard::get(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::detail,
+            )
+            .put(Members(PRIVACY), data_subject_requests::update)
+            .layer(DefaultBodyLimit::max(
+                data_subject_requests::CREATE_UPDATE_BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/data-subject-requests/{id}/events",
+            route_guard::get(
+                Members(READ_DATA_SUBJECT_REQUESTS),
+                data_subject_requests::list_events,
+            ),
+        )
+        .route(
+            "/data-subject-requests/{id}/requester",
+            route_guard::get(Members(PRIVACY), data_subject_requests::requester),
+        )
+        .route(
+            "/data-subject-requests/{id}/owner",
+            route_guard::post(Members(PRIVACY), data_subject_requests::change_owner)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/identity",
+            route_guard::post(Members(PRIVACY), data_subject_requests::update_identity)
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+        )
+        .route(
+            "/data-subject-requests/{id}/pause",
+            route_guard::post(Members(PRIVACY), data_subject_requests::pause_clock)
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+        )
+        .route(
+            "/data-subject-requests/{id}/resume",
+            route_guard::post(Members(PRIVACY), data_subject_requests::resume_clock)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/extension",
+            route_guard::post(Members(PRIVACY), data_subject_requests::extend_deadline)
+                .layer(DefaultBodyLimit::max(data_subject_requests::BODY_LIMIT)),
+        )
+        .route(
+            "/data-subject-requests/{id}/workflow",
+            route_guard::post(Members(PRIVACY), data_subject_requests::update_workflow)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::WORKFLOW_BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/data-subject-requests/{id}/response",
+            route_guard::post(Members(PRIVACY), data_subject_requests::record_response)
+                .layer(DefaultBodyLimit::max(
+                    data_subject_requests::RESPONSE_BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/data-subject-requests/{id}/anonymise",
+            route_guard::post(Members(PRIVACY), data_subject_requests::anonymise)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/engagements",
+            route_guard::post(
+                Members(PRIVACY),
+                data_subject_requests::select_for_engagement,
+            )
+            .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/data-subject-requests/{id}/engagements/{engagementId}",
+            route_guard::delete(
+                Members(PRIVACY),
+                data_subject_requests::remove_from_engagement,
             ),
         )
         .route(
