@@ -89,7 +89,7 @@ export default function PolicyControls({ access, policy, canWrite, onAccessChang
   const wideColumns: TableColumn<PolicyControlLink>[] = [
     { key: "control", header: "Control", width: proportional(2, { minWidth: 220 }), renderCell: control },
     { key: "linked", header: "Linked", width: proportional(1, { minWidth: 200 }), renderCell: linked },
-    { key: "actions", header: "Actions", width: pixel(80), renderCell: menu },
+    { key: "actions", header: "Actions", width: pixel(96), renderCell: menu },
   ];
   const narrowColumns: TableColumn<PolicyControlLink>[] = [
     {

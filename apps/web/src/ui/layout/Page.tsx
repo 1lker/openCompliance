@@ -1,6 +1,6 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -19,6 +19,17 @@ export type PageType =
   | "form"
   | "overview"
   | "split";
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "summary",
+  "[contenteditable='true']",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
 
 const CONTENT_WIDTH_BY_TYPE: Record<PageType, number | undefined> = {
   register: undefined,
@@ -93,6 +104,33 @@ export function Page({
   const isNarrow = useIsNarrow();
   const isAutoHeight = isNarrow && contentRole !== "main";
   const isRecord = type === "record";
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || type === "split" || isAutoHeight) {
+      el?.removeAttribute("tabindex");
+      return;
+    }
+    const syncFocusable = () => {
+      const scrollable = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+      const hasFocusable = el.querySelector(FOCUSABLE_SELECTOR) !== null;
+      if (scrollable && !hasFocusable) {
+        if (el.getAttribute("tabindex") !== "0") el.setAttribute("tabindex", "0");
+      } else if (el.hasAttribute("tabindex")) {
+        el.removeAttribute("tabindex");
+      }
+    };
+    syncFocusable();
+    const mutationObserver = typeof MutationObserver !== "undefined" ? new MutationObserver(syncFocusable) : null;
+    mutationObserver?.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "tabindex", "href", "hidden"] });
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncFocusable) : null;
+    resizeObserver?.observe(el);
+    return () => {
+      mutationObserver?.disconnect();
+      resizeObserver?.disconnect();
+    };
+  }, [type, isAutoHeight]);
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
   const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
@@ -129,7 +167,7 @@ export function Page({
   const contentSlot = type === "split" ? (
     children
   ) : (
-    <LayoutContent padding={6} isScrollable={!isAutoHeight} role={contentRole}>
+    <LayoutContent ref={contentRef} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
       <VStack gap={6} aria-busy={isBusy || undefined} className={isAutoHeight ? "oc-page-body-narrow" : undefined}>
         {shell?.banners}
         {notice}

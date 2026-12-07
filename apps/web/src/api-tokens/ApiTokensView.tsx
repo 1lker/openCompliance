@@ -146,7 +146,7 @@ function TokenTable({ tokens, isWide, isFetching, pagination, onRevoke }: {
   const actions: TableColumn<ApiTokenRow> = {
     key: "actions",
     header: "Actions",
-    width: pixel(72),
+    width: pixel(96),
     renderCell: (token) => token.state !== "revoked" && (
       <MoreMenu
         data-api-token-actions={token.id}

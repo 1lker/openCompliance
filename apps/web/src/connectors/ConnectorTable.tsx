@@ -275,7 +275,7 @@ export default function ConnectorTable({ rows, layout, onAction }: {
   const actions: TableColumn<ConnectorRow> = {
     key: "actions",
     header: "Actions",
-    width: pixel(72),
+    width: pixel(96),
     renderCell: (row) => row.kind === "inventory" && (
       <MoreMenu
         label={`Actions for ${providerDisplay[row.provider].label}`}

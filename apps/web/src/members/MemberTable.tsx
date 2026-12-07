@@ -119,7 +119,7 @@ export default function MemberTable({ members, method, selfId, isFetching = fals
   const actions: TableColumn<MemberRow> = {
     key: "actions",
     header: "Actions",
-    width: pixel(72),
+    width: pixel(96),
     renderCell: (member) => member.role && !member.exampleRoster && (
       <MoreMenu
         data-member-actions={member.memberId}

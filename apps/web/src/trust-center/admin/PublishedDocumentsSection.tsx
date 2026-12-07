@@ -162,7 +162,7 @@ export default function PublishedDocumentsSection({
   const actionsColumn: TableColumn<TrustCenterDocument> = {
     key: "actions",
     header: "Actions",
-    width: pixel(72),
+    width: pixel(96),
     renderCell: (item) => (
       <MoreMenu
         data-trust-center-doc-actions={item.id}

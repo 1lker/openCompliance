@@ -55,7 +55,7 @@ const COLUMN_WIDTHS = {
   status: proportional(1.5, { minWidth: 0 }),
   readiness: proportional(1.3, { minWidth: 0 }),
   coverage: proportional(1.9, { minWidth: 0 }),
-  actions: pixel(108),
+  actions: pixel(128),
 } as const;
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {

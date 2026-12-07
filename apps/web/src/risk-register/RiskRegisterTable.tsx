@@ -78,7 +78,7 @@ export default function RiskRegisterTable({ risks, currentId, pagination }: {
     {
       key: "treatment",
       header: "Treatment",
-      width: pixel(88),
+      width: pixel(112),
       renderCell: (risk) => {
         const treatment = riskTreatmentLabel(risk);
         return <Text color={treatment ? "primary" : "secondary"}>{treatment ?? "None"}</Text>;
