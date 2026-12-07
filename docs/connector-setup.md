@@ -1204,3 +1204,85 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 4. Run the connector on demand. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
 5. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
 6. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
+
+## Azure DevOps Services setup
+
+The Azure DevOps Services connector reads one cloud organisation (`https://dev.azure.com/{organisation}`) over HTTPS and records eleven checks covering pull-request change approval, branch policies, organisation auditing, Project Collection Administrators, active user entitlements, project visibility, in-scope repository coverage, and GitHub Advanced Security for Azure DevOps. It sends only read-only API calls and writes nothing to Azure DevOps. Credentials are sealed at rest with `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` (the connector refuses to store credentials without it).
+
+### Authentication (no Azure DevOps OAuth)
+
+Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations in April 2025 and scheduled full deprecation in 2026) and is **not supported**. Open Compliance accepts four read-only credential modes when an operator connects the workspace via `POST /api/connectors/azure-devops/connect`:
+
+1. **Microsoft Entra managed identity (preferred on Azure hosts):** obtains tokens from Azure IMDS for resource `499b84ac-1321-427f-aa17-267ca6975798` with no stored secret.
+2. **Microsoft Entra service principal (preferred off Azure):** signs in to Microsoft Entra ID for scope `https://app.vssps.visualstudio.com/.default` using an RSA certificate `PS256` client assertion (preferred) or a client secret. Add the service principal to the Azure DevOps organisation with at least the **Basic** access level (**Stakeholder** does not include Azure Repos).
+3. **Delegated Microsoft Entra bearer token:** read-only bearer token scoped to the organisation.
+4. **Read-only Personal Access Token (PAT):** least-privilege custom-defined PAT restricted to the read scopes below.
+
+Never grant `vso.tokenadministration`, write scopes, `Project Collection Administrators` membership, `Manage audit streams`, or `Advanced Security: Manage settings`.
+
+### Azure DevOps permissions and scopes
+
+| Permission or scope | Access | Used by |
+| --- | --- | --- |
+| `vso.code` | Read-only | Repositories, completed pull requests and labels, branch policy configurations, and policy types (`ado-merged-pr-approved`, `ado-min-reviewers-policy`, `ado-creator-vote-not-counted`, `ado-in-scope-repositories-covered`) |
+| `vso.project`, `vso.profile` | Read-only | Well-formed organisation projects and project visibility (`ado-public-projects-approved`, `ado-in-scope-repositories-covered`) |
+| `vso.graph` | Read-only | Groups, nested Project Collection Administrators membership expansion, and user descriptors (`ado-collection-admins-approved`, `ado-users-linked-to-current-people`) |
+| `vso.memberentitlementmanagement` | Read-only | User entitlements, access levels, and account identifiers for HR roster linking (`ado-users-linked-to-current-people`) |
+| `vso.auditlog` and Azure DevOps permission **View audit log** | Read-only | Organisation audit log query (`ado-auditing-on`). Does not request `Manage audit streams` or `Project Collection Administrators` |
+| `vso.advsec` (marked high privilege by Microsoft) and Azure DevOps permission **Advanced Security: view alerts** | Read-only | GitHub Advanced Security enablement settings and active dependency, code, and secret alerts (`ado-advsec-scanning-enabled`, `ado-advsec-critical-high-within-sla`, `ado-advsec-secret-alerts-resolved`). Does not request `Advanced Security: Manage settings` |
+
+### Documented caveats and rate limits
+
+- **Service-principal access to auditing and collection admins:** Microsoft's documentation does not state whether a service principal can hold **View audit log** or list Project Collection Administrators. When Azure DevOps refuses those endpoints, `ado-auditing-on` and `ado-collection-admins-approved` record `insufficient_evidence` naming the missing permission rather than failing.
+- **Organisation auditing limits:** Auditing requires a Microsoft Entra ID-backed organisation, is off by default, is in public preview, and retains events for 90 days. An empty audit log cannot be distinguished from disabled auditing by the API alone, so an empty query records `insufficient_evidence` unless an operator confirms auditing is off.
+- **Nested Microsoft Entra groups:** Azure DevOps Graph does not expand nested Microsoft Entra (`aad`) groups inside Project Collection Administrators; encountering an unexpanded `aad` group records `insufficient_evidence` naming the group.
+- **GitHub Advanced Security licensing and null flags:** GitHub Advanced Security for Azure DevOps is a paid add-on billed per active committer (90-day push window) to the linked Azure subscription. Unlicensed/disabled repositories and `null` enablement flags ("Null is never explicitly set") record `insufficient_evidence`, never `failed`.
+- **Completed pull-request votes:** Azure DevOps completed PR votes do not carry vote timestamps and no documented policy key proves vote reset on push; `ado-merged-pr-approved` judges reviewer votes as of collection time and ignores group container votes (`isContainer: true`).
+- **Rate limits and pagination:** Azure DevOps enforces 200 TSTUs per sliding 5-minute window. Open Compliance follows `x-ms-continuationtoken` pagination and retries HTTP 429 up to 30 seconds honouring `Retry-After`; longer backoffs stop cleanly and record `insufficient_evidence`.
+- **Operator parameters:** All organisation-specific parameters (`emergency_label`, `retrospective_approval_days`, `minimum_approver_count`, `approved_collection_admins`, `approved_service_identities`, `approved_public_projects`, `required_products`, `critical_days`, `high_days`, `secret_resolution_days`) start unset with no invented defaults.
+
+## Bitbucket Cloud setup
+
+The Bitbucket Cloud connector reads one workspace (`https://api.bitbucket.org/2.0`) over HTTPS and records nine checks: six automated checks (merged PR approvals, workspace member 2SV, workspace administrators, accounts linked to current people, repository visibility, and in-scope repository coverage) plus three manual-evidence checks for admin-only settings (production branch restrictions, merge approval checks, and workspace 2SV enforcement). Credentials are sealed at rest with `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`.
+
+### Authentication (scoped API token only)
+
+Atlassian ended app password creation on 9 September 2025 and app passwords stop working after 28 July 2026. Open Compliance **does not support app passwords**. Create a dedicated Bitbucket Cloud service account, issue a **scoped API token** with only the read-only scopes below, and connect the workspace via `POST /api/connectors/bitbucket/connect` (providing the token and optional Atlassian account email for HTTP Basic authentication).
+
+### Bitbucket Cloud permissions and scopes
+
+Never grant `admin:repository:bitbucket` or any write scope.
+
+| Scope (legacy name) | Access | Used by |
+| --- | --- | --- |
+| `read:pullrequest:bitbucket` (`pullrequest`) | Read-only | Merged pull requests, participants, and activity logs (`bitbucket-merged-pr-approved`) |
+| `read:repository:bitbucket` (`repository`) | Read-only | Workspace repositories, visibility (`is_private`), branching models, and effective repository permissions (`/permissions/repositories` for member `has_2fa_enabled`) (`bitbucket-repository-visibility-approved`, `bitbucket-in-scope-repositories-covered`, `bitbucket-members-2fa`) |
+| `read:workspace:bitbucket` (`account`) | Read-only | Workspace verification, workspace members (with `fields=+values.user.email`), and workspace permissions (`/permissions`) (`bitbucket-workspace-admins-approved`, `bitbucket-accounts-linked-to-current-people`, `bitbucket-members-2fa`) |
+
+### Workspace administrator role, manual evidence, and limits
+
+- **Workspace administrator role for 2SV and permissions checks:** Bitbucket Cloud returns HTTP 403 on `GET /2.0/workspaces/{workspace}/permissions/repositories` (and gates `fields=+values.user.email` and `/permissions`) unless the dedicated service account is a **workspace administrator**. Without that role, `bitbucket-members-2fa` and `bitbucket-workspace-admins-approved` record `insufficient_evidence` explaining that workspace administrator access is required; PR approval, repository visibility, and coverage checks continue normally.
+- **Manual evidence for three admin-only settings:** Branch restrictions require `admin:repository:bitbucket` (excluded), and workspace 2SV enforcement has no public Bitbucket Cloud API endpoint (enforced merge checks and required 2SV also require Bitbucket Premium). Upload a PNG or JPEG settings screenshot (or PDF, plain text, or CSV export) to Open Compliance Evidence documents and record it for `bitbucket-production-branch-restricted`, `bitbucket-approvals-required-to-merge`, or `bitbucket-workspace-2fa-required` via `POST /api/connectors/bitbucket/manual-evidence`.
+- **Emergency PR markers:** Bitbucket Cloud pull requests do not support labels (`BCLOUD-11976`). Configure `emergency_title_marker` on `bitbucket-merged-pr-approved` so emergency PRs are identified by title (recorded verbatim in the run receipt).
+- **Rate limits:** Authenticated requests share a one-hour rolling window per user (`X-RateLimit-Limit`, `X-RateLimit-Resource`, `X-RateLimit-NearLimit`, `Retry-After`). HTTP 429 retries up to 30 seconds honouring `Retry-After`; longer backoffs record `insufficient_evidence`.
+- **Operator parameters:** All organisation-specific parameters (`emergency_title_marker`, `retrospective_approval_window_days`, `manual_evidence_period_days`, `approved_workspace_admins`, `approved_service_accounts`, `approved_public_repositories`) start unset with no invented defaults.
+
+## GitLab setup
+
+The GitLab connector reads GitLab.com, GitLab Self-Managed, and GitLab Dedicated instances over HTTPS and records four change-approval checks: **Merged merge requests approved**, **Approval rule on production branch**, **Authors and committers cannot approve**, and **Approvals reset on new commits**. It sends only read-only API calls and seals tokens at rest with `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`.
+
+### Authentication and scopes
+
+Create a **project access token** or **group access token** scoped to the in-scope projects with **only** the `read_api` scope ([GitLab access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/)). Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/self` and refuses tokens carrying write scopes (`api`, `write_repository`).
+
+| Scope | Access | Used by |
+| --- | --- | --- |
+| `read_api` | Read-only | Token scope/expiry self-check, projects and default branches, merged merge requests, approvals, head commits, project approval rules, and project approval settings |
+
+### GitLab.com plan tiers, self-managed TLS, and limits
+
+- **GitLab.com paid-tier note:** Project access tokens and group access tokens on GitLab.com require **Premium or Ultimate** ([project access tokens](https://docs.gitlab.com/user/project/settings/project_access_tokens/), [group access tokens](https://docs.gitlab.com/user/group/settings/group_access_tokens/)). On GitLab.com Free, create a dedicated read-only personal access token with `read_api` only. Project approval rules (`GET /projects/:id/approval_rules`) and project approval settings (`GET /projects/:id/approvals`) are also **Premium or Ultimate** features ([merge request approvals API](https://docs.gitlab.com/api/merge_request_approvals/)). On GitLab.com Free, `gitlab-merged-mr-approved` still collects merged MRs, approvals, and commits, while the three approval-rule and settings checks record `insufficient_evidence` (`out_of_licence`: `"approval rules not available on this plan"`).
+- **Self-Managed base URL and private CA TLS:** Supply `baseUrl` as an `https://` origin when connecting via `POST /api/connectors/gitlab/connect` (plain HTTP is rejected and TLS certificate verification is always enabled). If your self-managed instance uses an internal or private certificate authority, supply the PEM-encoded CA certificate bundle in `caCertPem`; Open Compliance validates the PEM and adds it to the TLS root store without disabling certificate verification.
+- **Token expiry warning:** Each run checks `expires_at` from `GET /api/v4/personal_access_tokens/self` ([personal access tokens API](https://docs.gitlab.com/api/personal_access_tokens/#get-details-on-a-personal-access-token)) and records a connector health warning when the token expires within the operator-configured `tokenExpiryWarningDays`, without changing check outcomes.
+- **Published API limits:** Open Compliance uses offset pagination up to `per_page=100` following `x-next-page` / `Link` `rel="next"` ([GitLab REST API pagination](https://docs.gitlab.com/api/rest/)). GitLab.com Free enforces 5,000 requests per hour and 100 requests per minute per authenticated user ([GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/)); Self-Managed limits are set by the instance administrator. HTTP 429 retries up to 30 seconds honouring `Retry-After`.
+- **Operator parameters:** `emergency_label`, `retrospective_approval_days`, `required_approvals`, and `token_expiry_warning_days` start unset with no invented defaults.
