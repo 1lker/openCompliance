@@ -619,7 +619,7 @@ test("opening a document title marks the row selected, opens the peek with facts
 
   await page.goto("/evidence?section=documents");
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Evidence" }) });
-  await expect(header.locator(".oc-page-header-description-area")).toContainText(/\S/);
+  await expect(header.getByText("Documents your team stored or referenced as evidence.", { exact: true })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Documents" });
   const firstRow = table.getByRole("row").filter({ hasText: "Access review" });

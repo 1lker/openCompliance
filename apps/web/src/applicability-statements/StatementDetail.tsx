@@ -2,52 +2,34 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { PageHeader } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
+import { Facts, Page, Region } from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
 import { statementListHref } from "./route";
 import StatementControlList from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement } from "./transport";
 
-function RecordSkeleton() {
-  return (
-    <VStack gap={4} aria-busy="true" aria-label="Loading applicability statement">
-      <Skeleton width="45%" height="var(--spacing-8)" />
-      <Skeleton width="100%" height="var(--spacing-12)" />
-      <VStack gap={2}>
-        <Skeleton width="100%" height="var(--spacing-10)" />
-        <Skeleton width="100%" height="var(--spacing-10)" />
-        <Skeleton width="100%" height="var(--spacing-10)" />
-      </VStack>
-    </VStack>
-  );
-}
-
 /**
  * Dedicated applicability statement record page (IAN-290, DESIGN.md pattern 1):
- * breadcrumbs, `PageHeader` with `Export statement` as primary, one framed horizontal
- * `MetadataList` facts strip, and a compact controls `Table` with `Pagination`.
+ * breadcrumbs, `PageHeader` with `Export statement` as primary, frameless multi-column
+ * `Facts` strip, and a controls `RegisterTable` with `Pagination`.
  */
 export default function StatementDetail({
-  access, statementId, initialStatement, narrow, onAccessChange,
+  access, statementId, initialStatement, onAccessChange,
 }: {
   access: WorkspaceAccess;
   statementId: string | null;
   initialStatement?: Statement;
-  narrow: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
@@ -77,47 +59,43 @@ export default function StatementDetail({
 
   if (detail.unavailable) {
     return (
-      <VStack gap={4}>
-        {crumbs("Statement")}
+      <Page type="record" breadcrumbs={crumbs("Statement")}>
         <EmptyState
           title="Applicability statements unavailable"
           headingLevel={2}
           actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
-      </VStack>
+      </Page>
     );
   }
 
   if (detail.notFound) {
     return (
-      <VStack gap={4}>
-        {crumbs("Statement")}
+      <Page type="record" breadcrumbs={crumbs("Statement")}>
         <EmptyState
           title="Statement not found"
           headingLevel={2}
           description="It may not exist in this workspace. Choose a statement from Statement of Applicability."
           actions={<Button label="Back to statements" variant="secondary" href={statementListHref()} />}
         />
-      </VStack>
+      </Page>
     );
   }
 
   if (!loaded || !statement) {
-    return (
-      <VStack gap={4}>
-        {crumbs("Statement")}
-        {detail.failure ? (
+    if (detail.failure) {
+      return (
+        <Page type="record" breadcrumbs={crumbs("Statement")}>
           <Banner
             status="error"
             role="alert"
             title="Could not load this statement."
             endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
           />
-        ) : (
-          <RecordSkeleton />
-        )}
-      </VStack>
-    );
+        </Page>
+      );
+    }
+    return <PageSkeleton kind="record" label="Loading applicability statement" />;
   }
 
   const pageCount = loaded.items.length;
@@ -127,40 +105,38 @@ export default function StatementDetail({
     ? `Showing ${start}–${end} of ${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`
     : `${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`;
 
+  const facts = (
+    <Facts placement="page">
+      <MetadataListItem label="Recorded by">
+        {statement.createdBy
+          ? <Person person={statement.createdBy} />
+          : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>}
+      </MetadataListItem>
+      <MetadataListItem label="Recorded">
+        <DateText value={statement.createdAt} withTime />
+      </MetadataListItem>
+      <MetadataListItem label="Controls">
+        <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
+      </MetadataListItem>
+    </Facts>
+  );
+
   return (
-    <VStack gap={5}>
-      {crumbs(statement.title)}
-      <PageHeader
-        title={statement.title}
-        headingRef={heading}
-        primaryAction={(
-          <StatementExportAction
-            access={access}
-            statement={statement}
-            entries={detail.knownEntries}
-            onAccessError={detail.rejectScope}
-          />
-        )}
-      />
-      <Panel>
-        <MetadataList
-          orientation={narrow ? "vertical" : "horizontal"}
-          columns={narrow ? undefined : "multi"}
-          label={narrow ? { position: "top" } : undefined}
-        >
-          <MetadataListItem label="Recorded by">
-            {statement.createdBy
-              ? <Person person={statement.createdBy} />
-              : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Recorded">
-            <Text className="oc-whole-times"><DateText value={statement.createdAt} withTime /></Text>
-          </MetadataListItem>
-          <MetadataListItem label="Controls">
-            <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
-          </MetadataListItem>
-        </MetadataList>
-      </Panel>
+    <Page
+      type="record"
+      breadcrumbs={crumbs(statement.title)}
+      title={statement.title}
+      headingRef={heading}
+      primaryAction={(
+        <StatementExportAction
+          access={access}
+          statement={statement}
+          entries={detail.knownEntries}
+          onAccessError={detail.rejectScope}
+        />
+      )}
+      facts={facts}
+    >
       <Region title="Controls" meta={controlsMeta}>
         {detail.failure && (
           <Banner
@@ -171,18 +147,22 @@ export default function StatementDetail({
             endContent={<Button label="Retry" variant="secondary" onClick={detail.retry} />}
           />
         )}
-        <StatementControlList entries={loaded.items} total={statement.entryCount} showCount={false} narrow={narrow} />
-        {(detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null) && (
-          <Pagination
-            variant="none"
-            label="Statement control pages"
-            page={detail.page}
-            hasMore={detail.hasMore}
-            isDisabled={!detail.settled}
-            onChange={detail.goTo}
-          />
-        )}
+        <StatementControlList
+          entries={loaded.items}
+          total={statement.entryCount}
+          showCount={false}
+          pagination={(detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null) ? (
+            <Pagination
+              variant="none"
+              label="Statement control pages"
+              page={detail.page}
+              hasMore={detail.hasMore}
+              isDisabled={!detail.settled}
+              onChange={detail.goTo}
+            />
+          ) : undefined}
+        />
       </Region>
-    </VStack>
+    </Page>
   );
 }

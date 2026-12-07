@@ -6,7 +6,7 @@ use axum::{
         Query, State,
         rejection::{FormRejection, QueryRejection},
     },
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Redirect, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -15,10 +15,10 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, ended as access_ended},
-    api_error,
     config::setting,
+    errors,
     oidc_provider::{self, Config, Provider},
     oidc_store,
 };
@@ -245,8 +245,8 @@ pub async fn configure(
     )))
 }
 
-fn failed() -> ApiFailure {
-    api_error(StatusCode::UNAUTHORIZED, "identity_sign_in_failed")
+fn failed() -> AppError {
+    errors::unauthorized(ErrorCode::IdentitySignInFailed)
 }
 
 fn flow_cookie_name(policy: &access::AccessPolicy) -> &'static str {
@@ -261,14 +261,14 @@ fn flow_cookie(
     policy: &access::AccessPolicy,
     value: &str,
     max_age: u32,
-) -> Result<HeaderValue, ApiFailure> {
+) -> Result<HeaderValue, AppError> {
     let secure = if policy.secure() { "; Secure" } else { "" };
     let cookie = format!(
         "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}",
         flow_cookie_name(policy),
     );
     let mut header = HeaderValue::from_str(&cookie)
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     header.set_sensitive(true);
     Ok(header)
 }
@@ -299,17 +299,13 @@ pub async fn start(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Form<StartLogin>, FormRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
-    let provider = state
-        .oidc
-        .as_ref()
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
     state.access.require_origin(&headers)?;
-    let Form(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Form(payload) = payload.map_err(|_| errors::invalid())?;
     if !crate::valid_id(&payload.workspace_id) {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_request"));
+        return Err(errors::invalid());
     }
 
     let mut attempt = provider.begin();
@@ -319,8 +315,8 @@ pub async fn start(
         .and_then(oidc_provider::safe_return_to);
     attempt.pending.set_return_to(return_to);
     let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
-    let browser_secret = access::random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    let browser_secret =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let browser_digest = access::digest_token(&browser_secret).expect("Generated token is valid");
     let previous = state.access.session_digest(&headers);
     let cookie = flow_cookie(&state.access, &browser_secret, 5 * 60)?;
@@ -334,7 +330,7 @@ pub async fn start(
         previous.as_ref().map(|digest| digest.as_slice()),
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut response = Redirect::to(attempt.authorization_url.as_str()).into_response();
     response.headers_mut().append(header::SET_COOKIE, cookie);
     Ok(response)
@@ -353,12 +349,9 @@ pub async fn callback(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Query<Callback>, QueryRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
-    let provider = state
-        .oidc
-        .as_ref()
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
     let Query(payload) = payload.map_err(|_| failed())?;
     if payload.state.len() > 256 || payload.code.is_empty() || payload.code.len() > 4096 {
         return Err(failed());
@@ -374,17 +367,21 @@ pub async fn callback(
         policy.generation,
     )
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(failed)?;
     let return_to = attempt.pending.0.return_to().map(str::to_owned);
     let identity = provider
         .complete(payload.code, &payload.state, attempt.pending.0)
         .await
         .map_err(|_| failed())?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     if !oidc_store::require_current_policy(&mut tx, policy.generation)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         return Err(failed());
     }
@@ -395,11 +392,11 @@ pub async fn callback(
         &identity.subject,
     )
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(failed)?;
     if access_ended::has_ended(&mut tx, &member.workspace_id, &member.member_id)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         let mut response = Redirect::to(ACCESS_ENDED_REDIRECT).into_response();
         response
@@ -407,8 +404,8 @@ pub async fn callback(
             .append(header::SET_COOKIE, flow_cookie(&state.access, "", 0)?);
         return Ok(response);
     }
-    let token = access::random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    let token =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let digest = access::digest_token(&token).expect("Generated token is valid");
     sqlx::query(
         "INSERT INTO sessions (digest, workspace_id, member_id, authentication_method, identity_issuer, identity_subject, identity_acr, oidc_generation)
@@ -423,7 +420,7 @@ pub async fn callback(
     .bind(policy.generation)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let previous = attempt
         .previous_session_digest
         .map(|digest| <[u8; 32]>::try_from(digest).map_err(|_| failed()))
@@ -431,7 +428,7 @@ pub async fn callback(
     if let Some(previous) = previous {
         access::end_session(&mut tx, &previous)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     if let Some(current) = state
         .access
@@ -440,7 +437,7 @@ pub async fn callback(
     {
         access::end_session(&mut tx, &current)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     access::event(
         &mut tx,
@@ -450,8 +447,8 @@ pub async fn callback(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let target = landing(&member, return_to.as_deref());
     let mut response = Redirect::to(&target).into_response();

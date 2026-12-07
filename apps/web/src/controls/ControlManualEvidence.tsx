@@ -2,18 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { Actions, DividerRows, InlineFacts, InlineRow, Region, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
@@ -79,14 +75,7 @@ export default function ControlManualEvidence({
         />
       )}
       {vm.listBusy && !vm.page && (
-        <Panel layout="rows" aria-busy>
-          {[0, 1].map((row) => (
-            <VStack key={row} gap={1.5}>
-              <Skeleton height="var(--spacing-5)" width="50%" />
-              <Skeleton height="var(--spacing-4)" width="70%" />
-            </VStack>
-          ))}
-        </Panel>
+        <RegionSkeleton label="Loading manual evidence" rows={2} />
       )}
       {vm.listError && (
         <Banner
@@ -97,38 +86,38 @@ export default function ControlManualEvidence({
         />
       )}
       {vm.page?.evidence.length ? (
-        <Panel as="ul" layout="rows" aria-label="Manual evidence records">
+        <DividerRows aria-label="Manual evidence records">
           {vm.page.evidence.map((item) => (
-            <li key={item.id}>
-              <VStack gap={1.5}>
-                <HStack gap={2} wrap="wrap" vAlign="center">
-                  <Text weight="semibold">{item.title}</Text>
-                  <EvidenceFile file={item.document} canDownload />
-                </HStack>
-                <HStack gap={2} wrap="wrap" vAlign="center">
-                  <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
-                  <Text type="supporting" color="secondary" className="oc-facts-line">
-                    <Fact>Control revision {item.controlRevision}</Fact>
-                    <Fact><EvidenceDates evidence={item} /></Fact>
-                  </Text>
-                </HStack>
-                <HStack gap={3} wrap="wrap" vAlign="center">
-                  <Text type="supporting">
-                    Document reference{" "}
-                    <Code size="inherit" className="oc-break-at-separators">
-                      <BreakAtSeparators value={item.documentReference} />
-                    </Code>
-                  </Text>
-                  <HStack gap={1} vAlign="center" wrap="wrap">
-                    <Text type="supporting">SHA-256</Text>
-                    <Identifier value={item.documentDigest} label="SHA-256 hash" />
-                  </HStack>
-                  <EvidenceAcceptanceText acceptance={item.acceptance} />
-                </HStack>
-              </VStack>
-            </li>
+            <TightStack key={item.id}>
+              <InlineRow>
+                <Text weight="semibold">{item.title}</Text>
+                <EvidenceFile file={item.document} canDownload />
+              </InlineRow>
+              <InlineRow>
+                <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
+                <InlineFacts
+                  items={[
+                    `Control revision ${item.controlRevision}`,
+                    <EvidenceDates key="dates" evidence={item} />,
+                  ]}
+                />
+              </InlineRow>
+              <InlineRow>
+                <Text type="supporting">
+                  Document reference{" "}
+                  <Code size="inherit">
+                    <BreakAtSeparators value={item.documentReference} />
+                  </Code>
+                </Text>
+                <InlineRow>
+                  <Text type="supporting">SHA-256</Text>
+                  <Identifier value={item.documentDigest} label="SHA-256 hash" />
+                </InlineRow>
+                <EvidenceAcceptanceText acceptance={item.acceptance} />
+              </InlineRow>
+            </TightStack>
           ))}
-        </Panel>
+        </DividerRows>
       ) : vm.page && (
         <EmptyState
           isCompact
@@ -138,10 +127,10 @@ export default function ControlManualEvidence({
         />
       )}
       {vm.page?.nextBefore && (
-        <HStack>
+        <Actions>
           <Button label="Load older manual evidence" variant="secondary" isDisabled={vm.listBusy}
             onClick={() => void vm.load(vm.page?.nextBefore)} />
-        </HStack>
+        </Actions>
       )}
     </Region>
   );

@@ -2,19 +2,16 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { CONNECTOR_SETUP_GUIDE_URL } from "../connector-coverage/display";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionRegion } from "../ui/ActionRegion";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
+import { Actions, ContentStack, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { evidenceHref } from "../WorkspaceOverview";
 import {
@@ -66,17 +63,19 @@ function TestGap({ test }: { test: SettingsTest }) {
 
 function TestRow({ test }: { test: SettingsTest }) {
   return (
-    <VStack gap={1} hAlign="start">
+    <TightStack>
       <Text weight="semibold">{test.title}</Text>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+      <InlineRow>
         <CheckResultBadge result={test.outcome} />
         <Text type="supporting">Checked <DateText value={test.checkedAt} withTime /></Text>
-      </HStack>
+      </InlineRow>
       <TestGap test={test} />
-      <Link href={evidenceHref(test.checkId)} hasUnderline aria-label={`Open the ${test.title} check`}>
-        Open check
-      </Link>
-    </VStack>
+      <InlineRow>
+        <Link href={evidenceHref(test.checkId)} hasUnderline aria-label={`Open the ${test.title} check`}>
+          Open check
+        </Link>
+      </InlineRow>
+    </TightStack>
   );
 }
 
@@ -84,54 +83,56 @@ function TestRow({ test }: { test: SettingsTest }) {
 function Summary({ tests }: { tests: SettingsTest[] }) {
   if (tests.length === 0) return <Text type="supporting">Not run yet</Text>;
   return (
-    <HStack gap={2} wrap="wrap" vAlign="center">
+    <InlineRow>
       {tally(tests).map(({ outcome, count }) => (
-        <HStack key={outcome} gap={1} vAlign="center">
+        <InlineRow key={outcome}>
           <CheckResultBadge result={outcome} />
           <Text hasTabularNumbers>{count}</Text>
-        </HStack>
+        </InlineRow>
       ))}
-    </HStack>
+    </InlineRow>
   );
 }
 
 function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[]; onOpen: (target: TestTarget) => void }) {
-  const isNarrow = useIsNarrow();
   const name = (target: TestTarget) => <Text><Code size="inherit">{target.name}</Code></Text>;
-  const open = (target: TestTarget, isFull?: boolean) => (
+  const open = (target: TestTarget) => (
     <Button label="View tests" aria-label={`View tests for ${target.name}`} variant="ghost" size="sm"
-      width={isFull ? "100%" : undefined} isDisabled={target.tests.length === 0} onClick={() => onOpen(target)} />
+      isDisabled={target.tests.length === 0} onClick={() => onOpen(target)} />
   );
   const latest = (target: TestTarget) => {
     const times = target.tests.map((test) => test.checkedAt).sort();
     const last = times[times.length - 1];
     return last ? <DateText value={last} withTime /> : <Text type="supporting">Not run yet</Text>;
   };
-  const columns: TableColumn<TestTarget>[] = isNarrow
-    ? [{
-      key: "repository",
-      header: "Repository",
-      width: proportional(1),
-      renderCell: (target) => (
-        <VStack gap={1.5}>
-          {name(target)}
-          <Summary tests={target.tests} />
-          {open(target, true)}
-        </VStack>
-      ),
-    }]
-    : [
-      { key: "repository", header: "Repository", width: proportional(1.2), renderCell: name },
-      { key: "results", header: "Results", width: proportional(1.5),
-        renderCell: (target) => <Summary tests={target.tests} /> },
-      { key: "checked", header: "Last checked", width: proportional(1), renderCell: latest },
-      { key: "actions", header: "Actions", width: proportional(0.75), align: "end", renderCell: (target) => open(target) },
-    ];
+  const narrowColumns: TableColumn<TestTarget>[] = [{
+    key: "repository",
+    header: "Repository",
+    width: proportional(1),
+    renderCell: (target) => (
+      <TightStack>
+        {name(target)}
+        <Summary tests={target.tests} />
+        <Actions stretchBelow="narrow">{open(target)}</Actions>
+      </TightStack>
+    ),
+  }];
+  const columns: TableColumn<TestTarget>[] = [
+    { key: "repository", header: "Repository", width: proportional(1.2), renderCell: name },
+    { key: "results", header: "Results", width: proportional(1.5),
+      renderCell: (target) => <Summary tests={target.tests} /> },
+    { key: "checked", header: "Last checked", width: proportional(1), renderCell: latest },
+    { key: "actions", header: "Actions", width: proportional(0.75), align: "end", renderCell: (target) => open(target) },
+  ];
   return (
-    <VStack className="oc-whole-times">
-      <Table aria-label="Repository tests" data={repositories} idKey="targetId" density="compact" dividers="rows"
-        hasHover verticalAlign="middle" columns={columns} />
-    </VStack>
+    <RegisterTable
+      kind="log"
+      aria-label="Repository tests"
+      data={repositories}
+      idKey="targetId"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -142,7 +143,6 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
     <Button
       label="Open GitHub"
       variant="secondary"
-      width={isNarrow ? "100%" : undefined}
       href={installationUrl(report)}
     />
   );
@@ -151,7 +151,7 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
       status="warning"
       title="Update and accept the new permissions in GitHub"
       description={
-        <VStack gap={1.5}>
+        <TightStack>
           {missing.map((item) => (
             <Text key={item.permission} as="p">
               {permissionName(item.permission)} for {item.tests.join(", ")}.
@@ -166,11 +166,26 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
               Setup guide
             </Link>
           </Text>
-          {isNarrow && <VStack>{action}</VStack>}
-        </VStack>
+          {isNarrow && <Actions stretchBelow="narrow">{action}</Actions>}
+        </TightStack>
       }
       endContent={isNarrow ? undefined : action}
     />
+  );
+}
+
+/** The side panel for one repository's settings tests, mounted in the page's `overlays` slot. */
+export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
+  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const open = new URLSearchParams(search).get(OPEN_TESTS_PARAM) ?? undefined;
+  const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
+  const report = tests.state.kind === "ready" ? tests.state.report : undefined;
+  const target = report?.repositories.find((item) => item.targetId === open);
+  if (!target) return null;
+  return (
+    <InfoDrawer title={target.name} subtitle="Repository settings tests" isOpen onClose={() => setOpen(undefined)}>
+      {target.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
+    </InfoDrawer>
   );
 }
 
@@ -181,15 +196,12 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
  */
 export default function SettingsTests({ tests, blocked = false }: { tests: SettingsTestsHook; blocked?: boolean }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
-  const isNarrow = useIsNarrow();
-  const open = new URLSearchParams(search).get(OPEN_TESTS_PARAM) ?? undefined;
   const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
   const { state, running, reload, run } = tests;
   const report = state.kind === "ready" ? state.report : undefined;
-  const target = report?.repositories.find((item) => item.targetId === open);
   return (
     <>
-      <ActionRegion
+      <Region
         title="Repository settings tests"
         meta={report?.lastRunAt ? <>Last run <DateText value={report.lastRunAt} withTime /></> : undefined}
         description="Branch protection, required reviews and status checks, code owners, Dependabot alerts, secret scanning and code scanning of each selected repository. They run with every scheduled collection."
@@ -197,14 +209,13 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
           <Button
             label="Run tests"
             variant="secondary"
-            width={isNarrow ? "100%" : undefined}
             isLoading={running}
             isDisabled={blocked || state.kind !== "ready" || report?.repositories.length === 0}
             onClick={() => void run()}
           />
         )}
       >
-        {state.kind === "loading" && <Skeleton height="6rem" />}
+        {state.kind === "loading" && <RegionSkeleton label="Loading repository settings tests" />}
         {state.kind === "error" && (
           <Banner status="error" role="alert" title="Could not load the test results"
             endContent={<Button label="Retry" onClick={reload} />} />
@@ -224,7 +235,7 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             <EmptyState isCompact headingLevel={3} title="No repository selected"
               description="Select repositories above. Their settings are tested on the next scheduled collection or when you run the tests." />
           ))}
-      </ActionRegion>
+      </Region>
       {report && (
         <Region
           title="Organization tests"
@@ -233,9 +244,9 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
         >
           {report.organization && report.organization.tests.length > 0
             ? (
-              <VStack gap={3}>
+              <ContentStack>
                 {report.organization.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
-              </VStack>
+              </ContentStack>
             )
             : (
               <Text as="p" color="secondary">
@@ -243,13 +254,6 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
               </Text>
             )}
         </Region>
-      )}
-      {target && (
-        <InfoDrawer title={target.name} subtitle="Repository settings tests" isOpen onClose={() => setOpen(undefined)}>
-          <VStack gap={4}>
-            {target.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
-          </VStack>
-        </InfoDrawer>
       )}
     </>
   );

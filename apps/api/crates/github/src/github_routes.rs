@@ -17,12 +17,12 @@ use sqlx::{PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, AccessPolicy, Member},
-    api_error,
     config::setting,
     connector_contract::health::HealthState,
     connector_inventory::SecretProblem,
+    errors,
     github_approval::Outcome,
     github_inventory::{self, Gate, reload_unreadable_key},
     github_repositories::{self, SelectedRepository},
@@ -32,6 +32,7 @@ use crate::{
         SourceError, WindowCaptures, WindowSource,
     },
     github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
+    validation,
 };
 
 pub mod coverage;
@@ -545,8 +546,8 @@ pub enum WindowReplyBody {
 
 type WindowReply = (StatusCode, Json<WindowReplyBody>);
 
-pub fn denied() -> ApiFailure {
-    api_error(StatusCode::FORBIDDEN, "permission_denied")
+pub fn denied() -> AppError {
+    errors::forbidden(ErrorCode::PermissionDenied)
 }
 
 /// The workspace's connection, ready to sign: a key that could not be read is read again
@@ -555,18 +556,22 @@ pub(crate) async fn connection_for<'a>(
     state: &'a AppState,
     member: &Member,
     workspace_id: &str,
-) -> Result<&'a Connection, ApiFailure> {
+) -> Result<&'a Connection, AppError> {
     if member.workspace_id != workspace_id {
         return Err(denied());
     }
     let connection = connection(state)
         .filter(|item| item.workspace == member.workspace_id)
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+        .ok_or_else(errors::not_found)?;
     if connection.key_unreadable() {
-        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut database = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         reload_unreadable_key(&mut database, connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     Ok(connection)
 }
@@ -587,7 +592,7 @@ async fn target(
     connection: &Connection,
     workspace: &str,
     requested: Option<&str>,
-) -> Result<Target, ApiFailure> {
+) -> Result<Target, AppError> {
     let requested = requested
         .map(|value| {
             value
@@ -595,14 +600,14 @@ async fn target(
                 .all(|byte| byte.is_ascii_digit())
                 .then(|| value.parse::<NonZeroU64>().ok())
                 .flatten()
-                .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_request"))
+                .ok_or_else(errors::invalid)
         })
         .transpose()?;
-    let mut database = pool.acquire().await.map_err(access::unavailable)?;
+    let mut database = pool.acquire().await.map_err(errors::database_unavailable)?;
     let mut selected =
         github_repositories::selected(&mut database, workspace, connection.installation_id())
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     match requested {
         Some(id) => selected
             .into_iter()
@@ -618,17 +623,17 @@ async fn target(
                 connection.installation_id(),
             )
             .await
-            .map_err(access::unavailable)? =>
+            .map_err(errors::database_unavailable)? =>
         {
             Ok(Target::Bootstrap)
         }
         None if selected.is_empty() => Err(not_selected()),
-        None => Err(api_error(StatusCode::BAD_REQUEST, "repository_required")),
+        None => Err(errors::invalid_code(ErrorCode::RepositoryRequired)),
     }
 }
 
-fn not_selected() -> ApiFailure {
-    api_error(StatusCode::CONFLICT, "connector_repository_not_selected")
+fn not_selected() -> AppError {
+    errors::conflict(ErrorCode::ConnectorRepositoryNotSelected)
 }
 
 /// A disconnected connector, or a selection without the repository, starts no collection.
@@ -637,8 +642,8 @@ async fn may_collect(
     pool: &PgPool,
     connection: &Connection,
     target: &Target,
-) -> Result<(), ApiFailure> {
-    let mut database = pool.acquire().await.map_err(access::unavailable)?;
+) -> Result<(), AppError> {
+    let mut database = pool.acquire().await.map_err(errors::database_unavailable)?;
     require_collecting(&mut database, connection, target).await
 }
 
@@ -649,7 +654,7 @@ async fn require_collecting(
     database: &mut sqlx::PgConnection,
     connection: &Connection,
     target: &Target,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let (workspace, installation) = (connection.workspace(), connection.installation_id());
     if let Target::Selected(repository) = target {
         crate::connector_inventory::require_connected(
@@ -665,7 +670,7 @@ async fn require_collecting(
             repository.id,
         )
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         {
             Ok(())
         } else {
@@ -674,17 +679,17 @@ async fn require_collecting(
     }
     match crate::github_inventory::gate(database, connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         Gate::Collect => {}
         Gate::Disconnected => {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
         Gate::NotSelected => return Err(not_selected()),
     }
     if github_repositories::nothing_decided(database, workspace, installation)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         Ok(())
     } else {
@@ -692,21 +697,31 @@ async fn require_collecting(
     }
 }
 
-pub(crate) fn source_status(error: SourceError) -> (StatusCode, &'static str) {
+fn source_error_code(error: SourceError) -> (StatusCode, ErrorCode) {
     match error {
-        SourceError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "source_rate_limited"),
-        SourceError::ScopeDenied => (StatusCode::BAD_GATEWAY, "source_scope_unavailable"),
-        SourceError::Authentication => (StatusCode::BAD_GATEWAY, "source_authentication_failed"),
-        SourceError::InvalidResponse => (StatusCode::BAD_GATEWAY, "source_coverage_incomplete"),
-        SourceError::PageLimit => (StatusCode::BAD_GATEWAY, "source_page_limit"),
-        SourceError::WindowLimit => (StatusCode::BAD_GATEWAY, "source_window_limit"),
-        _ => (StatusCode::BAD_GATEWAY, "source_unavailable"),
+        SourceError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, ErrorCode::SourceRateLimited),
+        SourceError::ScopeDenied => (StatusCode::BAD_GATEWAY, ErrorCode::SourceScopeUnavailable),
+        SourceError::Authentication => (
+            StatusCode::BAD_GATEWAY,
+            ErrorCode::SourceAuthenticationFailed,
+        ),
+        SourceError::InvalidResponse => {
+            (StatusCode::BAD_GATEWAY, ErrorCode::SourceCoverageIncomplete)
+        }
+        SourceError::PageLimit => (StatusCode::BAD_GATEWAY, ErrorCode::SourcePageLimit),
+        SourceError::WindowLimit => (StatusCode::BAD_GATEWAY, ErrorCode::SourceWindowLimit),
+        _ => (StatusCode::BAD_GATEWAY, ErrorCode::SourceUnavailable),
     }
 }
 
-pub(crate) fn source_error(error: SourceError) -> ApiFailure {
-    let (status, code) = source_status(error);
-    api_error(status, code)
+pub(crate) fn source_status(error: SourceError) -> (StatusCode, &'static str) {
+    let (status, code) = source_error_code(error);
+    (status, code.as_str())
+}
+
+pub(crate) fn source_error(error: SourceError) -> AppError {
+    let (status, code) = source_error_code(error);
+    AppError::new(status, code)
 }
 
 #[utoipa::path(
@@ -722,7 +737,7 @@ pub(crate) fn source_error(error: SourceError) -> ApiFailure {
 pub async fn status(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<ConnectionStatus>, ApiFailure> {
+) -> Result<Json<ConnectionStatus>, AppError> {
     let member = access::current_member(&state, &headers).await?;
     let connection = connection(&state).filter(|item| item.workspace == member.workspace_id);
     Ok(Json(ConnectionStatus {
@@ -754,23 +769,26 @@ pub async fn verify(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<VerifyConnectionRequest>, JsonRejection>,
-) -> Result<Json<ConnectionVerification>, ApiFailure> {
+) -> Result<Json<ConnectionVerification>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if member.member_id != payload.member_id {
         return Err(denied());
     }
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     {
-        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut database = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         if github_inventory::disconnected(&mut database, connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
     }
     if let Some(repository) = connection.repository() {
@@ -789,14 +807,18 @@ pub async fn verify(
         };
 
         // Recheck the operator before disclosing even a provider error or recording health.
-        let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
         if github_inventory::gate(&mut tx, connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             == Gate::Disconnected
         {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
         let repository_id = match outcome {
             Ok(repository_id) => repository_id,
@@ -805,13 +827,13 @@ pub async fn verify(
                     Some(error) => (github_inventory::source_health(error), source_error(error)),
                     None => (
                         github_inventory::timeout_health(),
-                        api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                        AppError::bad_gateway(ErrorCode::SourceTimeout),
                     ),
                 };
                 github_inventory::record_health(&mut tx, &member.workspace_id, change)
                     .await
-                    .map_err(access::unavailable)?;
-                tx.commit().await.map_err(access::unavailable)?;
+                    .map_err(errors::database_unavailable)?;
+                tx.commit().await.map_err(errors::database_unavailable)?;
                 return Err(failure);
             }
         };
@@ -835,7 +857,7 @@ pub async fn verify(
                 Some(&member.member_id),
             )
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         }
         github_inventory::record_health(
             &mut tx,
@@ -843,8 +865,8 @@ pub async fn verify(
             github_inventory::verified_health(),
         )
         .await
-        .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(ConnectionVerification {
             workspace_id: member.workspace_id,
             member_id: member.member_id,
@@ -856,14 +878,18 @@ pub async fn verify(
     // Without the legacy bootstrap repository setting, verify every selected repository or, when
     // none is selected yet, the installation itself.
     let selected = {
-        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut database = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         github_repositories::selected(
             &mut database,
             &member.workspace_id,
             connection.installation_id(),
         )
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     };
     let outcome = match connection.credentials() {
         Err(error) => Err((github_inventory::source_health(error), source_error(error))),
@@ -880,7 +906,7 @@ pub async fn verify(
                 }
                 Err(_) => Err((
                     github_inventory::timeout_health(),
-                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                    AppError::bad_gateway(ErrorCode::SourceTimeout),
                 )),
             }
         }
@@ -913,7 +939,7 @@ pub async fn verify(
                 let change = github_inventory::probe_health(&errors, reached);
                 let failure =
                     if timed_out && errors.iter().all(|err| *err == SourceError::Unavailable) {
-                        api_error(StatusCode::BAD_GATEWAY, "source_timeout")
+                        AppError::bad_gateway(ErrorCode::SourceTimeout)
                     } else {
                         source_error(github_inventory::worst_source_error(&errors))
                     };
@@ -923,14 +949,18 @@ pub async fn verify(
     };
 
     // Recheck the operator before disclosing even a provider error or recording health.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     if github_inventory::gate(&mut tx, connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         == Gate::Disconnected
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     match outcome {
         Ok(()) => {
@@ -940,14 +970,14 @@ pub async fn verify(
                 github_inventory::verified_health(),
             )
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             let coverage = coverage::selected_coverage(
                 &mut tx,
                 &member.workspace_id,
                 connection.installation_id(),
             )
             .await?;
-            tx.commit().await.map_err(access::unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             Ok(Json(ConnectionVerification {
                 workspace_id: member.workspace_id,
                 member_id: member.member_id,
@@ -958,8 +988,8 @@ pub async fn verify(
         Err((change, failure)) => {
             github_inventory::record_health(&mut tx, &member.workspace_id, change)
                 .await
-                .map_err(access::unavailable)?;
-            tx.commit().await.map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             Err(failure)
         }
     }
@@ -984,13 +1014,12 @@ pub async fn capture(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CaptureRequest>, JsonRejection>,
-) -> Result<Json<CaptureResult>, ApiFailure> {
+) -> Result<Json<CaptureResult>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let number = NonZeroU64::new(u64::from(payload.pull_request))
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_pull_request"))?;
+        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidPullRequest))?;
     let member = access::current_member(&state, &headers).await?;
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     let target = target(
@@ -1032,7 +1061,11 @@ pub async fn capture(
     };
 
     // The upstream request runs without a DB lock. Recheck the same session when storing.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
     let (captured, full_name) = match upstream {
@@ -1047,8 +1080,8 @@ pub async fn capture(
                 github_inventory::source_health(error),
             )
             .await
-            .map_err(access::unavailable)?;
-            tx.commit().await.map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             return Err(source_error(error));
         }
         Err(None) => {
@@ -1058,9 +1091,9 @@ pub async fn capture(
                 github_inventory::timeout_health(),
             )
             .await
-            .map_err(access::unavailable)?;
-            tx.commit().await.map_err(access::unavailable)?;
-            return Err(api_error(StatusCode::BAD_GATEWAY, "source_timeout"));
+            .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            return Err(AppError::bad_gateway(ErrorCode::SourceTimeout));
         }
     };
     let Some((owner, name)) = full_name.split_once('/') else {
@@ -1070,8 +1103,8 @@ pub async fn capture(
             github_inventory::source_health(SourceError::InvalidResponse),
         )
         .await
-        .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Err(source_error(SourceError::InvalidResponse));
     };
     let repository = Repository { owner, name };
@@ -1089,10 +1122,10 @@ pub async fn capture(
         captured,
     )
     .await
-    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "capture_unavailable"))?;
+    .map_err(|_| AppError::internal(ErrorCode::CaptureUnavailable))?;
     github_inventory::record_health(&mut tx, &member.workspace_id, health_change)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -1101,8 +1134,8 @@ pub async fn capture(
         Some(&stored.check_id),
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(CaptureResult {
         check_id: stored.check_id,
         outcome: stored.outcome,
@@ -1128,22 +1161,18 @@ pub async fn capture_window(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<WindowRequest>, JsonRejection>,
-) -> Result<WindowReply, ApiFailure> {
+) -> Result<WindowReply, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if payload.backfill_run_id.is_some() && payload.member_id.is_none() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_request"));
+        return Err(errors::invalid());
     }
     if payload.from >= payload.until
         || !payload.from.timestamp_subsec_nanos().is_multiple_of(1_000)
         || !payload.until.timestamp_subsec_nanos().is_multiple_of(1_000)
     {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_collection_window",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidCollectionWindow));
     }
     let member = access::current_member(&state, &headers).await?;
     if payload
@@ -1155,12 +1184,9 @@ pub async fn capture_window(
     }
     if !github_window_store::has_ended(&state.pool, payload.until)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_collection_window",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidCollectionWindow));
     }
     let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     let target = target(
@@ -1177,13 +1203,10 @@ pub async fn capture_window(
         if installation_id != run.installation_id
             || matches!(&target, Target::Selected(selected) if selected.id != run.repository_id)
         {
-            return Ok(backfill_scope_changed());
+            return Err(errors::conflict(ErrorCode::BackfillScopeChanged));
         }
         if payload.from < run.window_from || payload.until >= run.due_at {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "invalid_collection_window",
-            ));
+            return Err(errors::invalid_code(ErrorCode::InvalidCollectionWindow));
         }
         Some(run)
     } else {
@@ -1199,7 +1222,11 @@ pub async fn capture_window(
     .map_err(|_| None)
     .and_then(|result| result.map_err(Some));
 
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
     let prepared = match prepared {
@@ -1209,13 +1236,13 @@ pub async fn capture_window(
                 Some(error) => (github_inventory::source_health(error), source_error(error)),
                 None => (
                     github_inventory::timeout_health(),
-                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                    AppError::bad_gateway(ErrorCode::SourceTimeout),
                 ),
             };
             github_inventory::record_health(&mut tx, &member.workspace_id, change)
                 .await
-                .map_err(access::unavailable)?;
-            tx.commit().await.map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             return Err(failure);
         }
     };
@@ -1224,7 +1251,7 @@ pub async fn capture_window(
         .as_ref()
         .is_some_and(|run| prepared.repository_id != run.repository_id)
     {
-        return Ok(backfill_scope_changed());
+        return Err(errors::conflict(ErrorCode::BackfillScopeChanged));
     }
     let window = CollectionWindow {
         range: payload.from..payload.until,
@@ -1240,7 +1267,7 @@ pub async fn capture_window(
     .await
     {
         Ok(Some(replay)) => return finish_window(tx, &member, replay).await,
-        Ok(None) => tx.commit().await.map_err(access::unavailable)?,
+        Ok(None) => tx.commit().await.map_err(errors::database_unavailable)?,
         Err(error) => return window_error(error),
     }
 
@@ -1251,7 +1278,11 @@ pub async fn capture_window(
     .await
     .map_err(|_| None)
     .and_then(|result| result.map_err(Some));
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
     let result = match result {
@@ -1261,13 +1292,13 @@ pub async fn capture_window(
                 Some(error) => (github_inventory::source_health(error), source_error(error)),
                 None => (
                     github_inventory::timeout_health(),
-                    api_error(StatusCode::BAD_GATEWAY, "source_timeout"),
+                    AppError::bad_gateway(ErrorCode::SourceTimeout),
                 ),
             };
             github_inventory::record_health(&mut tx, &member.workspace_id, change)
                 .await
-                .map_err(access::unavailable)?;
-            tx.commit().await.map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             return Err(failure);
         }
     };
@@ -1278,8 +1309,8 @@ pub async fn capture_window(
             github_inventory::source_health(SourceError::InvalidResponse),
         )
         .await
-        .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Err(source_error(SourceError::InvalidResponse));
     };
     let repository = Repository { owner, name };
@@ -1306,16 +1337,17 @@ struct BackfillScope {
     due_at: DateTime<Utc>,
 }
 
+fn parse_backfill_run_id(run_id: &str) -> Result<i64, AppError> {
+    validation::parse_positive_id(run_id)
+        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidBackfillRun))
+}
+
 async fn backfill_scope(
     pool: &PgPool,
     workspace: &str,
     run_id: &str,
-) -> Result<BackfillScope, ApiFailure> {
-    let run_id = run_id
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0 && run_id.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_backfill_run"))?;
+) -> Result<BackfillScope, AppError> {
+    let run_id = parse_backfill_run_id(run_id)?;
     let (installation, repository, window_from, due_at): (String, String, _, _) = sqlx::query_as(
         "SELECT installation_id::text, repository_id::text, window_from, due_at
          FROM github_scheduled_check_runs
@@ -1325,9 +1357,9 @@ async fn backfill_scope(
     .bind(run_id)
     .fetch_optional(pool)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
-    let invalid_scope = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "collection_unavailable");
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    let invalid_scope = || AppError::internal(ErrorCode::CollectionUnavailable);
     Ok(BackfillScope {
         installation_id: installation.parse().map_err(|_| invalid_scope())?,
         repository_id: repository.parse().map_err(|_| invalid_scope())?,
@@ -1336,16 +1368,7 @@ async fn backfill_scope(
     })
 }
 
-fn backfill_scope_changed() -> WindowReply {
-    (
-        StatusCode::CONFLICT,
-        Json(WindowReplyBody::Error(ApiError {
-            error: "backfill_scope_changed",
-        })),
-    )
-}
-
-fn window_error(error: WindowStoreError) -> Result<WindowReply, ApiFailure> {
+fn window_error(error: WindowStoreError) -> Result<WindowReply, AppError> {
     match error {
         WindowStoreError::NonContiguous(checkpoint) => Ok((
             StatusCode::CONFLICT,
@@ -1356,10 +1379,7 @@ fn window_error(error: WindowStoreError) -> Result<WindowReply, ApiFailure> {
                 reason: Some("non_contiguous_window"),
             })),
         )),
-        _ => Err(api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "collection_unavailable",
-        )),
+        _ => Err(AppError::internal(ErrorCode::CollectionUnavailable)),
     }
 }
 
@@ -1367,7 +1387,7 @@ async fn finish_window(
     mut tx: Transaction<'_, Postgres>,
     member: &Member,
     outcome: WindowOutcome,
-) -> Result<WindowReply, ApiFailure> {
+) -> Result<WindowReply, AppError> {
     let reason = outcome.failure.map(|error| source_status(error).1);
     let mut health_change = github_inventory::run_health(outcome.complete, reason);
     if !outcome.complete && outcome.captured > 0 && health_change.state == HealthState::Revoked {
@@ -1375,7 +1395,7 @@ async fn finish_window(
     }
     github_inventory::record_health(&mut tx, &member.workspace_id, health_change)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -1384,8 +1404,8 @@ async fn finish_window(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::OK,
         Json(WindowReplyBody::Result(WindowResult {
@@ -1399,4 +1419,20 @@ async fn finish_window(
             reason,
         })),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backfill_run_id_uses_canonical_positive_id_and_preserves_error_code() {
+        assert_eq!(parse_backfill_run_id("1").unwrap(), 1);
+        assert_eq!(parse_backfill_run_id("42").unwrap(), 42);
+        for bad in ["01", "0", "-1", "+1", "", "abc", "99999999999999999999"] {
+            let err = parse_backfill_run_id(bad).unwrap_err();
+            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad}");
+            assert_eq!(err.code(), ErrorCode::InvalidBackfillRun, "{bad}");
+        }
+    }
 }

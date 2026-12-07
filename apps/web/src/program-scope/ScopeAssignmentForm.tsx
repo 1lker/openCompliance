@@ -1,16 +1,17 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useControlSubsectionLevel } from "../controls/outline";
+import { Actions, ContentStack } from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import { ScopePageActions } from "./ScopeRecords";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "./transport";
 import { useScopeRecords } from "./useScopeRecords";
-import { useControlSubsectionLevel } from "../controls/outline";
 
 export default function ScopeAssignmentForm({ access, revision, busy, error, onAccessError, save, cancel }: {
   access: WorkspaceAccess;
@@ -37,14 +38,14 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
   }
 
   return (
-    <VStack as="section" aria-labelledby="assign-scope-entry-heading" gap={3}>
+    <ContentStack as="section" aria-labelledby="assign-scope-entry-heading">
       <Heading level={level} id="assign-scope-entry-heading" ref={heading} tabIndex={-1}>Assign scope entry</Heading>
       <form noValidate onSubmit={submit}>
-        <VStack gap={3} maxWidth="42rem">
+        <FormLayout>
           <Text as="p" color="secondary">Control revision {revision}</Text>
           {!!records.page?.items.length && (
             <Selector label="Scope entry" value={selection} onChange={setSelection} isRequired isDisabled={locked}
-              width="100%" options={records.page.items.map((entry) => ({
+              options={records.page.items.map((entry) => ({
                 value: entry.id, label: entry.name, description: `${scopeKinds[entry.kind]} · ${entry.id}`,
               }))} />
           )}
@@ -52,18 +53,18 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
           <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
             disabled={busy} load={() => void records.load(cursor)} />
           {selected && (
-            <Text as="p" id="selected-scope-description" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            <WrittenText as="p" id="selected-scope-description">
               {selected.description}
-            </Text>
+            </WrittenText>
           )}
           {error && <Banner status="error" role="alert" title={error} />}
-          <HStack gap={2} wrap="wrap">
+          <Actions>
             <Button type="submit" label="Save scope assignment" isDisabled={locked || !selected} isLoading={busy}
               aria-describedby={selected ? "selected-scope-description" : undefined} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />
-          </HStack>
-        </VStack>
+          </Actions>
+        </FormLayout>
       </form>
-    </VStack>
+    </ContentStack>
   );
 }

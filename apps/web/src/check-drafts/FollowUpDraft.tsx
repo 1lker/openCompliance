@@ -1,22 +1,21 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useActionToast } from "../ui/feedback";
+import { formatDateTime } from "../ui/format";
+import { ContentStack, DividerRows, InlineRow, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { Person } from "../ui/Person";
-import { formatDateTime } from "../ui/format";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText, type Lifecycle } from "../ui/status/LifecycleText";
+import { WrittenText } from "../ui/WrittenText";
 import { CitationWarning, DraftSources } from "./DraftSources";
 import { ReviewDraftDrawer } from "./ReviewDraftDrawer";
 import type { CheckDraft, DraftDecision, DraftEvent } from "./transport";
 import { useCheckDraft, type DraftFailure } from "./useCheckDraft";
-import "./check-drafts.css";
-import { useActionToast } from "../ui/feedback";
 
 const STATUS: Record<CheckDraft["status"], Lifecycle> = {
   pending: "draft",
@@ -48,63 +47,59 @@ const GENERATION_FAILURE: Record<DraftFailure, string> = {
 /** Each version with who acted and when; a version's text shows where a later version replaced it. */
 function DraftHistory({ draft }: { draft: CheckDraft }) {
   return (
-    <VStack as="ol" gap={2} className="check-draft-history" aria-label="Draft activity">
+    <DividerRows as="ol" kind="log" aria-label="Draft activity">
       {draft.history.map((event, index) => {
         const replaced = index > 0 && draft.history[index - 1]!.text !== event.text;
         return (
-          <li key={event.version}>
-            <VStack gap={1}>
-              <Person
-                person={event.actor}
-                secondary={`${ACTION[event.action]} · ${formatDateTime(event.recordedAt)}`}
-              />
-              {replaced && <Text as="p" color="secondary" className="check-draft-version-text">{event.text}</Text>}
-            </VStack>
-          </li>
+          <TightStack key={event.version}>
+            <Person
+              person={event.actor}
+              secondary={`${ACTION[event.action]} · ${formatDateTime(event.recordedAt)}`}
+            />
+            {replaced && <WrittenText as="p" color="secondary">{event.text}</WrittenText>}
+          </TightStack>
         );
       })}
-    </VStack>
+    </DividerRows>
   );
 }
 
 function DraftSummary({ draft }: { draft: CheckDraft }) {
   return (
     <>
-      <HStack gap={3} wrap="wrap" vAlign="center">
+      <InlineRow>
         <LifecycleText kind="record" state={STATUS[draft.status]} />
         <Text type="supporting" color="secondary">{`Model ${draft.model}`}</Text>
-      </HStack>
-      <div className="check-draft-text">
-        <Text as="p">{draft.text}</Text>
-      </div>
+      </InlineRow>
+      <WrittenText as="p">{draft.text}</WrittenText>
     </>
   );
 }
 
 function DraftBody({ draft }: { draft: CheckDraft }) {
   return (
-    <VStack gap={3}>
+    <ContentStack>
       <DraftSummary draft={draft} />
       <CitationWarning draft={draft} />
       <DraftSources draft={draft} />
       <DraftHistory draft={draft} />
-    </VStack>
+    </ContentStack>
   );
 }
 
 function EarlierDrafts({ drafts }: { drafts: CheckDraft[] }) {
   return (
-    <VStack gap={3} className="check-draft-earlier">
+    <ContentStack>
       <Heading level={4} id="earlier-drafts-heading">Earlier drafts</Heading>
-      <VStack as="ol" gap={4} aria-labelledby="earlier-drafts-heading">
+      <DividerRows as="ol" aria-labelledby="earlier-drafts-heading">
         {drafts.map((draft) => (
-          <VStack as="li" gap={3} key={draft.id}>
+          <ContentStack key={draft.id}>
             <DraftSummary draft={draft} />
             <DraftHistory draft={draft} />
-          </VStack>
+          </ContentStack>
         ))}
-      </VStack>
-    </VStack>
+      </DividerRows>
+    </ContentStack>
   );
 }
 
@@ -144,25 +139,24 @@ export function FollowUpDraft({
     }
   }
 
-  return (
-    <VStack as="section" gap={3} aria-labelledby="follow-up-heading" className="check-draft" aria-busy={load.kind === "loading"}>
-      <HStack gap={3} wrap="wrap" vAlign="center" hAlign="between">
-        <Heading level={3} id="follow-up-heading">Follow-up request</Heading>
-        {canDraft && (
-          <Button label="Draft a follow-up request" variant="secondary" isLoading={busy === "generate"}
-            isDisabled={busy !== null} onClick={() => void startDraft()} />
-        )}
-        {draft?.status === "pending" && (
-          <Button ref={opener} label="Review draft" variant="secondary"
-            onClick={() => { clearFailure(); setReviewing(true); }} />
-        )}
-      </HStack>
+  const action = canDraft ? (
+    <Button label="Draft a follow-up request" variant="secondary" isLoading={busy === "generate"}
+      isDisabled={busy !== null} onClick={() => void startDraft()} />
+  ) : draft?.status === "pending" ? (
+    <Button ref={opener} label="Review draft" variant="secondary"
+      onClick={() => { clearFailure(); setReviewing(true); }} />
+  ) : undefined;
 
+  return (
+    <Region
+      title="Follow-up request"
+      level={3}
+      headingId="follow-up-heading"
+      aria-busy={load.kind === "loading"}
+      actions={action}
+    >
       {load.kind === "loading" && (
-        <VStack gap={2} role="status" aria-label="Loading follow-up request">
-          <Skeleton width="min(70%, 24rem)" height="var(--spacing-4)" radius={1} />
-          <Skeleton width="min(90%, 32rem)" height="var(--spacing-12)" radius={1} />
-        </VStack>
+        <RegionSkeleton label="Loading follow-up request" rows={2} />
       )}
 
       {load.kind === "failed" && (
@@ -204,6 +198,6 @@ export function FollowUpDraft({
           onClose={() => { setReviewing(false); opener.current?.focus(); }}
         />
       )}
-    </VStack>
+    </Region>
   );
 }

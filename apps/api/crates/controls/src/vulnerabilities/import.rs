@@ -18,7 +18,7 @@ use super::{
     },
     policy::effective_policy,
     store::{
-        EFFECTIVE_STATUS_SQL, bind_session, conflict, max_found_day, record_event, record_history,
+        EFFECTIVE_STATUS_SQL, bind_session, max_found_day, record_event, record_history,
         request_digest, today_utc,
     },
     types::{
@@ -32,11 +32,11 @@ use super::{
     },
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error,
-    control_register::{invalid, positive_id},
+    errors::{self, conflict, invalid, invalid_code},
     valid_id,
+    validation::positive_id,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -75,10 +75,10 @@ fn map_header(raw: &str) -> Option<Column> {
 }
 
 /// RFC 4180 CSV parser rejecting NUL bytes, unclosed quotes, and trailing garbage after quotes.
-pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, &'static str> {
+pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, ErrorCode> {
     let stripped = input.strip_prefix('\u{feff}').unwrap_or(input);
     if stripped.contains('\0') {
-        return Err("invalid_csv");
+        return Err(ErrorCode::InvalidCsv);
     }
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut row: Vec<String> = Vec::new();
@@ -126,7 +126,7 @@ pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, &'static str> {
                     quote_closed = false;
                 }
                 ' ' | '\t' => {}
-                _ => return Err("malformed_csv"),
+                _ => return Err(ErrorCode::MalformedCsv),
             }
             continue;
         }
@@ -135,7 +135,7 @@ pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, &'static str> {
                 in_quotes = true;
                 field_started = true;
             }
-            '"' => return Err("malformed_csv"),
+            '"' => return Err(ErrorCode::MalformedCsv),
             ',' => {
                 row.push(std::mem::take(&mut field));
                 field_started = false;
@@ -165,7 +165,7 @@ pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, &'static str> {
     }
 
     if in_quotes {
-        return Err("unclosed_quote");
+        return Err(ErrorCode::UnclosedQuote);
     }
     if !row.is_empty() || field_started || quote_closed {
         row.push(field);
@@ -267,7 +267,7 @@ struct ImportPlan {
     can_apply: bool,
 }
 
-fn checked_inc(counter: &mut i64) -> Result<(), ApiFailure> {
+fn checked_inc(counter: &mut i64) -> Result<(), AppError> {
     *counter = counter.checked_add(1).ok_or_else(invalid)?;
     Ok(())
 }
@@ -275,7 +275,7 @@ fn checked_inc(counter: &mut i64) -> Result<(), ApiFailure> {
 async fn load_active_scope_map(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<(HashSet<i64>, HashMap<String, i64>), ApiFailure> {
+) -> Result<(HashSet<i64>, HashMap<String, i64>), AppError> {
     let rows = sqlx::query_as::<_, (i64, String)>(
         "SELECT id, name FROM program_scope_current_entries
          WHERE workspace_id = $1 AND program_scope_entry_active(workspace_id, id)",
@@ -283,7 +283,7 @@ async fn load_active_scope_map(
     .bind(workspace_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut by_id = HashSet::with_capacity(rows.len());
     let mut by_name = HashMap::with_capacity(rows.len());
     for (id, name) in rows {
@@ -296,7 +296,7 @@ async fn load_active_scope_map(
 async fn load_operator_ids(
     connection: &mut PgConnection,
     workspace_id: &str,
-) -> Result<HashSet<String>, ApiFailure> {
+) -> Result<HashSet<String>, AppError> {
     let ids = sqlx::query_scalar::<_, String>(
         "SELECT member_id FROM workspace_members
          WHERE workspace_id = $1 AND role = 'operator'",
@@ -304,7 +304,7 @@ async fn load_operator_ids(
     .bind(workspace_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(ids.into_iter().collect())
 }
 
@@ -312,7 +312,7 @@ async fn load_existing_scanner_findings(
     connection: &mut PgConnection,
     workspace_id: &str,
     scanner_name: &str,
-) -> Result<Vec<ExistingScannerFinding>, ApiFailure> {
+) -> Result<Vec<ExistingScannerFinding>, AppError> {
     sqlx::query_as::<_, ExistingScannerFinding>(&format!(
         "SELECT v.id, v.external_key, v.title, v.description, v.affected_scope_id,
                 v.severity, v.severity_scale, v.cvss_score_tenths, v.cvss_vector,
@@ -329,7 +329,7 @@ async fn load_existing_scanner_findings(
     .bind(scanner_name)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -341,9 +341,9 @@ async fn build_import_plan(
     scan_complete: bool,
     default_owner_raw: Option<&str>,
     csv_raw: &str,
-) -> Result<ImportPlan, ApiFailure> {
+) -> Result<ImportPlan, AppError> {
     let scanner_name = normalize_scanner_name(Some(scanner_name_raw))?
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "scanner_name_required"))?;
+        .ok_or_else(|| invalid_code(ErrorCode::ScannerNameRequired))?;
 
     let default_owner = match default_owner_raw
         .map(str::trim)
@@ -360,9 +360,9 @@ async fn build_import_plan(
         None => member.member_id.clone(),
     };
 
-    let raw_rows = parse_csv(csv_raw).map_err(|code| api_error(StatusCode::BAD_REQUEST, code))?;
+    let raw_rows = parse_csv(csv_raw).map_err(invalid_code)?;
     if raw_rows.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "empty_csv"));
+        return Err(invalid_code(ErrorCode::EmptyCsv));
     }
 
     let header = &raw_rows[0];
@@ -371,15 +371,12 @@ async fn build_import_plan(
         if let Some(column) = map_header(cell)
             && columns.insert(column, index).is_some()
         {
-            return Err(api_error(StatusCode::BAD_REQUEST, "duplicate_csv_header"));
+            return Err(invalid_code(ErrorCode::DuplicateCsvHeader));
         }
     }
     for required in [Column::Title, Column::Severity, Column::FoundAt] {
         if !columns.contains_key(&required) {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "missing_required_columns",
-            ));
+            return Err(invalid_code(ErrorCode::MissingRequiredColumns));
         }
     }
 
@@ -624,7 +621,7 @@ async fn build_import_plan(
                     "high" => VulnerabilitySeverity::High,
                     "medium" => VulnerabilitySeverity::Medium,
                     "low" => VulnerabilitySeverity::Low,
-                    _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+                    _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
                 };
                 checked_inc(&mut unchanged_count)?;
                 preview_rows.push(VulnerabilityImportPreviewRow {
@@ -646,7 +643,7 @@ async fn build_import_plan(
                 "cvss_v3" => SeverityScale::CvssV3,
                 "cvss_v4" => SeverityScale::CvssV4,
                 "qualitative" => SeverityScale::Qualitative,
-                _ => return Err(access::unavailable(sqlx::Error::RowNotFound)),
+                _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
             };
             let effective_description = if has_description {
                 description
@@ -853,7 +850,7 @@ pub async fn preview(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<PreviewVulnerabilityImport>, JsonRejection>,
-) -> Result<Json<VulnerabilityImportPreview>, ApiFailure> {
+) -> Result<Json<VulnerabilityImportPreview>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id, None)?;
@@ -868,7 +865,7 @@ pub async fn preview(
         &input.csv,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(VulnerabilityImportPreview {
         access: member,
         source: input.source,
@@ -916,7 +913,7 @@ pub async fn apply(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<ApplyVulnerabilityImport>, JsonRejection>,
-) -> Result<(StatusCode, Json<VulnerabilityImportResult>), ApiFailure> {
+) -> Result<(StatusCode, Json<VulnerabilityImportResult>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(
@@ -939,17 +936,17 @@ pub async fn apply(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if let Some(saved) = replay {
         if saved.request_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let source = match saved.source.as_str() {
             "penetration_test" => VulnerabilityImportSource::PenetrationTest,
             _ => VulnerabilityImportSource::ScannerImport,
         };
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(VulnerabilityImportResult {
@@ -983,7 +980,7 @@ pub async fn apply(
     .await?;
 
     if !plan.can_apply {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_csv_rows"));
+        return Err(invalid_code(ErrorCode::InvalidCsvRows));
     }
 
     let close_missing_applied = input.scan_complete && policy.close_missing_on_complete_scan;
@@ -1009,8 +1006,8 @@ pub async fn apply(
     .bind(digest.as_slice())
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| conflict("request_id_reused"))?;
+    .map_err(errors::database_input)?
+    .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
 
     let mut created_count: i64 = 0;
     let mut updated_count: i64 = 0;
@@ -1053,7 +1050,7 @@ pub async fn apply(
                 .bind(&member.member_id)
                 .fetch_one(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_input)?;
 
                 let summary = format!(
                     "Imported from '{}' (row {}, batch #{batch_id}); due date {} ({} days).",
@@ -1120,7 +1117,7 @@ pub async fn apply(
                 .bind(&member.member_id)
                 .execute(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_input)?;
 
                 let summary = format!(
                     "Updated metadata from '{}' import batch #{batch_id} (due date unchanged).",
@@ -1142,7 +1139,7 @@ pub async fn apply(
                 checked_inc(&mut unchanged_count)?;
             }
             PlannedRow::Error => {
-                return Err(api_error(StatusCode::BAD_REQUEST, "invalid_csv_rows"));
+                return Err(invalid_code(ErrorCode::InvalidCsvRows));
             }
         }
     }
@@ -1197,7 +1194,7 @@ pub async fn apply(
             .bind(batch_id)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
 
             let summary = format!(
                 "Closed as fixed ({closed_timeliness}) because complete scan '{}' (batch #{batch_id}) no longer reported it.",
@@ -1238,10 +1235,10 @@ pub async fn apply(
     .bind(closed_i32)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     record_event(&mut tx, &member, "vulnerability_imported", None).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     Ok((
         StatusCode::CREATED,
@@ -1284,9 +1281,12 @@ mod tests {
 
     #[test]
     fn csv_parser_rejects_unclosed_quotes_and_nul() {
-        assert_eq!(parse_csv("title\n\"unclosed"), Err("unclosed_quote"));
-        assert_eq!(parse_csv("title\nbad\0byte"), Err("invalid_csv"));
-        assert_eq!(parse_csv("title\n\"a\"b"), Err("malformed_csv"));
+        assert_eq!(
+            parse_csv("title\n\"unclosed"),
+            Err(ErrorCode::UnclosedQuote)
+        );
+        assert_eq!(parse_csv("title\nbad\0byte"), Err(ErrorCode::InvalidCsv));
+        assert_eq!(parse_csv("title\n\"a\"b"), Err(ErrorCode::MalformedCsv));
     }
 
     #[test]

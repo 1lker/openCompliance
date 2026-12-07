@@ -13,10 +13,9 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 
 use crate::{
-    ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
-    control_register::not_found,
+    AppError, AppState, ErrorCode,
+    access::Member,
+    errors::{self, conflict, not_found},
     evidence_documents::{self, Classification, settings::DocumentLimits},
     framework_packs::{Origin, packs},
     people::{PersonRef, person_sql},
@@ -74,11 +73,14 @@ struct ImportSummaryRow {
 }
 
 impl ImportSummaryRow {
-    fn into_summary(self) -> Result<MigrationImportSummary, ApiFailure> {
-        let source_platform = MigrationSourcePlatform::parse(&self.source_platform)
-            .ok_or_else(|| access::unavailable(sqlx::Error::Protocol("unknown platform".into())))?;
-        let status = MigrationImportStatus::parse(&self.status)
-            .ok_or_else(|| access::unavailable(sqlx::Error::Protocol("unknown status".into())))?;
+    fn into_summary(self) -> Result<MigrationImportSummary, AppError> {
+        let source_platform =
+            MigrationSourcePlatform::parse(&self.source_platform).ok_or_else(|| {
+                errors::database_unavailable(sqlx::Error::Protocol("unknown platform".into()))
+            })?;
+        let status = MigrationImportStatus::parse(&self.status).ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("unknown status".into()))
+        })?;
         Ok(MigrationImportSummary {
             id: self.id,
             source_platform,
@@ -151,11 +153,13 @@ pub(crate) async fn list_imports(
     member: &Member,
     before: Option<i64>,
     limit: usize,
-) -> Result<(Vec<MigrationImportSummary>, Option<String>), ApiFailure> {
+) -> Result<(Vec<MigrationImportSummary>, Option<String>), AppError> {
     let fetch_limit = i64::try_from(limit)
         .ok()
         .and_then(|v| v.checked_add(1))
-        .ok_or_else(|| access::unavailable(sqlx::Error::Protocol("limit overflow".into())))?;
+        .ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("limit overflow".into()))
+        })?;
     let rows = sqlx::query_as::<_, ImportSummaryRow>(&format!(
         "{IMPORT_SUMMARY_SELECT} AND ($2::bigint IS NULL OR i.id < $2)
          ORDER BY i.id DESC LIMIT $3"
@@ -165,7 +169,7 @@ pub(crate) async fn list_imports(
     .bind(fetch_limit)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut summaries = Vec::with_capacity(rows.len());
     for row in rows {
@@ -190,21 +194,23 @@ pub(crate) async fn read_report(
     limit: usize,
     after_link_id: Option<i64>,
     after_unresolved_id: Option<i64>,
-) -> Result<MigrationReportResponse, ApiFailure> {
+) -> Result<MigrationReportResponse, AppError> {
     let summary_row =
         sqlx::query_as::<_, ImportSummaryRow>(&format!("{IMPORT_SUMMARY_SELECT} AND i.id = $2"))
             .bind(&member.workspace_id)
             .bind(import_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .ok_or_else(not_found)?;
 
     let import = summary_row.into_summary()?;
     let fetch_limit = i64::try_from(limit)
         .ok()
         .and_then(|v| v.checked_add(1))
-        .ok_or_else(|| access::unavailable(sqlx::Error::Protocol("limit overflow".into())))?;
+        .ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("limit overflow".into()))
+        })?;
 
     let link_rows = sqlx::query_as::<_, SourceLinkRow>(
         "SELECT mil.id, sl.source_entity_type, sl.source_id, sl.source_version,
@@ -227,12 +233,13 @@ pub(crate) async fn read_report(
     .bind(fetch_limit)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut source_links = Vec::with_capacity(link_rows.len());
     for row in link_rows {
-        let disposition = MigrationLinkDisposition::parse(&row.disposition)
-            .ok_or_else(|| access::unavailable(sqlx::Error::Protocol("bad disposition".into())))?;
+        let disposition = MigrationLinkDisposition::parse(&row.disposition).ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("bad disposition".into()))
+        })?;
         source_links.push(MigrationSourceLink {
             id: row.id.to_string(),
             source_entity_type: row.source_entity_type,
@@ -270,12 +277,13 @@ pub(crate) async fn read_report(
     .bind(fetch_limit)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut unresolved_items = Vec::with_capacity(unresolved_rows.len());
     for row in unresolved_rows {
-        let category = MigrationFindingCategory::parse(&row.category)
-            .ok_or_else(|| access::unavailable(sqlx::Error::Protocol("bad category".into())))?;
+        let category = MigrationFindingCategory::parse(&row.category).ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("bad category".into()))
+        })?;
         unresolved_items.push(MigrationUnresolvedItem {
             id: row.id.to_string(),
             source_entity_type: row.source_entity_type,
@@ -326,7 +334,7 @@ impl ParsedMigrationSource {
         member: &Member,
         limits: &DocumentLimits,
         options: &MigrationOptions,
-    ) -> Result<MigrationPlan, ApiFailure> {
+    ) -> Result<MigrationPlan, AppError> {
         match self {
             Self::CisoAssistant(archive) => {
                 build_plan(connection, member, limits, archive, options).await
@@ -349,13 +357,13 @@ pub(crate) async fn execute_import(
     source: &ParsedMigrationSource,
     options: &MigrationOptions,
     request_id: &str,
-) -> Result<(StatusCode, MigrationReportResponse), ApiFailure> {
+) -> Result<(StatusCode, MigrationReportResponse), AppError> {
     // Serialize concurrent migrations in the same workspace without blocking unrelated writers.
     sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
         .bind(&member.workspace_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
     let (period_from, period_until, as_of_on) = options
         .observation_period
@@ -375,7 +383,7 @@ pub(crate) async fn execute_import(
     .bind(request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if let Some(row) = replay {
         let same = row.source_platform == options.source_platform.as_str()
@@ -387,7 +395,7 @@ pub(crate) async fn execute_import(
             && row.default_classification == options.default_classification
             && row.default_next_review_on == options.default_next_review_on;
         if !same {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let report = read_report(
             &mut tx,
@@ -399,7 +407,7 @@ pub(crate) async fn execute_import(
             None,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, report));
     }
 
@@ -418,7 +426,7 @@ pub(crate) async fn execute_import(
             None,
         )
         .await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, report));
     }
 
@@ -461,10 +469,7 @@ pub(crate) async fn execute_import(
                         evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
                             .await;
                     }
-                    return Err(api_error(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "document_unavailable",
-                    ));
+                    return Err(AppError::internal(ErrorCode::DocumentUnavailable));
                 }
             };
             if stored != expected_digest {
@@ -473,10 +478,7 @@ pub(crate) async fn execute_import(
                     evidence_documents::discard_unreferenced_object(&state.pool, store, digest)
                         .await;
                 }
-                return Err(api_error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "document_unavailable",
-                ));
+                return Err(AppError::internal(ErrorCode::DocumentUnavailable));
             }
             written_digests.push(expected_digest);
         }
@@ -530,7 +532,7 @@ pub(crate) async fn execute_import(
                 evidence_documents::discard_unreferenced_object(&state.pool, store, digest).await;
             }
         }
-        return Err(access::unavailable(error));
+        return Err(errors::database_unavailable(error));
     }
 
     Ok((StatusCode::CREATED, report))
@@ -542,8 +544,9 @@ async fn persist_plan_tx(
     plan: &MigrationPlan,
     options: &MigrationOptions,
     request_id: &str,
-) -> Result<i64, ApiFailure> {
-    let overflow = || access::unavailable(sqlx::Error::Protocol("migration count overflow".into()));
+) -> Result<i64, AppError> {
+    let overflow =
+        || errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()));
     let (period_from, period_until, as_of_on) = options
         .observation_period
         .map(MigrationObservationPeriod::to_columns)
@@ -585,7 +588,7 @@ async fn persist_plan_tx(
     .bind(request_id)
     .fetch_one(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let link_ctx = LinkContext {
         source_platform: options.source_platform.as_str(),
@@ -607,7 +610,7 @@ async fn persist_plan_tx(
             .bind(existing_id)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             checked_inc(&mut actual_counts.controls_reused).map_err(|()| overflow())?;
             (existing_id, rev, MigrationLinkDisposition::Reused)
         } else {
@@ -639,7 +642,7 @@ async fn persist_plan_tx(
             .bind(&ctrl.external_code)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             sqlx::query(
                     "INSERT INTO access_events (workspace_id, member_id, kind, control_id, control_revision)
@@ -650,7 +653,7 @@ async fn persist_plan_tx(
                 .bind(new_id)
                 .execute(&mut **tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
 
             checked_inc(&mut actual_counts.controls_created).map_err(|()| overflow())?;
             (new_id, 1, MigrationLinkDisposition::Created)
@@ -704,7 +707,7 @@ async fn persist_plan_tx(
             .bind(&doc_req_id)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             checked_inc(&mut actual_counts.evidence_documents_created).map_err(|()| overflow())?;
             (new_id, MigrationLinkDisposition::Created)
         };
@@ -742,7 +745,7 @@ async fn persist_plan_tx(
             .bind(&ver.content_digest)
             .fetch_optional(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             let (stored_version, ver_disposition) = if let Some(version) = existing_ver {
                 checked_inc(&mut actual_counts.evidence_versions_reused)
@@ -757,7 +760,7 @@ async fn persist_plan_tx(
                 .bind(doc_id)
                 .fetch_one(&mut **tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
                 let size_bytes = i64::try_from(ver.bytes.len()).map_err(|_| overflow())?;
                 let ver_req_id =
                     format!("{MIGRATION_REQUEST_PREFIX}{import_id}:ev:{doc_idx}:{ver_idx}");
@@ -779,7 +782,7 @@ async fn persist_plan_tx(
                 .bind(&ver_req_id)
                 .execute(&mut **tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
 
                 sqlx::query(
                     "INSERT INTO access_events (workspace_id, member_id, kind, document_id, document_version)
@@ -791,7 +794,7 @@ async fn persist_plan_tx(
                 .bind(next_version)
                 .execute(&mut **tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
 
                 checked_inc(&mut actual_counts.evidence_versions_created)
                     .map_err(|()| overflow())?;
@@ -852,7 +855,7 @@ async fn persist_plan_tx(
         .bind(pin.evidence_on)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let (pin_id, pin_disposition) = if let Some(existing_id) = existing_pin {
             checked_inc(&mut actual_counts.control_document_pins_reused)
@@ -880,7 +883,7 @@ async fn persist_plan_tx(
             .bind(&pin_req_id)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             sqlx::query(
                 "INSERT INTO access_events (workspace_id, member_id, kind, control_id, control_revision)
@@ -892,7 +895,7 @@ async fn persist_plan_tx(
             .bind(control_revision)
             .execute(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             checked_inc(&mut actual_counts.control_document_pins_created)
                 .map_err(|()| overflow())?;
@@ -940,7 +943,7 @@ async fn persist_plan_tx(
             .bind(existing_id)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             checked_inc(&mut actual_counts.policies_reused).map_err(|()| overflow())?;
             (existing_id, rev, MigrationLinkDisposition::Reused)
         } else {
@@ -958,7 +961,7 @@ async fn persist_plan_tx(
             .bind(&pol_req_id)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             // Migration 0040 enforces `CHECK ((revision = 1) = (request_id IS NULL))`.
             sqlx::query(
@@ -975,7 +978,7 @@ async fn persist_plan_tx(
             .bind(&member.member_id)
             .execute(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             sqlx::query(
                     "INSERT INTO access_events (workspace_id, member_id, kind, policy_id, policy_revision)
@@ -986,7 +989,7 @@ async fn persist_plan_tx(
                 .bind(new_policy_id)
                 .execute(&mut **tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
 
             checked_inc(&mut actual_counts.policies_created).map_err(|()| overflow())?;
             (new_policy_id, 1, MigrationLinkDisposition::Created)
@@ -1045,7 +1048,7 @@ async fn persist_plan_tx(
             .bind(&mapping.pack.edition)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
         };
         resolved_pack_ids.insert(mapping.pack.clone(), pack_id);
     }
@@ -1067,7 +1070,7 @@ async fn persist_plan_tx(
         .bind(&mapping.identifier)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         else {
             continue;
         };
@@ -1081,7 +1084,7 @@ async fn persist_plan_tx(
         .bind(control_id)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let (mapping_id, disposition) = if let Some(existing_id) = existing_mapping {
             checked_inc(&mut actual_counts.requirement_mappings_reused).map_err(|()| overflow())?;
@@ -1104,7 +1107,7 @@ async fn persist_plan_tx(
             .bind(&map_req_id)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             checked_inc(&mut actual_counts.requirement_mappings_created)
                 .map_err(|()| overflow())?;
             (new_id, MigrationLinkDisposition::Created)
@@ -1156,7 +1159,7 @@ async fn persist_plan_tx(
         .bind(control_id)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let (link_id, disposition) = if let Some(existing_id) = existing_link {
             checked_inc(&mut actual_counts.policy_control_links_reused).map_err(|()| overflow())?;
@@ -1180,7 +1183,7 @@ async fn persist_plan_tx(
             .bind(&link_req_id)
             .fetch_one(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             sqlx::query(
                 "INSERT INTO access_events (
@@ -1197,7 +1200,7 @@ async fn persist_plan_tx(
             .bind(control_revision)
             .execute(&mut **tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
 
             checked_inc(&mut actual_counts.policy_control_links_created)
                 .map_err(|()| overflow())?;
@@ -1261,7 +1264,7 @@ async fn persist_plan_tx(
         .bind(&framework_key)
         .execute(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
 
     // 8. Record verified final counts on the import ledger row.
@@ -1273,7 +1276,7 @@ async fn persist_plan_tx(
     .bind(DbJson(&actual_counts))
     .execute(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     Ok(import_id)
 }
@@ -1303,7 +1306,7 @@ async fn record_source_link(
     member: &Member,
     ctx: &LinkContext<'_>,
     link: NewSourceLink<'_>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let source_id = clamp_non_empty(link.source_id, SOURCE_ID_MAX, "unknown");
     let source_version = truncate_chars(&sanitize_single_line(link.source_version), 128);
     let source_code = link
@@ -1348,7 +1351,7 @@ async fn record_source_link(
     .bind(DbJson(&source_metadata))
     .fetch_one(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     sqlx::query(
         "INSERT INTO migration_import_links (workspace_id, import_id, source_link_id, disposition)
@@ -1361,7 +1364,7 @@ async fn record_source_link(
     .bind(link.disposition.as_str())
     .execute(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     Ok(())
 }

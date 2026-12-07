@@ -58,7 +58,6 @@ export default function FrameworkReferenceForm({
         value={framework}
         onChange={setFramework}
         placeholder="Select a framework"
-        width="100%"
         isRequired
         isDisabled={busy}
         status={fieldStatus(problem, "framework")}

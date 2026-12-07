@@ -392,14 +392,15 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
   const testerTrigger = page.getByRole("combobox", { name: /^Tester/ });
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
-  if (viewportWidth < 1024) {
+  const touchTargets = await page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
+  if (touchTargets) {
     const triggerBox = await testerTrigger.boundingBox();
     expect(triggerBox?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
 
   await testerTrigger.click();
   await expect(page.getByRole("option", { name: /^Tessa Tester/ })).toBeVisible();
-  if (viewportWidth < 1024) {
+  if (touchTargets) {
     const option = page.getByRole("option", { name: /^Tessa Tester/ });
     await expect.poll(async () => (await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   }

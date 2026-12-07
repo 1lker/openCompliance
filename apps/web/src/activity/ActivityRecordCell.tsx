@@ -1,16 +1,14 @@
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ReactNode } from "react";
 import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { riskAcceptanceReasons } from "../risk-register/acceptance";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
+import { InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { dueDateChanged } from "./controlEventLabels";
@@ -28,7 +26,7 @@ import { reviewerEventKinds, type ActivityEvent } from "./transport";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 
-type InlineFact = { key: string; content: ReactNode; supporting?: boolean };
+type CompactFact = { key: string; content: ReactNode; supporting?: boolean };
 
 /**
  * Revision, version and sequential numeric audit item references read as numbers rather than
@@ -45,15 +43,15 @@ function numberedIdContent(field: string, label: string, value: string): ReactNo
 }
 
 /** Inline phrasing flow for narrow (360 px) rows so multi-detail events stay within the third layer. */
-function InlineFacts({ facts }: { facts: readonly InlineFact[] }) {
+function CompactFacts({ facts }: { facts: readonly CompactFact[] }) {
   return (
-    <WrittenText type="body">
+    <WrittenText>
       {facts.map(({ key, content, supporting }, index) => (
         <Fragment key={key}>
           {index > 0 && <Text type="supporting" color="secondary">{" · "}</Text>}
           {supporting
             ? <Text type="supporting" color="secondary">{content}</Text>
-            : <span>{content}</span>}
+            : content}
         </Fragment>
       ))}
     </WrittenText>
@@ -101,17 +99,17 @@ function InlinePersonSummary({
 
 function ActivityId({ label, value }: { label: string; value: string }) {
   return (
-    <HStack gap={1} vAlign="center">
+    <InlineRow>
       <Text type="supporting" color="secondary">{label}</Text>
       <Identifier value={value} label={label.toLowerCase()} />
-    </HStack>
+    </InlineRow>
   );
 }
 
 /** A line of recorded text, wrapping cleanly inside narrow cells without overflowing. */
 function ActivityText({ label, value, supporting = false }: { label: string; value: string; supporting?: boolean }) {
   return (
-    <WrittenText type={supporting ? "supporting" : "body"} color={supporting ? "secondary" : undefined}>
+    <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>
       {label}: <bdi>{value}</bdi>
     </WrittenText>
   );
@@ -131,9 +129,7 @@ function SettingChange({ event }: { event: ActivityEvent }) {
   const parts = settingParts(event);
   if (!parts) return null;
   return (
-    <Text type="body" className="oc-facts-line">
-      {parts.map((part, index) => <Fact key={index}><bdi>{part}</bdi></Fact>)}
-    </Text>
+    <InlineFacts tone="body" items={parts.map((part, index) => <bdi key={index}>{part}</bdi>)} />
   );
 }
 
@@ -152,7 +148,7 @@ function DueDateChangeDetails({
     return <>{empty}</>;
   }
   if (compact) {
-    const facts: InlineFact[] = [];
+    const facts: CompactFact[] = [];
     if (event.evidenceRequestPrompt !== null) {
       facts.push({ key: "prompt", content: <bdi>{event.evidenceRequestPrompt}</bdi> });
     }
@@ -173,31 +169,25 @@ function DueDateChangeDetails({
     if (event.dueChangeReason !== null) {
       facts.push({ key: "reason", content: <bdi>{event.dueChangeReason}</bdi>, supporting: true });
     }
-    return <InlineFacts facts={facts} />;
+    return <CompactFacts facts={facts} />;
   }
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       {event.evidenceRequestPrompt !== null && (
-        <WrittenText type="body"><bdi>{event.evidenceRequestPrompt}</bdi></WrittenText>
+        <WrittenText><bdi>{event.evidenceRequestPrompt}</bdi></WrittenText>
       )}
       {(hasDates || hasControl) && (
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          {hasDates && (
-            <Fact>
-              Due <DateText value={event.previousDueOn!} />, now <DateText value={event.dueOn!} />
-            </Fact>
-          )}
-          {hasControl && (
-            <Fact>
-              <bdi>{withNumber(event.controlTitle!, "revision", event.controlRevision)}</bdi>
-            </Fact>
-          )}
-        </Text>
+        <InlineFacts
+          items={[
+            hasDates && <>Due <DateText value={event.previousDueOn!} />, now <DateText value={event.dueOn!} /></>,
+            hasControl && <bdi>{withNumber(event.controlTitle!, "revision", event.controlRevision)}</bdi>,
+          ]}
+        />
       )}
       {event.dueChangeReason !== null && (
         <WrittenText type="supporting" color="secondary"><bdi>{event.dueChangeReason}</bdi></WrittenText>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -241,7 +231,7 @@ export function ActivityRecordDetails({
   if (!hasContent) return <>{empty}</>;
 
   if (compact) {
-    const primaryFacts: InlineFact[] = [];
+    const primaryFacts: CompactFact[] = [];
     const setting = settingParts(event);
     if (setting) {
       for (const [index, part] of setting.entries()) {
@@ -261,7 +251,7 @@ export function ActivityRecordDetails({
         content: (
           <>
             Repository:{" "}
-            <Code size="inherit" className="oc-break-at-separators">
+            <Code size="inherit">
               <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
             </Code>
           </>
@@ -333,7 +323,7 @@ export function ActivityRecordDetails({
       }
     }
 
-    const numberedIdFacts: InlineFact[] = [];
+    const numberedIdFacts: CompactFact[] = [];
     const copyableIds: Array<{ field: string; label: string; value: string }> = [];
     for (const target of ids) {
       if (isNumberedId(target.field, target.value)) {
@@ -347,7 +337,7 @@ export function ActivityRecordDetails({
       }
     }
 
-    const trailingFacts: InlineFact[] = [];
+    const trailingFacts: CompactFact[] = [];
     if (event.accessEndsOn !== null) {
       trailingFacts.push({
         key: "access-ends",
@@ -385,31 +375,31 @@ export function ActivityRecordDetails({
     }
 
     if (copyableIds.length === 0) {
-      return <InlineFacts facts={[...primaryFacts, ...numberedIdFacts, ...trailingFacts]} />;
+      return <CompactFacts facts={[...primaryFacts, ...numberedIdFacts, ...trailingFacts]} />;
     }
 
     const postIdFacts = [...numberedIdFacts, ...trailingFacts];
     return (
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        {primaryFacts.length > 0 && <InlineFacts facts={primaryFacts} />}
+      <InlineRow>
+        {primaryFacts.length > 0 && <CompactFacts facts={primaryFacts} />}
         {copyableIds.map(({ field, label, value }) => (
           <ActivityId key={field} label={label} value={value} />
         ))}
-        {postIdFacts.length > 0 && <InlineFacts facts={postIdFacts} />}
-      </HStack>
+        {postIdFacts.length > 0 && <CompactFacts facts={postIdFacts} />}
+      </InlineRow>
     );
   }
 
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <SettingChange event={event} />
       {named.map(({ label, value, supporting }, index) => (
         <ActivityText key={`${label}-${index}`} label={label} value={value} supporting={supporting} />
       ))}
       {event.githubRepositoryName !== null && (
-        <Text type="body">
+        <Text>
           Repository:{" "}
-          <Code size="inherit" className="oc-break-at-separators">
+          <Code size="inherit">
             <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
           </Code>
         </Text>
@@ -418,32 +408,27 @@ export function ActivityRecordDetails({
       {event.previousMemberId !== null && renderPerson(eventPerson(event.previousMember, event.previousMemberId), "Switched from")}
       {hasReviewer && renderPerson(eventPerson(event.reviewer, event.auditItemId!), "Reviewer")}
       {event.exceptionDecision !== null && (
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          <Fact>Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi></Fact>
-          <Fact>{exceptionDecisionRule(event.exceptionDecision)}</Fact>
-        </Text>
+        <InlineFacts
+          items={[
+            <>Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi></>,
+            exceptionDecisionRule(event.exceptionDecision),
+          ]}
+        />
       )}
       {event.riskAcceptance !== null && (
-        <Text type="supporting" color="secondary" className="oc-facts-line">
-          {event.kind === "risk_acceptance_proposed" && (
-            <Fact>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></Fact>
-          )}
-          {event.kind !== "risk_acceptance_proposed" && (
-            <>
-              <Fact>Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></Fact>
-              <Fact>{riskDecisionRule(event.kind, event.riskAcceptance.singleOperator)}</Fact>
-            </>
-          )}
-          {event.kind === "risk_acceptance_proposed" && (
-            <Fact>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></Fact>
-          )}
-          {event.kind === "risk_acceptance_approved" && (
-            <Fact>Review on <DateText value={event.riskAcceptance.reviewOn} /></Fact>
-          )}
-        </Text>
+        <InlineFacts
+          items={event.kind === "risk_acceptance_proposed" ? [
+            <>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
+            <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+          ] : [
+            <>Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></>,
+            riskDecisionRule(event.kind, event.riskAcceptance.singleOperator),
+            event.kind === "risk_acceptance_approved" && <>Review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+          ]}
+        />
       )}
       {ids.length > 0 && (
-        <HStack gap={3} wrap="wrap" vAlign="center">
+        <InlineRow>
           {ids.map(({ field, label, value }) => isNumberedId(field, value)
             ? (
               <WrittenText key={field} type="supporting" color="secondary">
@@ -451,7 +436,7 @@ export function ActivityRecordDetails({
               </WrittenText>
             )
             : <ActivityId key={field} label={label} value={value} />)}
-        </HStack>
+        </InlineRow>
       )}
       {event.accessEndsOn !== null && (
         <Text type="supporting" color="secondary">
@@ -461,6 +446,6 @@ export function ActivityRecordDetails({
       {event.accessChangeReason !== null && (
         <ActivityText label="Reason" value={event.accessChangeReason} supporting />
       )}
-    </VStack>
+    </TightStack>
   );
 }

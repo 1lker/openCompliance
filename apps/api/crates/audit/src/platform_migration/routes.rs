@@ -25,12 +25,12 @@ use chrono::{Datelike, NaiveDate, Utc};
 use serde::Deserialize;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{invalid, not_found, positive_id},
+    errors::{self, conflict, invalid, not_found},
     evidence_documents::{self, Classification, settings::DocumentLimits, unsafe_file_name_char},
     evidence_store, valid_id,
+    validation::positive_id,
 };
 
 use super::{
@@ -126,7 +126,7 @@ pub async fn list(
     upload_config: Option<Extension<MigrationUploadConfig>>,
     headers: HeaderMap,
     query: Result<Query<ListMigrationsQuery>, QueryRejection>,
-) -> Result<Json<MigrationImportPage>, ApiFailure> {
+) -> Result<Json<MigrationImportPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -136,7 +136,7 @@ pub async fn list(
         None => DEFAULT_LIST_PAGE_SIZE,
     };
     let (imports, next_before) = list_imports(&mut tx, &member, before, limit).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let doc_limits = evidence_documents::configured(limits);
     let upload_config = uploads::configured(upload_config);
     Ok(Json(MigrationImportPage {
@@ -169,7 +169,7 @@ pub async fn create_upload(
     upload_config: Option<Extension<MigrationUploadConfig>>,
     headers: HeaderMap,
     payload: Result<Json<CreateMigrationUploadRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<MigrationUploadSession>), ApiFailure> {
+) -> Result<(StatusCode, Json<MigrationUploadSession>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| invalid())?;
     let file_name = parse_file_name(payload.file_name.as_deref())?;
@@ -192,13 +192,10 @@ pub async fn create_upload(
         uploads::create_staged_file(&create_config, &create_id)
     })
     .await
-    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?;
+    .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))?;
     if created_on_disk.is_err() {
         let _ = tx.rollback().await;
-        return Err(api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "migration_failed",
-        ));
+        return Err(AppError::internal(ErrorCode::MigrationFailed));
     }
 
     if let Err(error) = tx.commit().await {
@@ -208,7 +205,7 @@ pub async fn create_upload(
             uploads::remove_staged_file(&cleanup_config, &cleanup_id);
         })
         .await;
-        return Err(access::unavailable(error));
+        return Err(errors::database_unavailable(error));
     }
 
     if !expired_ids.is_empty() {
@@ -252,7 +249,7 @@ pub async fn append_upload_chunk(
     headers: HeaderMap,
     query: Result<Query<AppendMigrationUploadChunkQuery>, QueryRejection>,
     body: Body,
-) -> Result<Json<MigrationUploadSession>, ApiFailure> {
+) -> Result<Json<MigrationUploadSession>, AppError> {
     // Verify session/capability, upload ownership, and expected offset before streaming chunk bytes.
     let (mut tx, initial_member) = access::guard(&state, &headers).await?;
     if !uploads::is_valid_upload_id(&upload_id) {
@@ -262,21 +259,18 @@ pub async fn append_upload_chunk(
     let upload_config = uploads::configured(upload_config);
     let session = uploads::read_session(&mut tx, &initial_member, &upload_id, false).await?;
     if session.total_bytes_u64()? != query.offset {
-        return Err(api_error(StatusCode::CONFLICT, "upload_offset_mismatch"));
+        return Err(conflict(ErrorCode::UploadOffsetMismatch));
     }
     if let Some(limit) = upload_config.max_staged_archive_bytes()
         && query.offset >= limit
     {
-        return Err(api_error(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "archive_too_large",
-        ));
+        return Err(AppError::payload_too_large(ErrorCode::ArchiveTooLarge));
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let chunk = read_limited(body, MAX_ARCHIVE_UPLOAD_BYTES).await?;
     if chunk.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "archive_empty"));
+        return Err(errors::invalid_code(ErrorCode::ArchiveEmpty));
     }
 
     // Re-acquire guard + sign-in policy lock and serialize concurrent appends via FOR UPDATE.
@@ -284,30 +278,27 @@ pub async fn append_upload_chunk(
     if member.workspace_id != initial_member.workspace_id
         || member.member_id != initial_member.member_id
     {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "session_ended"));
+        return Err(errors::unauthorized(ErrorCode::SessionEnded));
     }
     let locked = uploads::read_session(&mut tx, &member, &upload_id, true).await?;
     if locked.total_bytes_u64()? != query.offset {
-        return Err(api_error(StatusCode::CONFLICT, "upload_offset_mismatch"));
+        return Err(conflict(ErrorCode::UploadOffsetMismatch));
     }
     let new_total = query
         .offset
         .checked_add(chunk.len() as u64)
-        .ok_or_else(|| api_error(StatusCode::PAYLOAD_TOO_LARGE, "archive_too_large"))?;
+        .ok_or_else(|| AppError::payload_too_large(ErrorCode::ArchiveTooLarge))?;
     if let Some(limit) = upload_config.max_staged_archive_bytes()
         && new_total > limit
     {
-        return Err(api_error(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "archive_too_large",
-        ));
+        return Err(AppError::payload_too_large(ErrorCode::ArchiveTooLarge));
     }
     let new_total_i64 = i64::try_from(new_total)
-        .map_err(|_| api_error(StatusCode::PAYLOAD_TOO_LARGE, "archive_too_large"))?;
+        .map_err(|_| AppError::payload_too_large(ErrorCode::ArchiveTooLarge))?;
     let new_chunk_count = locked
         .chunk_count
         .checked_add(1)
-        .ok_or_else(|| api_error(StatusCode::PAYLOAD_TOO_LARGE, "archive_too_large"))?;
+        .ok_or_else(|| AppError::payload_too_large(ErrorCode::ArchiveTooLarge))?;
 
     let write_config = upload_config.clone();
     let write_id = upload_id.clone();
@@ -316,19 +307,19 @@ pub async fn append_upload_chunk(
         uploads::write_chunk_at_offset(&write_config, &write_id, write_offset, &chunk)
     })
     .await
-    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?;
+    .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))?;
     if let Err(error) = write_result {
         return Err(if error.kind() == ErrorKind::NotFound {
             not_found()
         } else {
-            api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed")
+            AppError::internal(ErrorCode::MigrationFailed)
         });
     }
 
     let updated =
         uploads::advance_session(&mut tx, &member, &upload_id, new_total_i64, new_chunk_count)
             .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(updated.into_dto(member, &upload_config)?))
 }
 
@@ -351,14 +342,14 @@ pub async fn delete_upload(
     upload_config: Option<Extension<MigrationUploadConfig>>,
     Path(upload_id): Path<String>,
     headers: HeaderMap,
-) -> Result<StatusCode, ApiFailure> {
+) -> Result<StatusCode, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     if !uploads::is_valid_upload_id(&upload_id) {
         return Err(invalid());
     }
     let upload_config = uploads::configured(upload_config);
     uploads::delete_session(&mut tx, &member, &upload_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let remove_id = upload_id.clone();
     let _ = tokio::task::spawn_blocking(move || {
@@ -405,7 +396,7 @@ pub async fn preview(
     headers: HeaderMap,
     query: Result<Query<PreviewMigrationQuery>, QueryRejection>,
     body: Body,
-) -> Result<Json<MigrationPreviewResponse>, ApiFailure> {
+) -> Result<Json<MigrationPreviewResponse>, AppError> {
     // Check session/capability and validate query before reading bytes (no connection held during read).
     let (mut tx, initial_member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -448,7 +439,7 @@ pub async fn preview(
     if member.workspace_id != initial_member.workspace_id
         || member.member_id != initial_member.member_id
     {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "session_ended"));
+        return Err(errors::unauthorized(ErrorCode::SessionEnded));
     }
     let plan = source
         .build_plan(&mut tx, &member, &doc_limits, &options)
@@ -503,7 +494,7 @@ pub async fn run(
     headers: HeaderMap,
     query: Result<Query<RunMigrationQuery>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<MigrationReportResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<MigrationReportResponse>), AppError> {
     // Guard and validate request binding before reading body (holds policy lock during check).
     let (mut tx, initial_member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -535,7 +526,7 @@ pub async fn run(
         }
         None => None,
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let source = match staged_input {
         Some((upload_id, total_bytes)) => {
@@ -553,7 +544,7 @@ pub async fn run(
     if let Some(expected) = expected_digest
         && expected != source.archive_digest()
     {
-        return Err(api_error(StatusCode::CONFLICT, "archive_digest_mismatch"));
+        return Err(conflict(ErrorCode::ArchiveDigestMismatch));
     }
 
     let doc_limits = evidence_documents::configured(limits);
@@ -600,7 +591,7 @@ pub async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<MigrationReportQuery>, QueryRejection>,
-) -> Result<Json<MigrationReportResponse>, ApiFailure> {
+) -> Result<Json<MigrationReportResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -630,7 +621,7 @@ pub async fn detail(
         after_unresolved_id,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(report))
 }
 
@@ -639,7 +630,7 @@ async fn resolve_staged_session(
     member: &Member,
     upload_id: &str,
     options: &mut MigrationOptions,
-) -> Result<(String, u64), ApiFailure> {
+) -> Result<(String, u64), AppError> {
     if !uploads::is_valid_upload_id(upload_id) {
         return Err(invalid());
     }
@@ -649,7 +640,7 @@ async fn resolve_staged_session(
     }
     let total_bytes = session.total_bytes_u64()?;
     if total_bytes == 0 {
-        return Err(api_error(StatusCode::BAD_REQUEST, "archive_empty"));
+        return Err(errors::invalid_code(ErrorCode::ArchiveEmpty));
     }
     if options.archive_file_name.is_none() {
         options.archive_file_name = session.file_name;
@@ -662,12 +653,12 @@ fn bind_write_request(
     workspace_id: &str,
     member_id: &str,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(request_id) {
         return Err(invalid());
@@ -675,7 +666,7 @@ fn bind_write_request(
     Ok(())
 }
 
-fn parse_file_name(file_name_raw: Option<&str>) -> Result<Option<String>, ApiFailure> {
+fn parse_file_name(file_name_raw: Option<&str>) -> Result<Option<String>, AppError> {
     match file_name_raw {
         Some(raw) => {
             let trimmed = raw.trim();
@@ -703,7 +694,7 @@ fn parse_options(
     default_classification: Option<Classification>,
     default_next_review_on: Option<NaiveDate>,
     include_outside_period_evidence: Option<bool>,
-) -> Result<MigrationOptions, ApiFailure> {
+) -> Result<MigrationOptions, AppError> {
     let source_platform =
         MigrationSourcePlatform::parse(source_platform_raw).ok_or_else(invalid)?;
     let archive_file_name = parse_file_name(file_name_raw)?;
@@ -744,7 +735,7 @@ fn valid_date(date: NaiveDate) -> bool {
     (1..=9999).contains(&date.year())
 }
 
-fn parse_expected_digest(raw: &str) -> Result<String, ApiFailure> {
+fn parse_expected_digest(raw: &str) -> Result<String, AppError> {
     let normalized = raw.trim().to_ascii_lowercase();
     let hex = normalized.strip_prefix(DIGEST_PREFIX).ok_or_else(invalid)?;
     evidence_store::validate_digest(hex).map_err(|_| invalid())?;
@@ -754,10 +745,10 @@ fn parse_expected_digest(raw: &str) -> Result<String, ApiFailure> {
 async fn receive_and_parse_source(
     body: Body,
     platform: MigrationSourcePlatform,
-) -> Result<ParsedMigrationSource, ApiFailure> {
+) -> Result<ParsedMigrationSource, AppError> {
     let bytes = read_limited(body, MAX_ARCHIVE_UPLOAD_BYTES).await?;
     if bytes.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "archive_empty"));
+        return Err(errors::invalid_code(ErrorCode::ArchiveEmpty));
     }
     tokio::task::spawn_blocking(move || match platform {
         MigrationSourcePlatform::CisoAssistant => parse_ciso_backup_archive(&bytes)
@@ -768,7 +759,7 @@ async fn receive_and_parse_source(
             .map(ParsedMigrationSource::Drata),
     })
     .await
-    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?
+    .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))?
     .map_err(map_archive_error)
 }
 
@@ -777,7 +768,7 @@ async fn parse_staged_source(
     upload_id: &str,
     expected_bytes: u64,
     platform: MigrationSourcePlatform,
-) -> Result<ParsedMigrationSource, ApiFailure> {
+) -> Result<ParsedMigrationSource, AppError> {
     let config = upload_config.clone();
     let id = upload_id.to_owned();
     tokio::task::spawn_blocking(move || {
@@ -786,13 +777,13 @@ async fn parse_staged_source(
                 if error.kind() == ErrorKind::NotFound {
                     not_found()
                 } else {
-                    api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed")
+                    AppError::internal(ErrorCode::MigrationFailed)
                 }
             })?;
         parse_staged_file(file, expected_bytes, platform).map_err(map_archive_error)
     })
     .await
-    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?
+    .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))?
 }
 
 pub(crate) fn parse_staged_file(
@@ -811,15 +802,14 @@ pub(crate) fn parse_staged_file(
     }
 }
 
-fn map_archive_error(error: ArchiveError) -> ApiFailure {
+fn map_archive_error(error: ArchiveError) -> AppError {
     match error {
-        ArchiveError::Empty => api_error(StatusCode::BAD_REQUEST, error.code()),
-        ArchiveError::TooLarge => api_error(StatusCode::PAYLOAD_TOO_LARGE, error.code()),
-        ArchiveError::Invalid(_) => api_error(StatusCode::BAD_REQUEST, error.code()),
+        ArchiveError::Empty | ArchiveError::Invalid(_) => errors::invalid_code(error.code()),
+        ArchiveError::TooLarge => AppError::payload_too_large(error.code()),
     }
 }
 
-async fn require_empty_body(mut body: Body) -> Result<(), ApiFailure> {
+async fn require_empty_body(mut body: Body) -> Result<(), AppError> {
     while let Some(frame) = poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
         let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
             continue;
@@ -831,7 +821,7 @@ async fn require_empty_body(mut body: Body) -> Result<(), ApiFailure> {
     Ok(())
 }
 
-async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, ApiFailure> {
+async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, AppError> {
     let mut bytes = Vec::new();
     while let Some(frame) = poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
         let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
@@ -839,10 +829,7 @@ async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, ApiFail
         };
         let remaining = max_bytes.saturating_sub(bytes.len());
         if data.len() > remaining {
-            return Err(api_error(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "archive_too_large",
-            ));
+            return Err(AppError::payload_too_large(ErrorCode::ArchiveTooLarge));
         }
         bytes.extend_from_slice(&data);
     }

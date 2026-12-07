@@ -1,22 +1,20 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
+import { ContentStack, InlineRow, Rows, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { SigningKey } from "./transport";
 import { useSigningKeys } from "./useSigningKeys";
@@ -30,14 +28,14 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
     <ListItem
       label={<Fingerprint value={signingKey.fingerprint} label="signing key fingerprint" />}
       description={(
-        <VStack gap={1}>
+        <TightStack>
           {retiredAt
             ? <LifecycleText kind="record" state="retired" detail={<>signed from <DateText value={signingKey.activatedAt} withTime /> to <DateText value={retiredAt} withTime /></>} />
             : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} withTime /></>} />}
           {signingKey.createdBy
             ? <Person person={signingKey.createdBy} secondary="Created by" inline />
             : <Text type="supporting" color="secondary">Created by Open Compliance for the workspace's first handoff export</Text>}
-        </VStack>
+        </TightStack>
       )}
     />
   );
@@ -87,10 +85,8 @@ export function SigningKeySection({ access, onAccessChange }: {
   const retryButton = <Button label="Retry" variant="secondary" isLoading={isFetching && failure !== null} onClick={retry} />;
 
   return (
-    <VStack
+    <ContentStack
       as="section"
-      gap={2}
-      className="oc-region"
       aria-label={notSetUp ? CAPABILITY : undefined}
       aria-labelledby={notSetUp ? undefined : HEADING_ID}
     >
@@ -102,25 +98,21 @@ export function SigningKeySection({ access, onAccessChange }: {
           headingLevel={2}
         />
       ) : (
-        <VStack gap={1} className="oc-region-header">
-          <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="oc-region-title-row">
+        <TightStack>
+          <InlineRow justify="between">
             <Heading level={2} id={HEADING_ID} ref={heading} tabIndex={-1}>{CAPABILITY}</Heading>
             {keys?.configured && (
               <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
             )}
-          </HStack>
+          </InlineRow>
           <Text as="p" type="supporting" color="secondary">
             Every handoff package is signed with this workspace's key. Give its fingerprint to the auditor by a channel
             other than the package, so they can check where it came from.
           </Text>
-        </VStack>
+        </TightStack>
       )}
       {loading && (
-        <VStack gap={1} aria-busy="true">
-          <VisuallyHidden role="status">Loading signing keys</VisuallyHidden>
-          <Skeleton width="60%" height="var(--spacing-4)" radius={1} />
-          <Skeleton width="40%" height="var(--spacing-3)" radius={1} />
-        </VStack>
+        <RegionSkeleton label="Loading signing keys" rows={2} />
       )}
       {failure && !keys && (
         <Banner
@@ -150,11 +142,11 @@ export function SigningKeySection({ access, onAccessChange }: {
         />
       )}
       {keys && (keys.keys.length > 0 || page > 1) && (
-        <VStack gap={3}>
+        <ContentStack>
           {keys.keys.length > 0 ? (
-            <List aria-label="Signing keys" hasDividers edge="flush">
+            <Rows aria-label="Signing keys">
               {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
-            </List>
+            </Rows>
           ) : (
             <EmptyState
               isCompact
@@ -173,25 +165,23 @@ export function SigningKeySection({ access, onAccessChange }: {
               label="Signing key pages"
             />
           )}
-        </VStack>
+        </ContentStack>
       )}
       {keys?.configured && (
-        <AlertDialog
+        <ConfirmDialog
           isOpen={confirming}
-          onOpenChange={(open) => { if (!open && !busy) setConfirming(false); }}
+          onClose={() => setConfirming(false)}
           title={hasKey ? "Rotate the signing key?" : "Create the signing key?"}
-          description={[
-            error,
-            hasKey
-              ? "A new key signs every package from now on. The current key is retired and stays listed, so packages it signed still verify. Give the auditor the new fingerprint."
-              : "This key signs every package from now on. Give the auditor its fingerprint.",
-          ].filter(Boolean).join(" ")}
+          description={hasKey
+            ? "A new key signs every package from now on. The current key is retired and stays listed, so packages it signed still verify. Give the auditor the new fingerprint."
+            : "This key signs every package from now on. Give the auditor its fingerprint."}
+          error={error || undefined}
           actionLabel={actionLabel}
           actionVariant="primary"
-          isActionLoading={busy}
-          onAction={() => void confirm()}
+          isBusy={busy}
+          onConfirm={() => void confirm()}
         />
       )}
-    </VStack>
+    </ContentStack>
   );
 }

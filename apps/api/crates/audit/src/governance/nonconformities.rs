@@ -16,20 +16,17 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, conflict,
-    optional_text, record_event, request_digest, resolve_detail_read, reviewed_by, today_utc,
-    valid_date, valid_opt_date,
+    PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, record_event,
+    request_digest, resolve_detail_read, reviewed_by, today_utc, valid_date, valid_opt_date,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     audit_engagement::team_open,
     capabilities::Capability,
-    control_register::{
-        LATEST_CONTROL_REVISION, PAGE_SIZE, TEXT_MAX, TITLE_MAX, date_overdue, invalid, not_found,
-        positive_id, text,
-    },
+    control_register::{LATEST_CONTROL_REVISION, PAGE_SIZE, date_overdue},
+    errors::{self, conflict, invalid, not_found},
+    limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_json},
     remediation_tasks::{
         REMEDIATION_OWNERS, Severity,
@@ -43,7 +40,9 @@ use crate::{
         },
         valid_check,
     },
+    route_guard::wrong_role_error,
     valid_id,
+    validation::{optional_text, positive_id, text},
 };
 
 const ONE_NC_PER_ENGAGEMENT_FEEDBACK: &str = "nonconformities_one_per_engagement_feedback";
@@ -62,7 +61,7 @@ enum NonconformityActor {
     Reviewer,
 }
 
-fn nonconformity_actor(member: &Member) -> Result<NonconformityActor, ApiFailure> {
+fn nonconformity_actor(member: &Member) -> Result<NonconformityActor, AppError> {
     if member.reach(Capability::ProgramManagement).is_some() {
         Ok(NonconformityActor::ProgramManager)
     } else if member.reach(Capability::Contribution).is_some() {
@@ -70,7 +69,7 @@ fn nonconformity_actor(member: &Member) -> Result<NonconformityActor, ApiFailure
     } else if member.is_reviewer() {
         Ok(NonconformityActor::Reviewer)
     } else {
-        Err(crate::route_guard::wrong_role())
+        Err(wrong_role_error())
     }
 }
 
@@ -574,7 +573,7 @@ fn compute_due_terms(
     discovered_on: NaiveDate,
     due_on: Option<NaiveDate>,
     due_reason: Option<String>,
-) -> Result<(NaiveDate, NaiveDate, Option<String>), ApiFailure> {
+) -> Result<(NaiveDate, NaiveDate, Option<String>), AppError> {
     if !valid_date(discovered_on) || !valid_opt_date(due_on) {
         return Err(invalid());
     }
@@ -584,7 +583,7 @@ fn compute_due_terms(
         .ok_or_else(invalid)?;
     let chosen_due = due_on.unwrap_or(default_due_on);
     if chosen_due != default_due_on && due_reason.is_none() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "due_reason_required"));
+        return Err(errors::invalid_code(ErrorCode::DueReasonRequired));
     }
     Ok((default_due_on, chosen_due, due_reason))
 }
@@ -592,7 +591,7 @@ fn compute_due_terms(
 fn normalize_create_input(
     input: &CreateNonconformity,
     today: NaiveDate,
-) -> Result<NormalizedCreate, ApiFailure> {
+) -> Result<NormalizedCreate, AppError> {
     if !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
@@ -685,7 +684,7 @@ async fn validate_create_references(
     connection: &mut PgConnection,
     workspace_id: &str,
     input: &NormalizedCreate,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     access::require_admitted_member(
         connection,
         workspace_id,
@@ -702,7 +701,7 @@ async fn validate_create_references(
         .bind(cid)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
@@ -715,7 +714,7 @@ async fn validate_create_references(
         .bind(audit_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
@@ -729,7 +728,7 @@ async fn validate_create_references(
             .bind(finding_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if finding_exists.is_none() {
                 return Err(not_found());
             }
@@ -748,10 +747,10 @@ async fn validate_create_references(
         .bind(feedback_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
         if row.0 != "disposition" || row.1.as_deref() != Some("exception_noted") {
-            return Err(conflict("disposition_not_exception_noted"));
+            return Err(conflict(ErrorCode::DispositionNotExceptionNoted));
         }
         let already = sqlx::query_scalar::<_, bool>(
             "SELECT true FROM nonconformities
@@ -762,9 +761,9 @@ async fn validate_create_references(
         .bind(feedback_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if already.is_some() {
-            return Err(conflict("nonconformity_already_exists"));
+            return Err(conflict(ErrorCode::NonconformityAlreadyExists));
         }
     }
     if let Some(check_id) = input.check_id.as_deref() {
@@ -775,7 +774,7 @@ async fn validate_create_references(
         .bind(check_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
@@ -788,7 +787,7 @@ async fn validate_create_references(
         .bind(review_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
@@ -801,7 +800,7 @@ async fn create_atomic(
     member: &Member,
     request_id: &str,
     normalized: &NormalizedCreate,
-) -> Result<(StatusCode, NonconformityDetail), ApiFailure> {
+) -> Result<(StatusCode, NonconformityDetail), AppError> {
     let digest = request_digest(normalized);
 
     sqlx::query(
@@ -814,7 +813,7 @@ async fn create_atomic(
     .bind(request_id)
     .execute(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let existing = sqlx::query_as::<_, (i64, Vec<u8>)>(
         "SELECT id, request_digest FROM nonconformities
@@ -825,11 +824,11 @@ async fn create_atomic(
     .bind(request_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (status, nc_id) = if let Some((id, stored_digest)) = existing {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, id)
     } else {
@@ -861,9 +860,9 @@ async fn create_atomic(
             sqlx::Error::Database(db)
                 if db.constraint() == Some(ONE_NC_PER_ENGAGEMENT_FEEDBACK) =>
             {
-                conflict("nonconformity_already_exists")
+                conflict(ErrorCode::NonconformityAlreadyExists)
             }
-            _ => access::unavailable(error),
+            _ => errors::database_input(error),
         })?;
 
         sqlx::query(
@@ -897,7 +896,7 @@ async fn create_atomic(
         .bind(digest.as_slice())
         .execute(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         let task_id = open_nonconformity(
             tx,
@@ -912,7 +911,7 @@ async fn create_atomic(
             },
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         sqlx::query(
             "UPDATE nonconformities SET remediation_task_id = $3
@@ -923,7 +922,7 @@ async fn create_atomic(
         .bind(task_id)
         .execute(&mut **tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         record_event(
             tx,
@@ -945,7 +944,7 @@ async fn create_atomic(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     Ok((status, detail))
 }
 
@@ -966,7 +965,7 @@ pub async fn create_from_engagement_feedback(
     engagement_id: &str,
     feedback_id: i64,
     input: CreateFromEngagementFeedback,
-) -> Result<(StatusCode, NonconformityDetail), ApiFailure> {
+) -> Result<(StatusCode, NonconformityDetail), AppError> {
     if !valid_id(engagement_id) || !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
@@ -996,11 +995,11 @@ pub async fn create_from_engagement_feedback(
     .bind(feedback_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if row.kind != "disposition" || row.disposition.as_deref() != Some("exception_noted") {
-        return Err(conflict("disposition_not_exception_noted"));
+        return Err(conflict(ErrorCode::DispositionNotExceptionNoted));
     }
 
     let title_raw = match optional_text(input.title.as_deref(), TITLE_MAX)? {
@@ -1118,7 +1117,7 @@ async fn load_effectiveness_reviews(
     nonconformity_id: i64,
     max_revision: Option<i32>,
     scope: ReadScope<'_>,
-) -> Result<Vec<EffectivenessReview>, ApiFailure> {
+) -> Result<Vec<EffectivenessReview>, AppError> {
     let (doc_filter, scope_param) = match scope {
         ReadScope::Operator => (String::new(), None),
         ReadScope::Reviewer(member) => (
@@ -1184,7 +1183,7 @@ async fn load_effectiveness_reviews(
     query
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 #[derive(FromRow)]
@@ -1212,7 +1211,7 @@ async fn load_sources(
         Option<NonconformityCheckSource>,
         Option<ManagementReviewSource>,
     ),
-    ApiFailure,
+    AppError,
 > {
     let internal_audit_source = if let Some(audit_id_str) = &summary.internal_audit_id {
         let audit_id = positive_id(audit_id_str)?;
@@ -1226,7 +1225,7 @@ async fn load_sources(
             .bind(audit_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .map(|title| (title, None)),
             ReadScope::Reviewer(member) => sqlx::query_as::<_, (String, i32)>(&format!(
                 "SELECT r.title, vis.pinned_revision
@@ -1248,7 +1247,7 @@ async fn load_sources(
             .bind(&member.member_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .map(|(title, rev)| (title, Some(rev))),
             ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, (String, i32)>(
                 "SELECT r.title, sel.audit_revision
@@ -1265,7 +1264,7 @@ async fn load_sources(
             .bind(audit_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .map(|(title, rev)| (title, Some(rev))),
         };
         if let Some((audit_title, max_finding_rev)) = audit_row {
@@ -1283,7 +1282,7 @@ async fn load_sources(
                     .bind(max_finding_rev)
                     .fetch_optional(&mut *connection)
                     .await
-                    .map_err(access::unavailable)?;
+                    .map_err(errors::database_unavailable)?;
                     if title.is_some() {
                         (Some(finding_id_str.clone()), title)
                     } else {
@@ -1331,7 +1330,7 @@ async fn load_sources(
             .bind(&member.member_id)
             .fetch_one(&mut *connection)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
         };
         if allowed {
             let feedback_id = positive_id(feedback_id_str)?;
@@ -1363,7 +1362,7 @@ async fn load_sources(
             .bind(feedback_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             row.map(|r| EngagementExceptionSource {
                 engagement_id: r.engagement_id,
                 engagement_title: r.engagement_title,
@@ -1389,7 +1388,7 @@ async fn load_sources(
             .bind(check_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
             ReadScope::Reviewer(member) => sqlx::query_scalar::<_, String>(&format!(
                 "SELECT c.title FROM checks c
                  WHERE c.workspace_id = $1 AND c.id = $2
@@ -1406,7 +1405,7 @@ async fn load_sources(
             .bind(&member.member_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
             ReadScope::Engagement(engagement_id) => sqlx::query_scalar::<_, String>(
                 "SELECT c.title FROM checks c
                  WHERE c.workspace_id = $1 AND c.id = $2
@@ -1422,7 +1421,7 @@ async fn load_sources(
             .bind(engagement_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
         };
         title.map(|title| NonconformityCheckSource {
             check_id: check_id.to_owned(),
@@ -1444,7 +1443,7 @@ async fn load_sources(
             .bind(review_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
             ReadScope::Reviewer(member) => sqlx::query_as::<_, (String, NaiveDate)>(&format!(
                 "SELECT r.title, r.review_date
                  FROM (
@@ -1465,7 +1464,7 @@ async fn load_sources(
             .bind(&member.member_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
             ReadScope::Engagement(engagement_id) => sqlx::query_as::<_, (String, NaiveDate)>(
                 "SELECT r.title, r.review_date
                  FROM audit_engagement_management_reviews sel
@@ -1481,7 +1480,7 @@ async fn load_sources(
             .bind(review_id)
             .fetch_optional(&mut *connection)
             .await
-            .map_err(access::unavailable)?,
+            .map_err(errors::database_unavailable)?,
         };
         row.map(|(title, review_date)| ManagementReviewSource {
             review_id: review_id_str.clone(),
@@ -1506,7 +1505,7 @@ async fn redact_unselected_summary_sources(
     workspace_id: &str,
     scope: ReadScope<'_>,
     summaries: &mut [NonconformitySummary],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     for summary in summaries {
         let (ia, eng, chk, mr) = load_sources(connection, workspace_id, summary, scope).await?;
         if let Some(ia) = ia {
@@ -1536,7 +1535,7 @@ async fn load_detail(
     target_revision: Option<i32>,
     max_revision: Option<i32>,
     scope: ReadScope<'_>,
-) -> Result<Option<NonconformityDetail>, ApiFailure> {
+) -> Result<Option<NonconformityDetail>, AppError> {
     let summary = sqlx::query_as::<_, NonconformitySummary>(&format!(
         "SELECT {fields}
          FROM nonconformities nc
@@ -1555,7 +1554,7 @@ async fn load_detail(
     .bind(target_revision)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some(summary) = summary else {
         return Ok(None);
     };
@@ -1569,7 +1568,7 @@ async fn load_detail(
     .bind(max_revision)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (internal_audit_source, engagement_source, check_source, management_review_source) =
         load_sources(connection, workspace_id, &summary, scope).await?;
@@ -1623,7 +1622,7 @@ pub async fn selected_for_engagement(
     connection: &mut PgConnection,
     workspace_id: &str,
     engagement_id: &str,
-) -> Result<Vec<SelectedNonconformity>, ApiFailure> {
+) -> Result<Vec<SelectedNonconformity>, AppError> {
     let summaries = sqlx::query_as::<_, NonconformitySummary>(&format!(
         "SELECT {fields}
          FROM audit_engagement_nonconformities selected
@@ -1642,7 +1641,7 @@ pub async fn selected_for_engagement(
     .bind(engagement_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
@@ -1704,7 +1703,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ListNonconformitiesQuery>, QueryRejection>,
-) -> Result<Json<NonconformityPage>, ApiFailure> {
+) -> Result<Json<NonconformityPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let actor = nonconformity_actor(&member)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1770,7 +1769,7 @@ pub async fn list(
         .bind(audit_engagement_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let mut rows = sqlx::query_as::<_, NonconformitySummary>(&format!(
             "{cte}
@@ -1801,7 +1800,7 @@ pub async fn list(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         redact_unselected_summary_sources(
             &mut tx,
             &member.workspace_id,
@@ -1855,7 +1854,7 @@ pub async fn list(
         .bind(owner_filter)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let rows = sqlx::query_as::<_, NonconformitySummary>(&format!(
             "{cte}
@@ -1887,7 +1886,7 @@ pub async fn list(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         (total, rows)
     };
 
@@ -1897,7 +1896,7 @@ pub async fn list(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut nonconformities);
     Ok(Json(NonconformityPage {
         access: member,
@@ -1925,7 +1924,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateNonconformity>, JsonRejection>,
-) -> Result<(StatusCode, Json<NonconformityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<NonconformityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let binding = WriteBinding {
@@ -1938,7 +1937,7 @@ pub async fn create(
     let normalized = normalize_create_input(&input, today)?;
     let (status, nonconformity) =
         create_atomic(&mut tx, &member, &binding.request_id, &normalized).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(NonconformityResponse {
@@ -1969,7 +1968,7 @@ pub async fn read(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ReadRecordQuery>, QueryRejection>,
-) -> Result<Json<NonconformityResponse>, ApiFailure> {
+) -> Result<Json<NonconformityResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let actor = nonconformity_actor(&member)?;
     let nc_id = positive_id(&id)?;
@@ -2011,7 +2010,7 @@ pub async fn read(
             .bind(nc_id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if latest_owner.as_deref() != Some(member.member_id.as_str()) {
                 return Err(not_found());
             }
@@ -2028,7 +2027,7 @@ pub async fn read(
     )
     .await?
     .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut nonconformity]);
     Ok(Json(NonconformityResponse {
         access: member,
@@ -2058,7 +2057,7 @@ pub async fn list_revisions(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<RevisionQuery>, QueryRejection>,
-) -> Result<Json<NonconformityRevisionPage>, ApiFailure> {
+) -> Result<Json<NonconformityRevisionPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let actor = nonconformity_actor(&member)?;
     let nc_id = positive_id(&id)?;
@@ -2106,7 +2105,7 @@ pub async fn list_revisions(
             .bind(nc_id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if latest_owner.as_deref() != Some(member.member_id.as_str()) {
                 return Err(not_found());
             }
@@ -2125,7 +2124,7 @@ pub async fn list_revisions(
         .bind(target_revision)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
@@ -2152,7 +2151,7 @@ pub async fn list_revisions(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
@@ -2164,7 +2163,7 @@ pub async fn list_revisions(
         redact_unselected_summary_sources(&mut tx, &member.workspace_id, scope, &mut revisions)
             .await?;
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut revisions);
     Ok(Json(NonconformityRevisionPage {
         access: member,
@@ -2204,11 +2203,11 @@ pub async fn append_revision(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ReviseNonconformity>, JsonRejection>,
-) -> Result<(StatusCode, Json<NonconformityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<NonconformityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let actor = nonconformity_actor(&member)?;
     if actor == NonconformityActor::Reviewer {
-        return Err(crate::route_guard::wrong_role());
+        return Err(wrong_role_error());
     }
     let nc_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -2224,7 +2223,7 @@ pub async fn append_revision(
     binding.bind(&member)?;
     // Acceptance 3: closure happens only through an independent effectiveness review.
     if input.status == NonconformityStatus::Closed {
-        return Err(conflict("effectiveness_review_required"));
+        return Err(conflict(ErrorCode::EffectivenessReviewRequired));
     }
 
     let title = text(&input.title, TITLE_MAX)?;
@@ -2256,7 +2255,7 @@ pub async fn append_revision(
     .bind(nc_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let current = sqlx::query_as::<_, LatestRevisionState>(
@@ -2269,7 +2268,7 @@ pub async fn append_revision(
     .bind(nc_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     if actor == NonconformityActor::AssignedOwner {
         if current.owner_member_id != member.member_id {
@@ -2280,7 +2279,7 @@ pub async fn append_revision(
             || control_id != current.control_id
             || due_reason != current.due_reason
         {
-            return Err(crate::route_guard::wrong_role());
+            return Err(wrong_role_error());
         }
     }
 
@@ -2295,26 +2294,26 @@ pub async fn append_revision(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some((saved_rev, stored_digest)) = prior {
         if stored_digest.as_slice() != digest.as_slice()
             || saved_rev.checked_sub(1) != Some(input.expected_revision)
         {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         if current.status == NonconformityStatus::Closed {
-            return Err(conflict("nonconformity_already_closed"));
+            return Err(conflict(ErrorCode::NonconformityAlreadyClosed));
         }
         if current.revision != input.expected_revision {
-            return Err(conflict("stale_revision"));
+            return Err(conflict(ErrorCode::StaleRevision));
         }
         let next_rev = current
             .revision
             .checked_add(1)
-            .ok_or_else(|| conflict("revision_limit_reached"))?;
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
         let (_, _, _) = compute_due_terms(
             current.severity,
@@ -2338,7 +2337,7 @@ pub async fn append_revision(
             .bind(cid)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if exists.is_none() {
                 return Err(not_found());
             }
@@ -2377,7 +2376,7 @@ pub async fn append_revision(
         .bind(digest.as_slice())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         if let Some(task_id) = nc_row.0 {
             update_nonconformity_task(
@@ -2390,7 +2389,7 @@ pub async fn append_revision(
                 due_reason.as_deref(),
             )
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
         }
 
         record_event(
@@ -2413,8 +2412,8 @@ pub async fn append_revision(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(NonconformityResponse {
@@ -2460,7 +2459,7 @@ pub async fn record_effectiveness_review(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordEffectivenessReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<NonconformityResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<NonconformityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let nc_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -2498,7 +2497,7 @@ pub async fn record_effectiveness_review(
     .bind(nc_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let prior = sqlx::query_scalar::<_, Vec<u8>>(
@@ -2512,11 +2511,11 @@ pub async fn record_effectiveness_review(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some(stored_digest) = prior {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
@@ -2531,14 +2530,14 @@ pub async fn record_effectiveness_review(
         .bind(nc_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         if current.status == NonconformityStatus::Closed {
-            return Err(conflict("nonconformity_already_closed"));
+            return Err(conflict(ErrorCode::NonconformityAlreadyClosed));
         }
         // Acceptance 3: effectiveness review MUST be performed by someone other than the owner.
         if member.member_id == current.owner_member_id {
-            return Err(conflict("same_person_effectiveness_review"));
+            return Err(conflict(ErrorCode::SamePersonEffectivenessReview));
         }
         if input.outcome == EffectivenessOutcome::Effective
             && current
@@ -2546,7 +2545,7 @@ pub async fn record_effectiveness_review(
                 .as_deref()
                 .is_none_or(|value| value.trim().is_empty())
         {
-            return Err(conflict("corrective_action_required"));
+            return Err(conflict(ErrorCode::CorrectiveActionRequired));
         }
         if let (Some(doc_id), Some(doc_ver)) = (evidence_doc_id, evidence_doc_ver) {
             let doc_exists = sqlx::query_scalar::<_, bool>(
@@ -2558,7 +2557,7 @@ pub async fn record_effectiveness_review(
             .bind(doc_ver)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if doc_exists.is_none() {
                 return Err(not_found());
             }
@@ -2567,7 +2566,7 @@ pub async fn record_effectiveness_review(
         let next_rev = current
             .revision
             .checked_add(1)
-            .ok_or_else(|| conflict("revision_limit_reached"))?;
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
         let next_status = if input.outcome == EffectivenessOutcome::Effective {
             NonconformityStatus::Closed
         } else {
@@ -2607,7 +2606,7 @@ pub async fn record_effectiveness_review(
         .bind(digest.as_slice())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         if input.outcome == EffectivenessOutcome::Effective
             && let Some(task_id) = task_id
@@ -2620,7 +2619,7 @@ pub async fn record_effectiveness_review(
                 &notes,
             )
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
         }
 
         sqlx::query(
@@ -2646,7 +2645,7 @@ pub async fn record_effectiveness_review(
         .bind(digest.as_slice())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         record_event(
             &mut tx,
@@ -2668,8 +2667,8 @@ pub async fn record_effectiveness_review(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(NonconformityResponse {

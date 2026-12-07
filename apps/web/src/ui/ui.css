@@ -1,99 +1,167 @@
-.oc-page-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-3);
+html, body {
+  background-color: var(--color-background-surface);
+  color: var(--color-text-primary);
 }
 
-.oc-page-header-text {
+.workspace-app,
+.oc-page-root {
+  display: contents;
+}
+
+.oc-page-region {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+.oc-page-region-auto {
+  block-size: auto;
+}
+
+.oc-page-body-narrow {
+  padding-block-end: var(--spacing-10);
+}
+
+.accent-swatch {
+  display: block;
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.oc-portal-slot {
+  display: contents;
+}
+
+.oc-portal-slot:empty {
+  display: none;
+}
+
+.oc-header-title {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
-.oc-page-header-title-row,
-.oc-page-header-title-row > * {
+.oc-header-actions {
+  flex: none;
+}
+
+.oc-split-surface {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+.oc-split-surface > * {
+  flex: 1 1 auto;
   min-inline-size: 0;
 }
 
-.oc-page-header-status-area {
-  display: contents;
+.oc-actions {
+  min-inline-size: 0;
 }
 
-.oc-page-header-status-area:empty {
-  display: none;
-}
-
-.oc-page-header-actions {
+.oc-actions-stretched {
   inline-size: 100%;
 }
 
-.oc-page-header-description-area {
-  display: contents;
+.oc-actions-stretched > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has(> [aria-haspopup="menu"])),
+.oc-actions-stretched > .oc-portal-slot > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has(> [aria-haspopup="menu"])),
+.oc-actions-stretched > .oc-actions {
+  flex: 1 1 100%;
+  inline-size: 100%;
 }
 
-.oc-page-header-action-area {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-2);
+.oc-actions-stretched > .oc-actions > :not(.oc-action-fixed):not([aria-haspopup="menu"]) {
+  flex: 1 1 100%;
+  inline-size: 100%;
 }
 
-.oc-page-header-action-area:empty {
-  display: none;
-}
-
-.oc-page-header-primary {
-  display: flex;
-  flex: 1 1 auto;
-}
-
-.oc-page-header-primary > * {
-  flex: 1 1 auto;
-}
-
-/* Stacked, the actions a screen puts in the header fill the row, as the header's own primary action does. */
-.oc-page-header-action-area > *,
-.oc-page-header-action-area > * > :is(button, a[href]) {
-  flex: 1 1 auto;
-}
-
-@media (width >= 64rem) {
-  .oc-page-header {
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-  }
-
-  .oc-page-header-text {
-    flex: 1 1 auto;
-  }
-
-  .oc-page-header-actions {
-    inline-size: auto;
-    flex: none;
-  }
-
-  .oc-page-header-primary {
-    flex: none;
-  }
-
-  .oc-page-header-primary > *,
-  .oc-page-header-action-area > *,
-  .oc-page-header-action-area > * > :is(button, a[href]) {
-    flex: none;
-  }
-}
-
-/* A view's MoreMenu keeps its own size at the end of the stacked actions; the actions before it fill the row. */
-.oc-page-header-action-area > .oc-page-header-menu {
+.oc-actions-stretched > .oc-action-fixed,
+.oc-actions-stretched > .oc-portal-slot > .oc-action-fixed,
+.oc-actions-stretched [aria-haspopup="menu"] {
   flex: none;
+  inline-size: auto;
   margin-inline-start: auto;
 }
 
-/* Header actions keep the full touch height wherever the header stacks, not only below 40rem. */
-@media (width < 64rem), (pointer: coarse) {
-  .oc-page-header-actions :is(button, a[href]) {
-    min-block-size: var(--spacing-11);
-  }
+.oc-page-regions > :not([hidden]) + :not([hidden]) {
+  padding-block-start: var(--spacing-6);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-peek-blocks > :not([hidden]) + :not([hidden]) {
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-divider-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.oc-divider-row {
+  padding-block: var(--spacing-3);
+}
+
+.oc-divider-row + .oc-divider-row {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-divider-rows[data-rows-kind="log"] .oc-divider-row {
+  padding-block: var(--spacing-2);
+}
+
+.oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
+  padding-block: var(--spacing-4);
+}
+
+.oc-filter-bar-narrow .oc-filter-bar-controls > * {
+  inline-size: 100%;
+}
+
+.oc-indented-row {
+  padding-inline-start: var(--spacing-4);
+}
+
+.oc-row-trigger {
+  --button-focus-offset: 1px;
+  height: auto;
+  min-height: 0;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  padding-block: var(--spacing-2);
+}
+
+.oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
+  --color-text-secondary: var(--color-text-gray);
+}
+
+.oc-skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  padding-block: var(--spacing-3);
+}
+
+.oc-sign-in-content {
+  inline-size: min(100%, 26rem);
+  margin-inline: auto;
+}
+
+.oc-written-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
 }
 
 .oc-person,
@@ -139,6 +207,11 @@
   overflow: hidden;
 }
 
+.oc-inline-row {
+  column-gap: var(--spacing-2);
+  row-gap: var(--spacing-0-5);
+}
+
 .oc-fact {
   position: relative;
   min-inline-size: 0;
@@ -159,6 +232,42 @@
   font-family: var(--font-family-code);
 }
 
+.oc-setting-code {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow-wrap: break-word;
+}
+
+.oc-native-datetime-input {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: min(100%, 20rem);
+  min-block-size: var(--spacing-11);
+  padding-inline: var(--spacing-2);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+@media (hover: hover) {
+  .oc-native-datetime-input:hover:not(:disabled) {
+    border-color: var(--color-text-secondary);
+  }
+}
+
+.oc-native-datetime-input:is(:focus, :focus-visible) {
+  border-color: var(--color-accent);
+  outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--color-accent));
+  outline-offset: 2px;
+}
+
+.oc-native-datetime-input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* A status wraps between its words, never inside the date it carries. A date with its time may also break between the day and the time, so a narrow cell wraps it instead of cutting it. `oc-whole-times` gives the same rule to every time inside a region, such as a table's cells. */
 .oc-status-text time,
 .oc-whole-times time {
@@ -176,10 +285,11 @@
 
 /* A value shown whole wraps only at the separators BreakAtSeparators marks; a single part longer than the line still wraps. */
 .oc-break-at-separators,
-.oc-identifier.oc-break-at-separators code {
+.oc-identifier.oc-break-at-separators code,
+code:has(.oc-break-at-separators) {
   min-inline-size: 0;
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 
@@ -201,11 +311,6 @@
   outline: none;
 }
 
-.oc-written-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .oc-region,
 .oc-region-header,
 .oc-region-title-row > *,
@@ -214,114 +319,13 @@
   overflow-wrap: anywhere;
 }
 
-/* A list row with one trailing action (`RowWithAction`): the action never shrinks or wraps beside the summary. */
-.oc-row-with-action {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1-5);
-  min-inline-size: 0;
-}
-
-.oc-row-summary {
-  min-inline-size: 0;
-}
-
-@media (width >= 40rem) {
-  .oc-row-with-action {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-3);
-  }
-
-  .oc-row-summary {
-    flex: 1 1 auto;
-  }
-
-  .oc-row-action {
-    flex: none;
-    white-space: nowrap;
-  }
-}
-
-/* A region whose heading row holds only its menu: the title takes the space the menu leaves and wraps inside it. */
-.oc-region-menu-only > .oc-region-header > .oc-region-title-row > :first-child {
+.oc-region-title-row.oc-region-menu-only > :first-child {
   flex: 1 1 0;
 }
 
-/* DESIGN.md 4.1: the one frame of a region. Nothing inside it draws a border of its own. */
-.oc-panel {
-  box-sizing: border-box;
+.oc-region-narrow-actions {
+  flex: 1 0 100%;
   inline-size: 100%;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-  background-color: var(--color-background-surface);
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.oc-panel-padded {
-  padding: var(--spacing-4);
-}
-
-.oc-panel-rows > * {
-  padding: var(--spacing-3) var(--spacing-4);
-}
-
-.oc-panel-rows > * + * {
-  border-block-start: 1px solid var(--color-border);
-}
-
-/*
- * Cells sit on the border colour with a one-pixel gap, so the dividers between them follow whatever number of
- * columns fits. The Panel's own width decides the columns: one below 40rem, two up to 64rem, then one per cell.
- */
-.oc-panel-columns {
-  container-type: inline-size;
-}
-
-.oc-panel-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  background-color: var(--color-border);
-}
-
-.oc-panel-grid > * {
-  box-sizing: border-box;
-  min-inline-size: 0;
-  margin: 0;
-  padding: var(--spacing-3) var(--spacing-4);
-  background-color: var(--color-background-surface);
-}
-
-@container (width >= 40rem) {
-  .oc-panel-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .oc-panel-grid > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-}
-
-@container (width >= 64rem) {
-  .oc-panel-grid {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-
-  .oc-panel-grid > :last-child:nth-child(odd) {
-    grid-column: auto;
-  }
 }
 
 /*
@@ -341,17 +345,6 @@
   :where(a[href]:not(:is(p, span) a)) {
     display: inline-flex;
     align-items: center;
-  }
-}
-
-/*
- * DESIGN.md 4.8: below 640 px the actions of a remediation card fill its width, whatever width the card has, so the
- * rule keys on the screen and not on the card. The actions of a Region heading, a banner or a pagination row are not
- * in a card and keep their size.
- */
-@media (width < 40rem) {
-  .remediation-card .remediation-action-button {
-    inline-size: 100%;
   }
 }
 

@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SelectorOption } from "@astryxdesign/core/Selector";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -12,6 +11,7 @@ import { sessionScopeKey } from "../data/queryClient";
 import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
 import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
+import { TightStack } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { listVendors, processingRoleLabels, type Vendor } from "../vendors/transport";
@@ -210,7 +210,7 @@ function MultiRecordLinkField<T>({
   const nothingToPick = !loading && options.length === 0 && value.length === 0;
 
   return (
-    <VStack gap={2} hAlign="stretch" width="100%">
+    <TightStack>
       {loadError && (
         <Banner
           status="error"
@@ -247,9 +247,8 @@ function MultiRecordLinkField<T>({
         isLoading={loading}
         isDisabled={isDisabled || nothingToPick}
         status={status}
-        width="100%"
       />
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -499,7 +498,6 @@ export function ActivityPersonPicker({
       isOptional={isOptional}
       isDisabled={isDisabled}
       status={status}
-      width="100%"
     />
   );
 }
@@ -604,7 +602,7 @@ export function DpiaApproverPicker({
   const loading = enabled && !query.data && !query.isError;
 
   return (
-    <VStack gap={2} hAlign="stretch" width="100%">
+    <TightStack>
       {query.isError && (
         <Banner
           status="error"
@@ -635,8 +633,7 @@ export function DpiaApproverPicker({
         isOptional={isOptional}
         isDisabled={isDisabled}
         status={status}
-        width="100%"
       />
-    </VStack>
+    </TightStack>
   );
 }

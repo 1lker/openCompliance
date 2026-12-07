@@ -9,11 +9,15 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION, pinned_request_fields};
-use crate::control_register::evidence_schedule::periods::{PersonRef, person};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
-    control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid, positive_id},
+    control_register::{
+        PAGE_SIZE, TODAY_UTC, date_overdue,
+        evidence_schedule::periods::{PersonRef, person},
+    },
+    errors::{self, invalid},
+    validation::positive_id,
 };
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, ToSchema)]
@@ -107,8 +111,8 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<OverdueQuery>, QueryRejection>,
-) -> Result<Json<OverdueEvidenceRequests>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<OverdueEvidenceRequests>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let cursor = match (
         query.after_due_on.as_deref(),
@@ -157,8 +161,8 @@ pub async fn list(
         fields = pinned_request_fields(),
     )).bind(&member.workspace_id).bind(&member.member_id)
       .bind(cursor.map(|(due,_,_)|due)).bind(cursor.map(|(_,id,_)|id)).bind(cursor.map(|(_,_,control)|control))
-      .bind((PAGE_SIZE+1) as i64).fetch_one(&mut *tx).await.map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+      .bind((PAGE_SIZE+1) as i64).fetch_one(&mut *tx).await.map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let DbJson(mut requests) = snapshot.requests;
     let next_after = if requests.len() > PAGE_SIZE {
         requests.truncate(PAGE_SIZE);

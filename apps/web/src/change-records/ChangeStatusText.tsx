@@ -1,5 +1,5 @@
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { ItemLines } from "../ui/layout";
 import { StatusMark, type StatusForm, type StatusTextSize } from "../ui/status/StatusMark";
 import {
   CHANGE_OUTCOME_LABELS,
@@ -56,10 +56,10 @@ export function ChangeStateText({
     return stateMark;
   }
   return (
-    <VStack gap={0.5}>
+    <ItemLines>
       {stateMark}
       <StatusMark form="attention" size="supporting" label={CHANGE_STATE_LABELS.implemented_without_approval} />
-    </VStack>
+    </ItemLines>
   );
 }
 

@@ -273,7 +273,7 @@ test("pinned documents count against the limit with the checks", { tag: "@matrix
   await documents.getByRole("button", { name: "Browse documents" }).click();
   await documents.getByRole("combobox", { name: "Control" }).click();
   await page.getByRole("option", { name: control.title }).click();
-  await documents.locator(".engagements-picker-row").filter({ hasText: documentPin.documentTitle })
+  await documents.getByRole("listitem").filter({ hasText: documentPin.documentTitle })
     .getByRole("button", { name: "Select" }).click();
   await expect(trayCount(drawer)).toHaveText(`1 of ${LIMIT} selected`);
 

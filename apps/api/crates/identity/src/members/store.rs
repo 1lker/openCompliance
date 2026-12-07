@@ -207,7 +207,9 @@ pub async fn link_identity(
     if taken {
         return Err(MemberError::IdentityTaken);
     }
-    oidc_store::link(connection, workspace, member, issuer, subject).await?;
+    oidc_store::link(connection, workspace, member, issuer, subject)
+        .await
+        .map_err(MemberError::InputDatabase)?;
     record(
         connection,
         Event {
@@ -275,7 +277,8 @@ pub async fn add(
     .bind(input.role)
     .bind(&input.presets)
     .fetch_optional(&mut *connection)
-    .await?
+    .await
+    .map_err(MemberError::InputDatabase)?
     .ok_or(MemberError::MemberExists)?;
     save_profile(
         connection,
@@ -285,7 +288,8 @@ pub async fn add(
         input.contact_email.as_deref(),
         Some(actor),
     )
-    .await?;
+    .await
+    .map_err(MemberError::InputDatabase)?;
     record(
         connection,
         Event {
@@ -356,7 +360,8 @@ pub async fn change_role(
     .bind(role)
     .bind(kept)
     .fetch_one(&mut *connection)
-    .await?;
+    .await
+    .map_err(MemberError::InputDatabase)?;
     sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = $2")
         .bind(workspace)
         .bind(member)

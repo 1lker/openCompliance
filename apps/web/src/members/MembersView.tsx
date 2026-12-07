@@ -1,15 +1,14 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { ContentStack, Page } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
@@ -19,10 +18,8 @@ import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { memberRoles, presetLabels, type MemberPreset, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
 import { isFailure, MEMBER_CHANGED, useMembers, type MutationFailure } from "./useMembers";
-import "./members.css";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
-const NARROW_QUERY = "(width < 48rem)";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
 
 type Task =
@@ -60,7 +57,6 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 }) {
   const vm = useMembers(access, onAccessChange);
   const toast = useActionToast();
-  const isNarrow = useMediaQuery(NARROW_QUERY);
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
   const [task, setTask] = useState<Task>();
@@ -178,79 +174,134 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   if (vm.status === "unavailable") {
     return (
-      <Banner status="warning" role="alert" title={<Heading level={2}>Members unavailable</Heading>}
-        description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-        endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      <Page type="register">
+        <Banner
+          status="warning"
+          role="alert"
+          title={<Heading level={2}>Members unavailable</Heading>}
+          description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
+          endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
     );
   }
   if (!vm.directory && vm.status === "loading") return <WorkspacePending view="members" />;
   if (!vm.directory) {
     return (
-      <Banner status="error" role="alert" title={<Heading level={2}>Could not load members</Heading>}
-        endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
+      <Page type="register">
+        <Banner
+          status="error"
+          role="alert"
+          title={<Heading level={2}>Could not load members</Heading>}
+          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+        />
+      </Page>
     );
   }
   const { directory } = vm;
   const count = directory.members.length;
-
-  return (
-    <VStack gap={4}>
-      {vm.status === "error" && (
-        <Banner status="error" role="alert"
-          title={<Heading level={2}>{vm.current ? "Could not refresh members" : "Could not load that page of members"}</Heading>}
-          description={vm.loadedAt
-            ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
-            : "Showing the last loaded list."}
-          endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />} />
-      )}
-      {count === 0 && vm.page === 1 ? (
-        <EmptyState title="No members yet" headingLevel={2}
-          description="Use Add member to give operators, reviewers, testers and participants access to this workspace." />
-      ) : (
-        <VStack as="section" aria-label="Workspace members" gap={3}>
-          {count > 0 ? (
-            <MemberTable members={directory.members} method={directory.signInMethod} selfId={access.memberId}
-              isNarrow={isNarrow} isFetching={vm.isFetching} onAction={act} />
-          ) : (
-            <EmptyState isCompact title="No members on this page" headingLevel={2}
-              description="The list changed since this page was read. Return to the previous page to see the current members." />
-          )}
-          {(vm.page > 1 || vm.hasMore) && (
-            <Pagination variant="none" page={vm.page} hasMore={vm.hasMore}
-              onChange={vm.goTo}
-              isDisabled={!vm.settled} label="Member pages" />
-          )}
-        </VStack>
-      )}
-
-      <AddMemberDialog isOpen={adding} method={directory.signInMethod} busy={vm.busy} error={addError}
+  const notice = vm.status === "error" ? (
+    <Banner
+      status="error"
+      role="alert"
+      title={<Heading level={2}>{vm.current ? "Could not refresh members" : "Could not load that page of members"}</Heading>}
+      description={vm.loadedAt
+        ? <>Showing the last loaded list from <DateText value={new Date(vm.loadedAt).toISOString()} withTime />.</>
+        : "Showing the last loaded list."}
+      endContent={<Button label="Retry" variant="secondary" isLoading={vm.isFetching} onClick={vm.retry} />}
+    />
+  ) : undefined;
+  const pagination = (vm.page > 1 || vm.hasMore) ? (
+    <Pagination
+      variant="none"
+      page={vm.page}
+      hasMore={vm.hasMore}
+      onChange={vm.goTo}
+      isDisabled={!vm.settled}
+      label="Member pages"
+    />
+  ) : undefined;
+  const overlays = (
+    <>
+      <AddMemberDialog
+        isOpen={adding}
+        method={directory.signInMethod}
+        busy={vm.busy}
+        error={addError}
         onClose={() => { setAdding(false); setAddError(""); setFocusTarget({ kind: "add" }); }}
-        onSubmit={(input) => void add(input)} />
-
+        onSubmit={(input) => void add(input)}
+      />
       {task?.kind === "role" && (
-        <ChangeRoleDialog member={task.member} busy={vm.busy} error={roleError}
+        <ChangeRoleDialog
+          member={task.member}
+          busy={vm.busy}
+          error={roleError}
           onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
-          onSubmit={(role) => void changeRole(task.member, role)} />
+          onSubmit={(role) => void changeRole(task.member, role)}
+        />
       )}
       {task?.kind === "presets" && (
-        <ChangePresetsDialog member={task.member} busy={vm.busy} error={roleError}
+        <ChangePresetsDialog
+          member={task.member}
+          busy={vm.busy}
+          error={roleError}
           onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
-          onSubmit={(presets) => void changePresets(task.member, presets)} />
+          onSubmit={(presets) => void changePresets(task.member, presets)}
+        />
       )}
       {task?.kind === "deactivate" && (
-        <AlertDialog isOpen
-          onOpenChange={(open) => { if (!open && !vm.busy) closeTask({ kind: "menu", memberId: task.member.memberId }); }}
+        <ConfirmDialog
+          onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
           title={`Deactivate ${memberLabel(task.member)}?`}
-          description={[
-            task.error,
-            `${memberInSentence(task.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`,
-          ].filter(Boolean).join(" ")}
-          actionLabel={task.error ? "Retry deactivation" : "Deactivate member"} isActionLoading={vm.busy}
-          onAction={() => void deactivate(task.member)} />
+          description={`${memberInSentence(task.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`}
+          error={task.error}
+          actionLabel={task.error ? "Retry deactivation" : "Deactivate member"}
+          isBusy={vm.busy}
+          onConfirm={() => void deactivate(task.member)}
+        />
       )}
       {task?.kind === "code" && (
-        <OneTimeCodeDialog member={task.member} code={task.code} onClose={() => closeTask(task.returnTo)} />
+        <OneTimeCodeDialog
+          member={task.member}
+          code={task.code}
+          onClose={() => closeTask(task.returnTo)}
+        />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page type="register" notice={notice} overlays={overlays}>
+      {count === 0 && vm.page === 1 ? (
+        <EmptyState
+          title="No members yet"
+          headingLevel={2}
+          description="Use Add member to give operators, reviewers, testers and participants access to this workspace."
+        />
+      ) : (
+        <ContentStack as="section" aria-label="Workspace members">
+          {count > 0 ? (
+            <MemberTable
+              members={directory.members}
+              method={directory.signInMethod}
+              selfId={access.memberId}
+              isFetching={vm.isFetching}
+              pagination={pagination}
+              onAction={act}
+            />
+          ) : (
+            <>
+              <EmptyState
+                isCompact
+                title="No members on this page"
+                headingLevel={2}
+                description="The list changed since this page was read. Return to the previous page to see the current members."
+              />
+              {pagination}
+            </>
+          )}
+        </ContentStack>
+      )}
+    </Page>
   );
 }

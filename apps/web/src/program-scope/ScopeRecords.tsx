@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
+import { Actions } from "../ui/layout";
 import { personName, personStatus, type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { CheckTimestamp } from "../WorkspaceOverview";
 
@@ -42,8 +42,8 @@ export function ScopePageActions({
   }
   if (status === "loading") return <Spinner label={`Loading ${label}`} />;
   return hasOlder ? (
-    <VStack hAlign="start">
+    <Actions>
       <Button type="button" label={`Load older ${label}`} variant="secondary" isDisabled={disabled} onClick={load} />
-    </VStack>
+    </Actions>
   ) : null;
 }

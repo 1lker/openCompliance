@@ -1,15 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { CheckDetailPending } from "../WorkspaceFeedback";
+import { hrefForViewSearch } from "../routes/paths";
+import { NARROW_MEDIA_QUERY } from "../ui/breakpoints";
+import { useRecordTitle } from "../ui/documentTitle";
+import { Page, SplitView } from "../ui/layout";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
 import { evidencePageSearch } from "./route";
-import { hrefForViewSearch } from "../routes/paths";
-import { useRecordTitle } from "../ui/documentTitle";
 
 function focusNarrowDetail(heading: HTMLHeadingElement | null) {
-  if (!window.matchMedia("(min-width: 48rem)").matches) heading?.focus();
+  if (window.matchMedia(NARROW_MEDIA_QUERY).matches) heading?.focus();
 }
 
 export default function EvidenceWorkspace({
@@ -22,6 +24,7 @@ export default function EvidenceWorkspace({
   confirmedReview404,
   openDetail,
   restoreSelectionFocus,
+  tabs,
   onFocusRestored,
   onSelect,
   onEvidenceSynced,
@@ -40,6 +43,8 @@ export default function EvidenceWorkspace({
   confirmedReview404?: ConfirmedReview404;
   openDetail: boolean;
   restoreSelectionFocus: boolean;
+  /** Optional section tabs rendered on the Page header divider. */
+  tabs?: ReactNode;
   onFocusRestored: () => void;
   onSelect: (check: CheckSummary) => void;
   onEvidenceSynced: (evidence: Check) => void;
@@ -62,10 +67,10 @@ export default function EvidenceWorkspace({
 
   useEffect(() => {
     if (restoreSelectionFocus) {
-      if (window.matchMedia("(min-width: 48rem)").matches) {
-        selectedButtonRef.current?.focus();
-      } else {
+      if (window.matchMedia(NARROW_MEDIA_QUERY).matches) {
         headingRef.current?.focus();
+      } else {
+        selectedButtonRef.current?.focus();
       }
       onFocusRestored();
       return;
@@ -74,38 +79,43 @@ export default function EvidenceWorkspace({
   }, [onFocusRestored, restoreSelectionFocus]);
 
   return (
-    <div className="evidence-layout">
-      <CheckTable
-        checks={checks}
-        selectedId={openingId ?? check?.id ?? ""}
-        newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null)) : undefined}
-        olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor)) : undefined}
-        selectedButtonRef={selectedButtonRef}
-        onSelect={(selected) => {
-          onSelect(selected);
-          focusDetailRef.current = true;
-          window.requestAnimationFrame(() => {
-            if (!headingRef.current) return;
-            focusDetailRef.current = false;
-            focusNarrowDetail(headingRef.current);
-          });
-        }}
+    <Page type="split" tabs={tabs}>
+      <SplitView
+        list={(
+          <CheckTable
+            checks={checks}
+            selectedId={openingId ?? check?.id ?? ""}
+            newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null)) : undefined}
+            olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor)) : undefined}
+            selectedButtonRef={selectedButtonRef}
+            onSelect={(selected) => {
+              onSelect(selected);
+              focusDetailRef.current = true;
+              window.requestAnimationFrame(() => {
+                if (!headingRef.current) return;
+                focusDetailRef.current = false;
+                focusNarrowDetail(headingRef.current);
+              });
+            }}
+          />
+        )}
+        detail={check ? (
+          <CheckDetail
+            check={check}
+            checks={checks}
+            access={access}
+            confirmedReview404={confirmedReview404}
+            headingRef={headingRef}
+            onBack={() => selectedButtonRef.current?.focus()}
+            onEvidenceSynced={onEvidenceSynced}
+            onReviewNotFound={onReviewNotFound}
+            onAccessChange={onAccessChange}
+          />
+        ) : (
+          <CheckDetailPending />
+        )}
+        detailLabel="Selected check"
       />
-      {check ? (
-        <CheckDetail
-          check={check}
-          checks={checks}
-          access={access}
-          confirmedReview404={confirmedReview404}
-          headingRef={headingRef}
-          onBack={() => selectedButtonRef.current?.focus()}
-          onEvidenceSynced={onEvidenceSynced}
-          onReviewNotFound={onReviewNotFound}
-          onAccessChange={onAccessChange}
-        />
-      ) : (
-        <CheckDetailPending />
-      )}
-    </div>
+    </Page>
   );
 }

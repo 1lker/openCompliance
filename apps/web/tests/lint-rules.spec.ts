@@ -6,21 +6,34 @@ import { fileURLToPath } from "node:url";
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
 
 /** The lines of `fixture` that ESLint flags when it lints the text as a file at `filePath` under src, and the lines marked "caught". */
-async function lintFixture(fixture: string, filePath = "src/lint-fixture/Screen.tsx") {
+async function lintFixture(
+  fixture: string,
+  options?: { filePath?: string; ruleFilter?: (ruleId: string | null) => boolean },
+) {
+  const filePath = options?.filePath ?? "src/lint-fixture/Screen.tsx";
+  const ruleFilter = options?.ruleFilter ?? (() => true);
   const source = readFileSync(new URL(`./lint-fixtures/${fixture}`, import.meta.url), "utf8");
   const expected = source.split("\n").flatMap((line, index) => (/\/\/ caught$|\{\/\* caught \*\/\}$/.test(line) ? [index + 1] : []));
   expect(expected.length).toBeGreaterThan(0);
 
   const [result] = await new ESLint({ cwd: webRoot }).lintText(source, { filePath });
   expect(result?.fatalErrorCount).toBe(0);
-  const flagged = [...new Set(result?.messages.filter(({ severity }) => severity === 2).map(({ line }) => line))].sort((a, b) => a - b);
+  const flagged = [
+    ...new Set(
+      result?.messages
+        .filter(({ severity, ruleId }) => severity === 2 && ruleFilter(ruleId))
+        .map(({ line }) => line),
+    ),
+  ].sort((a, b) => a - b);
   return { flagged, expected };
 }
 
 // The design-language rules in eslint.config.js match syntax, so a spelling they do not know slips
 // through. The fixture holds every spelling they must catch, one per line, linted as a screen under src.
 test("the feedback lint rules catch every spelling of a toast, an alert paragraph and a success banner", async () => {
-  const { flagged, expected } = await lintFixture("feedback-screen.txt");
+  const { flagged, expected } = await lintFixture("feedback-screen.txt", {
+    ruleFilter: (ruleId) => ruleId !== "oc-layout/screen-owns-no-layout",
+  });
   expect(flagged).toEqual(expected);
 });
 
@@ -28,7 +41,18 @@ test("the feedback lint rules catch every spelling of a toast, an alert paragrap
 // the one footer, and a read-only side panel is InfoDrawer. The rule is on the import, so an alias, a constant, a
 // computed prop and a spread cannot get past it.
 test("the drawer lint rule refuses every import of Astryx's Drawer outside src/ui/overlay", async () => {
-  const { flagged, expected } = await lintFixture("drawer-screen.txt");
+  const { flagged, expected } = await lintFixture("drawer-screen.txt", {
+    ruleFilter: (ruleId) => ruleId !== "oc-layout/screen-owns-no-layout",
+  });
+  expect(flagged).toEqual(expected);
+});
+
+// LAYOUT-SPEC §7: oc-layout/screen-owns-no-layout catches every spacing/size prop, raw layout element,
+// forbidden layout import, and Text type="body" or size prop outside src/ui.
+test("the layout lint rule catches every spelling of layout props, raw elements, layout imports and Text size props", async () => {
+  const { flagged, expected } = await lintFixture("layout-screen.txt", {
+    ruleFilter: (ruleId) => ruleId === "oc-layout/screen-owns-no-layout",
+  });
   expect(flagged).toEqual(expected);
 });
 

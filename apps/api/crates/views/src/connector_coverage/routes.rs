@@ -7,11 +7,11 @@ use super::{
     store,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     connector_contract::Provider,
     control_register::starter_controls::library,
-    github_routes,
+    errors, github_routes,
     test_catalog::{SHIPPED, direct},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
@@ -44,7 +44,7 @@ pub async fn read(
     rippling: RipplingConfig,
     jumpcloud: JumpcloudConfig,
     headers: HeaderMap,
-) -> Result<Json<Coverage>, ApiFailure> {
+) -> Result<Json<Coverage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let coverage = coverage(
         &state,
@@ -62,7 +62,7 @@ pub async fn read(
         },
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(coverage))
 }
 
@@ -94,7 +94,7 @@ async fn inputs(
         rippling,
         jumpcloud,
     }: Configs,
-) -> Result<(Sources, Configured), ApiFailure> {
+) -> Result<(Sources, Configured), AppError> {
     let sources = sources(
         state,
         &google_cloud,
@@ -125,7 +125,7 @@ async fn inputs(
         &jumpcloud,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok((sources, configured))
 }
 
@@ -135,13 +135,13 @@ async fn coverage(
     tx: &mut Transaction<'static, Postgres>,
     member: Member,
     configs: Configs,
-) -> Result<Coverage, ApiFailure> {
+) -> Result<Coverage, AppError> {
     let library = library::shipped()?;
     let direct = direct::shipped()?;
     let (sources, configured) = inputs(state, tx, &member, configs).await?;
     store::read(tx, member, &sources, &configured, SHIPPED, library, direct)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 /// Where each connector stands for the member's workspace, read in the caller's transaction: the
@@ -151,9 +151,9 @@ pub(crate) async fn connector_states(
     tx: &mut Transaction<'static, Postgres>,
     member: &Member,
     configs: Configs,
-) -> Result<Vec<(Provider, ConnectorState)>, ApiFailure> {
+) -> Result<Vec<(Provider, ConnectorState)>, AppError> {
     let (sources, configured) = inputs(state, tx, member, configs).await?;
     store::states(tx, &member.workspace_id, &sources, &configured, SHIPPED)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }

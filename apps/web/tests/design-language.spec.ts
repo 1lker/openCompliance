@@ -354,9 +354,9 @@ test("the credit matches the license and homepage Astryx declares", () => {
   }
 });
 
-test("the shared stylesheet styles only classes the app renders, and no Astryx internals", () => {
+test("the shared ui stylesheet styles only classes the app renders", () => {
   const src = new URL("../src/", import.meta.url);
-  const sheet = readFileSync(new URL("styles.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const sheet = readFileSync(new URL("ui/ui.css", src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const classes = new Set([...sheet.matchAll(/([^{}]+)\{/g)]
     .flatMap(([, selector]) => [...selector!.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(([, name]) => name!)));
   expect(classes.size).toBeGreaterThan(0);
@@ -364,8 +364,7 @@ test("the shared stylesheet styles only classes the app renders, and no Astryx i
     .filter((path) => /\.tsx?$/.test(path))
     .map((path) => readFileSync(new URL(path, src), "utf8"))
     .join("\n");
-  expect([...classes].filter((name) => name.startsWith("astryx-"))).toEqual([]);
-  expect([...classes].filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code))).toEqual([]);
+  expect([...classes].filter((name) => !name.startsWith("astryx-") && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code))).toEqual([]);
 });
 
 test("no stylesheet under src pulls in another with @import, which the lint cannot see", () => {

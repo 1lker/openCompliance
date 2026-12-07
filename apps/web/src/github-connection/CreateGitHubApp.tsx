@@ -1,20 +1,19 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { Identifier } from "../ui/Identifier";
+import { Actions, Facts, PageHeaderActions, SecretCard, TightStack } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   convertManifest,
   manifestReturn,
@@ -23,7 +22,6 @@ import {
   type CreatedApp,
 } from "./appManifest";
 import type { RepositoryScope } from "./repositories";
-import { PageHeaderActions } from "../ui/PageHeader";
 
 const DEFAULT_NAME = "Open Compliance";
 
@@ -50,41 +48,56 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
   }
   return (
     <>
-      <InfoDrawer title="GitHub App created" mark={{ kind: "connector", id: "github" }} subtitle={app.name} isOpen onClose={() => (saved ? onClose() : setConfirming(true))}
-        footer={<Button label="Install the App" variant="primary" href={`${app.htmlUrl}/installations/new`} />}>
-        <VStack gap={4}>
-          <Banner status="warning" title="Save the private key now"
-            description="Open Compliance does not keep it, and this panel shows it only once. GitHub can generate a new key on the App's settings page." />
-          <MetadataList label={{ position: "top" }}>
+      <InfoDrawer
+        title="GitHub App created"
+        mark={{ kind: "connector", id: "github" }}
+        subtitle={app.name}
+        isOpen
+        onClose={() => (saved ? onClose() : setConfirming(true))}
+        footer={<Button label="Install the App" variant="primary" href={`${app.htmlUrl}/installations/new`} />}
+      >
+        <Banner
+          status="warning"
+          title="Save the private key now"
+          description="Open Compliance does not keep it, and this panel shows it only once. GitHub can generate a new key on the App's settings page."
+        />
+        <SecretCard>
+          <Facts placement="peek">
             <MetadataListItem label="App ID"><Identifier value={app.appId} label="App ID" /></MetadataListItem>
             {app.owner && <MetadataListItem label="Owner"><Code size="inherit">{app.owner}</Code></MetadataListItem>}
             <MetadataListItem label="Private key">
-              <HStack gap={2} wrap="wrap">
+              <Actions>
                 <Button label="Download key" variant="secondary" onClick={download} />
-                <Button label={isCopied ? "Key copied" : "Copy key"} variant="secondary" onClick={copyKey}
-                  icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />} />
-              </HStack>
+                <Button
+                  label={isCopied ? "Key copied" : "Copy key"}
+                  variant="secondary"
+                  onClick={copyKey}
+                  icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
+                />
+              </Actions>
             </MetadataListItem>
-          </MetadataList>
-          <VStack gap={2}>
-            <Text weight="semibold">Next steps</Text>
+          </Facts>
+        </SecretCard>
+        <PeekBlock title="Next steps">
+          <TightStack>
             <Text as="p">1. Put the key file on the server, readable only by the app, and set:</Text>
             <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_APP_ID={app.appId}</Code></Text>
             <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/run/secrets/{keyFile}</Code></Text>
             <Text as="p">2. Install the App on the repositories in scope and set <Code size="inherit">OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID</Code> to the number at the end of the installation page address, and <Code size="inherit">OPEN_COMPLIANCE_GITHUB_WORKSPACE</Code> to this workspace:</Text>
             <Identifier value={workspaceId} label="workspace ID" />
             <Text as="p">3. Restart the app, then verify and select repositories on this screen.</Text>
-          </VStack>
-        </VStack>
+          </TightStack>
+        </PeekBlock>
       </InfoDrawer>
-      <AlertDialog
-        isOpen={confirming}
-        onOpenChange={(open) => { if (!open) setConfirming(false); }}
-        title="Close without the key?"
-        description="The private key is not saved anywhere, and this panel cannot show it again."
-        actionLabel="Close without key"
-        onAction={onClose}
-      />
+      {confirming && (
+        <ConfirmDialog
+          onClose={() => setConfirming(false)}
+          title="Close without the key?"
+          description="The private key is not saved anywhere, and this panel cannot show it again."
+          actionLabel="Close without key"
+          onConfirm={onClose}
+        />
+      )}
     </>
   );
 }
@@ -93,10 +106,10 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
  * Creates the installation's GitHub App in one step from the shipped manifest: read-only permissions, no webhook.
  * GitHub returns here with a one-time code, which the server exchanges for the App ID and private key.
  */
-export default function CreateGitHubApp({ scope, onAccessFailure }: {
-  scope: RepositoryScope;
-  onAccessFailure: (failure: unknown) => boolean;
-}) {
+export function useCreateGitHubApp(
+  scope: RepositoryScope,
+  onAccessFailure: (failure: unknown) => boolean,
+) {
   const [editing, setEditing] = useState(false);
   const [owner, setOwner] = useState("");
   const [name, setName] = useState(DEFAULT_NAME);
@@ -157,10 +170,10 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
     }
   }
 
-  return (
-    <VStack gap={3}>
-      {returnFailure && <Banner status="error" role="alert" title={returnFailure} />}
-      <PageHeaderActions><Button label="Create GitHub App" variant="primary" onClick={() => setEditing(true)} /></PageHeaderActions>
+  const action = <Button label="Create GitHub App" variant="primary" onClick={() => setEditing(true)} />;
+  const notice = returnFailure ? <Banner status="error" role="alert" title={returnFailure} /> : undefined;
+  const overlays = (
+    <>
       {editing && (
         <FormDrawer title="Create GitHub App" subtitle="GitHub opens with the permissions filled in. Review them there and create the App."
           onClose={close} onSubmit={() => void submit()} submitLabel="Continue to GitHub"
@@ -169,13 +182,28 @@ export default function CreateGitHubApp({ scope, onAccessFailure }: {
             description="The organization login from github.com/<organization>. Leave empty to create the App on your personal account." />
           <TextInput label="App name" value={name} onChange={setName} isDisabled={busy}
             description="Names are unique on GitHub, so add your organization's name if this one is taken." />
-          <VStack gap={1}>
-            <Heading level={3} accessibilityLevel={2}>Read-only permissions</Heading>
+          <PeekBlock title="Read-only permissions">
             <Text as="p" color="secondary">Metadata, Pull requests, Administration, Contents and Code scanning alerts on repositories, and Administration and Members on the organization. No webhook, no write access.</Text>
-          </VStack>
+          </PeekBlock>
         </FormDrawer>
       )}
       {created && <CreatedAppDrawer app={created} workspaceId={scope.workspaceId} onClose={() => setCreated(undefined)} />}
-    </VStack>
+    </>
+  );
+
+  return { action, notice, overlays };
+}
+
+export default function CreateGitHubApp({ scope, onAccessFailure }: {
+  scope: RepositoryScope;
+  onAccessFailure: (failure: unknown) => boolean;
+}) {
+  const { action, notice, overlays } = useCreateGitHubApp(scope, onAccessFailure);
+  return (
+    <>
+      {notice}
+      <PageHeaderActions>{action}</PageHeaderActions>
+      {overlays}
+    </>
   );
 }

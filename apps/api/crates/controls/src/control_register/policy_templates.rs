@@ -8,25 +8,22 @@ use std::{
     sync::OnceLock,
 };
 
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{Json, extract::State, http::HeaderMap};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     control_register::{
-        TEXT_MAX, policies,
+        policies,
         starter_controls::library::{self, Library},
-        text,
     },
+    errors::{self, invalid},
     framework_packs::{catalogue, format::ValidPack},
+    limits::TEXT_MAX,
     valid_id,
+    validation::single_line_text,
 };
 
 /// The policy template catalog file shipped with this build.
@@ -140,17 +137,17 @@ fn startup_check(
 
 /// The shipped starter policy templates. The server refuses to start when the file is invalid, so
 /// this only fails in a process that skipped the startup check.
-pub fn shipped() -> Result<&'static PolicyTemplateLibrary, ApiFailure> {
+pub fn shipped() -> Result<&'static PolicyTemplateLibrary, AppError> {
     loaded().as_ref().map_err(|_| {
         tracing::error!("Shipped starter policy templates failed validation");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+        AppError::internal(ErrorCode::AccessUnavailable)
     })
 }
 
 /// The placeholders of the shipped starter templates that the policy's `texts` (its title, then its
 /// content) still carry, in the order they first appear. Text the operator typed in square brackets
 /// is not a placeholder: only the strings a template declares are.
-pub fn unfilled_placeholders(texts: &[&str]) -> Result<Vec<String>, ApiFailure> {
+pub fn unfilled_placeholders(texts: &[&str]) -> Result<Vec<String>, AppError> {
     let mut found: Vec<((usize, usize), &str)> = shipped()?
         .templates
         .iter()
@@ -380,12 +377,8 @@ pub fn validate(
     }
 }
 
-fn valid_plain_text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
-    let normalized = text(value, maximum)?;
-    if normalized.chars().any(char::is_control) {
-        return Err(crate::control_register::invalid());
-    }
-    Ok(normalized)
+fn valid_plain_text(value: &str, maximum: usize) -> Result<String, AppError> {
+    single_line_text(value, maximum).ok_or_else(invalid)
 }
 
 fn template_id_shape(value: &str) -> bool {
@@ -412,10 +405,10 @@ fn template_id_shape(value: &str) -> bool {
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<PolicyTemplateCatalog>, ApiFailure> {
-    let (tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<PolicyTemplateCatalog>, AppError> {
+    let (tx, member) = access::guard(&state, &headers).await?;
     let library = shipped()?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(PolicyTemplateCatalog {
         access: member,
         source_note: library.source_note.clone(),

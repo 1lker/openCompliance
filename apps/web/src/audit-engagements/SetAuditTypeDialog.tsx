@@ -1,14 +1,9 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { trimProgramText } from "../program-scope/transport";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { ASSURANCE_TYPES, isPointInTime } from "./assurance";
 import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
 import { isAuthError } from "./helpers";
@@ -44,8 +39,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
   const reasonError = !needsReason ? "" : !trimmed ? "Enter why the audit type is set now."
     : [...trimmed].length > 2000 ? "Use up to 2,000 characters." : "";
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     setSubmitted(true);
     if (busy || !type || typeError || reasonError) return;
     const controller = new AbortController();
@@ -69,35 +63,23 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onCancel(); }} purpose="form">
-      <form noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={<DialogHeader title="Set audit type" subtitle={engagement.title} />}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
-                <Selector label="Audit type" placeholder="Choose the audit type" options={options} value={type}
-                  onChange={(value) => setType(value ?? undefined)} isDisabled={busy} width="100%"
-                  status={submitted && typeError ? { type: "error", message: typeError } : undefined} />
-                {needsReason && (
-                  <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
-                    description={REASON_DESCRIPTION}
-                    status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
-                )}
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" wrap="wrap">
-                <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
-                <Button type="submit" label="Set audit type" variant="primary" isLoading={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title="Set audit type"
+      subtitle={engagement.title}
+      onClose={onCancel}
+      onSubmit={() => void submit()}
+      submitLabel="Set audit type"
+      isSubmitting={busy}
+      error={error || undefined}
+    >
+      <Selector label="Audit type" placeholder="Choose the audit type" options={options} value={type}
+        onChange={(value) => setType(value ?? undefined)} isDisabled={busy}
+        status={submitted && typeError ? { type: "error", message: typeError } : undefined} />
+      {needsReason && (
+        <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
+          description={REASON_DESCRIPTION}
+          status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+      )}
+    </FormDialog>
   );
 }

@@ -1,8 +1,7 @@
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useIsNarrow } from "../my-work/useIsNarrow";
-import { Fact } from "../ui/Fact";
+import type { ReactNode } from "react";
+import { InlineFact, InlineFacts, ItemLines, RegisterTable, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { applicabilityLabels, implementationLabels, type StatementEntry } from "./transport";
 
@@ -17,123 +16,108 @@ function RationaleCell({ entry }: { entry: StatementEntry }) {
     return <Text color="secondary">None recorded</Text>;
   }
   return (
-    <VStack gap={1}>
+    <TightStack>
       {entry.rationale && <WrittenText>{entry.rationale}</WrittenText>}
       {entry.controlApplicabilityRationale && (
-        <WrittenText type={entry.rationale ? "supporting" : "body"} color={entry.rationale ? "secondary" : undefined}>
+        <WrittenText type={entry.rationale ? "supporting" : undefined} color={entry.rationale ? "secondary" : undefined}>
           {entry.rationale ? `Control rationale: ${entry.controlApplicabilityRationale}` : entry.controlApplicabilityRationale}
         </WrittenText>
       )}
-    </VStack>
+    </TightStack>
   );
-}
-
-function StatementControlTable({ entries, total, showCount, narrow }: {
-  entries: readonly StatementEntry[];
-  total: number;
-  showCount: boolean;
-  narrow: boolean;
-}) {
-  const columns: TableColumn<StatementEntry>[] = narrow
-    ? [{
-      key: "control",
-      header: "Control",
-      width: proportional(1),
-      renderCell: (entry) => {
-        const rationaleText = [entry.rationale, entry.controlApplicabilityRationale].filter(Boolean).join(" — ");
-        return (
-          <VStack gap={1}>
-            <Text weight="semibold">{entry.controlTitle}</Text>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>Revision {entry.controlRevision}</Fact>
-              <Fact>{applicabilityLabels[entry.applicability]}</Fact>
-              <Fact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</Fact>
-            </Text>
-            <VStack gap={0.5}>
-              <WrittenText color="secondary">Scope: {entry.controlScope}</WrittenText>
-              {rationaleText && <WrittenText>{rationaleText}</WrittenText>}
-            </VStack>
-          </VStack>
-        );
-      },
-    }]
-    : [
-      {
-        key: "control",
-        header: "Control",
-        width: proportional(2),
-        renderCell: (entry) => (
-          <VStack gap={0.5}>
-            <Text weight="semibold">{entry.controlTitle}</Text>
-            <Text type="supporting" color="secondary">Revision {entry.controlRevision}</Text>
-            <WrittenText type="supporting" color="secondary">{entry.controlScope}</WrittenText>
-          </VStack>
-        ),
-      },
-      {
-        key: "applicability",
-        header: "Applicability",
-        width: proportional(1),
-        renderCell: (entry) => <Text>{applicabilityLabels[entry.applicability]}</Text>,
-      },
-      {
-        key: "implementation",
-        header: "Implementation",
-        width: proportional(1),
-        renderCell: (entry) => <ImplementationText entry={entry} />,
-      },
-      {
-        key: "rationale",
-        header: "Rationale",
-        width: proportional(2),
-        renderCell: (entry) => <RationaleCell entry={entry} />,
-      },
-    ];
-
-  return (
-    <VStack gap={2}>
-      {showCount && (
-        <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-          Showing {entries.length} of {total} {total === 1 ? "control" : "controls"}
-        </Text>
-      )}
-      <Table
-        aria-label="Statement controls"
-        data={[...entries]}
-        columns={columns}
-        idKey="controlId"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="top"
-      />
-    </VStack>
-  );
-}
-
-function AutoNarrowStatementControlList({ entries, total, showCount }: {
-  entries: readonly StatementEntry[];
-  total: number;
-  showCount: boolean;
-}) {
-  const narrow = useIsNarrow();
-  return <StatementControlTable entries={entries} total={total} showCount={showCount} narrow={narrow} />;
 }
 
 /**
- * Compact table of the control revisions pinned to an applicability statement (IAN-290, DESIGN.md 4.3).
+ * Table of the control revisions pinned to an applicability statement (IAN-290, DESIGN.md 4.3).
  * Shows control names, revisions, applicability, implementation status and rationale with no raw ID chips.
  */
-export default function StatementControlList({ entries, total, showCount = true, narrow }: {
+export default function StatementControlList({ entries, total, showCount = true, pagination }: {
   entries: readonly StatementEntry[];
   total: number;
   /** Callers that place the count in a `Region` heading set this to false so the count is shown once. */
   showCount?: boolean;
-  /** Pass from a parent screen that already calls `useIsNarrow()`. */
-  narrow?: boolean;
+  pagination?: ReactNode;
 }) {
-  if (narrow === undefined) {
-    return <AutoNarrowStatementControlList entries={entries} total={total} showCount={showCount} />;
-  }
-  return <StatementControlTable entries={entries} total={total} showCount={showCount} narrow={narrow} />;
+  const narrowColumns: TableColumn<StatementEntry>[] = [{
+    key: "control",
+    header: "Control",
+    width: proportional(1),
+    renderCell: (entry) => {
+      const rationaleText = [entry.rationale, entry.controlApplicabilityRationale].filter(Boolean).join(" — ");
+      return (
+        <ItemLines
+          lead={<Text weight="semibold">{entry.controlTitle}</Text>}
+          supporting={(
+            <InlineFacts>
+              <InlineFact>Revision {entry.controlRevision}</InlineFact>
+              <InlineFact>{applicabilityLabels[entry.applicability]}</InlineFact>
+              <InlineFact>{entry.implementationStatus ? implementationLabels[entry.implementationStatus] : "Not recorded"}</InlineFact>
+            </InlineFacts>
+          )}
+        >
+          <TightStack>
+            <WrittenText color="secondary">Scope: {entry.controlScope}</WrittenText>
+            {rationaleText && <WrittenText>{rationaleText}</WrittenText>}
+          </TightStack>
+        </ItemLines>
+      );
+    },
+  }];
+
+  const columns: TableColumn<StatementEntry>[] = [
+    {
+      key: "control",
+      header: "Control",
+      width: proportional(2),
+      renderCell: (entry) => (
+        <TightStack>
+          <Text weight="semibold">{entry.controlTitle}</Text>
+          <Text type="supporting" color="secondary">Revision {entry.controlRevision}</Text>
+          <WrittenText type="supporting" color="secondary">{entry.controlScope}</WrittenText>
+        </TightStack>
+      ),
+    },
+    {
+      key: "applicability",
+      header: "Applicability",
+      width: proportional(1),
+      renderCell: (entry) => <Text>{applicabilityLabels[entry.applicability]}</Text>,
+    },
+    {
+      key: "implementation",
+      header: "Implementation",
+      width: proportional(1),
+      renderCell: (entry) => <ImplementationText entry={entry} />,
+    },
+    {
+      key: "rationale",
+      header: "Rationale",
+      width: proportional(2),
+      renderCell: (entry) => <RationaleCell entry={entry} />,
+    },
+  ];
+
+  const table = (
+    <RegisterTable
+      kind="records"
+      aria-label="Statement controls"
+      data={entries}
+      columns={columns}
+      narrowColumns={narrowColumns}
+      idKey="controlId"
+      verticalAlign="top"
+      pagination={pagination}
+    />
+  );
+
+  if (!showCount) return table;
+
+  return (
+    <TightStack>
+      <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
+        Showing {entries.length} of {total} {total === 1 ? "control" : "controls"}
+      </Text>
+      {table}
+    </TightStack>
+  );
 }

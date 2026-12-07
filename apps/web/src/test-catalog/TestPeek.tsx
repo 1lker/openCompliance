@@ -1,24 +1,21 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback } from "react";
+import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref } from "../audit-engagements/reviewerRunLinks";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, MachineText, Rows, TightStack } from "../ui/layout";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -57,24 +54,24 @@ function PeekRunItem({ run, href }: { run: TestRun; href?: string }) {
   const text = run.pullRequest != null
     ? `Pull request #${run.pullRequest}`
     : <DateText value={run.checkedAt} withTime />;
-  const label = href ? <Link href={href} hasUnderline>{text}</Link> : <Text type="body">{text}</Text>;
+  const label = href ? <Link href={href} hasUnderline>{text}</Link> : <Text>{text}</Text>;
   return (
     <ListItem
       label={label}
       description={(
-        <VStack gap={1}>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact><span className="test-catalog-mono">{run.targetName}</span></Fact>
-            {run.pullRequest != null && <Fact><DateText value={run.checkedAt} withTime /></Fact>}
-            <Fact>{run.versionKnown ? versionLabel(run.ruleVersion) : "Unknown version"}</Fact>
-          </Text>
-          <HStack gap={2} vAlign="center" wrap="wrap">
+        <TightStack>
+          <InlineFacts>
+            <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
+            {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
+            <InlineFact>{run.versionKnown ? versionLabel(run.ruleVersion) : "Unknown version"}</InlineFact>
+          </InlineFacts>
+          <InlineRow>
             <CheckResultBadge result={run.result} />
             {run.result === "insufficient_evidence" && run.coverageReasons.length > 0 && (
               <Text type="supporting" color="secondary">{reasonText(run.coverageReasons)}</Text>
             )}
-          </HStack>
-        </VStack>
+          </InlineRow>
+        </TightStack>
       )}
     />
   );
@@ -131,14 +128,12 @@ export default function TestPeek({
         onNext={onNext}
         hasNavigation={hasNavigation}
       >
-        <VStack gap={4} className="test-catalog">
-          <EmptyState
-            title="Test unavailable"
-            description="This test is not in the catalog for your workspace. Close this panel or pick another test from the list."
-            headingLevel={3}
-            isCompact
-          />
-        </VStack>
+        <EmptyState
+          title="Test unavailable"
+          description="This test is not in the catalog for your workspace. Close this panel or pick another test from the list."
+          headingLevel={3}
+          isCompact
+        />
       </PeekPanel>
     );
   }
@@ -172,9 +167,9 @@ export default function TestPeek({
       hasNavigation={hasNavigation}
       footer={<Link href={fullRecordHref} hasUnderline>Open full record</Link>}
     >
-      <VStack gap={4} className="test-catalog">
+      <ContentStack>
         <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />
-        <MetadataList orientation="vertical" label={{ position: "start" }}>
+        <Facts placement="peek">
           {entry.state === "disabled" ? (
             <MetadataListItem label="Connection">
               <ConnectorHealthText state={entry.connectorHealth} />
@@ -191,75 +186,68 @@ export default function TestPeek({
           <MetadataListItem label="Source">{provider.label}</MetadataListItem>
           {requirementGroups.length > 0 && (
             <MetadataListItem label="Supports">
-              <VStack gap={1}>
+              <TightStack>
                 {requirementGroups.map((group) => (
                   <Text type="supporting" key={group.key}>
                     <Text type="supporting" color="secondary">{group.name}</Text>{" "}
                     {group.codes.map((requirement, index) => (
-                      <span key={requirement.identifier}>
+                      <Fragment key={requirement.identifier}>
                         {index > 0 && ", "}
-                        <span className="test-catalog-mono" title={requirement.title}>{requirement.identifier}</span>
-                      </span>
+                        <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+                      </Fragment>
                     ))}
                   </Text>
                 ))}
-              </VStack>
+              </TightStack>
             </MetadataListItem>
           )}
-        </MetadataList>
-        {summary && <Text type="body" color="secondary">{summary}</Text>}
-        <Divider />
-        <VStack as="section" gap={2} aria-labelledby="test-peek-runs-heading">
-          <Heading level={3} accessibilityLevel={2} id="test-peek-runs-heading">Latest runs</Heading>
-          {!loaded && detail.status === "loading" && (
-            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading latest runs">
-              <Skeleton height="var(--spacing-6)" />
-              <Skeleton height="var(--spacing-6)" />
-            </VStack>
-          )}
-          {!loaded && detail.status === "error" && (
-            <Banner
-              status="error"
-              role="alert"
-              title="Could not load latest runs."
-              endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
-            />
-          )}
-          {loaded && recentRuns.length === 0 && (
-            <VStack gap={1}>
-              <Text type="supporting" color="secondary">
-                {entry.state === "disabled"
-                  ? `Runs appear here once ${provider.label} is connected and collects its first result.`
-                  : "No runs yet."}
-              </Text>
-              {entry.state === "disabled" && opensSetup(access, entry) && (
-                <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+        </Facts>
+        {summary && <Text color="secondary">{summary}</Text>}
+      </ContentStack>
+      <PeekBlock title="Latest runs">
+        {!loaded && detail.status === "loading" && (
+          <RegionSkeleton label="Loading latest runs" rows={2} />
+        )}
+        {!loaded && detail.status === "error" && (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not load latest runs."
+            endContent={<Button label="Retry" variant="secondary" onClick={() => void detail.load()} />}
+          />
+        )}
+        {loaded && recentRuns.length === 0 && (
+          <TightStack>
+            <Text type="supporting" color="secondary">
+              {entry.state === "disabled"
+                ? `Runs appear here once ${provider.label} is connected and collects its first result.`
+                : "No runs yet."}
+            </Text>
+            {entry.state === "disabled" && opensSetup(access, entry) && (
+              <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+            )}
+          </TightStack>
+        )}
+        {loaded && recentRuns.length > 0 && (
+          <Rows aria-label="Latest runs">
+            {recentRuns.map((run) => <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} />)}
+          </Rows>
+        )}
+      </PeekBlock>
+      <PeekBlock title="Record sections">
+        <Rows aria-label="Test record sections">
+          {tabs.map((item) => (
+            <ListItem
+              key={item.tab}
+              label={(
+                <Link href={testRecordHref(entry.ruleId, item.tab, filters)} hasUnderline>
+                  {item.count !== undefined ? `${item.label} · ${item.count}` : item.label}
+                </Link>
               )}
-            </VStack>
-          )}
-          {loaded && recentRuns.length > 0 && (
-            <List hasDividers edge="flush" aria-label="Latest runs">
-              {recentRuns.map((run) => <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} />)}
-            </List>
-          )}
-        </VStack>
-        <Divider />
-        <VStack as="section" gap={2} aria-labelledby="test-peek-sections-heading">
-          <Heading level={3} accessibilityLevel={2} id="test-peek-sections-heading">Record sections</Heading>
-          <List hasDividers edge="flush" aria-label="Test record sections">
-            {tabs.map((item) => (
-              <ListItem
-                key={item.tab}
-                label={(
-                  <Link href={testRecordHref(entry.ruleId, item.tab, filters)} hasUnderline>
-                    {item.count !== undefined ? `${item.label} · ${item.count}` : item.label}
-                  </Link>
-                )}
-              />
-            ))}
-          </List>
-        </VStack>
-      </VStack>
+            />
+          ))}
+        </Rows>
+      </PeekBlock>
     </PeekPanel>
   );
 }

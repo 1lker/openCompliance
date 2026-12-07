@@ -19,7 +19,7 @@ use super::{
     store::{self, Claimed, ManualClaim, NewRun, TestResult},
 };
 use crate::{
-    AppState, access,
+    AppState, ErrorCode, access,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -42,7 +42,7 @@ pub enum RunError {
     AlreadyRunning,
     Database,
     /// The operator who asked for the run no longer holds the session or role.
-    Refused(StatusCode, &'static str),
+    Refused(StatusCode, ErrorCode),
 }
 
 impl From<sqlx::Error> for RunError {
@@ -434,7 +434,7 @@ async fn run_claimed_body(
         } => {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
+                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
             (RunTrigger::Manual, Some(member.member_id.as_str()))
         }
     };
@@ -509,7 +509,7 @@ pub(crate) async fn run_tests(
         {
             access::require_same_member(&mut tx, state, headers, member)
                 .await
-                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
+                .map_err(|error| RunError::Refused(error.status(), error.code()))?;
         }
         let disconnected =
             connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await?;

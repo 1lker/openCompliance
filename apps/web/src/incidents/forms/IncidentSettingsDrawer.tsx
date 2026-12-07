@@ -2,17 +2,16 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { ContentStack, Facts } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
 import { useIncidentCacheSync, useIncidentSettings } from "../queries";
 import { updateIncidentSettings } from "../transport";
@@ -290,30 +289,30 @@ export function IncidentSettingsDrawer({
       )}
 
       {waitingForInitialLoad ? (
-        <VStack gap={3} aria-busy="true" aria-label="Loading incident settings">
-          <Skeleton width="60%" height="var(--spacing-5)" />
-          <Skeleton width="100%" height="var(--spacing-10)" />
-          <Skeleton width="100%" height="var(--spacing-12)" />
-        </VStack>
+        <RegionSkeleton label="Loading incident settings" rows={3} />
       ) : sourceSettings ? (
         <>
           <Heading id={reminderHeadingId} level={3} accessibilityLevel={2}>
             Personal data breach reminder window
           </Heading>
 
-          <MetadataList label={{ position: "top" }}>
-            <MetadataListItem label="Current status">
-              {draft.breachDueSoonHours === undefined ? (
-                <Text color="secondary">
-                  Not set — breaches show their 72-hour deadline and past-deadline state only.
-                </Text>
-              ) : (
-                <Text>
-                  Due soon starts {draft.breachDueSoonHours} {draft.breachDueSoonHours === 1 ? "hour" : "hours"} before the 72-hour deadline.
-                </Text>
-              )}
-            </MetadataListItem>
-          </MetadataList>
+          <Facts
+            placement="peek"
+            items={[
+              {
+                label: "Current status",
+                value: draft.breachDueSoonHours === undefined ? (
+                  <Text color="secondary">
+                    Not set — breaches show their 72-hour deadline and past-deadline state only.
+                  </Text>
+                ) : (
+                  <Text>
+                    Due soon starts {draft.breachDueSoonHours} {draft.breachDueSoonHours === 1 ? "hour" : "hours"} before the 72-hour deadline.
+                  </Text>
+                ),
+              },
+            ]}
+          />
 
           <NumberInput
             label="Due-soon reminder window"
@@ -360,7 +359,7 @@ export function IncidentSettingsDrawer({
             return (
               <Fragment key={tier.severity}>
                 {index > 0 && <Divider />}
-                <VStack gap={3}>
+                <ContentStack>
                   <Heading level={4} accessibilityLevel={3}>{tierHeading}</Heading>
                   <TextInput
                     label={`${tier.code.toUpperCase()} label`}
@@ -373,7 +372,6 @@ export function IncidentSettingsDrawer({
                       }
                     }}
                     isDisabled={write.busy}
-                    width="100%"
                     status={fieldStatus(problem, labelField)}
                   />
                   <TextArea
@@ -427,7 +425,7 @@ export function IncidentSettingsDrawer({
                     }}
                     status={fieldStatus(problem, slaField)}
                   />
-                </VStack>
+                </ContentStack>
               </Fragment>
             );
           })}

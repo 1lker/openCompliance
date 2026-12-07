@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Column limit of `jumpcloud_connections.org_name` (`CHECK (length(org_name) BETWEEN 1 AND 256)`
-/// in `0157_jumpcloud_connector.sql`). PostgreSQL `length(text)` counts Unicode characters.
+/// in `0158_jumpcloud_connector.sql`). PostgreSQL `length(text)` counts Unicode characters.
 pub(crate) const MAX_ORG_NAME_CHARS: usize = 256;
 
 /// Trims and bounds an organisation display name to fit `jumpcloud_connections.org_name`, falling
@@ -284,6 +284,9 @@ pub(crate) async fn claim_due(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claimed>, sqlx::Error> {
+    if crate::installation_identity::is_paused_held(&mut *connection).await? {
+        return Ok(None);
+    }
     sqlx::query_as::<_, Claimed>(
         "UPDATE jumpcloud_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),

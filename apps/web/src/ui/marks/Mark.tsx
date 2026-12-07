@@ -26,10 +26,15 @@ const tileGlyphs: Record<ConnectorTile, OcIconName> = {
   mail: "oc:markMail",
 };
 
+const markSizeClass: Record<MarkSize, string> = {
+  md: "oc-mark-md",
+  lg: "oc-mark-lg",
+};
+
 /** A square tile that fills a mark's slot, with one glyph centred in it. */
 function GlyphTile({ icon, size }: { icon: OcIconName; size: MarkSize }) {
   return (
-    <span className={`oc-mark-tile oc-mark-square oc-mark-${size}`} aria-hidden="true">
+    <span className={`oc-mark-tile oc-mark-square ${markSizeClass[size]}`} aria-hidden="true">
       <Icon icon={icon} size={size === "lg" ? "sm" : "xsm"} color="secondary" />
     </span>
   );
@@ -40,7 +45,7 @@ function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
     case "file":
       // HTML img width/height attributes require non-negative integers; manifest.ts keeps each file's exact dimensions.
       return (
-        <span className={`oc-mark-slot oc-mark-square oc-mark-${size}`}>
+        <span className={`oc-mark-slot oc-mark-square ${markSizeClass[size]}`}>
           {mark.assets.map(({ asset, url }) => (
             <img key={asset.file} src={url} alt="" width={Math.round(asset.width)} height={Math.round(asset.height)} className="oc-mark-image" data-appearance={asset.theme} />
           ))}
@@ -48,7 +53,7 @@ function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
       );
     case "monogram":
       return (
-        <span className={`oc-mark-tile oc-mark-${size}`} aria-hidden="true">
+        <span className={`oc-mark-tile ${markSizeClass[size]}`} aria-hidden="true">
           <Text type="supporting" color="primary">{mark.text}</Text>
         </span>
       );

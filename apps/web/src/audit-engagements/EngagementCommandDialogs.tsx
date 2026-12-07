@@ -1,16 +1,10 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { DateField } from "../ui/DateField";
 import { formatDate, isOpenEnded } from "../ui/format";
+import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { isValidIsoDate } from "./helpers";
 import type { AuditEngagement } from "./types";
 
@@ -48,39 +42,34 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
     : !isValidIsoDate(endsOn) ? "Choose the new last day of access."
       : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd ? `Choose a day after ${formatDate(currentEnd)}.` : "";
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     setSubmitted(true);
     if (busy || reasonError || endError) return;
     onSubmit({ reason: reason.trim(), ...(withEndDate ? { accessEndsOn: endsOn } : {}) });
   }
 
   return (
-    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form" width="min(35rem, 100%)">
-      <DialogHeader title={title} />
-      <form noValidate onSubmit={submit}>
-        <VStack gap={4} padding={4}>
-          <Text as="p">{description}</Text>
-          {error && <Banner status="error" role="alert" title={error} />}
-          <FormLayout defaultOptionality="required">
-            {withEndDate && (
-              <DateField label="New last day of access" isDisabled={busy}
-                description={!currentEnd ? "UTC." : isOpenEnded(currentEnd) ? "UTC. Access now has no end date." : `UTC. Access now ends ${formatDate(currentEnd)}.`}
-                value={isValidIsoDate(endsOn) ? endsOn as ISODateString : undefined}
-                onChange={(value) => setEndsOn(value ?? "")}
-                status={submitted && endError ? { type: "error", message: endError } : undefined} />
-            )}
-            <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
-              description={REASON_DESCRIPTION}
-              status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
-          </FormLayout>
-          <HStack gap={2} wrap="wrap" justify="end">
-            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-            <Button type="submit" label={submitLabel} variant="primary" isLoading={busy} isDisabled={busy} />
-          </HStack>
-        </VStack>
-      </form>
-    </Dialog>
+    <FormDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={title}
+      onSubmit={submit}
+      submitLabel={submitLabel}
+      isSubmitting={busy}
+      error={error || undefined}
+    >
+      <Text as="p">{description}</Text>
+      {withEndDate && (
+        <DateField label="New last day of access" isDisabled={busy}
+          description={!currentEnd ? "UTC." : isOpenEnded(currentEnd) ? "UTC. Access now has no end date." : `UTC. Access now ends ${formatDate(currentEnd)}.`}
+          value={isValidIsoDate(endsOn) ? endsOn as ISODateString : undefined}
+          onChange={(value) => setEndsOn(value ?? "")}
+          status={submitted && endError ? { type: "error", message: endError } : undefined} />
+      )}
+      <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
+        description={REASON_DESCRIPTION}
+        status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+    </FormDialog>
   );
 }
 
@@ -113,15 +102,15 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
 }) {
   return (
     <>
-      <AlertDialog
+      <ConfirmDialog
         isOpen={open === "release"}
-        onOpenChange={(isOpen) => { if (!isOpen && !busy) onClose(); }}
+        onClose={onClose}
         title={`Release ${engagement.title} to the audit team?`}
         description={releaseConsequence(engagement)}
         actionLabel="Release"
         actionVariant="primary"
-        isActionLoading={busy}
-        onAction={onRelease}
+        isBusy={busy}
+        onConfirm={onRelease}
       />
       <ReasonDialog isOpen={open === "extend"} title="Extend access" submitLabel="Extend access" withEndDate
         currentEnd={engagement.accessEndsOn}
@@ -130,25 +119,25 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
       <ReasonDialog isOpen={open === "reopen"} title={`Reopen ${engagement.title}?`} submitLabel="Reopen" withEndDate={false}
         description="Selections and dispositions can change again. Extend access if the audit team needs it again."
         busy={busy} error={error} onSubmit={onReopen} onClose={onClose} />
-      <AlertDialog
+      <ConfirmDialog
         isOpen={open === "complete"}
-        onOpenChange={(isOpen) => { if (!isOpen && !busy) onClose(); }}
+        onClose={onClose}
         title={`Complete ${engagement.title}?`}
         description="Selections and dispositions become read-only for everyone, and the audit team's access ends now. An operator can reopen it with a reason."
         actionLabel="Complete engagement"
         actionVariant="primary"
-        isActionLoading={busy}
-        onAction={onComplete}
+        isBusy={busy}
+        onConfirm={onComplete}
       />
-      <AlertDialog
+      <ConfirmDialog
         isOpen={open === "revoke"}
-        onOpenChange={(isOpen) => { if (!isOpen && !busy) onClose(); }}
+        onClose={onClose}
         title={`Revoke ${engagement.title}?`}
         description="Every reviewer loses access to this engagement and its selected evidence now. Recorded dispositions stay, and you keep read-only access."
         actionLabel="Revoke engagement"
         actionVariant="destructive"
-        isActionLoading={busy}
-        onAction={onRevoke}
+        isBusy={busy}
+        onConfirm={onRevoke}
       />
     </>
   );

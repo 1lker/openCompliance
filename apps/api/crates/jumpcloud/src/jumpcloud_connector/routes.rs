@@ -12,7 +12,7 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -31,15 +31,15 @@ use super::{
     store::{self, NewConnection, TestResult},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
+    errors,
     people::PersonRef,
 };
 
@@ -76,14 +76,6 @@ pub fn configured_for(jumpcloud: &JumpcloudExt, workspace: &str) -> Option<Arc<C
         .as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == workspace)
-}
-
-fn hidden() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_jumpcloud_connection")
 }
 
 /// Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is
@@ -200,7 +192,7 @@ async fn view(
     tx: &mut Transaction<'_, Postgres>,
     config: Option<&Config>,
     workspace: &str,
-) -> Result<Connection, ApiFailure> {
+) -> Result<Connection, AppError> {
     let config = config.filter(|config| config.workspace() == workspace);
     let Some(config) = config else {
         return Ok(Connection {
@@ -215,17 +207,17 @@ async fn view(
     };
     let stored = store::connection(tx, workspace, false)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let latest = store::latest_run(tx, workspace)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let health = health::current(tx, workspace, Provider::Jumpcloud)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let inventory_disconnected =
         connector_inventory::collection_state(tx, workspace, Provider::Jumpcloud, true)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             == CollectionState::Disconnected;
 
     let mut scopes = unread_scopes();
@@ -288,11 +280,11 @@ async fn operator(
     state: &AppState,
     jumpcloud: JumpcloudExt,
     headers: &HeaderMap,
-) -> Result<(Member, Arc<Config>), ApiFailure> {
+) -> Result<(Member, Arc<Config>), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
-    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(hidden)?;
+    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(errors::not_found)?;
     Ok((member, config))
 }
 
@@ -300,13 +292,17 @@ async fn write_tx(
     state: &AppState,
     headers: &HeaderMap,
     member: &Member,
-) -> Result<Transaction<'static, Postgres>, ApiFailure> {
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
     Ok(tx)
 }
 
-fn normalized_optional_id(raw: Option<String>) -> Result<Option<String>, ApiFailure> {
+fn normalized_optional_id(raw: Option<String>) -> Result<Option<String>, AppError> {
     match raw {
         None => Ok(None),
         Some(value) => {
@@ -315,7 +311,7 @@ fn normalized_optional_id(raw: Option<String>) -> Result<Option<String>, ApiFail
                 return Ok(None);
             }
             if !valid_jumpcloud_id(trimmed) {
-                return Err(invalid());
+                return Err(errors::invalid_code(ErrorCode::InvalidJumpcloudConnection));
             }
             Ok(Some(trimmed.to_owned()))
         }
@@ -338,12 +334,12 @@ pub async fn read(
     State(state): State<AppState>,
     jumpcloud: JumpcloudExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&jumpcloud, &member.workspace_id);
     let response = view(&mut tx, config.as_deref(), &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -368,28 +364,27 @@ pub async fn connect(
     jumpcloud: JumpcloudExt,
     headers: HeaderMap,
     payload: Result<Json<ConnectRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator(&state, jumpcloud, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload
+        .map_err(|_| errors::invalid_code(ErrorCode::InvalidJumpcloudConnection))?;
     let requested_org_id = normalized_optional_id(payload.org_id)?;
     let provider_id = normalized_optional_id(payload.provider_id)?;
     if let Some(hours) = payload.interval_hours
         && !INTERVAL_HOURS.contains(&hours)
     {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled && payload.interval_hours.is_none() {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
 
     let connector_changed_at = {
-        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         if connector_inventory::collection_state(
             &mut conn,
             &member.workspace_id,
@@ -397,21 +392,21 @@ pub async fn connect(
             true,
         )
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
             == CollectionState::Disconnected
         {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
         connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Jumpcloud)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     };
 
     let raw_key = tokio::fs::read_to_string(config.api_key_path())
         .await
         .ok()
         .and_then(|value| ApiKey::parse(&value))
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "jumpcloud_api_key_unreadable"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::JumpcloudApiKeyUnreadable))?;
 
     let deadline = Instant::now() + schedule::budget();
     let send_org_header = requested_org_id.is_some();
@@ -433,7 +428,7 @@ pub async fn connect(
                     },
                 ),
                 Err(SourceError::Authentication) => {
-                    return Err(api_error(StatusCode::CONFLICT, "jumpcloud_api_key_refused"));
+                    return Err(errors::conflict(ErrorCode::JumpcloudApiKeyRefused));
                 }
                 Err(SourceError::ScopeDenied) => (
                     id.clone(),
@@ -444,13 +439,10 @@ pub async fn connect(
                     },
                 ),
                 Err(SourceError::NotFound) => {
-                    return Err(api_error(
-                        StatusCode::CONFLICT,
-                        "jumpcloud_organization_not_found",
-                    ));
+                    return Err(errors::conflict(ErrorCode::JumpcloudOrganizationNotFound));
                 }
                 Err(_) => {
-                    return Err(api_error(StatusCode::BAD_GATEWAY, "jumpcloud_unavailable"));
+                    return Err(AppError::bad_gateway(ErrorCode::JumpcloudUnavailable));
                 }
             }
         }
@@ -461,12 +453,12 @@ pub async fn connect(
                 .await
                 .map_err(|error| match error {
                     SourceError::Authentication => {
-                        api_error(StatusCode::CONFLICT, "jumpcloud_api_key_refused")
+                        errors::conflict(ErrorCode::JumpcloudApiKeyRefused)
                     }
                     SourceError::ScopeDenied => {
-                        api_error(StatusCode::CONFLICT, "jumpcloud_missing_scope")
+                        errors::conflict(ErrorCode::JumpcloudMissingScope)
                     }
-                    _ => api_error(StatusCode::BAD_GATEWAY, "jumpcloud_unavailable"),
+                    _ => AppError::bad_gateway(ErrorCode::JumpcloudUnavailable),
                 })?;
             match orgs.as_slice() {
                 [single] => (
@@ -478,14 +470,11 @@ pub async fn connect(
                     },
                 ),
                 [] => {
-                    return Err(api_error(
-                        StatusCode::CONFLICT,
-                        "jumpcloud_organization_not_found",
-                    ));
+                    return Err(errors::conflict(ErrorCode::JumpcloudOrganizationNotFound));
                 }
                 _ => {
                     // Multi-tenant (MSP) administrator must specify x-org-id (`orgId`).
-                    return Err(api_error(StatusCode::CONFLICT, "jumpcloud_org_id_required"));
+                    return Err(errors::conflict(ErrorCode::JumpcloudOrgIdRequired));
                 }
             }
         }
@@ -494,12 +483,7 @@ pub async fn connect(
     let sealed = config
         .seal()
         .seal(&member.workspace_id, &org_id, &raw_key)
-        .ok_or_else(|| {
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "jumpcloud_seal_unavailable",
-            )
-        })?;
+        .ok_or_else(|| AppError::internal(ErrorCode::JumpcloudSealUnavailable))?;
     drop(raw_key);
 
     let mut tx = write_tx(&state, &headers, &member).await?;
@@ -507,10 +491,10 @@ pub async fn connect(
         .await?;
     if connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Jumpcloud)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         != connector_changed_at
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     store::connect(
         &mut tx,
@@ -526,7 +510,7 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     health::record_change(
         &mut tx,
         &member.workspace_id,
@@ -534,7 +518,7 @@ pub async fn connect(
         initial_health,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -543,9 +527,9 @@ pub async fn connect(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -567,14 +551,18 @@ pub async fn verify(
     State(state): State<AppState>,
     jumpcloud: JumpcloudExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator(&state, jumpcloud, &headers).await?;
     let stored = {
-        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         let stored = store::connection(&mut conn, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(hidden)?;
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?;
         if connector_inventory::collection_state(
             &mut conn,
             &member.workspace_id,
@@ -582,10 +570,10 @@ pub async fn verify(
             true,
         )
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
             == CollectionState::Disconnected
         {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
         stored
     };
@@ -593,7 +581,7 @@ pub async fn verify(
     let api_key = config
         .seal()
         .open(&member.workspace_id, &stored.org_id, &stored.sealed_api_key)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "jumpcloud_api_key_unreadable"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::JumpcloudApiKeyUnreadable))?;
     let org_header = stored.send_org_header.then_some(stored.org_id.as_str());
     let deadline = Instant::now() + schedule::budget();
     let probe = config
@@ -605,19 +593,19 @@ pub async fn verify(
     let mut tx = write_tx(&state, &headers, &member).await?;
     if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Jumpcloud)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
     }
     let still = store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     match probe {
         Ok(org) => {
             if still {
                 store::refresh_org_name(&mut tx, &member.workspace_id, &org.id, &org.display_name)
                     .await
-                    .map_err(access::unavailable)?;
+                    .map_err(errors::database_unavailable)?;
                 health::record_change(
                     &mut tx,
                     &member.workspace_id,
@@ -628,10 +616,10 @@ pub async fn verify(
                     },
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
             let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
-            tx.commit().await.map_err(access::unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
             Ok(Json(response))
         }
         Err(SourceError::Authentication) => {
@@ -646,10 +634,10 @@ pub async fn verify(
                     },
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
-            tx.commit().await.map_err(access::unavailable)?;
-            Err(api_error(StatusCode::CONFLICT, "jumpcloud_api_key_refused"))
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            Err(errors::conflict(ErrorCode::JumpcloudApiKeyRefused))
         }
         Err(SourceError::ScopeDenied) => {
             if still {
@@ -663,10 +651,10 @@ pub async fn verify(
                     },
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
-            tx.commit().await.map_err(access::unavailable)?;
-            Err(api_error(StatusCode::CONFLICT, "jumpcloud_missing_scope"))
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            Err(errors::conflict(ErrorCode::JumpcloudMissingScope))
         }
         Err(SourceError::NotFound) => {
             if still {
@@ -680,15 +668,12 @@ pub async fn verify(
                     },
                 )
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             }
-            tx.commit().await.map_err(access::unavailable)?;
-            Err(api_error(
-                StatusCode::CONFLICT,
-                "jumpcloud_organization_not_found",
-            ))
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            Err(errors::conflict(ErrorCode::JumpcloudOrganizationNotFound))
         }
-        Err(_) => Err(api_error(StatusCode::BAD_GATEWAY, "jumpcloud_unavailable")),
+        Err(_) => Err(AppError::bad_gateway(ErrorCode::JumpcloudUnavailable)),
     }
 }
 
@@ -709,7 +694,7 @@ pub async fn run_now(
     State(state): State<AppState>,
     jumpcloud: JumpcloudExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator(&state, jumpcloud, &headers).await?;
     schedule::run_tests(
         &state.pool,
@@ -722,18 +707,15 @@ pub async fn run_now(
     )
     .await
     .map_err(|error| match error {
-        RunError::NotConnected => hidden(),
-        RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
-        RunError::AlreadyRunning => api_error(StatusCode::CONFLICT, "jumpcloud_run_in_progress"),
-        RunError::Refused(status, code) => api_error(status, code),
-        RunError::Database => api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "jumpcloud_run_unavailable",
-        ),
+        RunError::NotConnected => errors::not_found(),
+        RunError::Disconnected => errors::conflict(ErrorCode::ConnectorDisconnected),
+        RunError::AlreadyRunning => errors::conflict(ErrorCode::JumpcloudRunInProgress),
+        RunError::Refused(status, code) => AppError::new(status, code),
+        RunError::Database => AppError::internal(ErrorCode::JumpcloudRunUnavailable),
     })?;
     let mut tx = write_tx(&state, &headers, &member).await?;
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -757,17 +739,15 @@ pub async fn configure_schedule(
     jumpcloud: JumpcloudExt,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(hidden)?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload
+        .map_err(|_| errors::invalid_code(ErrorCode::InvalidJumpcloudConnection))?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Jumpcloud)
@@ -781,9 +761,9 @@ pub async fn configure_schedule(
         payload.enabled,
     )
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     {
-        return Err(hidden());
+        return Err(errors::not_found());
     }
     access::event(
         &mut tx,
@@ -793,9 +773,9 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
@@ -859,11 +839,11 @@ pub async fn disconnect(
     State(state): State<AppState>,
     jumpcloud: JumpcloudExt,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(hidden)?;
+    let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(errors::not_found)?;
     let resources = [INVENTORY_RESOURCE.to_owned()];
     let row = connector_inventory::store::lock(
         &mut tx,
@@ -873,7 +853,7 @@ pub async fn disconnect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let deleted = finish_disconnect(
         &mut tx,
         &member.workspace_id,
@@ -881,11 +861,11 @@ pub async fn disconnect(
         row.disconnected_at.is_none(),
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !deleted {
-        return Err(hidden());
+        return Err(errors::not_found());
     }
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }

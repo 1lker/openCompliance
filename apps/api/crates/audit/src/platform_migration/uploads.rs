@@ -14,16 +14,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use axum::{Extension, http::StatusCode};
+use axum::Extension;
 use ring::rand::{SecureRandom, SystemRandom};
 use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    ApiFailure,
-    access::{self, Member},
-    api_error,
+    AppError, ErrorCode,
+    access::Member,
     config::{Lookup, setting},
-    control_register::not_found,
+    errors::{self, not_found},
 };
 
 use super::{
@@ -129,11 +128,11 @@ pub(crate) fn is_valid_upload_id(upload_id: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-pub(crate) fn generate_upload_id() -> Result<String, ApiFailure> {
+pub(crate) fn generate_upload_id() -> Result<String, AppError> {
     let rng = SystemRandom::new();
     let mut bytes = [0_u8; 16];
     rng.fill(&mut bytes)
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "migration_failed"))?;
+        .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
@@ -286,21 +285,23 @@ pub(crate) struct UploadSessionRow {
 }
 
 impl UploadSessionRow {
-    pub(crate) fn platform(&self) -> Result<MigrationSourcePlatform, ApiFailure> {
-        MigrationSourcePlatform::parse(&self.source_platform)
-            .ok_or_else(|| access::unavailable(sqlx::Error::Protocol("unknown platform".into())))
+    pub(crate) fn platform(&self) -> Result<MigrationSourcePlatform, AppError> {
+        MigrationSourcePlatform::parse(&self.source_platform).ok_or_else(|| {
+            errors::database_unavailable(sqlx::Error::Protocol("unknown platform".into()))
+        })
     }
 
-    pub(crate) fn total_bytes_u64(&self) -> Result<u64, ApiFailure> {
-        u64::try_from(self.total_bytes)
-            .map_err(|_| access::unavailable(sqlx::Error::Protocol("negative upload bytes".into())))
+    pub(crate) fn total_bytes_u64(&self) -> Result<u64, AppError> {
+        u64::try_from(self.total_bytes).map_err(|_| {
+            errors::database_unavailable(sqlx::Error::Protocol("negative upload bytes".into()))
+        })
     }
 
     pub(crate) fn into_dto(
         self,
         access: Member,
         config: &MigrationUploadConfig,
-    ) -> Result<MigrationUploadSession, ApiFailure> {
+    ) -> Result<MigrationUploadSession, AppError> {
         let source_platform = self.platform()?;
         let uploaded_bytes = self.total_bytes_u64()?;
         Ok(MigrationUploadSession {
@@ -320,7 +321,7 @@ impl UploadSessionRow {
 /// can unlink their `.part` files on disk.
 pub(crate) async fn purge_expired_sessions(
     connection: &mut PgConnection,
-) -> Result<Vec<String>, ApiFailure> {
+) -> Result<Vec<String>, AppError> {
     sqlx::query_scalar::<_, String>(
         "DELETE FROM migration_upload_sessions
          WHERE updated_at < statement_timestamp() - make_interval(secs => $1::double precision)
@@ -329,7 +330,7 @@ pub(crate) async fn purge_expired_sessions(
     .bind(UPLOAD_SESSION_TTL_SECONDS as f64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Inserts a new workspace-scoped upload session row.
@@ -339,7 +340,7 @@ pub(crate) async fn insert_session(
     upload_id: &str,
     source_platform: MigrationSourcePlatform,
     file_name: Option<&str>,
-) -> Result<UploadSessionRow, ApiFailure> {
+) -> Result<UploadSessionRow, AppError> {
     sqlx::query_as::<_, UploadSessionRow>(
         "INSERT INTO migration_upload_sessions (
              workspace_id, id, source_platform, file_name, created_by_member_id
@@ -354,7 +355,7 @@ pub(crate) async fn insert_session(
     .bind(&member.member_id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_input)
 }
 
 /// Reads an active (non-expired) upload session scoped strictly to `member.workspace_id`.
@@ -364,7 +365,7 @@ pub(crate) async fn read_session(
     member: &Member,
     upload_id: &str,
     for_update: bool,
-) -> Result<UploadSessionRow, ApiFailure> {
+) -> Result<UploadSessionRow, AppError> {
     let lock = if for_update { " FOR UPDATE" } else { "" };
     let row = sqlx::query_as::<_, UploadSessionRow>(&format!(
         "SELECT id, source_platform, file_name, total_bytes, chunk_count,
@@ -377,7 +378,7 @@ pub(crate) async fn read_session(
     .bind(UPLOAD_SESSION_TTL_SECONDS as f64)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if row.expired {
@@ -393,7 +394,7 @@ pub(crate) async fn advance_session(
     upload_id: &str,
     new_total_bytes: i64,
     new_chunk_count: i32,
-) -> Result<UploadSessionRow, ApiFailure> {
+) -> Result<UploadSessionRow, AppError> {
     sqlx::query_as::<_, UploadSessionRow>(
         "UPDATE migration_upload_sessions
          SET total_bytes = $3,
@@ -408,7 +409,7 @@ pub(crate) async fn advance_session(
     .bind(new_chunk_count)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .ok_or_else(not_found)
 }
 
@@ -418,7 +419,7 @@ pub(crate) async fn delete_session(
     connection: &mut PgConnection,
     member: &Member,
     upload_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let deleted = sqlx::query_scalar::<_, String>(
         "DELETE FROM migration_upload_sessions
          WHERE workspace_id = $1 AND id = $2
@@ -428,7 +429,7 @@ pub(crate) async fn delete_session(
     .bind(upload_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if deleted.is_none() {
         return Err(not_found());
     }

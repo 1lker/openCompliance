@@ -1,14 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { dispositionChoices, nextAttempt } from "./selectors";
 import { createReviewRequestId } from "./transport";
@@ -110,29 +111,25 @@ export function DispositionSection({
       )}
 
       {review.currentDisposition && (
-        <div className="auditor-review-metadata">
-          <MetadataList label={{ position: "top" }} orientation="horizontal">
-            <MetadataListItem label="Disposition recorded">
-              <CheckTimestamp value={review.currentDisposition.recordedAt} />
-            </MetadataListItem>
-            <MetadataListItem label="Reviewer">
-              {people(review.currentDisposition.reviewer)}
-            </MetadataListItem>
-          </MetadataList>
-        </div>
+        <Facts placement="page">
+          <MetadataListItem label="Disposition recorded">
+            <CheckTimestamp value={review.currentDisposition.recordedAt} />
+          </MetadataListItem>
+          <MetadataListItem label="Reviewer">
+            {people(review.currentDisposition.reviewer)}
+          </MetadataListItem>
+        </Facts>
       )}
 
       {review.currentDisposition ? (
-        <div className="auditor-rationale-block">
-          <VStack gap={1}>
-            <Text as="span" type="supporting" color="secondary" weight="semibold">
-              Recorded rationale (Revision {review.currentDisposition.revisionNumber})
-            </Text>
-            <Text as="p" className="auditor-prose">
-              {review.currentDisposition.rationale}
-            </Text>
-          </VStack>
-        </div>
+        <TightStack>
+          <Text as="span" type="supporting" color="secondary" weight="semibold">
+            Recorded rationale (Revision {review.currentDisposition.revisionNumber})
+          </Text>
+          <WrittenText as="p">
+            {review.currentDisposition.rationale}
+          </WrittenText>
+        </TightStack>
       ) : (
         <Text as="p" color="secondary">
           {isReviewer
@@ -143,39 +140,39 @@ export function DispositionSection({
 
       {isReviewer ? (
         formOpen ? (
-          <form className="auditor-form-surface" onSubmit={(event) => void handleSubmit(event)}>
-            <VStack gap={4}>
-              <RadioList
-                label="Independent disposition"
-                description="Recorded for the evidence as it stands now."
-                value={selectedDisposition}
-                onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
-                isRequired
-                isDisabled={busy}
-                width="100%"
-              >
-                {dispositionChoices.map((choice) => (
-                  <RadioListItem
-                    key={choice.value}
-                    value={choice.value}
-                    label={choice.label}
-                    description={choice.description}
-                    align="first-line"
-                  />
-                ))}
-              </RadioList>
-              <TextArea
-                label="Disposition rationale"
-                description="Document what you inspected. Saving creates a new revision and preserves prior history."
-                value={rationale}
-                onChange={setRationale}
-                rows={3}
-                maxLength={2000}
-                isRequired
-                isDisabled={busy}
-                width="100%"
-              />
-              <HStack gap={2} wrap="wrap" className="auditor-action-bar">
+          <form onSubmit={(event) => void handleSubmit(event)}>
+            <ContentStack>
+              <FormLayout defaultOptionality="required">
+                <RadioList
+                  label="Independent disposition"
+                  description="Recorded for the evidence as it stands now."
+                  value={selectedDisposition}
+                  onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
+                  isRequired
+                  isDisabled={busy}
+                >
+                  {dispositionChoices.map((choice) => (
+                    <RadioListItem
+                      key={choice.value}
+                      value={choice.value}
+                      label={choice.label}
+                      description={choice.description}
+                      align="first-line"
+                    />
+                  ))}
+                </RadioList>
+                <TextArea
+                  label="Disposition rationale"
+                  description="Document what you inspected. Saving creates a new revision and preserves prior history."
+                  value={rationale}
+                  onChange={setRationale}
+                  rows={3}
+                  maxLength={2000}
+                  isRequired
+                  isDisabled={busy}
+                />
+              </FormLayout>
+              <Actions>
                 <Button
                   type="submit"
                   label={hasCurrentRevisionDisposition ? "Save revised disposition" : "Save disposition"}
@@ -192,11 +189,11 @@ export function DispositionSection({
                     window.requestAnimationFrame(() => triggerRef.current?.focus());
                   }}
                 />
-              </HStack>
-            </VStack>
+              </Actions>
+            </ContentStack>
           </form>
         ) : (
-          <HStack gap={2} wrap="wrap" className="auditor-action-bar">
+          <Actions>
             <Button
               ref={triggerRef}
               label={hasCurrentRevisionDisposition ? "Revise disposition" : "Record disposition"}
@@ -210,14 +207,12 @@ export function DispositionSection({
                 setFormOpen(true);
               }}
             />
-          </HStack>
+          </Actions>
         )
       ) : (
-        <div className="auditor-readonly-note">
-          <Text as="p" type="supporting" color="secondary">
-            Read-only for operators. Independent dispositions can only be recorded or revised by an assigned reviewer.
-          </Text>
-        </div>
+        <Text as="p" type="supporting" color="secondary">
+          Read-only for operators. Independent dispositions can only be recorded or revised by an assigned reviewer.
+        </Text>
       )}
     </>
   );

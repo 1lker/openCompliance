@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, header},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -9,10 +9,10 @@ use utoipa::ToSchema;
 
 use super::{MAX_ENTRIES, StatementEntry, StatementHeader, read_entries, read_header};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{invalid, not_found, positive_id},
+    errors::{self, forbidden, invalid, not_found, unprocessable},
+    validation::positive_id,
 };
 
 const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -53,15 +53,15 @@ pub async fn download(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ExportStatementRequest>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     if binding.workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if binding.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     let snapshot = read_snapshot(&mut tx, &member, id).await?;
     let bytes = serde_json::to_vec(&snapshot).map_err(|_| unavailable())?;
@@ -81,8 +81,8 @@ pub async fn download(
     .bind(id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         [
             (
@@ -99,7 +99,7 @@ pub async fn read_snapshot(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<ApplicabilityStatementExport, ApiFailure> {
+) -> Result<ApplicabilityStatementExport, AppError> {
     let statement = read_header(connection, member, id, false).await?;
     let entry_count = require_complete_header(&statement)?;
     let entries = read_entries(connection, member, id, None, (MAX_ENTRIES + 1) as i64).await?;
@@ -116,7 +116,7 @@ pub async fn read_snapshot(
     })
 }
 
-pub fn require_complete_header(statement: &StatementHeader) -> Result<usize, ApiFailure> {
+pub fn require_complete_header(statement: &StatementHeader) -> Result<usize, AppError> {
     let entry_count = statement.entry_count as usize;
     if entry_count == 0 {
         return Err(unavailable());
@@ -127,18 +127,12 @@ pub fn require_complete_header(statement: &StatementHeader) -> Result<usize, Api
     Ok(entry_count)
 }
 
-fn too_large() -> ApiFailure {
-    api_error(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "applicability_statement_too_large",
-    )
+fn too_large() -> AppError {
+    unprocessable(ErrorCode::ApplicabilityStatementTooLarge)
 }
 
-fn unavailable() -> ApiFailure {
-    api_error(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "applicability_statement_unavailable",
-    )
+fn unavailable() -> AppError {
+    AppError::internal(ErrorCode::ApplicabilityStatementUnavailable)
 }
 
 /// Test helper: a statement header as the export carries it, without the author by name.

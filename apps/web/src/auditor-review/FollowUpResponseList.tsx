@@ -1,10 +1,10 @@
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { IndentedRow, InlineRow, Rows, TightStack } from "../ui/layout";
+import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { safeExternalReferenceHref } from "./selectors";
 import type { FollowUpResponse } from "./types";
@@ -13,8 +13,8 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
   const people = useMemberPeople(viewer);
   if (responses.length === 0) return null;
   return (
-    <div className="auditor-followup-responses">
-      <List density="compact" hasDividers edge="flush">
+    <IndentedRow>
+      <Rows kind="log">
         {responses.map((response) => {
           const safeHref = response.sourceReference
             ? safeExternalReferenceHref(response.sourceReference)
@@ -24,19 +24,19 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
               key={response.id}
               align="start"
               label={
-                <HStack as="span" gap={2} wrap="wrap" vAlign="center">
+                <InlineRow>
                   <Text as="span" type="label" weight="semibold">Operator response</Text>
                   {people(response.author)}
                   <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
                     <CheckTimestamp value={response.recordedAt} />
                   </Text>
-                </HStack>
+                </InlineRow>
               }
               description={
-                <VStack as="span" gap={1}>
-                  <Text as="span" color="primary" className="auditor-prose">
+                <TightStack as="span">
+                  <WrittenText as="span" color="primary">
                     {response.note}
-                  </Text>
+                  </WrittenText>
                   {response.sourceReference && (
                     <Text as="span" type="supporting" color="secondary">
                       Source reference:{" "}
@@ -46,23 +46,22 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
                           target="_blank"
                           rel="noopener noreferrer"
                           hasUnderline
-                          className="auditor-source-link"
                         >
                           {response.sourceReference}
                         </Link>
                       ) : (
-                        <Code size="inherit" className="auditor-source-code">
+                        <Code size="inherit">
                           {response.sourceReference}
                         </Code>
                       )}
                     </Text>
                   )}
-                </VStack>
+                </TightStack>
               }
             />
           );
         })}
-      </List>
-    </div>
+      </Rows>
+    </IndentedRow>
   );
 }

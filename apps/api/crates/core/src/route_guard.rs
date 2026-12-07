@@ -26,9 +26,8 @@ use tower_http::{
 };
 
 use crate::{
-    ApiFailure, AppState,
+    ApiFailure, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error,
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
 };
@@ -45,7 +44,11 @@ const SENT_AS_STORED: [&str; 3] = [
 pub const WRONG_ROLE: StatusCode = StatusCode::FORBIDDEN;
 
 pub fn wrong_role() -> ApiFailure {
-    api_error(WRONG_ROLE, "role_not_allowed")
+    wrong_role_error().into_legacy()
+}
+
+pub fn wrong_role_error() -> AppError {
+    AppError::new(WRONG_ROLE, ErrorCode::RoleNotAllowed)
 }
 
 /// What a route requires of an internal member. Every route that admits members names one;
@@ -273,6 +276,16 @@ pub const ADMINISTER_AND_ASSIGNED_WORK: Admits = Admits {
     ]),
     external: &[],
 };
+/// Reads of restore-drill records: workspace administration, which runs and records drills,
+/// and contribution that reads every control, which selects drills as evidence on a control.
+/// External reviewers are never admitted.
+pub const READ_RESTORE_DRILLS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::Contribution, Reach::OwnControls),
+    ]),
+    external: &[],
+};
 /// Any internal member of the workspace, regardless of preset; the handler enforces record
 /// ownership (such as a risk owner accepting residual risk on a risk they own).
 pub const ANY_INTERNAL_MEMBER: Admits = Admits {
@@ -398,7 +411,22 @@ pub fn writes(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD)
 }
 
-async fn enforce(requirement: Requirement, request: Request, next: Next) -> Response {
+fn refused_response(failure: AppError) -> Response {
+    let refusal = Refusal {
+        status: failure.status(),
+        error: failure.code().as_str(),
+    };
+    let mut response = failure.into_response();
+    response.extensions_mut().insert(refusal);
+    response
+}
+
+async fn enforce(
+    requirement: Requirement,
+    require_active_collection: bool,
+    request: Request,
+    next: Next,
+) -> Response {
     if let Requirement::Token(scope) = requirement {
         return enforce_token(scope, request, next).await;
     }
@@ -407,7 +435,7 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
     };
     let Some(state) = request.extensions().get::<AppState>().cloned() else {
         tracing::error!("A guarded route was served without the application state");
-        return api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable").into_response();
+        return AppError::internal(ErrorCode::AccessUnavailable).into_response();
     };
     if matches!(requirement, Requirement::MembersOrPublicDemo(_)) && state.access.public_demo {
         return next.run(request).await;
@@ -418,16 +446,27 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
         record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
     };
     match access::admit(&state, request.headers(), admission).await {
-        Ok(()) => ADMISSION.scope(admission, next.run(request)).await,
-        Err(failure) => {
-            let refusal = Refusal {
-                status: failure.0,
-                error: failure.1.0.error,
-            };
-            let mut response = failure.into_response();
-            response.extensions_mut().insert(refusal);
-            response
+        Ok(()) => {
+            if require_active_collection {
+                match crate::installation_identity::is_paused(&state.pool).await {
+                    Ok(true) => {
+                        return refused_response(
+                            crate::installation_identity::collection_paused_failure(),
+                        );
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        tracing::error!(
+                            ?error,
+                            "Could not read installation collection pause state"
+                        );
+                        return refused_response(AppError::internal(ErrorCode::AccessUnavailable));
+                    }
+                }
+            }
+            ADMISSION.scope(admission, next.run(request)).await
         }
+        Err(failure) => refused_response(failure),
     }
 }
 
@@ -436,7 +475,7 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
 async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
     let Some(state) = request.extensions().get::<AppState>().cloned() else {
         tracing::error!("A token route was served without the application state");
-        return api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable").into_response();
+        return AppError::internal(ErrorCode::AccessUnavailable).into_response();
     };
     let settings = request
         .extensions()
@@ -506,16 +545,22 @@ pub struct Declared {
     pub path: String,
     pub requirement: Requirement,
     pub refusal_answer: RefusalAnswer,
+    pub require_active_collection: bool,
 }
 
 /// The methods of one path, each with its requirement.
 pub struct Endpoint {
     router: MethodRouter<AppState>,
-    methods: Vec<(Method, Requirement)>,
+    methods: Vec<(Method, Requirement, bool)>,
     refusal_answer: RefusalAnswer,
 }
 
-fn method<H, T>(method: Method, requirement: Requirement, handler: H) -> Endpoint
+fn method<H, T>(
+    method: Method,
+    requirement: Requirement,
+    require_active_collection: bool,
+    handler: H,
+) -> Endpoint
 where
     H: Handler<T, AppState>,
     T: 'static,
@@ -524,9 +569,11 @@ where
         .expect("Guarded routes use standard methods");
     Endpoint {
         router: routing::on(filter, handler).layer(middleware::from_fn(
-            move |request: Request, next: Next| enforce(requirement, request, next),
+            move |request: Request, next: Next| {
+                enforce(requirement, require_active_collection, request, next)
+            },
         )),
-        methods: vec![(method, requirement)],
+        methods: vec![(method, requirement, require_active_collection)],
         refusal_answer: RefusalAnswer::Json,
     }
 }
@@ -536,7 +583,7 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::GET, requirement, handler)
+    method(Method::GET, requirement, false, handler)
 }
 
 pub fn post<H, T>(requirement: Requirement, handler: H) -> Endpoint
@@ -544,7 +591,17 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::POST, requirement, handler)
+    method(Method::POST, requirement, false, handler)
+}
+
+/// A POST route that reaches an external provider and must refuse with `409 collection_paused`
+/// while a restored or drill installation has collection paused. Checked after session/role guard.
+pub fn post_collecting<H, T>(requirement: Requirement, handler: H) -> Endpoint
+where
+    H: Handler<T, AppState>,
+    T: 'static,
+{
+    method(Method::POST, requirement, true, handler)
 }
 
 pub fn put<H, T>(requirement: Requirement, handler: H) -> Endpoint
@@ -552,7 +609,17 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::PUT, requirement, handler)
+    method(Method::PUT, requirement, false, handler)
+}
+
+/// A PUT route that reaches an external provider and must refuse with `409 collection_paused`
+/// while a restored or drill installation has collection paused. Checked after session/role guard.
+pub fn put_collecting<H, T>(requirement: Requirement, handler: H) -> Endpoint
+where
+    H: Handler<T, AppState>,
+    T: 'static,
+{
+    method(Method::PUT, requirement, true, handler)
 }
 
 pub fn delete<H, T>(requirement: Requirement, handler: H) -> Endpoint
@@ -560,7 +627,7 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::DELETE, requirement, handler)
+    method(Method::DELETE, requirement, false, handler)
 }
 
 impl Endpoint {
@@ -578,12 +645,28 @@ impl Endpoint {
         self.and(post(requirement, handler))
     }
 
+    pub fn post_collecting<H, T>(self, requirement: Requirement, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        self.and(post_collecting(requirement, handler))
+    }
+
     pub fn put<H, T>(self, requirement: Requirement, handler: H) -> Self
     where
         H: Handler<T, AppState>,
         T: 'static,
     {
         self.and(put(requirement, handler))
+    }
+
+    pub fn put_collecting<H, T>(self, requirement: Requirement, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        self.and(put_collecting(requirement, handler))
     }
 
     pub fn delete<H, T>(self, requirement: Requirement, handler: H) -> Self
@@ -648,17 +731,15 @@ impl ApiRoutes {
 
     pub fn route(mut self, path: &str, endpoint: Endpoint) -> Self {
         let refusal_answer = endpoint.refusal_answer;
-        self.declared.extend(
-            endpoint
-                .methods
-                .into_iter()
-                .map(|(method, requirement)| Declared {
-                    method,
-                    path: path.to_owned(),
-                    requirement,
-                    refusal_answer,
-                }),
-        );
+        self.declared.extend(endpoint.methods.into_iter().map(
+            |(method, requirement, require_active_collection)| Declared {
+                method,
+                path: path.to_owned(),
+                requirement,
+                refusal_answer,
+                require_active_collection,
+            },
+        ));
         self.router = self.router.route(path, endpoint.router);
         self
     }
@@ -720,8 +801,8 @@ fn compressible() -> impl Predicate + Send + Sync + 'static {
     DefaultPredicate::new().and(zip).and(pdf).and(bytes)
 }
 
-async fn api_not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
+async fn api_not_found() -> AppError {
+    crate::errors::not_found()
 }
 
 /// The path with every parameter replaced by `value`: the router and the contract may name the
@@ -747,9 +828,11 @@ pub fn with_parameters(path: &str, value: &str) -> String {
 pub const CAPABILITY_EXTENSION: &str = "x-required-capability";
 
 /// Adds to the contract, on each declared route, the capability it requires (`public` for a
-/// route that needs no session) and the refusals the guard gives: 401 without a current session
-/// and [`WRONG_ROLE`] for a member the route does not admit. A route that answers them as a page
-/// describes its answers itself. A token route names the API token scheme and its refusals: 401
+/// route that needs no session) and the refusals the guard gives: 401 without a current session,
+/// [`WRONG_ROLE`] for a member the route does not admit, and 409 (`collection_paused`) on
+/// collecting routes while a restored or drill installation has collection paused. A route that
+/// answers guard refusals as a page describes its 303 redirects (including `collection_paused` on
+/// collecting page routes). A token route names the API token scheme and its refusals: 401
 /// without a current token, 403 for a scope the token does not hold, and 429 past the rate limit.
 pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) {
     use utoipa::openapi::{
@@ -829,6 +912,34 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
                 WRONG_ROLE,
                 "The route does not admit the member's role",
             );
+        }
+        if route.require_active_collection {
+            let description = "Collection is paused until an administrator confirms this restored installation (collection_paused)";
+            if route.refusal_answer == RefusalAnswer::Page {
+                let responses = &mut operation.responses.responses;
+                match responses.get_mut(StatusCode::SEE_OTHER.as_str()) {
+                    Some(RefOr::T(response))
+                        if !response
+                            .description
+                            .contains(crate::installation_identity::COLLECTION_PAUSED_ERROR) =>
+                    {
+                        response.description = format!(
+                            "{}; or {}",
+                            response.description,
+                            description.to_lowercase()
+                        );
+                    }
+                    Some(_) => {}
+                    None => {
+                        responses.insert(
+                            StatusCode::SEE_OTHER.as_str().to_owned(),
+                            RefOr::T(ResponseBuilder::new().description(description).build()),
+                        );
+                    }
+                }
+            } else {
+                add(operation, StatusCode::CONFLICT, description);
+            }
         }
         if let Requirement::Token(_) = route.requirement {
             add(
@@ -933,5 +1044,132 @@ mod tests {
             let expected = (kind == "application/json").then_some(HeaderValue::from_static("gzip"));
             assert_eq!(encoding, expected, "{kind}");
         }
+    }
+
+    #[test]
+    fn document_adds_collection_paused_refusal_to_collecting_routes() {
+        use utoipa::openapi::{
+            OpenApiBuilder, PathsBuilder, ResponseBuilder,
+            path::{HttpMethod, OperationBuilder, PathItemBuilder},
+        };
+
+        let mut contract = OpenApiBuilder::new()
+            .paths(
+                PathsBuilder::new()
+                    .path(
+                        "/api/collect/no-409",
+                        PathItemBuilder::new()
+                            .operation(HttpMethod::Post, OperationBuilder::new().build())
+                            .build(),
+                    )
+                    .path(
+                        "/api/collect/with-409",
+                        PathItemBuilder::new()
+                            .operation(
+                                HttpMethod::Post,
+                                OperationBuilder::new()
+                                    .response(
+                                        "409",
+                                        ResponseBuilder::new()
+                                            .description("Already running")
+                                            .build(),
+                                    )
+                                    .build(),
+                            )
+                            .build(),
+                    )
+                    .path(
+                        "/api/collect/page",
+                        PathItemBuilder::new()
+                            .operation(
+                                HttpMethod::Post,
+                                OperationBuilder::new()
+                                    .response(
+                                        "303",
+                                        ResponseBuilder::new()
+                                            .description("Back to the connector screen")
+                                            .build(),
+                                    )
+                                    .build(),
+                            )
+                            .build(),
+                    )
+                    .path(
+                        "/api/non-collecting",
+                        PathItemBuilder::new()
+                            .operation(HttpMethod::Post, OperationBuilder::new().build())
+                            .build(),
+                    )
+                    .build(),
+            )
+            .build();
+
+        let declared = vec![
+            Declared {
+                method: Method::POST,
+                path: "/collect/no-409".to_owned(),
+                requirement: Requirement::Members(ADMINISTER),
+                refusal_answer: RefusalAnswer::Json,
+                require_active_collection: true,
+            },
+            Declared {
+                method: Method::POST,
+                path: "/collect/with-409".to_owned(),
+                requirement: Requirement::Members(ADMINISTER),
+                refusal_answer: RefusalAnswer::Json,
+                require_active_collection: true,
+            },
+            Declared {
+                method: Method::POST,
+                path: "/collect/page".to_owned(),
+                requirement: Requirement::Members(ADMINISTER),
+                refusal_answer: RefusalAnswer::Page,
+                require_active_collection: true,
+            },
+            Declared {
+                method: Method::POST,
+                path: "/non-collecting".to_owned(),
+                requirement: Requirement::Members(ADMINISTER),
+                refusal_answer: RefusalAnswer::Json,
+                require_active_collection: false,
+            },
+        ];
+
+        document(&mut contract, &declared);
+        let value = serde_json::to_value(&contract).unwrap();
+
+        let no_409 = &value["paths"]["/api/collect/no-409"]["post"]["responses"]["409"];
+        assert!(
+            no_409["description"]
+                .as_str()
+                .unwrap()
+                .contains("collection_paused")
+        );
+        assert_eq!(
+            no_409["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ApiError"
+        );
+
+        let with_409 =
+            value["paths"]["/api/collect/with-409"]["post"]["responses"]["409"]["description"]
+                .as_str()
+                .unwrap();
+        assert!(with_409.contains("Already running"));
+        assert!(with_409.contains("collection_paused"));
+
+        let page = &value["paths"]["/api/collect/page"]["post"]["responses"];
+        assert!(
+            page["303"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("collection_paused")
+        );
+        assert!(page.get("409").is_none());
+
+        assert!(
+            value["paths"]["/api/non-collecting"]["post"]["responses"]
+                .get("409")
+                .is_none()
+        );
     }
 }

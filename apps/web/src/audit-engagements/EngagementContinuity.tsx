@@ -1,15 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { reasonText } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
+import { ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Region } from "../ui/Region";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
@@ -29,18 +27,17 @@ function gapText(gaps: number) {
   return gaps === 1 ? "1 gap" : `${gaps} gaps`;
 }
 
-function CheckIntervals({ check, position, separated }: { check: CheckContinuity; position: number; separated: boolean }) {
+function CheckIntervals({ check, position }: { check: CheckContinuity; position: number }) {
   const name = check.repository ?? `an unnamed repository (${position})`;
   return (
-    <VStack as="li" gap={2}>
-      {separated && <Divider />}
-      <HStack gap={2} vAlign="center" wrap="wrap">
+    <TightStack>
+      <InlineRow>
         <Text weight="semibold">{name}</Text>
         <Text type="supporting" color="secondary" hasTabularNumbers>{gapText(check.gaps)}</Text>
-      </HStack>
-      <VStack as="ul" gap={1} aria-label={`Collection of ${name} over the period`}>
+      </InlineRow>
+      <DividerRows kind="log" aria-label={`Collection of ${name} over the period`}>
         {check.intervals.map((interval) => (
-          <HStack as="li" key={interval.from} gap={2} vAlign="center" wrap="wrap">
+          <InlineRow key={interval.from}>
             <CoverageText
               coverage={COVERAGE[interval.state]}
               detail={interval.reason && reasonText([interval.reason])}
@@ -48,10 +45,10 @@ function CheckIntervals({ check, position, separated }: { check: CheckContinuity
             <Text type="supporting" color="secondary" hasTabularNumbers>
               <DateText value={interval.from} withTime /> to <DateText value={interval.until} withTime />
             </Text>
-          </HStack>
+          </InlineRow>
         ))}
-      </VStack>
-    </VStack>
+      </DividerRows>
+    </TightStack>
   );
 }
 
@@ -109,38 +106,38 @@ export default function EngagementContinuity({ access, engagementId, periodState
       mark={{ kind: "connector", id: "github" }}
       description="When GitHub collected each repository in scope during the period. Every interval without complete collection is a gap."
     >
-      {unchecked.length > 0 && (
-        <VStack gap={1}>
-          <Text as="p" id="engagement-continuity-unchecked" type="supporting" color="secondary">Not checked here:</Text>
-          <VStack as="ul" gap={1} aria-labelledby="engagement-continuity-unchecked">
-            {unchecked.map((provider) => (
-              <li key={provider}>
-                <Mark kind="connector" id={provider}>
+      <ContentStack>
+        {unchecked.length > 0 && (
+          <TightStack>
+            <Text as="p" id="engagement-continuity-unchecked" type="supporting" color="secondary">Not checked here:</Text>
+            <DividerRows kind="log" aria-labelledby="engagement-continuity-unchecked">
+              {unchecked.map((provider) => (
+                <Mark key={provider} kind="connector" id={provider}>
                   <Text color="secondary">{providerDisplay[provider].label}</Text>
                 </Mark>
-              </li>
-            ))}
-          </VStack>
-        </VStack>
-      )}
-      {load.status === "loading" && <Spinner label="Loading collection continuity" />}
-      {load.status === "error" && (
-        <Banner
-          status="error"
-          role="alert"
-          title="Collection continuity could not be loaded"
-          endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
-        />
-      )}
-      {load.status === "ready" && (load.continuity.checks.length === 0
-        ? <NoRepository continuity={load.continuity} periodState={periodState} canConnect={access.role === "operator"} />
-        : (
-          <VStack as="ul" gap={3} aria-label="GitHub repositories">
-            {load.continuity.checks.map((check, index) => (
-              <CheckIntervals key={check.repositoryId} check={check} position={index + 1} separated={index > 0} />
-            ))}
-          </VStack>
-        ))}
+              ))}
+            </DividerRows>
+          </TightStack>
+        )}
+        {load.status === "loading" && <Spinner label="Loading collection continuity" />}
+        {load.status === "error" && (
+          <Banner
+            status="error"
+            role="alert"
+            title="Collection continuity could not be loaded"
+            endContent={<Button label="Retry" variant="secondary" onClick={retry} />}
+          />
+        )}
+        {load.status === "ready" && (load.continuity.checks.length === 0
+          ? <NoRepository continuity={load.continuity} periodState={periodState} canConnect={access.role === "operator"} />
+          : (
+            <DividerRows aria-label="GitHub repositories">
+              {load.continuity.checks.map((check, index) => (
+                <CheckIntervals key={check.repositoryId} check={check} position={index + 1} />
+              ))}
+            </DividerRows>
+          ))}
+      </ContentStack>
     </Region>
   );
 }

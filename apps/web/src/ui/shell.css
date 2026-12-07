@@ -1,0 +1,176 @@
+.signed-workspace {
+  --oc-rail-bg: light-dark(
+    color-mix(in srgb, var(--color-background-body) 72%, var(--color-background-surface) 28%),
+    color-mix(in srgb, var(--color-background-body) 88%, var(--color-background-surface) 12%)
+  );
+  --oc-canvas-bg: var(--color-background-surface);
+  --oc-card-bg: var(--color-background-surface);
+  --oc-subtle-bg: light-dark(
+    color-mix(in srgb, var(--color-background-body) 58%, var(--color-background-surface) 42%),
+    color-mix(in srgb, var(--color-background-body) 46%, var(--color-background-surface) 54%)
+  );
+  --oc-card-shadow: none;
+  background-color: var(--oc-rail-bg);
+}
+
+.signed-workspace .astryx-app-shell-sidenav {
+  background-color: var(--oc-rail-bg);
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.signed-workspace .astryx-layout-content[role="main"] {
+  background-color: var(--oc-canvas-bg);
+}
+
+.signed-workspace .workspace-compact-topbar {
+  inline-size: 100%;
+  margin-inline: 0;
+  flex-wrap: wrap;
+  row-gap: var(--spacing-2);
+  padding-block: var(--spacing-1-5, var(--spacing-2));
+  padding-inline: var(--spacing-3);
+  background-color: var(--oc-rail-bg);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.signed-workspace .workspace-compact-topbar > *,
+.workspace-top-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.signed-workspace nav.workspace-sidebar {
+  background-color: var(--oc-rail-bg);
+}
+
+.workspace-rail-heading {
+  min-inline-size: 0;
+  border-radius: var(--radius-element);
+}
+
+.oc-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+  border-radius: var(--radius-inner);
+  background-color: var(--color-text-primary);
+  color: var(--color-background-surface);
+}
+
+.rail-collapse-btn {
+  color: var(--color-icon-secondary);
+  border-radius: var(--radius-inner);
+}
+
+.rail-collapse-btn:hover {
+  color: var(--color-text-primary);
+}
+
+.rail-collapsed-expand {
+  padding-block-start: var(--spacing-0-5, var(--spacing-1));
+}
+
+.workspace-sidebar-section {
+  padding-block-start: var(--spacing-1);
+}
+
+.workspace-sidebar-section-grouped {
+  margin-block-start: var(--spacing-3);
+  padding-block-start: var(--spacing-1);
+}
+
+.workspace-sidebar-section > div:first-child:not([class*="visually"]) {
+  padding-inline: var(--spacing-2);
+  padding-block-end: var(--spacing-1);
+}
+
+.workspace-sidebar-section > div:first-child span {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.workspace-sidebar-link {
+  border-radius: var(--radius-inner);
+}
+
+.workspace-sidebar-link:hover {
+  background-color: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+
+.signed-workspace .astryx-app-shell-sidenav .workspace-sidebar-link[aria-current="page"] {
+  background-color: var(--oc-card-bg);
+  color: var(--color-text-primary);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+.astryx-mobile-nav-drawer {
+  background-color: var(--oc-card-bg);
+}
+
+.astryx-mobile-nav-drawer .workspace-sidebar-link[aria-current="page"] {
+  background-color: var(--color-neutral);
+  color: var(--color-text-primary);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+.astryx-mobile-nav-drawer nav {
+  display: flex;
+  flex-direction: column;
+}
+
+.astryx-mobile-nav-drawer nav > div:last-child {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.astryx-mobile-nav-drawer nav > div:last-child > div:last-child {
+  margin-block-start: auto;
+}
+
+.workspace-rail-dock {
+  padding-block: var(--spacing-2) var(--spacing-1-5, var(--spacing-2));
+  min-inline-size: 0;
+}
+
+.workspace-rail-dock-collapsed {
+  padding-block: var(--spacing-2);
+}
+
+.workspace-public-dock {
+  min-inline-size: 0;
+}
+
+.workspace-public-dock-action {
+  justify-content: flex-start;
+}
+
+.workspace-compact-heading {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.workspace-compact-app {
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse), (width < 64rem) {
+  .workspace-sidebar-link,
+  .workspace-public-dock-action,
+  .workspace-top-actions button {
+    min-block-size: var(--spacing-11);
+  }
+
+  .workspace-top-actions [data-testid="mobile-nav-toggle"],
+  .astryx-mobile-nav-drawer > div:first-child button {
+    min-inline-size: var(--spacing-11);
+    min-block-size: var(--spacing-11);
+  }
+}

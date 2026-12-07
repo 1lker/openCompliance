@@ -1,18 +1,13 @@
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
-import { Fact } from "../ui/Fact";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
-import { RowWithAction } from "../ui/RowWithAction";
+import { DividerRow, DividerRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -21,7 +16,6 @@ import {
   rememberedComplete,
   rememberComplete,
   setupChecklistQuery,
-  STAGE_KEYS,
   type SetupChecklist as Checklist,
   type SetupCount,
   type SetupStage,
@@ -267,44 +261,26 @@ function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: 
   const title = stageTitles[stage.key];
   const headingId = `setup-stage-${stage.key}`;
   const summary = (
-    <VStack gap={0.5}>
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        <Text as="span" type="label" id={headingId}>{title}</Text>
-        <SetupStageText state={stageState(stage)} />
-      </HStack>
-      <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
-        {facts.map((fact, index) => <Fact key={index}>{fact}</Fact>)}
-      </Text>
-    </VStack>
+    <ItemLines
+      lead={(
+        <InlineRow>
+          <Text as="span" type="label" id={headingId}>{title}</Text>
+          <SetupStageText state={stageState(stage)} />
+        </InlineRow>
+      )}
+      supporting={(
+        <InlineFacts
+          items={facts.map((fact, index) => (
+            <Text key={index} type="supporting" color="secondary" hasTabularNumbers>{fact}</Text>
+          ))}
+        />
+      )}
+    />
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? "An operator with access to it does this."}</Text>
     : <Link href={action.href} hasUnderline>{action.label}</Link>);
-  return (
-    <li aria-labelledby={headingId}>
-      <RowWithAction summary={summary} action={act} />
-    </li>
-  );
-}
-
-/** While the checklist loads: its framed rows, one per stage, so nothing below moves when it arrives. */
-function PendingRows() {
-  return (
-    <Panel as="ol" layout="rows" aria-busy="true" aria-label="Loading the setup checklist">
-      {STAGE_KEYS.map((key) => (
-        <li key={key}>
-          <RowWithAction
-            summary={(
-              <VStack gap={0.5}>
-                <Skeleton width="8rem" height="var(--spacing-5)" radius={1} />
-                <Skeleton width="60%" height="var(--spacing-4)" radius={1} />
-              </VStack>
-            )}
-          />
-        </li>
-      ))}
-    </Panel>
-  );
+  return <RowWithAction summary={summary} action={act} />;
 }
 
 /**
@@ -365,14 +341,18 @@ export default function SetupChecklist({ access, onAccessChange }: {
     >
       {!data ? (
         failed ? (
-          <Text type="body" color="secondary">Not available</Text>
+          <Text color="secondary">Not available</Text>
         ) : (
-          <PendingRows />
+          <RegionSkeleton as="ol" label="Loading the setup checklist" rows={9} />
         )
       ) : (
-        <Panel as="ol" layout="rows" aria-labelledby={HEADING_ID}>
-          {stages.map((stage) => <StageRow key={stage.key} stage={stage} checklist={data} access={access} />)}
-        </Panel>
+        <DividerRows as="ol" aria-labelledby={HEADING_ID}>
+          {stages.map((stage) => (
+            <DividerRow key={stage.key} aria-labelledby={`setup-stage-${stage.key}`}>
+              <StageRow stage={stage} checklist={data} access={access} />
+            </DividerRow>
+          ))}
+        </DividerRows>
       )}
     </Region>
   );

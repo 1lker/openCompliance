@@ -1,13 +1,12 @@
-import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { workspaceHref } from "../routes/paths";
+import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
-import { providerDisplay } from "../connectors/providerDisplay";
-import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
-import { workspaceHref } from "../routes/paths";
 import type { TestStatusFilter } from "./route";
+import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestScopeState } from "./transport";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -62,14 +61,14 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true }: {
 }) {
   const reason = scopeReason(scope);
   return (
-    <VStack gap={1}>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+    <TightStack>
+      <InlineRow>
         <CheckResultBadge result={scope.result} />
-        {showTarget && <Text type="supporting" className="test-catalog-mono">{scope.targetName}</Text>}
-      </HStack>
+        {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
+      </InlineRow>
       {reason && <Text type="supporting" color="secondary">{reason}</Text>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -89,19 +88,19 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
 export function EntryState({ entry }: { entry: TestCatalogEntry }) {
   if (entry.state === "disabled") {
     return (
-      <VStack gap={1}>
+      <TightStack>
         <LifecycleText kind="test" state="disabled" />
         <Text type="supporting" color="secondary">{providerDisplay[entry.provider].label} is not connected</Text>
-      </VStack>
+      </TightStack>
     );
   }
   if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
   return (
-    <VStack gap={2}>
+    <TightStack>
       {entry.scopes.map((scope) => (
         <ScopeResult key={scope.targetId} scope={scope} showTarget={entry.scopes.length > 1 || entry.provider === "github"} />
       ))}
-    </VStack>
+    </TightStack>
   );
 }
 

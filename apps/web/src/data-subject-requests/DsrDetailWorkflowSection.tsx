@@ -3,23 +3,31 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { scopeKinds } from "../program-scope/transport";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
 import { formatDate } from "../ui/format";
+import {
+  ContentStack,
+  Facts,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  ItemLines,
+  Region,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { DsrApiError, dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
@@ -246,8 +254,7 @@ function UpdateWorkflowDrawer({
       error={error || undefined}
       formRef={formRef}
     >
-      <VStack gap={2}>
-        <Heading level={3} accessibilityLevel={2}>Five-step DSR workflow</Heading>
+      <PeekBlock title="Five-step DSR workflow">
         {WORKFLOW_STEP_DEFS.map((step) => (
           <CheckboxInput
             key={step.key}
@@ -261,7 +268,7 @@ function UpdateWorkflowDrawer({
             isDisabled={busy}
           />
         ))}
-      </VStack>
+      </PeekBlock>
 
       <Divider />
 
@@ -289,7 +296,6 @@ function UpdateWorkflowDrawer({
               }
             }}
             isDisabled={busy}
-            width="100%"
           />
           {art19Status === "sent" && (
             <DateField
@@ -318,41 +324,40 @@ function UpdateWorkflowDrawer({
       {systems.length > 0 && (
         <>
           <Divider />
-          <VStack gap={3}>
-            <Heading level={3} accessibilityLevel={2}>Affected system execution</Heading>
-            {systems.map((system) => (
-              <VStack key={system.scopeEntryId} gap={2}>
-                <Selector
-                  label={system.name}
-                  value={system.executionStatus}
-                  options={DSR_SYSTEM_EXECUTION_STATUSES.map((value) => ({
-                    value,
-                    label: SYSTEM_EXECUTION_LABELS[value],
-                  }))}
-                  onChange={(value) => {
-                    if (value) {
-                      updateSystem(system.scopeEntryId, {
-                        executionStatus: value as DsrSystemExecutionStatus,
-                        completedOn: value === "completed"
-                          ? (system.completedOn || (todayUtcDate() >= request.receivedOn ? todayUtcDate() : request.receivedOn))
-                          : "",
-                      });
-                    }
-                  }}
-                  isDisabled={busy}
-                  width="100%"
-                />
-                <TextInput
-                  label={`${system.name} execution note`}
-                  isOptional
-                  value={system.note}
-                  onChange={(value) => updateSystem(system.scopeEntryId, { note: value })}
-                  isDisabled={busy}
-                  width="100%"
-                />
-              </VStack>
-            ))}
-          </VStack>
+          <PeekBlock title="Affected system execution">
+            <ContentStack>
+              {systems.map((system) => (
+                <TightStack key={system.scopeEntryId}>
+                  <Selector
+                    label={system.name}
+                    value={system.executionStatus}
+                    options={DSR_SYSTEM_EXECUTION_STATUSES.map((value) => ({
+                      value,
+                      label: SYSTEM_EXECUTION_LABELS[value],
+                    }))}
+                    onChange={(value) => {
+                      if (value) {
+                        updateSystem(system.scopeEntryId, {
+                          executionStatus: value as DsrSystemExecutionStatus,
+                          completedOn: value === "completed"
+                            ? (system.completedOn || (todayUtcDate() >= request.receivedOn ? todayUtcDate() : request.receivedOn))
+                            : "",
+                        });
+                      }
+                    }}
+                    isDisabled={busy}
+                  />
+                  <TextInput
+                    label={`${system.name} execution note`}
+                    isOptional
+                    value={system.note}
+                    onChange={(value) => updateSystem(system.scopeEntryId, { note: value })}
+                    isDisabled={busy}
+                  />
+                </TightStack>
+              ))}
+            </ContentStack>
+          </PeekBlock>
         </>
       )}
     </FormDrawer>
@@ -363,7 +368,6 @@ export type DsrDetailWorkflowSectionProps = {
   access: WorkspaceAccess;
   request: DataSubjectRequestDetail;
   canManage: boolean;
-  narrow: boolean;
   onSaved: (detail: DataSubjectRequestDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 };
@@ -388,13 +392,13 @@ export function DsrDetailWorkflowSection({
   ) : undefined;
 
   return (
-    <ActionRegion
+    <Region
       title="Workflow steps and affected systems"
       meta={`${completedSteps} of ${WORKFLOW_STEP_DEFS.length} steps done`}
       actions={actions}
     >
-      <VStack gap={4}>
-        <List aria-label="DSR workflow steps" hasDividers edge="flush">
+      <ContentStack>
+        <Rows aria-label="DSR workflow steps">
           {WORKFLOW_STEP_DEFS.map((step) => {
             const done = request.steps[step.key];
             return (
@@ -411,15 +415,11 @@ export function DsrDetailWorkflowSection({
               />
             );
           })}
-        </List>
+        </Rows>
 
-        <VStack gap={2}>
+        <TightStack>
           <Heading level={3}>Article 19 recipient notice and safeguards</Heading>
-          <MetadataList
-            columns="multi"
-            orientation="vertical"
-            label={{ position: "top" }}
-          >
+          <Facts placement="page">
             <MetadataListItem label="Article 19 notice">
               <DsrArt19Text status={request.art19NoticeStatus} />
             </MetadataListItem>
@@ -434,46 +434,46 @@ export function DsrDetailWorkflowSection({
                 label={request.thirdPartyRightsRedacted ? "Confirmed" : "Not confirmed"}
               />
             </MetadataListItem>
-          </MetadataList>
+          </Facts>
           {request.art19Applicable && request.art19RecipientsNote && (
             <WrittenText>{request.art19RecipientsNote}</WrittenText>
           )}
-        </VStack>
+        </TightStack>
 
-        <VStack gap={2}>
+        <TightStack>
           <Heading level={3}>Affected systems</Heading>
           {request.affectedSystems.length === 0 ? (
             <Text color="secondary">
               No program scope systems linked yet. Link in-scope systems via Edit request to track execution.
             </Text>
           ) : (
-            <List aria-label="Affected systems" hasDividers edge="flush">
+            <Rows aria-label="Affected systems">
               {request.affectedSystems.map((system) => (
                 <ListItem
                   key={system.scopeEntryId}
                   label={
-                    <HStack gap={2} wrap="wrap" vAlign="center">
+                    <InlineRow>
                       <Text>{system.name}</Text>
                       <DsrSystemExecutionText status={system.executionStatus} />
-                    </HStack>
+                    </InlineRow>
                   }
                   description={(
-                    <VStack gap={1}>
-                      <Text type="supporting" color="secondary" className="oc-facts-line">
-                        <Fact>{scopeKindLabel(system.kind)}</Fact>
+                    <ItemLines>
+                      <InlineFacts>
+                        <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
                         {system.completedOn && (
-                          <Fact>Completed <DateText value={system.completedOn} /></Fact>
+                          <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
                         )}
-                      </Text>
+                      </InlineFacts>
                       {system.note && <WrittenText>{system.note}</WrittenText>}
-                    </VStack>
+                    </ItemLines>
                   )}
                 />
               ))}
-            </List>
+            </Rows>
           )}
-        </VStack>
-      </VStack>
+        </TightStack>
+      </ContentStack>
 
       {editing && (
         <UpdateWorkflowDrawer
@@ -487,6 +487,6 @@ export function DsrDetailWorkflowSection({
           onAccessChange={onAccessChange}
         />
       )}
-    </ActionRegion>
+    </Region>
   );
 }

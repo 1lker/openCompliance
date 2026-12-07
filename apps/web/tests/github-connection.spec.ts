@@ -450,9 +450,17 @@ test("shows the page header description, a Connectors breadcrumb without a loose
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "GitHub connection" }) });
   await expect(header).toBeVisible();
   await expect(header.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
-  const headerText = (await header.locator(".oc-page-header-text").innerText())
-    .replace("GitHub connection", "")
-    .trim();
+  const headerText = await header.evaluate((element) => {
+    const h1 = element.querySelector("h1");
+    const titleRow = (h1?.closest(".oc-mark") ?? h1)?.parentElement;
+    if (!titleRow) return "";
+    const lines: string[] = [];
+    for (let sibling = titleRow.nextElementSibling; sibling; sibling = sibling.nextElementSibling) {
+      const text = (sibling as HTMLElement).innerText?.trim() ?? "";
+      if (text) lines.push(text);
+    }
+    return lines.join(" ");
+  });
   expect(headerText.length).toBeGreaterThan(0);
   expect(headerText).toMatch(/GitHub/i);
   expect(headerText).toMatch(/\.$/);

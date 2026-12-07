@@ -13,10 +13,10 @@ use utoipa::ToSchema;
 
 use super::{bind_session, due_soon_days, record_event, today_utc, valid_date, valid_opt_date};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     config::DueSoonWindow,
-    control_register::invalid,
+    errors::{self, invalid},
     people::{PersonRef, person_json},
 };
 
@@ -83,7 +83,7 @@ pub struct UpdateGovernanceCadence {
 }
 
 impl UpdateGovernanceCadence {
-    fn validate(&self, today: NaiveDate) -> Result<(), ApiFailure> {
+    fn validate(&self, today: NaiveDate) -> Result<(), AppError> {
         let valid_months = |months: i32| months >= 1 && add_months(today, months).is_some();
         let valid_days = |days: i32| days >= 1 && add_days(today, days).is_some();
         if self
@@ -152,7 +152,7 @@ async fn load_cadence(
     connection: &mut PgConnection,
     workspace_id: &str,
     due_soon: Option<i32>,
-) -> Result<GovernanceCadence, ApiFailure> {
+) -> Result<GovernanceCadence, AppError> {
     let today = today_utc(connection).await?;
     let row = sqlx::query_as::<_, CadenceRow>(&format!(
         "SELECT c.internal_audit_interval_months, c.internal_audit_next_due_on,
@@ -166,7 +166,7 @@ async fn load_cadence(
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let last_audit_completed_on = sqlx::query_scalar::<_, Option<NaiveDate>>(
         "SELECT max(latest.audit_date)
@@ -181,7 +181,7 @@ async fn load_cadence(
     .bind(workspace_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let last_review_completed_on = sqlx::query_scalar::<_, Option<NaiveDate>>(
         "SELECT max(latest.review_date)
@@ -196,7 +196,7 @@ async fn load_cadence(
     .bind(workspace_id)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (
         ia_interval,
@@ -258,7 +258,7 @@ pub(crate) async fn advance_internal_audit_next_due(
     workspace_id: &str,
     actor_member_id: &str,
     completed_on: NaiveDate,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let row = sqlx::query_as::<_, (Option<i32>, Option<NaiveDate>)>(
         "SELECT internal_audit_interval_months, internal_audit_next_due_on
          FROM program_governance_cadences
@@ -267,7 +267,7 @@ pub(crate) async fn advance_internal_audit_next_due(
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some((Some(months), current_next)) = row else {
         return Ok(());
     };
@@ -287,7 +287,7 @@ pub(crate) async fn advance_internal_audit_next_due(
     .bind(actor_member_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -298,7 +298,7 @@ pub(crate) async fn advance_management_review_next_due(
     workspace_id: &str,
     actor_member_id: &str,
     review_date: NaiveDate,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let row = sqlx::query_as::<_, (Option<i32>, Option<NaiveDate>)>(
         "SELECT management_review_interval_months, management_review_next_due_on
          FROM program_governance_cadences
@@ -307,7 +307,7 @@ pub(crate) async fn advance_management_review_next_due(
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some((Some(months), current_next)) = row else {
         return Ok(());
     };
@@ -327,7 +327,7 @@ pub(crate) async fn advance_management_review_next_due(
     .bind(actor_member_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -344,10 +344,10 @@ pub async fn read(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
-) -> Result<Json<GovernanceCadenceResponse>, ApiFailure> {
+) -> Result<Json<GovernanceCadenceResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let cadence = load_cadence(&mut tx, &member.workspace_id, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(GovernanceCadenceResponse {
         access: member,
         cadence,
@@ -371,7 +371,7 @@ pub async fn update(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<UpdateGovernanceCadence>, JsonRejection>,
-) -> Result<Json<GovernanceCadenceResponse>, ApiFailure> {
+) -> Result<Json<GovernanceCadenceResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
@@ -401,7 +401,7 @@ pub async fn update(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     record_event(
         &mut tx,
         &member.workspace_id,
@@ -411,7 +411,7 @@ pub async fn update(
     )
     .await?;
     let cadence = load_cadence(&mut tx, &member.workspace_id, due_soon_days(window)).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(GovernanceCadenceResponse {
         access: member,
         cadence,

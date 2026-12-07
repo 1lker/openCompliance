@@ -175,12 +175,12 @@ impl GitHubTransport {
         (collected.records, failure)
     }
 
-    /// Every page of an alert listing narrowed by `query`. Each next page is the original endpoint
-    /// with the `after` cursor, or with `paging` allowing it the page number, that the `rel="next"`
-    /// link names. A next link this cannot follow, one that names a cursor already read or a page
-    /// out of order, or a page larger than asked for ends the read as incomplete. A 403 that is
-    /// not a rate limit and a 404 are returned as they are, for the caller to read against what
-    /// GitHub documents for the listing.
+    /// Every page of a paginated listing narrowed by `query`, following each `rel="next"` URL from
+    /// GitHub's `Link` header as sent rather than rebuilding it from its parameters. A `rel="next"`
+    /// link to another origin or another listing path, a link already followed, a non-cursor link
+    /// when `Paging::Cursor` is requested, or a page larger than asked for ends the read as
+    /// incomplete. A 403 that is not a rate limit, a 404, and a 410 are returned as they are, for
+    /// the caller to read against what GitHub documents for the listing.
     /// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
     pub async fn read_alert_pages(
         &self,
@@ -190,51 +190,41 @@ impl GitHubTransport {
         paging: Paging,
     ) -> Result<Vec<Value>, Unlisted> {
         let invalid = Unlisted::Failed(SourceError::InvalidResponse);
-        let endpoint = self.url(segments);
-        let mut records = Vec::new();
-        let mut next: Option<Next> = None;
-        let mut read = BTreeSet::new();
-        loop {
-            let mut request = self
-                .client
-                .get(endpoint.clone())
-                .bearer_auth(token)
-                .query(query)
-                .query(&[("per_page", PAGE_SIZE)]);
-            match &next {
-                Some(Next::Cursor(cursor)) => {
-                    request = request.query(&[("after", cursor.as_str())])
-                }
-                Some(Next::Page(page)) => request = request.query(&[("page", page)]),
-                None => {}
+        let mut url = self.url(segments);
+        {
+            let page_size = PAGE_SIZE.to_string();
+            let mut pairs = url.query_pairs_mut();
+            for (key, value) in query {
+                pairs.append_pair(key, value);
             }
+            pairs.append_pair("per_page", &page_size);
+        }
+        let mut records = Vec::new();
+        let mut seen = BTreeSet::from([url.to_string()]);
+        loop {
+            let request = self.client.get(url.clone()).bearer_auth(token);
             let response = self
                 .respond(request, true)
                 .await
                 .map_err(|refused| match refused {
                     (Some(StatusCode::FORBIDDEN), SourceError::ScopeDenied) => Unlisted::Forbidden,
                     (Some(StatusCode::NOT_FOUND), SourceError::ScopeDenied) => Unlisted::NotFound,
+                    (Some(StatusCode::GONE), _) => Unlisted::Gone,
                     (_, error) => Unlisted::Failed(error),
                 })?;
-            let linked = next_link(response.headers(), &endpoint, paging);
+            let linked = next_link(response.headers(), &url, paging);
             let batch: Vec<Value> = decode(response).await.map_err(Unlisted::Failed)?;
             if batch.len() > PAGE_SIZE {
                 return Err(invalid);
             }
             records.extend(batch);
-            next = match (linked.map_err(Unlisted::Failed)?, next.take()) {
-                (None, _) => return Ok(records),
-                (Some(Next::Cursor(cursor)), None | Some(Next::Cursor(_)))
-                    if read.insert(cursor.clone()) =>
-                {
-                    Some(Next::Cursor(cursor))
-                }
-                (Some(Next::Page(page)), None) if page == 2 => Some(Next::Page(page)),
-                (Some(Next::Page(page)), Some(Next::Page(current))) if page == current + 1 => {
-                    Some(Next::Page(page))
-                }
-                _ => return Err(invalid),
+            let Some(next) = linked.map_err(Unlisted::Failed)? else {
+                return Ok(records);
             };
+            if !seen.insert(next.to_string()) {
+                return Err(invalid);
+            }
+            url = next;
         }
     }
 
@@ -261,10 +251,11 @@ impl GitHubTransport {
 /// How GitHub names the next page of a listing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paging {
-    /// By the `after` cursor only, as GitHub documents for Dependabot alerts.
+    /// By the `after` cursor only, as GitHub documents for Dependabot alerts and code security
+    /// configuration listings.
     Cursor,
-    /// By the `after` cursor or the page number, as GitHub documents for code scanning and secret
-    /// scanning alerts.
+    /// Following GitHub's `rel="next"` URL as sent (cursor, page number, or both on page 1), as
+    /// GitHub documents for code scanning alerts, secret scanning alerts, and repository issues.
     CursorOrPage,
 }
 
@@ -275,29 +266,94 @@ pub enum Unlisted {
     Forbidden,
     /// GitHub answered 404.
     NotFound,
+    /// GitHub answered 410 (for example, Issues is disabled for the repository).
+    Gone,
     /// Any other failure.
     Failed(SourceError),
 }
 
-/// The next page a `rel="next"` link names.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Next {
-    Cursor(String),
-    Page(usize),
+/// The link-values of one `Link` header (RFC 8288): split at commas outside `<...>` targets and
+/// outside quoted parameters.
+fn link_values(header: &str) -> Vec<&str> {
+    let mut values = Vec::new();
+    let (mut start, mut in_target, mut in_quote) = (0, false, false);
+    for (index, character) in header.char_indices() {
+        match character {
+            '<' if !in_quote => in_target = true,
+            '>' if !in_quote => in_target = false,
+            '"' if !in_target => in_quote = !in_quote,
+            ',' if !in_target && !in_quote => {
+                values.push(&header[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    values.push(&header[start..]);
+    values
 }
 
-/// The next page of the `rel="next"` link, or `None` when GitHub names no next page. The link
-/// must stay on the API's origin and carry exactly one non-empty `after` cursor or, where
-/// `paging` allows it, exactly one page number, never both.
+fn is_numeric_id(segment: &str) -> bool {
+    !segment.starts_with('0')
+        && segment.bytes().all(|byte| byte.is_ascii_digit())
+        && segment.parse::<NonZeroU64>().is_ok()
+}
+
+/// Whether `target` stays on the same listing path as `current`. GitHub's `Link` headers may
+/// canonicalize a named `/repos/{owner}/{name}/...` or `/orgs/{org}/...` endpoint to its numeric
+/// `/repositories/{id}/...` or `/organizations/{id}/...` path on the first hop, as shown in
+/// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#using-link-headers
+fn same_listing_path(current: &Url, target: &Url) -> bool {
+    if target.path() == current.path() {
+        return true;
+    }
+    let (Some(current_segments), Some(target_segments)) =
+        (current.path_segments(), target.path_segments())
+    else {
+        return false;
+    };
+    let current_segments: Vec<&str> = current_segments.collect();
+    let target_segments: Vec<&str> = target_segments.collect();
+    let shared = current_segments
+        .iter()
+        .zip(&target_segments)
+        .take_while(|(left, right)| left == right)
+        .count();
+    if current_segments[..shared]
+        .iter()
+        .any(|&segment| matches!(segment, "repos" | "repositories" | "orgs" | "organizations"))
+    {
+        return false;
+    }
+    match (&current_segments[shared..], &target_segments[shared..]) {
+        (["repos", owner, repo, rest @ ..], ["repositories", id, target_rest @ ..]) => {
+            !owner.is_empty()
+                && !repo.is_empty()
+                && is_numeric_id(id)
+                && !rest.is_empty()
+                && rest == target_rest
+        }
+        (["orgs", org, rest @ ..], ["organizations", id, target_rest @ ..]) => {
+            !org.is_empty() && is_numeric_id(id) && !rest.is_empty() && rest == target_rest
+        }
+        _ => false,
+    }
+}
+
+/// The `rel="next"` URL from GitHub's `Link` header, or `None` when GitHub names no next page.
+/// Follows GitHub's REST pagination guide by taking the `rel="next"` URL as sent rather than
+/// rebuilding it from its query parameters, refusing links to another origin or another listing
+/// path (and non-cursor links when `Paging::Cursor` is required).
+/// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#using-link-headers
 fn next_link(
     headers: &header::HeaderMap,
-    endpoint: &Url,
+    current: &Url,
     paging: Paging,
-) -> Result<Option<Next>, SourceError> {
+) -> Result<Option<Url>, SourceError> {
     let invalid = SourceError::InvalidResponse;
     let mut next = None;
     for value in headers.get_all(header::LINK) {
-        for link in value.to_str().map_err(|_| invalid)?.split(',') {
+        for link in link_values(value.to_str().map_err(|_| invalid)?) {
             let (target, relation) = link.trim().split_once('>').ok_or(invalid)?;
             let target = target.strip_prefix('<').ok_or(invalid)?;
             let relation = relation.trim().strip_prefix(';').ok_or(invalid)?.trim();
@@ -307,27 +363,26 @@ fn next_link(
                 _ => return Err(invalid),
             }
             let target = Url::parse(target).map_err(|_| invalid)?;
-            if target.origin() != endpoint.origin()
+            if target.origin() != current.origin()
                 || !target.username().is_empty()
                 || target.password().is_some()
                 || target.fragment().is_some()
+                || !same_listing_path(current, &target)
             {
                 return Err(invalid);
             }
-            let named = |name: &str| -> Vec<String> {
-                target
-                    .query_pairs()
-                    .filter(|(key, _)| key == name)
-                    .map(|(_, value)| value.into_owned())
-                    .collect()
-            };
-            next = Some(match (&named("after")[..], &named("page")[..], paging) {
-                ([cursor], [], _) if !cursor.is_empty() => Next::Cursor(cursor.clone()),
-                ([], [page], Paging::CursorOrPage) => {
-                    Next::Page(page.parse().map_err(|_| invalid)?)
+            if paging == Paging::Cursor {
+                let mut after = target.query_pairs().filter(|(key, _)| key == "after");
+                let has_one_cursor = matches!(
+                    (after.next(), after.next()),
+                    (Some((_, cursor)), None) if !cursor.is_empty()
+                );
+                let has_page = target.query_pairs().any(|(key, _)| key == "page");
+                if !has_one_cursor || has_page {
+                    return Err(invalid);
                 }
-                _ => return Err(invalid),
-            });
+            }
+            next = Some(target);
         }
     }
     Ok(next)
@@ -372,8 +427,8 @@ mod tests {
 
     use axum::{
         Json, Router,
-        extract::{Query, State},
-        http::HeaderMap,
+        extract::State,
+        http::{HeaderMap, Uri},
         response::{IntoResponse, Response},
         routing::get,
     };
@@ -383,117 +438,206 @@ mod tests {
 
     const ENDPOINT: &str =
         "https://api.github.com/repos/northwind/payments-api/secret-scanning/alerts";
+    const ISSUES_ENDPOINT: &str = "https://api.github.com/repos/northwind/payments-api/issues";
+    const CONFIGS_ENDPOINT: &str =
+        "https://api.github.com/orgs/northwind/code-security/configurations";
+    const CONFIG_REPOS_ENDPOINT: &str =
+        "https://api.github.com/orgs/northwind/code-security/configurations/1/repositories";
     /// How long a test waits for a listing of a few local pages. A listing that loops fails the
     /// test at this bound instead of hanging it, as the API crate's GitHub tests guard their reads.
     const GUARD: std::time::Duration = std::time::Duration::from_secs(5);
 
-    fn linked(link: &str, paging: Paging) -> Result<Option<Next>, SourceError> {
+    fn linked_from(endpoint: &str, link: &str, paging: Paging) -> Result<Option<Url>, SourceError> {
         let mut headers = header::HeaderMap::new();
         headers.insert(header::LINK, header::HeaderValue::from_str(link).unwrap());
-        next_link(&headers, &Url::parse(ENDPOINT).unwrap(), paging)
+        next_link(&headers, &Url::parse(endpoint).unwrap(), paging)
+    }
+
+    fn linked(link: &str, paging: Paging) -> Result<Option<Url>, SourceError> {
+        linked_from(ENDPOINT, link, paging)
     }
 
     #[test]
-    fn a_next_link_names_one_cursor_or_page_on_the_api_origin() {
+    fn a_next_link_follows_github_urls_and_refuses_other_origins_and_paths() {
         let headers = header::HeaderMap::new();
         assert_eq!(
             next_link(&headers, &Url::parse(ENDPOINT).unwrap(), Paging::Cursor),
             Ok(None)
         );
+        // Cursor link on GitHub's canonical numeric repository path.
+        let cursor_url =
+            "https://api.github.com/repositories/101/secret-scanning/alerts?per_page=100&after=Y3";
         assert_eq!(
-            linked(
-                "<https://api.github.com/repositories/101/secret-scanning/alerts?per_page=100&after=Y3>; rel=\"next\"",
-                Paging::Cursor
-            ),
-            Ok(Some(Next::Cursor("Y3".to_owned())))
+            linked(&format!("<{cursor_url}>; rel=\"next\""), Paging::Cursor),
+            Ok(Some(Url::parse(cursor_url).unwrap()))
         );
+        // Cursor links on GitHub's canonical numeric organization path.
+        let org_configs_url = "https://api.github.com/organizations/9001/code-security/configurations?per_page=100&after=c2";
+        assert_eq!(
+            linked_from(
+                CONFIGS_ENDPOINT,
+                &format!("<{org_configs_url}>; rel=\"next\""),
+                Paging::Cursor,
+            ),
+            Ok(Some(Url::parse(org_configs_url).unwrap()))
+        );
+        let org_repos_url = "https://api.github.com/organizations/9001/code-security/configurations/1/repositories?status=all&per_page=100&after=c2";
+        assert_eq!(
+            linked_from(
+                CONFIG_REPOS_ENDPOINT,
+                &format!("<{org_repos_url}>; rel=\"next\""),
+                Paging::Cursor,
+            ),
+            Ok(Some(Url::parse(org_repos_url).unwrap()))
+        );
+        // Page-number link with rel="last".
+        let page_url =
+            "https://api.github.com/repositories/101/secret-scanning/alerts?per_page=100&page=2";
         assert_eq!(
             linked(
-                "<https://api.github.com/repositories/101/secret-scanning/alerts?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repositories/101/secret-scanning/alerts?per_page=100&page=4>; rel=\"last\"",
-                Paging::CursorOrPage
+                &format!(
+                    "<{page_url}>; rel=\"next\", <https://api.github.com/repositories/101/secret-scanning/alerts?per_page=100&page=4>; rel=\"last\""
+                ),
+                Paging::CursorOrPage,
             ),
-            Ok(Some(Next::Page(2)))
+            Ok(Some(Url::parse(page_url).unwrap()))
+        );
+        // Page-1 issues link carrying both `after` and `page` (as live api.github.com returns),
+        // including a comma inside the target URL's query parameters.
+        let dual_issues_url = "https://api.github.com/repositories/724712/issues?state=open&labels=C-bug,p1&per_page=100&after=Y3Vyc29yOnYy%3D&page=2";
+        assert_eq!(
+            linked_from(
+                ISSUES_ENDPOINT,
+                &format!("<{dual_issues_url}>; rel=\"next\""),
+                Paging::CursorOrPage,
+            ),
+            Ok(Some(Url::parse(dual_issues_url).unwrap()))
         );
         // Only the links to other pages: no next page.
         assert_eq!(
             linked(
                 "<https://api.github.com/?page=1>; rel=\"prev\", <https://api.github.com/?page=1>; rel=\"first\", <https://api.github.com/?page=3>; rel=\"last\"",
-                Paging::CursorOrPage
+                Paging::CursorOrPage,
             ),
             Ok(None)
         );
-        for (link, paging) in [
-            // Another origin, userinfo or a fragment.
+        for (endpoint, link, paging) in [
+            // Another origin, scheme, userinfo or fragment.
             (
-                "<https://elsewhere.example/?after=Y3>; rel=\"next\"",
+                ENDPOINT,
+                "<https://elsewhere.example/repositories/101/secret-scanning/alerts?after=Y3>; rel=\"next\"",
                 Paging::Cursor,
             ),
             (
-                "<http://api.github.com/?after=Y3>; rel=\"next\"",
+                ENDPOINT,
+                "<http://api.github.com/repositories/101/secret-scanning/alerts?after=Y3>; rel=\"next\"",
                 Paging::Cursor,
             ),
             (
-                "<https://reader@api.github.com/?after=Y3>; rel=\"next\"",
+                ENDPOINT,
+                "<https://reader@api.github.com/repositories/101/secret-scanning/alerts?after=Y3>; rel=\"next\"",
                 Paging::Cursor,
             ),
             (
-                "<https://reader:secret@api.github.com/?after=Y3>; rel=\"next\"",
+                ENDPOINT,
+                "<https://reader:secret@api.github.com/repositories/101/secret-scanning/alerts?after=Y3>; rel=\"next\"",
                 Paging::Cursor,
             ),
             (
-                "<https://api.github.com/?after=Y3#more>; rel=\"next\"",
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?after=Y3#more>; rel=\"next\"",
                 Paging::Cursor,
             ),
-            // An empty, a repeated or no cursor; a page number where only cursors are documented.
+            // Another path (root, different endpoint, different repo, invalid or switched ID).
             (
-                "<https://api.github.com/?after=>; rel=\"next\"",
-                Paging::Cursor,
-            ),
-            (
-                "<https://api.github.com/?after=Y3&after=Y4>; rel=\"next\"",
+                ENDPOINT,
+                "<https://api.github.com/?after=Y3>; rel=\"next\"",
                 Paging::Cursor,
             ),
             (
-                "<https://api.github.com/?per_page=100>; rel=\"next\"",
+                ISSUES_ENDPOINT,
+                "<https://api.github.com/repos/northwind/payments-api/pulls?page=2>; rel=\"next\"",
                 Paging::CursorOrPage,
             ),
             (
-                "<https://api.github.com/?page=2>; rel=\"next\"",
+                ISSUES_ENDPOINT,
+                "<https://api.github.com/repositories/101/pulls?after=c2>; rel=\"next\"",
+                Paging::CursorOrPage,
+            ),
+            (
+                ISSUES_ENDPOINT,
+                "<https://api.github.com/repos/other/payments-api/issues?page=2>; rel=\"next\"",
+                Paging::CursorOrPage,
+            ),
+            (
+                ISSUES_ENDPOINT,
+                "<https://api.github.com/repositories/abc/issues?after=c2>; rel=\"next\"",
+                Paging::CursorOrPage,
+            ),
+            (
+                ISSUES_ENDPOINT,
+                "<https://api.github.com/repositories/0/issues?after=c2>; rel=\"next\"",
+                Paging::CursorOrPage,
+            ),
+            (
+                "https://api.github.com/repositories/101/issues?after=c2&page=2",
+                "<https://api.github.com/repositories/999/issues?after=c4>; rel=\"next\"",
+                Paging::CursorOrPage,
+            ),
+            (
+                CONFIG_REPOS_ENDPOINT,
+                "<https://api.github.com/organizations/9001/code-security/configurations/2/repositories?after=c2>; rel=\"next\"",
                 Paging::Cursor,
             ),
-            // Both forms, two page numbers or one that is not a number.
+            // Cursor-only enforcement: empty, duplicate, missing cursor, or page parameter.
             (
-                "<https://api.github.com/?after=Y3&page=2>; rel=\"next\"",
-                Paging::CursorOrPage,
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?after=>; rel=\"next\"",
+                Paging::Cursor,
             ),
             (
-                "<https://api.github.com/?page=2&page=3>; rel=\"next\"",
-                Paging::CursorOrPage,
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?after=Y3&after=Y4>; rel=\"next\"",
+                Paging::Cursor,
             ),
             (
-                "<https://api.github.com/?page=two>; rel=\"next\"",
-                Paging::CursorOrPage,
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?per_page=100>; rel=\"next\"",
+                Paging::Cursor,
+            ),
+            (
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?page=2>; rel=\"next\"",
+                Paging::Cursor,
+            ),
+            (
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?after=Y3&page=2>; rel=\"next\"",
+                Paging::Cursor,
             ),
             // Two next links, or a relation GitHub does not send.
             (
-                "<https://api.github.com/?after=Y3>; rel=\"next\", <https://api.github.com/?after=Y4>; rel=\"next\"",
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?after=Y3>; rel=\"next\", <https://api.github.com/repositories/101/secret-scanning/alerts?after=Y4>; rel=\"next\"",
                 Paging::Cursor,
             ),
             (
-                "<https://api.github.com/?after=Y3>; rel=\"other\"",
+                ENDPOINT,
+                "<https://api.github.com/repositories/101/secret-scanning/alerts?after=Y3>; rel=\"other\"",
                 Paging::Cursor,
             ),
-            ("not a link", Paging::Cursor),
+            (ENDPOINT, "not a link", Paging::Cursor),
         ] {
             assert_eq!(
-                linked(link, paging),
+                linked_from(endpoint, link, paging),
                 Err(SourceError::InvalidResponse),
-                "{link}"
+                "{endpoint} -> {link}"
             );
         }
     }
 
-    /// The links each page of the listing names, by the `after` cursor or page it was asked for.
+    /// The `rel="next"` URL template each requested path+query returns (`{host}` is replaced with
+    /// the test server's `Host` header).
     #[derive(Clone, Default)]
     struct Pages {
         next: Arc<Mutex<BTreeMap<String, String>>>,
@@ -502,16 +646,8 @@ mod tests {
         asked: Arc<Mutex<Vec<String>>>,
     }
 
-    async fn listing(
-        State(pages): State<Pages>,
-        Query(query): Query<BTreeMap<String, String>>,
-        headers: HeaderMap,
-    ) -> Response {
-        let asked = query
-            .get("after")
-            .map(|cursor| format!("after={cursor}"))
-            .or_else(|| query.get("page").map(|page| format!("page={page}")))
-            .unwrap_or_default();
+    async fn listing(State(pages): State<Pages>, uri: Uri, headers: HeaderMap) -> Response {
+        let asked = uri.to_string();
         pages.asked.lock().unwrap().push(asked.clone());
         if let Some(status) = pages.status {
             return status.into_response();
@@ -521,8 +657,9 @@ mod tests {
             .map(|number| json!({ "number": number }))
             .collect();
         let mut response = Json(records).into_response();
-        if let Some(next) = pages.next.lock().unwrap().get(&asked) {
-            let link = format!("<http://{host}/alerts?per_page=100&{next}>; rel=\"next\"");
+        if let Some(template) = pages.next.lock().unwrap().get(&asked) {
+            let target = template.replace("{host}", &host);
+            let link = format!("<{target}>; rel=\"next\"");
             response
                 .headers_mut()
                 .insert(header::LINK, link.parse().unwrap());
@@ -530,25 +667,34 @@ mod tests {
         response
     }
 
-    async fn listed(pages: &Pages, paging: Paging) -> Result<Vec<Value>, Unlisted> {
+    async fn listed_at(
+        pages: &Pages,
+        segments: &[&str],
+        query: &[(&str, &str)],
+        paging: Paging,
+    ) -> Result<Vec<Value>, Unlisted> {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
         let routes = Router::new()
             .route("/alerts", get(listing))
+            .route("/repos/{owner}/{name}/issues", get(listing))
+            .route("/repositories/{id}/issues", get(listing))
+            .route("/repos/{owner}/{name}/pulls", get(listing))
             .with_state(pages.clone());
         let server = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
         let read = tokio::time::timeout(
             GUARD,
-            GitHubTransport::with_api(api).unwrap().read_alert_pages(
-                "token",
-                &["alerts"],
-                &[("state", "open")],
-                paging,
-            ),
+            GitHubTransport::with_api(api)
+                .unwrap()
+                .read_alert_pages("token", segments, query, paging),
         )
         .await;
         server.abort();
         read.expect("the listing ends instead of following its links forever")
+    }
+
+    async fn listed(pages: &Pages, paging: Paging) -> Result<Vec<Value>, Unlisted> {
+        listed_at(pages, &["alerts"], &[("state", "open")], paging).await
     }
 
     fn chain(links: &[(&str, &str)]) -> Pages {
@@ -565,12 +711,71 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_alert_listing_follows_either_link_form_to_the_end_and_never_loops() {
-        // By cursor, and by page number where GitHub documents both.
-        let cursors = chain(&[("", "after=c2"), ("after=c2", "after=c3")]);
+    async fn an_alert_listing_follows_next_links_as_sent_and_stops_on_bad_or_repeated_links() {
+        // Page-1 link carrying both `after` and `page`, followed by cursor-only pages on
+        // GitHub's canonical numeric repository path.
+        let issues = chain(&[
+            (
+                "/repos/northwind/payments-api/issues?state=open&labels=security&per_page=100",
+                "http://{host}/repositories/101/issues?state=open&labels=security&per_page=100&after=c2&page=2",
+            ),
+            (
+                "/repositories/101/issues?state=open&labels=security&per_page=100&after=c2&page=2",
+                "http://{host}/repositories/101/issues?state=open&labels=security&per_page=100&after=c4",
+            ),
+        ]);
+        assert_eq!(
+            listed_at(
+                &issues,
+                &["repos", "northwind", "payments-api", "issues"],
+                &[("state", "open"), ("labels", "security")],
+                Paging::CursorOrPage,
+            )
+            .await
+            .unwrap()
+            .len(),
+            3
+        );
+        assert_eq!(
+            *issues.asked.lock().unwrap(),
+            [
+                "/repos/northwind/payments-api/issues?state=open&labels=security&per_page=100",
+                "/repositories/101/issues?state=open&labels=security&per_page=100&after=c2&page=2",
+                "/repositories/101/issues?state=open&labels=security&per_page=100&after=c4",
+            ]
+        );
+
+        // Cursor-only and page-number listings follow each link as sent; Paging::Cursor refuses
+        // page numbers.
+        let cursors = chain(&[
+            (
+                "/alerts?state=open&per_page=100",
+                "http://{host}/alerts?state=open&per_page=100&after=c2",
+            ),
+            (
+                "/alerts?state=open&per_page=100&after=c2",
+                "http://{host}/alerts?state=open&per_page=100&after=c3",
+            ),
+        ]);
         assert_eq!(listed(&cursors, Paging::Cursor).await.unwrap().len(), 3);
-        assert_eq!(*cursors.asked.lock().unwrap(), ["", "after=c2", "after=c3"]);
-        let numbered = chain(&[("", "page=2"), ("page=2", "page=3")]);
+        assert_eq!(
+            *cursors.asked.lock().unwrap(),
+            [
+                "/alerts?state=open&per_page=100",
+                "/alerts?state=open&per_page=100&after=c2",
+                "/alerts?state=open&per_page=100&after=c3",
+            ]
+        );
+        let numbered = chain(&[
+            (
+                "/alerts?state=open&per_page=100",
+                "http://{host}/alerts?state=open&per_page=100&page=2",
+            ),
+            (
+                "/alerts?state=open&per_page=100&page=2",
+                "http://{host}/alerts?state=open&per_page=100&page=3",
+            ),
+        ]);
         assert_eq!(
             listed(&numbered, Paging::CursorOrPage).await.unwrap().len(),
             3
@@ -579,32 +784,113 @@ mod tests {
             listed(&numbered, Paging::Cursor).await,
             Err(Unlisted::Failed(SourceError::InvalidResponse))
         );
-        // A cursor already read, a page out of order or a change of form ends the read incomplete.
-        for (links, paging) in [
+
+        // Off-origin link is refused before issuing a second request.
+        let off_origin = chain(&[(
+            "/alerts?state=open&per_page=100",
+            "https://elsewhere.example/alerts?state=open&per_page=100&after=c2",
+        )]);
+        assert_eq!(
+            listed(&off_origin, Paging::CursorOrPage).await,
+            Err(Unlisted::Failed(SourceError::InvalidResponse))
+        );
+        assert_eq!(off_origin.asked.lock().unwrap().len(), 1);
+
+        // Different-path links are refused (including switching numeric repository IDs mid-read).
+        let other_path = chain(&[(
+            "/repos/northwind/payments-api/issues?state=open&per_page=100",
+            "http://{host}/repos/northwind/payments-api/pulls?state=open&per_page=100&page=2",
+        )]);
+        assert_eq!(
+            listed_at(
+                &other_path,
+                &["repos", "northwind", "payments-api", "issues"],
+                &[("state", "open")],
+                Paging::CursorOrPage,
+            )
+            .await,
+            Err(Unlisted::Failed(SourceError::InvalidResponse))
+        );
+        assert_eq!(other_path.asked.lock().unwrap().len(), 1);
+
+        let switched_repo = chain(&[
             (
-                vec![("", "after=c2"), ("after=c2", "after=c2")],
+                "/repos/northwind/payments-api/issues?state=open&per_page=100",
+                "http://{host}/repositories/101/issues?state=open&per_page=100&after=c2&page=2",
+            ),
+            (
+                "/repositories/101/issues?state=open&per_page=100&after=c2&page=2",
+                "http://{host}/repositories/999/issues?state=open&per_page=100&after=c4",
+            ),
+        ]);
+        assert_eq!(
+            listed_at(
+                &switched_repo,
+                &["repos", "northwind", "payments-api", "issues"],
+                &[("state", "open")],
+                Paging::CursorOrPage,
+            )
+            .await,
+            Err(Unlisted::Failed(SourceError::InvalidResponse))
+        );
+        assert_eq!(switched_repo.asked.lock().unwrap().len(), 2);
+
+        // Repeated / already-followed links stop loops cleanly (self-loop, repeat, and cycle).
+        for (links, paging, expected_requests) in [
+            (
+                vec![(
+                    "/alerts?state=open&per_page=100",
+                    "http://{host}/alerts?state=open&per_page=100",
+                )],
+                Paging::CursorOrPage,
+                1,
+            ),
+            (
+                vec![
+                    (
+                        "/alerts?state=open&per_page=100",
+                        "http://{host}/alerts?state=open&per_page=100&after=c2",
+                    ),
+                    (
+                        "/alerts?state=open&per_page=100&after=c2",
+                        "http://{host}/alerts?state=open&per_page=100&after=c2",
+                    ),
+                ],
                 Paging::Cursor,
-            ),
-            (vec![("", "page=3")], Paging::CursorOrPage),
-            (
-                vec![("", "page=2"), ("page=2", "page=2")],
-                Paging::CursorOrPage,
+                2,
             ),
             (
-                vec![("", "page=2"), ("page=2", "after=c3")],
+                vec![
+                    (
+                        "/alerts?state=open&per_page=100",
+                        "http://{host}/alerts?state=open&per_page=100&after=c2&page=2",
+                    ),
+                    (
+                        "/alerts?state=open&per_page=100&after=c2&page=2",
+                        "http://{host}/alerts?state=open&per_page=100&after=c4",
+                    ),
+                    (
+                        "/alerts?state=open&per_page=100&after=c4",
+                        "http://{host}/alerts?state=open&per_page=100&after=c2&page=2",
+                    ),
+                ],
                 Paging::CursorOrPage,
-            ),
-            (
-                vec![("", "after=c2"), ("after=c2", "page=3")],
-                Paging::CursorOrPage,
+                3,
             ),
         ] {
+            let pages = chain(&links);
             assert_eq!(
-                listed(&chain(&links), paging).await,
+                listed(&pages, paging).await,
                 Err(Unlisted::Failed(SourceError::InvalidResponse)),
                 "{links:?}"
             );
+            assert_eq!(
+                pages.asked.lock().unwrap().len(),
+                expected_requests,
+                "{links:?}"
+            );
         }
+
         // A page larger than asked for.
         let oversized = Pages {
             records: PAGE_SIZE + 1,
@@ -621,6 +907,7 @@ mod tests {
         for (status, unlisted) in [
             (StatusCode::FORBIDDEN, Unlisted::Forbidden),
             (StatusCode::NOT_FOUND, Unlisted::NotFound),
+            (StatusCode::GONE, Unlisted::Gone),
             (
                 StatusCode::TOO_MANY_REQUESTS,
                 Unlisted::Failed(SourceError::RateLimited),

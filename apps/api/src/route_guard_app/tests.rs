@@ -160,6 +160,73 @@ async fn every_operation_in_the_contract_names_the_capability_its_route_requires
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+#[tokio::test]
+async fn every_collecting_route_documents_collection_paused_refusal_in_the_contract() {
+    let routes = declared(&state(lazy_pool()));
+    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
+    let collecting: Vec<&Declared> = routes
+        .iter()
+        .filter(|route| route.require_active_collection)
+        .collect();
+    assert!(
+        !collecting.is_empty(),
+        "expected collecting routes to be declared"
+    );
+
+    // Every collecting route that previously lacked 409 or missed post_collecting must be present.
+    for (method, path) in [
+        ("POST", "/connectors/github/schedule"),
+        ("POST", "/checks/{id}/drafts"),
+        ("POST", "/connectors/github/app-manifest/conversions"),
+        ("POST", "/connectors/google-cloud/verify"),
+        ("POST", "/connectors/inventory/{provider}/disconnect"),
+        ("POST", "/connectors/slack/run"),
+        ("POST", "/connectors/google-workspace/complete"),
+        ("POST", "/connectors/slack/complete"),
+    ] {
+        assert!(
+            collecting.iter().any(|route| {
+                route.method.as_str() == method
+                    && unnamed_parameters(&route.path) == unnamed_parameters(path)
+            }),
+            "expected {method} {path} to be declared as collecting"
+        );
+    }
+
+    let mut failures = Vec::new();
+    for route in collecting {
+        let target_path = unnamed_parameters(&format!("/api{}", route.path));
+        let method_key = route.method.as_str().to_ascii_lowercase();
+        let operation = contract["paths"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .find(|(path, _)| unnamed_parameters(path) == target_path)
+            .and_then(|(_, item)| item.get(&method_key));
+        let Some(operation) = operation else {
+            failures.push(format!(
+                "{} {}: missing in OpenAPI",
+                route.method, route.path
+            ));
+            continue;
+        };
+        let expected_status = match route.refusal_answer {
+            RefusalAnswer::Json => "409",
+            RefusalAnswer::Page => "303",
+        };
+        let description = operation["responses"][expected_status]["description"]
+            .as_str()
+            .unwrap_or("");
+        if !description.contains(crate::installation_identity::COLLECTION_PAUSED_ERROR) {
+            failures.push(format!(
+                "{} {}: response {expected_status} description does not mention collection_paused ({description:?})",
+                route.method, route.path
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn a_route_that_admits_nobody_names_no_capability_and_is_refused() {
     let nobody = Requirement::Members(crate::route_guard::Admits::external(&[]));
@@ -560,6 +627,7 @@ async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
         path: "/vendors".to_owned(),
         requirement: Requirement::Members(crate::route_guard::ANY_MEMBER),
         refusal_answer: RefusalAnswer::Json,
+        require_active_collection: false,
     };
     let answer = call(&widened, &route, Some(&cookie)).await;
     assert!(
@@ -1025,6 +1093,7 @@ async fn a_new_public_route_is_refused_until_it_is_reviewed() {
         path: "/members/export".to_owned(),
         requirement: Requirement::Public("a reason no one reviewed"),
         refusal_answer: RefusalAnswer::Json,
+        require_active_collection: false,
     });
     let (unlisted, not_public) = unreviewed_public_routes(&routes);
     assert_eq!(
