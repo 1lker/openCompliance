@@ -1158,7 +1158,14 @@ async fn gitlab_connect_maps_dns_failure_to_502_and_blocks_imds_when_non_secure(
     // Non-secure config still refuses IMDS and 0.0.0.0/8 with 400 gitlab_base_url_forbidden.
     let non_secure_cfg = Config::fixture(&workspace, token_file.path().to_path_buf());
     let non_secure_app = router(&pool, false, Some(non_secure_cfg));
-    let op = sign_in(&pool, &non_secure_app, &workspace, "op-ssrf", Role::Operator).await;
+    let op = sign_in(
+        &pool,
+        &non_secure_app,
+        &workspace,
+        "op-ssrf",
+        Role::Operator,
+    )
+    .await;
 
     for blocked in ["https://169.254.169.254", "https://0.0.0.1"] {
         let (status, body) = post_json(
@@ -1225,11 +1232,13 @@ async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and
         .await
     });
     entered_probe.await.unwrap();
-    sqlx::query("UPDATE gitlab_connections SET claim_fence = claim_fence + 1 WHERE workspace_id = $1")
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE gitlab_connections SET claim_fence = claim_fence + 1 WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let _ = release_probe.send(());
     let (decide_status, decide_body) = decide_task.await.unwrap();
     assert_eq!(
@@ -1264,7 +1273,10 @@ async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(held_during_run, "manual run must hold lease while in-flight");
+    assert!(
+        held_during_run,
+        "manual run must hold lease while in-flight"
+    );
     sqlx::query(
         "UPDATE workspace_members SET role = 'reviewer'
          WHERE workspace_id = $1 AND member_id = 'op-lease'",
@@ -1276,13 +1288,12 @@ async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and
     let _ = release_run1.send(());
     let (run1_status, run1_body) = run1_task.await.unwrap();
     assert_eq!(run1_status, StatusCode::FORBIDDEN, "{run1_body}");
-    let lease_after_err: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT lease_until FROM gitlab_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let lease_after_err: Option<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT lease_until FROM gitlab_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(
         lease_after_err.is_none(),
         "325-60: manual lease MUST be released immediately on mid-flight error"
@@ -1351,13 +1362,12 @@ async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and
     assert_eq!(run2_status, StatusCode::CONFLICT, "{run2_body}");
     assert_eq!(run2_body["error"], "connector_disconnected", "{run2_body}");
 
-    let lease_after_disc: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT lease_until FROM gitlab_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let lease_after_disc: Option<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT lease_until FROM gitlab_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(lease_after_disc.is_none());
     let checks_after_disc: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM checks WHERE workspace_id = $1")

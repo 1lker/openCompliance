@@ -141,7 +141,10 @@ pub(crate) fn valid_email(value: &str) -> bool {
         && !domain.contains('@')
         && local.bytes().all(|b| {
             b.is_ascii_graphic()
-                && !matches!(b, b':' | b'"' | b'\\' | b',' | b'(' | b')' | b'<' | b'>' | b';')
+                && !matches!(
+                    b,
+                    b':' | b'"' | b'\\' | b',' | b'(' | b')' | b'<' | b'>' | b';'
+                )
         })
         && valid_dns_domain(domain)
 }
@@ -409,7 +412,11 @@ pub fn validate_certificate_pem(pem: &str) -> Result<(), AuthError> {
 
 /// Builds a `PS256` Entra client assertion JWT signed with the certificate's RSA private key.
 /// https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials
-pub(crate) fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Result<String, AuthError> {
+pub(crate) fn client_assertion(
+    pem: &str,
+    client_id: &str,
+    audience: &str,
+) -> Result<String, AuthError> {
     let key_block = pem_block(pem, "PRIVATE KEY").ok_or(AuthError::Unreadable)?;
     let key = EncodingKey::from_rsa_pem(key_block.as_bytes()).map_err(|_| AuthError::Unreadable)?;
     let mut header = Header::new(Algorithm::PS256);

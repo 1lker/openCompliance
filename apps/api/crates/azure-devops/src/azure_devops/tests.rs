@@ -473,7 +473,13 @@ fn config_load_validates_credential_sources_secret_files_and_secretless_managed_
     }
     let bad_mi_val = [(ENV_MANAGED_IDENTITY, "maybe")];
     assert!(
-        Config::load_with(&private_policy, true, &lookup_from(&bad_mi_val), without_enc).is_err()
+        Config::load_with(
+            &private_policy,
+            true,
+            &lookup_from(&bad_mi_val),
+            without_enc
+        )
+        .is_err()
     );
 
     // 325-63: Test Config::load_with on client-secret, delegated-token, and client-certificate files!
@@ -841,8 +847,14 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
             .as_mut()
             .unwrap()
             .approved_at = now - Duration::days(2);
-        let expired =
-            pr_approval::evaluate_pr(REPO_ID, REPO_NAME, PROD_BRANCH, &expired_obs, &settings, now);
+        let expired = pr_approval::evaluate_pr(
+            REPO_ID,
+            REPO_NAME,
+            PROD_BRANCH,
+            &expired_obs,
+            &settings,
+            now,
+        );
         assert_eq!(expired.verdict, PrVerdict::EmergencyPastDeadline);
         assert_eq!(expired.verdict.outcome(), Outcome::Failed);
         assert!(!expired.verdict.should_retain_open_emergency());
@@ -2512,9 +2524,18 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
     let pr_page_1: Vec<Value> = (1..=100).map(make_pr_json).collect();
     let pr_page_2: Vec<Value> = (101..=200).map(make_pr_json).collect();
     let pr_page_3: Vec<Value> = (201..=225).map(make_pr_json).collect();
-    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": pr_page_1})));
-    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": pr_page_2})));
-    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": pr_page_3})));
+    fake.enqueue_path(
+        pr_path,
+        ScriptedResponse::ok_json(json!({"value": pr_page_1})),
+    );
+    fake.enqueue_path(
+        pr_path,
+        ScriptedResponse::ok_json(json!({"value": pr_page_2})),
+    );
+    fake.enqueue_path(
+        pr_path,
+        ScriptedResponse::ok_json(json!({"value": pr_page_3})),
+    );
     let paged_prs = client
         .completed_pull_requests(
             "Core",
@@ -2528,9 +2549,21 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
         .expect("3-page $top/$skip PR listing succeeds");
     assert_eq!(paged_prs.len(), 225);
     let recorded = fake.recorded_requests();
-    assert!(recorded.iter().any(|r| r.contains(pr_path) && r.contains("%24skip=0")));
-    assert!(recorded.iter().any(|r| r.contains(pr_path) && r.contains("%24skip=100")));
-    assert!(recorded.iter().any(|r| r.contains(pr_path) && r.contains("%24skip=200")));
+    assert!(
+        recorded
+            .iter()
+            .any(|r| r.contains(pr_path) && r.contains("%24skip=0"))
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|r| r.contains(pr_path) && r.contains("%24skip=100"))
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|r| r.contains(pr_path) && r.contains("%24skip=200"))
+    );
 
     // Stuck PR pagination (page 2 repeats page 1 IDs -> new_in_page == 0) -> PaginationGap!
     let dup_page: Vec<Value> = (1..=100).map(make_pr_json).collect();
@@ -2538,7 +2571,10 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
         pr_path,
         ScriptedResponse::ok_json(json!({"value": dup_page.clone()})),
     );
-    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": dup_page})));
+    fake.enqueue_path(
+        pr_path,
+        ScriptedResponse::ok_json(json!({"value": dup_page})),
+    );
     assert!(matches!(
         client
             .completed_pull_requests(
@@ -2556,7 +2592,10 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
 
     // Oversized PR page (> $top = 100) -> PaginationGap!
     let huge_page: Vec<Value> = (1..=101).map(make_pr_json).collect();
-    fake.enqueue_path(pr_path, ScriptedResponse::ok_json(json!({"value": huge_page})));
+    fake.enqueue_path(
+        pr_path,
+        ScriptedResponse::ok_json(json!({"value": huge_page})),
+    );
     assert!(matches!(
         client
             .completed_pull_requests(
@@ -2586,7 +2625,10 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
         ScriptedResponse::ok_json(json!({"value": [{"id": "", "name": "api"}]})),
     );
     assert!(matches!(
-        client.repositories("p1", "Core", deadline).await.unwrap_err(),
+        client
+            .repositories("p1", "Core", deadline)
+            .await
+            .unwrap_err(),
         SourceError::InvalidResponse { .. }
     ));
     fake.enqueue_path(

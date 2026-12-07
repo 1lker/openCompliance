@@ -1894,13 +1894,11 @@ async fn code_host_inventory_run_times_scope_to_active_target_after_switch() {
     .execute(&test.pool)
     .await
     .unwrap();
-    sqlx::query(
-        "UPDATE bitbucket_connections SET bb_workspace = 'nw-new' WHERE workspace_id = $1",
-    )
-    .bind(&test.workspace)
-    .execute(&test.pool)
-    .await
-    .unwrap();
+    sqlx::query("UPDATE bitbucket_connections SET bb_workspace = 'nw-new' WHERE workspace_id = $1")
+        .bind(&test.workspace)
+        .execute(&test.pool)
+        .await
+        .unwrap();
     sqlx::query(
         "UPDATE gitlab_connections SET base_url = 'https://gitlab-new.example' WHERE workspace_id = $1",
     )

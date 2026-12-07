@@ -345,19 +345,11 @@ fn classify_retro_approver(
             return RetroApproverCheck::SameAsCreator;
         }
     }
-    if valid_guid(creator_id)
-        && [ado_id, resolved_id]
-            .into_iter()
-            .flatten()
-            .any(valid_guid)
-    {
+    if valid_guid(creator_id) && [ado_id, resolved_id].into_iter().flatten().any(valid_guid) {
         return RetroApproverCheck::Independent;
     }
     if creator_unique.is_some_and(valid_email)
-        && [ado_id, resolved_id]
-            .into_iter()
-            .flatten()
-            .any(valid_email)
+        && [ado_id, resolved_id].into_iter().flatten().any(valid_email)
     {
         return RetroApproverCheck::Independent;
     }

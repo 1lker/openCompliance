@@ -1064,7 +1064,9 @@ pub async fn record_retrospective_approval(
         return Err(reject_retro_approver(
             ErrorCode::InvalidRetrospectiveApprover,
             raw_approver,
-            format!("GitLab approver username '{raw_approver}' is not a well-formed GitLab username"),
+            format!(
+                "GitLab approver username '{raw_approver}' is not a well-formed GitLab username"
+            ),
         ));
     }
 

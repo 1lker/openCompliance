@@ -283,15 +283,17 @@ impl Config {
             })?;
             let Some(material) = SecretMaterial::parse_for(auth_kind, buffer.as_str()) else {
                 drop(buffer);
-                return Err(io::Error::other(if auth_kind == AuthKind::EntraClientCertificate {
-                    format!(
-                        "{source_env} does not hold a valid RSA private key and X.509 certificate PEM"
-                    )
-                } else {
-                    format!(
-                        "{source_env} is empty, contains control characters, or exceeds size limit"
-                    )
-                }));
+                return Err(io::Error::other(
+                    if auth_kind == AuthKind::EntraClientCertificate {
+                        format!(
+                            "{source_env} does not hold a valid RSA private key and X.509 certificate PEM"
+                        )
+                    } else {
+                        format!(
+                            "{source_env} is empty, contains control characters, or exceeds size limit"
+                        )
+                    },
+                ));
             };
             drop(material);
             drop(buffer);
@@ -948,7 +950,12 @@ fn build_run_target(
             .as_deref()
             .ok_or(Failure::CredentialUnreadable)?;
         let opened = seal
-            .open(&stored.workspace_id, &stored.organization, auth_kind, sealed)
+            .open(
+                &stored.workspace_id,
+                &stored.organization,
+                auth_kind,
+                sealed,
+            )
             .ok_or(Failure::CredentialUnreadable)?;
         (
             stored.tenant_id.clone(),

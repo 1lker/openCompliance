@@ -814,7 +814,10 @@ pub async fn sync_workspace_identities(
         .await?;
     }
     if complete {
-        let uuids: Vec<&str> = identities.iter().map(|(uuid, _, _)| uuid.as_str()).collect();
+        let uuids: Vec<&str> = identities
+            .iter()
+            .map(|(uuid, _, _)| uuid.as_str())
+            .collect();
         sqlx::query(
             "DELETE FROM bitbucket_workspace_identities
              WHERE workspace_id = $1 AND NOT (user_uuid = ANY($2))",

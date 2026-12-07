@@ -764,20 +764,18 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
     .fetch_one(&pool)
     .await
     .unwrap();
-    let identities_after: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM azure_devops_identities WHERE workspace_id = $1",
-    )
-    .bind(&ws)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let pr_authors_after: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM azure_devops_pr_authors WHERE workspace_id = $1",
-    )
-    .bind(&ws)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let identities_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM azure_devops_identities WHERE workspace_id = $1")
+            .bind(&ws)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let pr_authors_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM azure_devops_pr_authors WHERE workspace_id = $1")
+            .bind(&ws)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     let projects_after: Vec<String> =
         sqlx::query_scalar("SELECT project_id FROM azure_devops_projects WHERE workspace_id = $1")
             .bind(&ws)
@@ -1895,10 +1893,19 @@ async fn azure_devops_auth_kind_mismatch_and_unset_emergency_label_checkpoint() 
         let mut conn = pool.acquire().await.unwrap();
         store::claim_now(&mut conn, &ws).await.unwrap().unwrap()
     };
-    let err = super::run(&pool, &cert_cfg, &claim_mismatch, Trigger::Manual, Some("op-59"))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, RunError::Failure(Failure::CredentialUnreadable)));
+    let err = super::run(
+        &pool,
+        &cert_cfg,
+        &claim_mismatch,
+        Trigger::Manual,
+        Some("op-59"),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(
+        err,
+        RunError::Failure(Failure::CredentialUnreadable)
+    ));
     assert_eq!(
         fake.hits("/northwind/_apis/projects"),
         hits_before,
@@ -1920,9 +1927,15 @@ async fn azure_devops_auth_kind_mismatch_and_unset_emergency_label_checkpoint() 
         let mut conn = pool.acquire().await.unwrap();
         store::claim_now(&mut conn, &ws).await.unwrap().unwrap()
     };
-    super::run(&pool, &pat_cfg, &claim_unset, Trigger::Manual, Some("op-59"))
-        .await
-        .unwrap();
+    super::run(
+        &pool,
+        &pat_cfg,
+        &claim_unset,
+        Trigger::Manual,
+        Some("op-59"),
+    )
+    .await
+    .unwrap();
     let run_unset = {
         let mut conn = pool.acquire().await.unwrap();
         store::latest_run(&mut conn, &ws).await.unwrap().unwrap()
@@ -2338,7 +2351,10 @@ async fn azure_devops_concurrent_disconnect_and_lock_order_never_deadlocks() {
             "run Step 3 locked azure_devops_connections before connector_inventory: {ado_locked:?}"
         );
         hold_tx.rollback().await.unwrap();
-        run_task.await.unwrap().expect("run finishes cleanly after unlock");
+        run_task
+            .await
+            .unwrap()
+            .expect("run finishes cleanly after unlock");
     }
 
     // Part C (325-56): Live concurrent races exercising connector_inventory vs
@@ -2422,7 +2438,11 @@ async fn azure_devops_concurrent_disconnect_and_lock_order_never_deadlocks() {
         );
         for (label, status, body) in [
             ("concurrent connect", reconn.0, reconn.1),
-            ("concurrent inventory disconnect", inv_disc_2.0, inv_disc_2.1),
+            (
+                "concurrent inventory disconnect",
+                inv_disc_2.0,
+                inv_disc_2.1,
+            ),
         ] {
             assert_ne!(
                 status,

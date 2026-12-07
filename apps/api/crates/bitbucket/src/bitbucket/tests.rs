@@ -2220,11 +2220,9 @@ async fn merged_pr_listing_puts_state_merged_inside_bbql_q_and_filters_non_merge
         "expected state=\"MERGED\" inside q without separate state=: {reqs:?}"
     );
     assert!(
-        !reqs
-            .iter()
-            .any(|r| r.contains("/pullrequests/102")
-                || r.contains("/pullrequests/103")
-                || r.contains("/pullrequests/104")),
+        !reqs.iter().any(|r| r.contains("/pullrequests/102")
+            || r.contains("/pullrequests/103")
+            || r.contains("/pullrequests/104")),
         "non-merged PRs must not be fetched: {reqs:?}"
     );
     let check = find_checks(&collected.evaluated.results, MERGED_PR_APPROVED.id)
@@ -2267,7 +2265,8 @@ async fn merged_pr_listing_puts_state_merged_inside_bbql_q_and_filters_non_merge
 }
 
 #[tokio::test]
-async fn carried_forward_emergency_pr_expires_to_failed_with_missing_or_unverified_retro_approval() {
+async fn carried_forward_emergency_pr_expires_to_failed_with_missing_or_unverified_retro_approval()
+{
     let fake = FakeBitbucket::start().await;
     let now = Utc::now();
     // Emergency PR #205 merged 8 days ago — past the 7-day retrospective approval window!
@@ -2365,7 +2364,7 @@ async fn carried_forward_emergency_pr_expires_to_failed_with_missing_or_unverifi
 
 #[tokio::test]
 async fn email_lookup_resolves_approved_workspace_admins_without_hr_roster_and_service_account_emails()
-{
+ {
     let now = Utc::now();
 
     // (a) Without HR roster, `approved_workspace_admins` configured by email MUST still trigger
@@ -2436,8 +2435,10 @@ async fn email_lookup_resolves_approved_workspace_admins_without_hr_roster_and_s
         Instant::now() + budget(),
     )
     .await;
-    let admin_err_check =
-        find_checks(&run_admin_err.evaluated.results, WORKSPACE_ADMINS_APPROVED.id)[0];
+    let admin_err_check = find_checks(
+        &run_admin_err.evaluated.results,
+        WORKSPACE_ADMINS_APPROVED.id,
+    )[0];
     assert_eq!(admin_err_check.outcome(), Outcome::InsufficientEvidence);
     run_admin_err.evaluated.receipt.replay().unwrap();
 
@@ -2555,7 +2556,10 @@ async fn initial_pr_lookback_branch_filter_and_pagination_dedup() {
         "PRs outside Run 1 lookback or on other branches must not be fetched: {reqs:?}"
     );
     assert_eq!(run1.evaluated.receipt.pull_request_receipts.len(), 1);
-    assert_eq!(run1.evaluated.receipt.pull_request_receipts[0].pull_request_id, 101);
+    assert_eq!(
+        run1.evaluated.receipt.pull_request_receipts[0].pull_request_id,
+        101
+    );
     run1.evaluated.receipt.replay().unwrap();
 
     // Pagination drift dedup: PR #101 appearing on both page 1 and page 2 is deduplicated in
@@ -2629,7 +2633,10 @@ async fn classify_forbidden_headers_generic_dual_scope_fallback_and_malformed_hr
     );
     let failure = classify_forbidden(&headers, b"{}", SCOPE_WORKSPACE_READ, true, true);
     assert_eq!(failure.error, SourceError::ScopeDenied);
-    assert_eq!(failure.missing_scope.as_deref(), Some(SCOPE_REPOSITORY_READ));
+    assert_eq!(
+        failure.missing_scope.as_deref(),
+        Some(SCOPE_REPOSITORY_READ)
+    );
 
     // When `X-Accepted-OAuth-Scopes` is omitted, `expected_scope` is checked against granted scopes.
     let mut no_accepted = HeaderMap::new();

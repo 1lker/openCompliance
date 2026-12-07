@@ -1097,7 +1097,9 @@ pub async fn record_retrospective_approval(
 
     let repo_id = req.repository_id.trim();
     if repo_id.is_empty() || repo_id.len() > MAX_REF_NAME_LEN || req.pull_request_id <= 0 {
-        return Err(errors::invalid_code(ErrorCode::InvalidRetrospectiveApproval));
+        return Err(errors::invalid_code(
+            ErrorCode::InvalidRetrospectiveApproval,
+        ));
     }
     let reason = req.reason.trim();
     if reason.is_empty() || reason.chars().count() > FOLLOW_UP_TEXT_LIMIT {

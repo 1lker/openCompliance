@@ -3372,7 +3372,8 @@ fn correlate_mr_evidence_rejects_spoofed_system_notes_keeps_post_merge_and_handl
         created_at: ts("2026-12-01T12:30:00Z"),
         system: true,
     }];
-    let post_corr = rules::correlate_mr_evidence(Some(&approvals_bob), &versions, &post_merge_notes);
+    let post_corr =
+        rules::correlate_mr_evidence(Some(&approvals_bob), &versions, &post_merge_notes);
     assert_eq!(
         post_corr.approvers[0].approved_at,
         Some(ts("2026-12-01T12:30:00Z")),
@@ -4358,20 +4359,20 @@ async fn db_catch_up_run_budget_reached_marks_run_incomplete() {
         "catch_up stopping on RUN_BUDGET_REACHED must mark run incomplete"
     );
     assert_eq!(run.failure.as_deref(), Some("run_budget_reached"));
-    let db_complete: bool = sqlx::query_scalar(
-        "SELECT complete FROM gitlab_runs WHERE workspace_id = $1 AND id = $2",
-    )
-    .bind(&workspace)
-    .bind(run.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let db_complete: bool =
+        sqlx::query_scalar("SELECT complete FROM gitlab_runs WHERE workspace_id = $1 AND id = $2")
+            .bind(&workspace)
+            .bind(run.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(!db_complete);
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn db_decide_project_production_branch_switch_purges_windows_checkpoints_and_open_emergencies() {
+async fn db_decide_project_production_branch_switch_purges_windows_checkpoints_and_open_emergencies()
+ {
     let (pool, workspace, member) = db_pool_and_workspace("branch-sw-58").await;
     let token_str = "glpat-db-branch-58";
     let token_file = write_token_file(token_str);

@@ -3,12 +3,12 @@
 //! Microsoft Learn query parameters, and serves via a single axum state handler so route-guard
 //! source checks remain satisfied.
 
+#[cfg(test)]
+use std::time::Duration;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
 };
-#[cfg(test)]
-use std::time::Duration;
 
 use axum::{
     body::Bytes,

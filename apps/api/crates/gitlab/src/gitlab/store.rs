@@ -1293,9 +1293,7 @@ async fn collect_workspace_with_options(
     budget_duration: Duration,
     clock_now: Option<DateTime<Utc>>,
 ) -> Result<RunSummary, RunError> {
-    let started_at = clock_now
-        .unwrap_or_else(Utc::now)
-        .trunc_subsecs(6);
+    let started_at = clock_now.unwrap_or_else(Utc::now).trunc_subsecs(6);
     if let Some(window) = explicit_window
         && (window.from >= window.until || window.until > started_at)
     {
@@ -1556,8 +1554,7 @@ async fn collect_workspace_claimed(
             headers,
             member,
         } => {
-            if let Err(failure) =
-                access::require_same_member(&mut tx, state, headers, member).await
+            if let Err(failure) = access::require_same_member(&mut tx, state, headers, member).await
             {
                 let _ = tx.rollback().await;
                 let app_err = AppError::from(failure);
@@ -2377,7 +2374,10 @@ async fn collect_mr_window(
         if carried.merged_at >= window_until {
             continue;
         }
-        if !mr_receipts.iter().any(|fresh| fresh.mr_iid == carried.mr_iid) {
+        if !mr_receipts
+            .iter()
+            .any(|fresh| fresh.mr_iid == carried.mr_iid)
+        {
             let mut refreshed = carried.clone();
             refreshed.retrospective_approval = retros.get(&carried.mr_iid).cloned();
             refreshed.observed_at = now_obs;
@@ -2570,7 +2570,8 @@ async fn collect_single_project(
             Some(win) => {
                 let win_from = win.from.trunc_subsecs(6);
                 let win_until = win.until.trunc_subsecs(6);
-                let has_applicable_open = open_emergencies.iter().any(|mr| mr.merged_at < win_until);
+                let has_applicable_open =
+                    open_emergencies.iter().any(|mr| mr.merged_at < win_until);
                 let existing = if has_applicable_open {
                     None
                 } else {

@@ -12,6 +12,18 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
+#[cfg(test)]
+pub(crate) use self::{
+    manual::MANUAL_EVIDENCE_PERIOD_DAYS, workspace::APPROVED_PUBLIC_REPOSITORIES,
+};
+pub use self::{
+    manual::ManualEvidenceRecord,
+    merged_pr::{
+        EMERGENCY_TITLE_MARKER, RETROSPECTIVE_WINDOW_DAYS, RULE as MERGED_PR_APPROVED,
+        RetrospectiveApprovalRecord,
+    },
+    workspace::{NotCoveredChange, NotCoveredEntry, RepositoryDecision},
+};
 pub(crate) use self::{
     manual::{
         APPROVALS_REQUIRED_PARAMETERS, APPROVALS_REQUIRED_TO_MERGE, BRANCH_RESTRICTED_PARAMETERS,
@@ -25,22 +37,9 @@ pub(crate) use self::{
     workspace::{
         ACCOUNTS_LINKED_PARAMETERS, ACCOUNTS_LINKED_TO_PEOPLE, APPROVED_SERVICE_ACCOUNTS,
         APPROVED_WORKSPACE_ADMINS, IN_SCOPE_REPOSITORIES_COVERED, MEMBERS_2FA,
-        REPOSITORY_VISIBILITY_APPROVED, REPOSITORY_VISIBILITY_PARAMETERS,
-        StoredRepositoryDecision, WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS,
-        compute_not_covered,
+        REPOSITORY_VISIBILITY_APPROVED, REPOSITORY_VISIBILITY_PARAMETERS, StoredRepositoryDecision,
+        WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS, compute_not_covered,
     },
-};
-#[cfg(test)]
-pub(crate) use self::{
-    manual::MANUAL_EVIDENCE_PERIOD_DAYS, workspace::APPROVED_PUBLIC_REPOSITORIES,
-};
-pub use self::{
-    manual::ManualEvidenceRecord,
-    merged_pr::{
-        EMERGENCY_TITLE_MARKER, RETROSPECTIVE_WINDOW_DAYS, RULE as MERGED_PR_APPROVED,
-        RetrospectiveApprovalRecord,
-    },
-    workspace::{NotCoveredChange, NotCoveredEntry, RepositoryDecision},
 };
 use crate::{
     bitbucket::{

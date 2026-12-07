@@ -27,6 +27,11 @@ use serde_json::{Value, json};
 use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
+use super::constants::{
+    HEADER_RATELIMIT_LIMIT, HEADER_RATELIMIT_NEARLIMIT, HEADER_RATELIMIT_RESOURCE, REQUIRED_SCOPES,
+    SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
+    WORKSPACE_MEMBERS_EMAIL_BATCH_MAX,
+};
 #[cfg(test)]
 use super::{
     client::{ApiToken, BitbucketClient},
@@ -39,11 +44,6 @@ use super::{
         RetrospectiveApprovalRecord, RuleSettings, StoredRepositoryDecision,
         WORKSPACE_2FA_PARAMETERS, WORKSPACE_2FA_REQUIRED, WORKSPACE_ADMINS_PARAMETERS,
     },
-};
-use super::constants::{
-    HEADER_RATELIMIT_LIMIT, HEADER_RATELIMIT_NEARLIMIT, HEADER_RATELIMIT_RESOURCE,
-    REQUIRED_SCOPES, SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
-    WORKSPACE_MEMBERS_EMAIL_BATCH_MAX,
 };
 #[cfg(test)]
 use crate::{
@@ -793,11 +793,18 @@ async fn handle(
             .unwrap_or_default();
         guard.requests.push(key.clone());
         *guard.hits.entry(key).or_default() += 1;
-        guard
+        let hold_matches = guard
             .hold
             .as_ref()
-            .filter(|(target, _, _)| target == uri.path())
-            .map(|(_, reached, release)| (reached.clone(), release.clone()))
+            .is_some_and(|(target, _, _)| target == uri.path());
+        if hold_matches {
+            guard
+                .hold
+                .take()
+                .map(|(_, reached, release)| (reached, release))
+        } else {
+            None
+        }
     };
     if let Some((reached, release)) = hold_notify {
         reached.notify_one();

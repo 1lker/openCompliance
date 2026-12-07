@@ -1122,8 +1122,8 @@ pub async fn record_manual_evidence(
     }
     let is_workspace_rule = rule_id == WORKSPACE_2FA_REQUIRED.id;
     let title = clean_text(&input.title, MANUAL_TITLE_MAX).ok_or_else(bad_bitbucket_request)?;
-    let custodian_ref =
-        clean_text(&input.custodian_ref, MANUAL_CUSTODIAN_REF_MAX).ok_or_else(bad_bitbucket_request)?;
+    let custodian_ref = clean_text(&input.custodian_ref, MANUAL_CUSTODIAN_REF_MAX)
+        .ok_or_else(bad_bitbucket_request)?;
     let notes = match input.notes.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(value) => Some(clean_text(value, MAX_REASON_CHARS).ok_or_else(bad_bitbucket_request)?),

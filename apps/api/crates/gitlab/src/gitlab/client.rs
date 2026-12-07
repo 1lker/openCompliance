@@ -1767,7 +1767,11 @@ impl From<RawApprovalRule> for GitLabApprovalRule {
             .eligible_approvers
             .into_iter()
             .filter_map(|u| {
-                let username = u.username.as_deref().map(str::trim).filter(|s| !s.is_empty())?;
+                let username = u
+                    .username
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())?;
                 Some(GitLabActor {
                     id: u.id,
                     username: username.to_owned(),
