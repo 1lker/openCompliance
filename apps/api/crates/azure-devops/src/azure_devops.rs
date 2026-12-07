@@ -565,6 +565,19 @@ fn coverage_for_error(err: &SourceError) -> (Coverage, CoverageReason) {
     (Coverage::interrupted(false, reason), reason)
 }
 
+fn note_source_error(
+    err: &SourceError,
+    health_issues: &mut Vec<CoverageReason>,
+    all_complete: &mut bool,
+) -> Coverage {
+    let (cov, reason) = coverage_for_error(err);
+    if reason != CoverageReason::OutOfLicence {
+        health_issues.push(reason);
+    }
+    *all_complete = false;
+    cov
+}
+
 fn attach_permission_observation(
     result: CheckResult,
     err: Option<&SourceError>,
@@ -742,20 +755,11 @@ pub async fn run(
     let mut health_issues: Vec<CoverageReason> = Vec::new();
     let mut all_complete = true;
 
-    let mut note_err = |err: &SourceError| -> Coverage {
-        let (cov, reason) = coverage_for_error(err);
-        if reason != CoverageReason::OutOfLicence {
-            health_issues.push(reason);
-        }
-        all_complete = false;
-        cov
-    };
-
     // Rule 8: ado-in-scope-repositories-covered (org)
     {
         let cov = match &observed.discovered_repos {
             Ok(_) => Coverage::complete(),
-            Err(err) => note_err(err),
+            Err(err) => note_source_error(err, &mut health_issues, &mut all_complete),
         };
         let judged = store::repo_coverage_judged(&current_repos, repos_listing_complete);
         let judged_val = serde_json::to_value(&judged).expect("JudgedRepoCoverage serializes");
@@ -791,7 +795,7 @@ pub async fn run(
             ),
             Err(err) => {
                 let (_, note) = rules::coverage_from_source_error(err);
-                let cov = note_err(err);
+                let cov = note_source_error(err, &mut health_issues, &mut all_complete);
                 (
                     cov,
                     JudgedAuditing {
@@ -823,7 +827,7 @@ pub async fn run(
                 JudgedCollectionAdmins::from_expansion(exp.clone()),
             ),
             Err(err) => (
-                note_err(err),
+                note_source_error(err, &mut health_issues, &mut all_complete),
                 JudgedCollectionAdmins {
                     listing_complete: false,
                     pca_found: false,
@@ -864,7 +868,7 @@ pub async fn run(
                 ),
             ),
             Err(err) => (
-                note_err(err),
+                note_source_error(err, &mut health_issues, &mut all_complete),
                 rules::build_judged_users_linked(false, None, &[], hr.as_ref()),
             ),
         };
@@ -912,7 +916,7 @@ pub async fn run(
             }
         }
         Err(err) => {
-            let cov = note_err(err);
+            let cov = note_source_error(err, &mut health_issues, &mut all_complete);
             let judged = JudgedProjectVisibility {
                 project_id: stored.organization.clone(),
                 project_name: stored.organization.clone(),
@@ -955,7 +959,11 @@ pub async fn run(
         {
             let (cov, listing_complete, prs) = match &obs.prs {
                 Ok(list) => (Coverage::complete(), true, list.clone()),
-                Err(err) => (note_err(err), false, Vec::new()),
+                Err(err) => (
+                    note_source_error(err, &mut health_issues, &mut all_complete),
+                    false,
+                    Vec::new(),
+                ),
             };
             let judged = JudgedRepoPrs {
                 repository_id: repo.repository_id.clone(),
@@ -988,7 +996,11 @@ pub async fn run(
         {
             let (cov, policies_complete, policies) = match &obs.min_reviewer_policies {
                 Ok(list) => (Coverage::complete(), true, list.clone()),
-                Err(err) => (note_err(err), false, Vec::new()),
+                Err(err) => (
+                    note_source_error(err, &mut health_issues, &mut all_complete),
+                    false,
+                    Vec::new(),
+                ),
             };
             let judged_min = JudgedMinReviewers {
                 production_branch: production_branch.clone(),
@@ -1044,7 +1056,11 @@ pub async fn run(
                 AdvSecReadStatus::OutOfLicence,
                 None,
             ),
-            Err(err) => (note_err(err), AdvSecReadStatus::Unreadable, None),
+            Err(err) => (
+                note_source_error(err, &mut health_issues, &mut all_complete),
+                AdvSecReadStatus::Unreadable,
+                None,
+            ),
         };
 
         // Rule 9: ado-advsec-scanning-enabled

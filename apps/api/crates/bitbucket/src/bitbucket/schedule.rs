@@ -98,6 +98,8 @@ pub async fn observe(
     deadline: Instant,
 ) -> CollectedRun {
     let started_at = Utc::now();
+    let workspace_id = context.workspace_id.clone();
+    let settings = context.settings.clone();
     let (inputs, failure) = match token {
         None => {
             let auth_fail = CallFailure::of(SourceError::Authentication);
@@ -135,13 +137,8 @@ pub async fn observe(
     };
     let finished_at = Utc::now().max(started_at);
     let health = rules::health(&inputs, failure);
-    let evaluated = rules::evaluate_run(
-        &context.workspace_id,
-        inputs,
-        &context.settings,
-        started_at,
-        finished_at,
-    );
+    let evaluated =
+        rules::evaluate_run(&workspace_id, inputs, &settings, started_at, finished_at);
     CollectedRun {
         started_at,
         finished_at,

@@ -935,12 +935,13 @@ impl AdoClient {
             let memberships = match self.graph_memberships(&group_desc).await {
                 Ok(list) => list,
                 Err(_) => {
+                    let origin = groups_by_desc
+                        .get(&group_desc)
+                        .and_then(|g| g.origin.clone());
                     unexpanded_groups.push(UnexpandedGroup {
                         descriptor: group_desc,
                         display_name: group_name,
-                        origin: groups_by_desc
-                            .get(&group_desc)
-                            .and_then(|g| g.origin.clone()),
+                        origin,
                         reason: "group memberships could not be expanded".to_owned(),
                     });
                     continue;
@@ -1565,8 +1566,9 @@ pub struct AdvSecAlert {
 // =============================================================================
 
 #[derive(Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 struct ValueList<T> {
-    #[serde(default)]
+    #[serde(default = "Vec::new")]
     value: Vec<T>,
 }
 
