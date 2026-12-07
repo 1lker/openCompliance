@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use open_compliance_core::scratch_database::ScratchDatabase;
+
 use super::*;
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -474,165 +476,148 @@ async fn a_single_operator_approves_their_own_exception_only_with_the_mark_and_k
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decider() {
-    let base = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    let name: String = format!("oc_exception_decider_{}", access::random_token().unwrap())
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-        .take(48)
-        .collect();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&base)
-        .await
-        .unwrap();
-    let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
-        .await
-        .unwrap();
-    let full = &open_compliance_migrations::MIGRATOR;
-    // Every migration but 0123, so the app finds each table it reads; `full` then runs 0123.
-    let mut earlier = sqlx::migrate::Migrator::DEFAULT;
-    earlier.migrations = Cow::Owned(
-        full.migrations
-            .iter()
-            .filter(|migration| migration.version != 123)
-            .cloned()
-            .collect(),
-    );
-    earlier.run(&pool).await.unwrap();
-    // The check, its evidence receipt and the members are recorded the way the app recorded them
-    // then; the proposal and the reviewer's decision as the earlier decision route stored them.
-    let app = crate::app(state(&pool), Path::new("unused"));
-    let operator = login(&app, &pool, "legacy", "operator", Role::Operator, None).await;
-    let check = failed_check(&pool, "legacy", 7, false).await;
-    login(
-        &app,
-        &pool,
-        "legacy",
-        "reviewer",
-        Role::Reviewer,
-        Some(&check),
-    )
-    .await;
-    let member = crate::access::Member {
-        workspace_id: "legacy".to_owned(),
-        member_id: "operator".to_owned(),
-        role: Role::Operator,
-        presets: vec![
-            crate::capabilities::Preset::Administrator,
-            crate::capabilities::Preset::ComplianceManager,
-        ],
-    };
-    let mut tx = pool.begin().await.unwrap();
-    let Ok(revision) =
-        crate::check_review::evidence_revision(&state(&pool), &mut tx, &member, &check).await
-    else {
-        panic!("the legacy check has no evidence revision");
-    };
-    let Ok(()) = crate::check_review_store::save_receipt(
-        &mut tx,
-        &member,
-        &check,
-        &revision.digest,
-        &revision.evidence,
-        revision.capture_digest(),
-    )
-    .await
-    else {
-        panic!("the legacy evidence receipt was not saved");
-    };
-    tx.commit().await.unwrap();
-    let digest = revision.digest;
-    let exception: i64 = sqlx::query_scalar(
-        "INSERT INTO check_exception_proposals
-             (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason, expires_at,
-              proposed_at, proposed_by_member_id, request_id)
-         VALUES ('legacy', $1, $2, 'operator', 'Legacy proposal',
-                 statement_timestamp() + interval '30 days', statement_timestamp() - interval '1 day',
-                 'operator', 'legacy')
-         RETURNING id",
-    )
-    .bind(&check)
-    .bind(&digest)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO check_exception_decisions
-             (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, request_id)
-         VALUES ('legacy', $1, $2, 'approved', 'Legacy decision', 'reviewer', 'legacy')",
-    )
-    .bind(&check)
-    .bind(exception)
-    .execute(&pool)
-    .await
-    .unwrap();
-    // The event the earlier decision route recorded names no exception.
-    sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, check_id)
-         VALUES ('legacy', 'reviewer', 'check_exception_approved', $1)",
-    )
-    .bind(&check)
-    .execute(&pool)
-    .await
-    .unwrap();
-    full.run(&pool).await.unwrap();
-    let (status, activity) = call(&app, "/api/workspace/activity", &operator, None).await;
-    assert_eq!(status, StatusCode::OK, "{activity}");
-    let legacy_event = activity["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|event| event["kind"] == "check_exception_approved")
-        .unwrap_or_else(|| panic!("no legacy decision event: {activity}"));
-    assert_eq!(legacy_event["memberId"], "reviewer");
-    assert_eq!(legacy_event["checkId"], json!(check));
-    assert_eq!(legacy_event["auditItemId"], Value::Null);
-    assert_eq!(
-        legacy_event
-            .get("exceptionDecision")
-            .unwrap_or(&Value::Null),
-        &Value::Null
-    );
-    let kept: (String, String, bool) = sqlx::query_as(
-        "SELECT decided_by_member_id, decided_as::text, single_operator
-         FROM check_exception_decisions WHERE workspace_id = 'legacy' AND exception_id = $1",
-    )
-    .bind(exception)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(kept, ("reviewer".to_owned(), "reviewer".to_owned(), false));
-    let (status, read) = call(
-        &app,
-        &format!("/api/checks/{check}/exceptions?evidenceRevisionDigest={digest}"),
-        &operator,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{read}");
-    assert_eq!(
-        read["exception"]["decision"]["decidedByMemberId"],
-        "reviewer"
-    );
-    assert_eq!(read["exception"]["decision"]["decidedAs"], "reviewer");
-    assert_eq!(read["exception"]["decision"]["singleOperator"], false);
-    // Only an internal approver or, before the migration, an external reviewer decided one.
-    assert!(
-        sqlx::query(
-            "UPDATE check_exception_decisions SET decided_as = 'tester'
-             WHERE workspace_id = 'legacy'"
+    let url = std::env::var(DATABASE).unwrap();
+    ScratchDatabase::run(&url, "oc_exception_decider", |pool| async move {
+        let full = &open_compliance_migrations::MIGRATOR;
+        // Every migration but 0123, so the app finds each table it reads; `full` then runs 0123.
+        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        earlier.migrations = Cow::Owned(
+            full.migrations
+                .iter()
+                .filter(|migration| migration.version != 123)
+                .cloned()
+                .collect(),
+        );
+        earlier.run(&pool).await.unwrap();
+        // The check, its evidence receipt and the members are recorded the way the app recorded them
+        // then; the proposal and the reviewer's decision as the earlier decision route stored them.
+        let app = crate::app(state(&pool), Path::new("unused"));
+        let operator = login(&app, &pool, "legacy", "operator", Role::Operator, None).await;
+        let check = failed_check(&pool, "legacy", 7, false).await;
+        login(
+            &app,
+            &pool,
+            "legacy",
+            "reviewer",
+            Role::Reviewer,
+            Some(&check),
         )
+        .await;
+        let member = crate::access::Member {
+            workspace_id: "legacy".to_owned(),
+            member_id: "operator".to_owned(),
+            role: Role::Operator,
+            presets: vec![
+                crate::capabilities::Preset::Administrator,
+                crate::capabilities::Preset::ComplianceManager,
+            ],
+        };
+        let mut tx = pool.begin().await.unwrap();
+        let Ok(revision) =
+            crate::check_review::evidence_revision(&state(&pool), &mut tx, &member, &check).await
+        else {
+            panic!("the legacy check has no evidence revision");
+        };
+        let Ok(()) = crate::check_review_store::save_receipt(
+            &mut tx,
+            &member,
+            &check,
+            &revision.digest,
+            &revision.evidence,
+            revision.capture_digest(),
+        )
+        .await
+        else {
+            panic!("the legacy evidence receipt was not saved");
+        };
+        tx.commit().await.unwrap();
+        let digest = revision.digest;
+        let exception: i64 = sqlx::query_scalar(
+            "INSERT INTO check_exception_proposals
+                 (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason, expires_at,
+                  proposed_at, proposed_by_member_id, request_id)
+             VALUES ('legacy', $1, $2, 'operator', 'Legacy proposal',
+                     statement_timestamp() + interval '30 days', statement_timestamp() - interval '1 day',
+                     'operator', 'legacy')
+             RETURNING id",
+        )
+        .bind(&check)
+        .bind(&digest)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO check_exception_decisions
+                 (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, request_id)
+             VALUES ('legacy', $1, $2, 'approved', 'Legacy decision', 'reviewer', 'legacy')",
+        )
+        .bind(&check)
+        .bind(exception)
         .execute(&pool)
         .await
-        .is_err()
-    );
-    pool.close().await;
-    // Best effort, as the other scratch databases: a server process still finishing on it (such
-    // as autovacuum) may belong to a role this test cannot end.
-    let _ = sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
-        .execute(&base)
+        .unwrap();
+        // The event the earlier decision route recorded names no exception.
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, check_id)
+             VALUES ('legacy', 'reviewer', 'check_exception_approved', $1)",
+        )
+        .bind(&check)
+        .execute(&pool)
+        .await
+        .unwrap();
+        full.run(&pool).await.unwrap();
+        let (status, activity) = call(&app, "/api/workspace/activity", &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{activity}");
+        let legacy_event = activity["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|event| event["kind"] == "check_exception_approved")
+            .unwrap_or_else(|| panic!("no legacy decision event: {activity}"));
+        assert_eq!(legacy_event["memberId"], "reviewer");
+        assert_eq!(legacy_event["checkId"], json!(check));
+        assert_eq!(legacy_event["auditItemId"], Value::Null);
+        assert_eq!(
+            legacy_event
+                .get("exceptionDecision")
+                .unwrap_or(&Value::Null),
+            &Value::Null
+        );
+        let kept: (String, String, bool) = sqlx::query_as(
+            "SELECT decided_by_member_id, decided_as::text, single_operator
+             FROM check_exception_decisions WHERE workspace_id = 'legacy' AND exception_id = $1",
+        )
+        .bind(exception)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(kept, ("reviewer".to_owned(), "reviewer".to_owned(), false));
+        let (status, read) = call(
+            &app,
+            &format!("/api/checks/{check}/exceptions?evidenceRevisionDigest={digest}"),
+            &operator,
+            None,
+        )
         .await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        assert_eq!(
+            read["exception"]["decision"]["decidedByMemberId"],
+            "reviewer"
+        );
+        assert_eq!(read["exception"]["decision"]["decidedAs"], "reviewer");
+        assert_eq!(read["exception"]["decision"]["singleOperator"], false);
+        // Only an internal approver or, before the migration, an external reviewer decided one.
+        assert!(
+            sqlx::query(
+                "UPDATE check_exception_decisions SET decided_as = 'tester'
+                 WHERE workspace_id = 'legacy'"
+            )
+            .execute(&pool)
+            .await
+            .is_err()
+        );
+    })
+    .await;
 }
 
 /// An engagement's auditor holds no review grant on the check: the engagement alone lets them read
