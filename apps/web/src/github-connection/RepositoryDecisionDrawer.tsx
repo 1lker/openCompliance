@@ -1,12 +1,15 @@
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
 import { listScopeEntries, scopeKinds, trimProgramText } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { DateText } from "../ui/DateText";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   REASON_MAX_CHARS,
@@ -17,6 +20,7 @@ import {
   type RepositoryDecisionInput,
 } from "./repositories";
 import type { Decided } from "./useRepositories";
+import { collectionFailureMessage } from "./verification";
 
 const TITLE = "Decide repository";
 
@@ -40,6 +44,39 @@ const submitLabels: Record<RepositoryDecision | "none", string> = {
 function initialDecision(repository: Repository): RepositoryDecision | "" {
   if (!repository.accessible) return "out_of_scope";
   return repository.decision ?? "";
+}
+
+/** Recorded decision audit, last collection window and checkpoint for this repository. */
+function RepositoryDetails({ repository }: { repository: Repository }) {
+  const { decidedBy, decidedAt, decidedAtUpgrade, lastWindow, checkpoint } = repository;
+  if (!decidedBy && !decidedAtUpgrade && !lastWindow && !checkpoint) return null;
+  return (
+    <MetadataList label={{ position: "top" }}>
+      {(decidedBy || decidedAtUpgrade) && (
+        <MetadataListItem label="Current decision">
+          {decidedBy ? (
+            <>By <bdi>{personInSentence(decidedBy)}</bdi>{decidedAt && <>, <DateText value={decidedAt} /></>}</>
+          ) : "Selected when this deployment upgraded"}
+        </MetadataListItem>
+      )}
+      {lastWindow && (
+        <MetadataListItem label="Last window">
+          <VStack gap={0.5}>
+            <Text>
+              <DateText value={lastWindow.from} withTime /> to <DateText value={lastWindow.until} withTime />
+            </Text>
+            <Text type="supporting">Recorded <DateText value={lastWindow.recordedAt} withTime /></Text>
+            {!lastWindow.complete && <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>}
+          </VStack>
+        </MetadataListItem>
+      )}
+      {checkpoint && (
+        <MetadataListItem label="Checkpoint">
+          <DateText value={checkpoint} withTime />
+        </MetadataListItem>
+      )}
+    </MetadataList>
+  );
 }
 
 /** Selects a repository under a Program scope entry, or marks it out of scope with a reason. */
@@ -102,6 +139,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       submitLabel={submitLabels[decision || "none"]} isSubmitting={busy} isDirty={dirty}
       disabledReason={missing || undefined} error={bannerFailure}>
       {guide && <Text as="p" color="secondary">{guide}</Text>}
+      <RepositoryDetails repository={repository} />
       <RadioList label="Decision" value={decision} isDisabled={busy}
         onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
         <RadioListItem value="selected" label="Select this repository" isDisabled={!repository.accessible}

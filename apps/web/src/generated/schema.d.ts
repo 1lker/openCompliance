@@ -18783,6 +18783,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The GitHub connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description GitHub rate limited the listing */
             429: {
                 headers: {
@@ -19161,6 +19170,15 @@ export interface operations {
             };
             /** @description No connection in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The GitHub connector is disconnected */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20295,7 +20313,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Which selected resources the current credential reaches and which permissions are missing */
+            /** @description Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected */
             200: {
                 headers: {
                     [name: string]: unknown;

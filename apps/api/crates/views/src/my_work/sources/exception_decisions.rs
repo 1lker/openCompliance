@@ -1,9 +1,12 @@
+use std::num::NonZeroU64;
+
 use sqlx::PgConnection;
 
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Member,
     check_review::exceptions::{EXCEPTION_STATE, owns_control},
+    github_inventory,
     route_guard::APPROVE,
 };
 
@@ -27,13 +30,14 @@ fn items() -> String {
                 COALESCE(receipt.evidence->>'title',p.check_id) AS title,
                 p.reason AS detail,NULL::date AS due_on,(p.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since
          {} AND p.id <> ALL($9::bigint[])",
-        candidates()
+        candidates("$10", "$11")
     )
 }
 
 /// The pending proposals the member would be asked to decide, before those that can no longer be
-/// decided are left out. `$1` is the workspace ID and `$2` the member ID.
-fn candidates() -> String {
+/// decided are left out. `$1` is the workspace ID and `$2` the member ID; `org_rules_param` and
+/// `installation_param` scope GitHub organization checks to the current installation.
+fn candidates(org_rules_param: &str, installation_param: &str) -> String {
     format!(
         "FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d
@@ -43,8 +47,15 @@ fn candidates() -> String {
               (p.workspace_id,p.check_id,p.evidence_revision_digest)
          WHERE p.workspace_id=$1 AND ({EXCEPTION_STATE})='pending'
            AND p.owner_member_id<>$2 AND p.proposed_by_member_id<>$2
+           AND {current_org}
            AND NOT {owns}",
         owns = owns_control("$2", "p.check_id", "p.compensating_control_id"),
+        current_org = github_inventory::current_organization_check(
+            "p.workspace_id",
+            "p.check_id",
+            org_rules_param,
+            installation_param,
+        ),
     )
 }
 
@@ -53,10 +64,14 @@ fn candidates() -> String {
 pub(in crate::my_work) async fn candidate_ids(
     connection: &mut PgConnection,
     member: &Member,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Vec<i64>, sqlx::Error> {
-    sqlx::query_scalar(&format!("SELECT p.id {}", candidates()))
+    let organization_rules = github_inventory::organization_rule_ids();
+    sqlx::query_scalar(&format!("SELECT p.id {}", candidates("$3", "$4")))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
+        .bind(&organization_rules)
+        .bind(github_installation.map(|installation| installation.to_string()))
         .fetch_all(connection)
         .await
 }
