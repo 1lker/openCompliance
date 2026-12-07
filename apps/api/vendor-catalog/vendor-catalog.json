@@ -4269,9 +4269,9 @@
         {
           "name": "Cloudflare, Inc.",
           "country": "US",
-          "role": "primary contracting entity (Delaware corporation, 101 Townsend St., San Francisco, CA 94107) across Self-Serve Terms, Enterprise Subscription Agreement, and Customer DPA; 18 Cloudflare Group international subsidiaries act as affiliated subprocessors",
+          "role": "primary contracting entity (Delaware corporation, 101 Townsend St., San Francisco, CA 94107) across Self-Serve Terms, Enterprise Subscription Agreement, and Customer DPA; 18 Cloudflare Group subsidiaries (17 international and 1 U.S., Area 1 Security, LLC, per Cloudflare's sub-processors list) act as affiliated subprocessors",
           "sourceUrl": "https://www.cloudflare.com/enterpriseterms/",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         }
       ],
       "typicalDataAccess": [
@@ -4412,12 +4412,21 @@
         },
         {
           "type": "IRAP",
-          "scope": "Australian Government IRAP assessed at PROTECTED level for high-impact, non-secret Australian government data",
-          "periodOrExpiry": null,
-          "access": "on-request",
+          "scope": "Australian Government IRAP assessed at PROTECTED level (ISM) for 36 specific services under Cloudflare for Government - Australia (Application, Developer, Network, Zero Trust, Analytics/Insights, and Privacy/Compliance including Data Localization; not the entire platform); Super Administrators access the IRAP attestation letter in the Cloudflare dashboard under NDA, while the full IRAP documentation package (Assessment Letter, IRAP Report, SSP, Cloud Security Controls Matrix) is requested via account executive or sales under NDA",
+          "periodOrExpiry": "2-year assessment cycle (exact report dates gated under NDA)",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/cloudflare-for-government/",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://www.cloudflare.com/cloudflare-for-government/australia/irap/",
+          "dateRead": "2026-12-07"
+        },
+        {
+          "type": "other",
+          "scope": "South Korea ISMS certification under KISA's ISMS-P scheme (80 controls, on-site audit by KISA-appointed auditors) held by Cloudflare, Inc. and listed on KISA's public register; scoped as a service boundary (organizational/operational perimeter, infrastructure perimeter, and information assets/PII flows) rather than an enumerated product list; PIPA/local data residency controls (Data Localization Suite, Customer Metadata Boundary, Geo Key Manager, Keyless SSL) are separately licensed; KISA public register is public while non-public reports require Super Admin dashboard or account team under NDA",
+          "periodOrExpiry": "3-year validity with annual maintenance audit (exact certificate dates not stated on page)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.cloudflare.com/trust-hub/compliance-resources/korea-isms/",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "other",
@@ -4439,15 +4448,15 @@
         },
         {
           "type": "other",
-          "scope": "GovRAMP (formerly StateRAMP) Moderate authorization for Cloudflare for Government (U.S. state, local, and education public sector)",
-          "periodOrExpiry": "Announced 2026-08-11",
-          "access": "on-request",
+          "scope": "GovRAMP Moderate Authorized status for Cloudflare for Government (SaaS; SRID SR26002; 3PAO Schellman & Company; Sponsor GovRAMP Approvals Committee; Zero Trust, Network, Application, Edge Developer Platform, Analytics and Insights, and Data Localization services) on the GovRAMP Authorized Product List (APL)",
+          "periodOrExpiry": "Authorized 2026-04-07",
+          "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.cloudflare.com/press/press-releases/2026/cloudflare-achieves-fedramp-high-authorization-to-secure-and-accelerate-the-u-s-governments-critical-missions/",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://govramp.org/program-participants#apl",
+          "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-06"
+      "lastChecked": "2026-12-07"
     },
     {
       "id": "cohere",
@@ -5558,21 +5567,21 @@
         },
         {
           "type": "other",
-          "scope": "Global PRP (Global Privacy Recognition for Processors) for Cloud Infrastructure Platform Services; Accountability Agent: Schellman Compliance, LLC (Global PRP only; Global CBPR not held despite wording on some pages)",
+          "scope": "Global PRP (Global Privacy Recognition for Processors) for DigitalOcean, LLC: Cloud Infrastructure Platform Services; Accountability Agent: Schellman Compliance, LLC (Global PRP only; Global CBPR not listed; FTC enforcement authority)",
           "periodOrExpiry": "Dec 2022 to Dec 2026",
           "access": "public",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.digitalocean.com/trust/certification-reports",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://www.globalcbpr.org/privacy-certifications/directory/",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "other",
-          "scope": "EU-U.S. Data Privacy Framework (DPF), UK Extension to EU-U.S. DPF, and Swiss-U.S. DPF for DigitalOcean, LLC (DPF participant ID 5296; Non-HR data only; FTC enforcement; ICDR-AAA dispute resolution)",
-          "periodOrExpiry": "Active through 2027-03-03",
+          "scope": "EU-U.S. Data Privacy Framework (EU-U.S. DPF), UK Extension to the EU-U.S. DPF (UK and Gibraltar), and Swiss-U.S. DPF for DigitalOcean, LLC (FTC investigatory and enforcement jurisdiction; American Arbitration Association (AAA) dispute resolution)",
+          "periodOrExpiry": null,
           "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.digitalocean.com/legal/privacy-policy",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "other",
@@ -5584,7 +5593,7 @@
           "dateRead": "2026-12-06"
         }
       ],
-      "lastChecked": "2026-12-06"
+      "lastChecked": "2026-12-07"
     },
     {
       "id": "docker-hub",
@@ -8740,10 +8749,10 @@
         "telemetry-and-logs"
       ],
       "hosting": {
-        "regions": "Common Runtime: eu and us; Private Spaces (Cedar and Fir): Dublin, Frankfurt, London, Montreal, Mumbai, Oregon, Singapore, Sydney, Tokyo, Virginia (choosing a region does not guarantee strict data residency for all services or add-ons; France, Sweden, South Korea, and Brazil apply solely to specific Managed Inference and Agents add-on models)",
+        "regions": "Common Runtime: eu and us; Private Spaces (Cedar and Fir): Dublin, Frankfurt, London, Montreal, Mumbai, Oregon, Singapore, Sydney, Tokyo, Virginia (choosing a region does not guarantee strict data residency for all Heroku products, services, control-surface APIs, or add-ons; per the linked Salesforce Infrastructure and Sub-processors document, Customer Data is hosted in the United States and, if selected, also in the chosen region, and France, Sweden, South Korea, and Brazil apply solely to specific Managed Inference and Agents add-on models)",
         "euDataResidencyOffered": true,
-        "sourceUrl": "https://www.salesforce.com/content/dam/web/en_us/www/documents/legal/misc/salesforce-infrastructure-and-subprocessors.pdf",
-        "dateRead": "2026-12-06"
+        "sourceUrl": "https://devcenter.heroku.com/articles/regions",
+        "dateRead": "2026-12-07"
       },
       "trustPageUrl": "https://compliance.salesforce.com/en/services/heroku",
       "securityPageUrl": "https://www.heroku.com/policy/security/",
@@ -8773,12 +8782,12 @@
         },
         {
           "type": "SOC 3",
-          "scope": "Heroku Platform (general-use summary covering Security, Availability, and Confidentiality across Private Spaces and Common Runtime regions; portal download requires login or support ticket)",
+          "scope": "Heroku Platform (general-use summary covering Security, Availability, and Confidentiality across Private Spaces and Common Runtime regions; portal download requires login or support ticket; verify Fir Private Spaces scope inside the downloaded report)",
           "periodOrExpiry": "2025-11-01 to 2026-04-30 (updated 2026-06-16)",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance.salesforce.com/en/documents/a005A00000keH1RQAU",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "ISO/IEC 27001",
@@ -8791,21 +8800,21 @@
         },
         {
           "type": "ISO/IEC 27017",
-          "scope": "ISO/IEC 27017:2015 certificate listing Heroku under Services covered across Private Spaces and Common Runtime",
+          "scope": "ISO/IEC 27017:2015 certificate listing Heroku under Services covered across Private Spaces and Common Runtime (verify Fir Private Spaces scope inside certificate)",
           "periodOrExpiry": "2026-10-30 to 2027-01-27",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance.salesforce.com/en/documents/a005A00000wlSkSQAU",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "ISO/IEC 27018",
-          "scope": "ISO/IEC 27018:2019 certificate listing Heroku under Services covered across Private Spaces and Common Runtime",
+          "scope": "ISO/IEC 27018:2019 certificate listing Heroku under Services covered across Private Spaces and Common Runtime (verify Fir Private Spaces scope inside certificate)",
           "periodOrExpiry": "2026-10-30 to 2027-01-27",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance.salesforce.com/en/documents/a005A00000wlSkmQAE",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "PCI DSS (Level 1 Service Provider)",
@@ -8823,15 +8832,6 @@
           "access": "on-request",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.heroku.com/compliance/",
-          "dateRead": "2026-12-06"
-        },
-        {
-          "type": "CSA STAR",
-          "scope": "Heroku-specific CSA CAIQ hosted on Salesforce Compliance portal (no standalone Heroku listing on public CSA STAR Registry; parent Salesforce.com, Inc. registry listing covers core Salesforce Services)",
-          "periodOrExpiry": "Dated 2022-02-03",
-          "access": "trust-portal",
-          "basis": "stated_by_vendor",
-          "sourceUrl": "https://compliance.salesforce.com/en/documents/a005A00000s227fQAA",
           "dateRead": "2026-12-06"
         },
         {
@@ -8863,30 +8863,30 @@
         },
         {
           "type": "ISO 9001",
-          "scope": "ISO 9001:2015 Salesforce corporate certificate listed under Heroku on compliance.salesforce.com",
+          "scope": "ISO 9001:2015 Salesforce corporate certificate listing Heroku under Services covered on compliance.salesforce.com (scope deferred to certificate; confirm exact Heroku scope inside the downloaded certificate)",
           "periodOrExpiry": "2025-01-31 to 2028-01-30",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance.salesforce.com/en/documents/a006e000011PI5qAAG",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "Cyber Essentials",
-          "scope": "UK Cyber Essentials corporate certificate listed under Heroku on compliance.salesforce.com",
+          "scope": "UK Cyber Essentials corporate certificate listing Heroku under Services covered on compliance.salesforce.com (confirm exact Heroku scope inside the downloaded certificate)",
           "periodOrExpiry": "2026-06-22 to 2027-06-22",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance.salesforce.com/en/documents/a005A00000k4ayiQAA",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "Cyber Essentials Plus",
-          "scope": "UK Cyber Essentials Plus corporate certificate listed under Heroku on compliance.salesforce.com",
+          "scope": "UK Cyber Essentials Plus corporate certificate listing Heroku under Services covered on compliance.salesforce.com (confirm exact Heroku scope inside the downloaded certificate)",
           "periodOrExpiry": "2026-06-22 to 2027-06-22",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance.salesforce.com/en/documents/a00Kd00000z7HOzIAM",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "other",
@@ -8944,15 +8944,24 @@
         },
         {
           "type": "other",
-          "scope": "NEN 7510-1:2017 corporate certificate listed under Heroku on compliance.salesforce.com",
+          "scope": "NEN 7510-1:2017 corporate certificate listing Heroku under Services covered on compliance.salesforce.com (confirm exact Heroku scope inside the downloaded certificate)",
           "periodOrExpiry": "2026-10-30 to 2027-01-27",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance.salesforce.com/en/documents/a005A00000kehJ7QAI",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
+        },
+        {
+          "type": "other",
+          "scope": "CSA CAIQ - Heroku security controls questionnaire hosted on Salesforce Compliance portal (self-assessment, not an audit; no Heroku listing on the public CSA STAR Registry, where parent Salesforce.com, Inc. lists only core Salesforce Services and Slack)",
+          "periodOrExpiry": "Dated 2022-02-03",
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://compliance.salesforce.com/en/documents/a005A00000s227fQAA",
+          "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-06"
+      "lastChecked": "2026-12-07"
     },
     {
       "id": "hetzner",
@@ -13168,10 +13177,10 @@
         "customer-content"
       ],
       "hosting": {
-        "regions": "AWS (34 regions incl. 8 European), Azure (54 unique regions incl. 17 European: 13 EU/EEA, 2 UK, 2 Switzerland), and Google Cloud (41 regions incl. 12 European), chosen per cluster",
+        "regions": "AWS (34 regions incl. 8 European: 6 EU, 1 UK, 1 Switzerland), Azure (54 regions incl. 17 European: 13 EU/EEA, 2 UK, 2 Switzerland), and Google Cloud (41 regions incl. 12 European: 10 EU, 1 UK, 1 Switzerland), chosen per cluster (per the three provider region tables linked from the Cloud Providers and Regions index; Atlas Flex supports a subset of each provider's regions)",
         "euDataResidencyOffered": true,
-        "sourceUrl": "https://www.mongodb.com/docs/atlas/reference/amazon-aws/",
-        "dateRead": "2026-12-06"
+        "sourceUrl": "https://www.mongodb.com/docs/atlas/cloud-providers-regions/",
+        "dateRead": "2026-12-07"
       },
       "trustPageUrl": "https://trust.mongodb.com/",
       "securityPageUrl": "https://www.mongodb.com/products/platform/trust",
@@ -13255,12 +13264,12 @@
         },
         {
           "type": "TISAX",
-          "scope": "MongoDB Cloud Services (Atlas, Apps/Realm, Data Federation, Charts, Cloud Manager, Serverless), Assessment Level 3 (AL3), Schellman Compliance; ENX Location ID L4F1HT",
+          "scope": "MongoDB Cloud Services (MongoDB Atlas, MongoDB Atlas Apps, Realm, MongoDB Atlas Data Federation, MongoDB Charts), Cloud Manager, and Atlas Serverless Database; Assessment Level 3 (AL3), evaluated by Schellman Compliance; assessment details available on the ENX Portal and compliance documentation in MongoDB Customer Trust Portal",
           "periodOrExpiry": null,
           "access": "gated",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://trust.mongodb.com/api/public/documents/ocaq2y.pdf",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://www.mongodb.com/products/platform/trust/tisax",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "HDS",
@@ -13345,12 +13354,12 @@
         },
         {
           "type": "other",
-          "scope": "VPAT 2.5 (Section 508 / WCAG 2.1) Accessibility Conformance Report (Deque Systems Inc.)",
-          "periodOrExpiry": "Report date 2025-08-30 (Trust Portal upload 2026-01-14)",
+          "scope": "MongoDB Atlas Accessibility Conformance Report, International Edition (based on VPAT Version 2.5, evaluated by Deque Systems Inc.): WCAG 2.0, 2.1, and 2.2 (Level A and AA), EN 301 549 (V3.1.1 and V3.2.1), and Revised Section 508 (mapped in WCAG 2.2 Tables 1 and 2)",
+          "periodOrExpiry": "Report date 2025-08-30 (evaluation performed 2025-08-13 to 2025-08-28)",
           "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://trust.mongodb.com/api/public/documents/9ynDmK.pdf",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "other",
@@ -13363,15 +13372,33 @@
         },
         {
           "type": "other",
-          "scope": "Atlas for Government additional assurances: CJIS, IRS Pub 1075 alignment, FIPS 140-3 (Database: FIPS 140-2), and ITAR badge",
+          "scope": "MongoDB Atlas for Government (US) CJIS Security Policy alignment (no standardized CJIS accreditation exists; independent auditor CJIS alignment attestation letter available to CJIS-subject customers by request)",
+          "periodOrExpiry": null,
+          "access": "on-request",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.mongodb.com/products/platform/trust/cjis",
+          "dateRead": "2026-12-07"
+        },
+        {
+          "type": "other",
+          "scope": "MongoDB Atlas for Government IRS Publication 1075 alignment for Federal Tax Information (no official IRS certification or designation exists; aligns ISO/IEC 27000, NIST 800-53, and FedRAMP security controls)",
           "periodOrExpiry": null,
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.mongodb.com/products/platform/trust",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://www.mongodb.com/products/platform/trust/irs",
+          "dateRead": "2026-12-07"
+        },
+        {
+          "type": "other",
+          "scope": "MongoDB Atlas for Government FIPS 140-3: automatically enabled for all MongoDB-managed infrastructure (supports PII, PHI, and CJIS workloads)",
+          "periodOrExpiry": null,
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://www.mongodb.com/docs/atlas/government/security/",
+          "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-06"
+      "lastChecked": "2026-12-07"
     },
     {
       "id": "neon",
@@ -13505,10 +13532,10 @@
         "telemetry-and-logs"
       ],
       "hosting": {
-        "regions": "The region where serverless functions run can be set on Pro and Enterprise plans: US (Ohio by default, N. Virginia, Oregon, N. California), EU (Ireland, Frankfurt, London), South America (Sao Paulo), Asia Pacific (Tokyo, Singapore, Sydney) and Canada (Central); Paris and Milan are available through support.",
+        "regions": "Serverless function region can be set on Pro and Enterprise plans: US (Ohio cmh by default, N. Virginia iad, Oregon pdx, N. California sfo), EU (Ireland dub, Frankfurt fra; Paris cdg and Milan mxp via support), UK (London lhr, labeled EU by Netlify but non-EU), South America (Sao Paulo gru), Asia Pacific (Tokyo nrt, Singapore sin, Sydney syd), and Canada (Central yul). Region pinning is not full-platform EU data residency: Netlify's global CDN/edge and mostly US-based subprocessors (per Trust Center) may process Customer Data outside the EEA, Switzerland, and the UK (DPA section 14.1), and per Netlify Blobs docs, site-wide Blobs stores default to us-east-2 regardless of functions region unless region 'eu-central-1' (Frankfurt) is passed on every getStore call.",
         "euDataResidencyOffered": true,
         "sourceUrl": "https://docs.netlify.com/build/functions/configuration/",
-        "dateRead": "2026-12-06"
+        "dateRead": "2026-12-07"
       },
       "trustPageUrl": "https://www.netlify.com/trust-center/",
       "securityPageUrl": "https://www.netlify.com/security/",
@@ -13525,7 +13552,7 @@
           "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.netlify.com/trust-center/",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "ISO/IEC 27001",
@@ -13534,7 +13561,7 @@
           "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance-buddy-gateway.netlify.app/api/trust/doc?id=netlify-iso-27001-27018-certificate-award-20260723-pdf",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "ISO/IEC 27018",
@@ -13543,25 +13570,25 @@
           "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://compliance-buddy-gateway.netlify.app/api/trust/doc?id=netlify-iso-27001-27018-certificate-award-20260723-pdf",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "PCI DSS",
-          "scope": "PCI DSS v4.0.1 (2026 AOC, SAQ D Service Provider, SAQ A, Responsibility Matrices, CDE Scoping Assessment, and Jan to Oct 2026 ASV Scan Reports; level not stated; Trust Center overview card still shows v4.0.0; Netlify Database is not PCI DSS certified)",
+          "scope": "PCI DSS v4.0.1 (2026 AOC, SAQ D Service Provider, SAQ A, Responsibility Matrices, CDE Scoping Assessment, and Jan to Oct 2026 ASV Scan Reports; NDA required via Netlify Dashboard Trust Center; level not stated; Trust Center overview card still shows v4.0.0; per Netlify Database docs, Netlify Database is not PCI DSS certified)",
           "periodOrExpiry": "2026 AOC/SAQ reports and Jan to Oct 2026 ASV scans (exact expiry gated)",
-          "access": "on-request",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.netlify.com/trust-center/",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         },
         {
           "type": "HIPAA BAA offered",
-          "scope": "HIPAA-compliant service offering with BAA as an Enterprise plan add-on (2026 HIPAA Security and Breach Audit on request in Trust Center; public BAA PDF on Trust Center is a downstream vendor template; Netlify Database is not HIPAA-eligible by default and Netlify Blobs is not supported)",
-          "periodOrExpiry": "2026 HIPAA Security and Breach Audit listed (exact audit period gated)",
+          "scope": "HIPAA-compliant service offering with BAA (stated in Netlify Security Overview docs; Enterprise plan add-on per Pricing page); Trust Center lists HIPAA - Security and Breach Audit - 2026 under NDA via Netlify Dashboard Trust Center (the public BAA PDF linked on Trust Center is a downstream vendor template for vendors providing services to Netlify, not a customer BAA); per Netlify docs, Netlify Database is not HIPAA-eligible by default and Netlify Blobs is not supported",
+          "periodOrExpiry": "2026 HIPAA Security and Breach Audit listed on Trust Center (exact audit period gated)",
           "access": "on-request",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://www.netlify.com/pricing/",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://www.netlify.com/trust-center/",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "other",
@@ -13574,15 +13601,15 @@
         },
         {
           "type": "other",
-          "scope": "Annual third-party penetration testing (Penetration Test Executive Summary) and EU DORA alignment (DORA Addendum), both listed on Trust Center under NDA",
+          "scope": "Annual third-party penetration testing (Penetration Test Executive Summary) and EU DORA alignment (DORA Addendum), both listed on Netlify Dashboard Trust Center under NDA",
           "periodOrExpiry": null,
-          "access": "on-request",
+          "access": "trust-portal",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.netlify.com/trust-center/",
-          "dateRead": "2026-12-06"
+          "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-06"
+      "lastChecked": "2026-12-07"
     },
     {
       "id": "new-relic",
@@ -16449,10 +16476,10 @@
         "telemetry-and-logs"
       ],
       "hosting": {
-        "regions": "Oregon, Ohio, Virginia (US), Frankfurt (Germany), Singapore (static sites use global CDN; Singapore excluded for HIPAA workspaces)",
+        "regions": "Oregon, Ohio, Virginia (US), Frankfurt (Germany), Singapore (static sites use global CDN; Singapore excluded for HIPAA workspaces; per Render DPA Section 6.1, primary processing operations take place in the United States and transfer of Personal Data to the US is necessary to provide the Services; all listed subprocessors on Render's security page are US entities)",
         "euDataResidencyOffered": true,
         "sourceUrl": "https://render.com/docs/regions",
-        "dateRead": "2026-12-06"
+        "dateRead": "2026-12-07"
       },
       "trustPageUrl": "https://render.com/security",
       "securityPageUrl": "https://render.com/security",
@@ -16508,7 +16535,7 @@
           "dateRead": "2026-12-06"
         }
       ],
-      "lastChecked": "2026-12-06"
+      "lastChecked": "2026-12-07"
     },
     {
       "id": "resend",
@@ -18648,10 +18675,10 @@
         "telemetry-and-logs"
       ],
       "hosting": {
-        "regions": "19 compute regions: Stockholm, Paris, Dublin, Frankfurt, London, Washington D.C. (default for Functions), Cleveland, Portland, San Francisco, Montreal, Sao Paulo, Cape Town, Mumbai, Hong Kong, Tokyo, Osaka, Seoul, Singapore, Sydney; 126 points of presence; none in mainland China",
-        "euDataResidencyOffered": true,
+        "regions": "19 compute regions: Europe (Stockholm, Paris, Dublin, Frankfurt [EU]; London [UK, non-EU]), Americas (Washington, D.C. [default for Functions], Cleveland, Portland, San Francisco, Montreal, Sao Paulo), Africa (Cape Town), and Asia Pacific (Mumbai, Hong Kong, Tokyo, Osaka, Seoul, Singapore, Sydney); global CDN caching across 126 points of presence in 94 cities and 51 countries (none in mainland China) with automatic cross-region rerouting on outage; EU compute-region selection does not provide EU data residency (per Vercel DPA Section 13.1 and Security and Compliance Measures, primary processing facilities are in the United States, Customer Data may be transferred and processed in the US and globally where Vercel or its subprocessors operate, and internal platform backups are globally replicated)",
+        "euDataResidencyOffered": false,
         "sourceUrl": "https://vercel.com/docs/regions",
-        "dateRead": "2026-12-06"
+        "dateRead": "2026-12-07"
       },
       "trustPageUrl": "https://security.vercel.com/",
       "securityPageUrl": "https://vercel.com/docs/security/compliance",
@@ -18659,16 +18686,16 @@
       "dpaUrl": "https://vercel.com/legal/dpa",
       "subprocessorsUrl": "https://security.vercel.com/subprocessors",
       "statusPageUrl": "https://www.vercel-status.com/",
-      "securityContact": "https://vercel.com/.well-known/security.txt",
+      "securityContact": "https://vercel.com/.well-known/security.txt; HackerOne Bug Bounty Program https://hackerone.com/vercel; responsible.disclosure@vercel.com",
       "certifications": [
         {
           "type": "SOC 2 Type II",
-          "scope": "Vercel platform; Trust Services Criteria: Security, Confidentiality, and Availability (Schellman and Company, LLC); Trust Center or Pro and Enterprise dashboard Settings > Compliance",
+          "scope": "Vercel platform; Trust Services Criteria: Security, Confidentiality, and Availability (Schellman and Company, LLC); formal report downloadable via Trust Center",
           "periodOrExpiry": "2025-07-01 to 2026-06-30 (2026 report announced 2026-08-25)",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://vercel.com/docs/security/compliance",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://security.vercel.com/",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "SOC 3",
@@ -18699,30 +18726,39 @@
         },
         {
           "type": "PCI DSS",
-          "scope": "PCI DSS v4.0 (SAQ-D AOC for Service Providers and SAQ-A AOC for Merchants, plus Responsibility Matrix; assessor Schellman and Company LLC); customers must isolate payment capture via a compliant payment provider iframe",
-          "periodOrExpiry": "2025 SAQ-D AOC published 2026-01-14 (exact expiry gated in Trust Center PDF)",
+          "scope": "PCI DSS v4.0 (SAQ-D AOC for Service Providers and SAQ-A AOC for Merchants, plus Responsibility Matrix; assessor Schellman and Company LLC); Vercel does not process customer application credit card data and customers must isolate payment capture via a payment gateway provider iframe",
+          "periodOrExpiry": "2025 SAQ-D AOC announced 2026-01-14 (exact expiry gated in Trust Center PDF)",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://vercel.com/kb/guide/is-vercel-soc-2-compliant",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://security.vercel.com/",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "HIPAA BAA offered",
-          "scope": "Independent third-party HIPAA Security Rule and HITECH Breach Notification attestation (Schellman and Company, LLC; Trust Center or Pro/Enterprise dashboard) and Business Associate Agreement ($350/month Pro paid add-on or Enterprise on request)",
-          "periodOrExpiry": "Annual attestation renewed 2026-08-25; public BAA text updated 2024-07-18",
+          "scope": "Business Associate Agreements (BAAs) signed with eligible Pro teams (paid HIPAA BAA add-on purchased in team Billing settings) and Enterprise teams (requested via Vercel sales; optional Enterprise Secure Compute isolation); links to Vercel Trust Center for HIPAA attestation details",
+          "periodOrExpiry": null,
+          "access": "on-request",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://vercel.com/docs/security/compliance",
+          "dateRead": "2026-12-07"
+        },
+        {
+          "type": "other",
+          "scope": "Independent third-party attestation for HIPAA Security Rule and HITECH Breach Notification Requirements as a Business Associate (Schellman and Company, LLC); formal HIPAA report downloadable via Trust Center documents section",
+          "periodOrExpiry": "Annual audit renewed 2026-08-25",
           "access": "trust-portal",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://vercel.com/legal/baa",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://security.vercel.com/",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "TISAX",
-          "scope": "TISAX Assessment Level 2 (AL2) by Schellman and Company LLC (Assessment ID AMR06H-1, Scope ID SYN3TM); results restricted to registered ENX portal participants",
+          "scope": "TISAX Assessment Level 2 (AL2) by Schellman and Company LLC (Assessment ID AMR06H-1, Scope ID SYN3TM); assessment results require an ENX portal account",
           "periodOrExpiry": "Completed and announced 2025-10-29 (validity gated in ENX portal)",
           "access": "gated",
           "basis": "stated_by_vendor",
-          "sourceUrl": "https://vercel.com/docs/security/compliance",
-          "dateRead": "2026-12-06"
+          "sourceUrl": "https://security.vercel.com/",
+          "dateRead": "2026-12-07"
         },
         {
           "type": "other",
@@ -18732,9 +18768,36 @@
           "basis": "stated_by_vendor",
           "sourceUrl": "https://vercel.com/legal/privacy-notice",
           "dateRead": "2026-12-06"
+        },
+        {
+          "type": "other",
+          "scope": "EU Digital Operational Resilience Act (DORA, Regulation (EU) 2022/2554) supplemental contractual Addendum for Vercel Inc. customers subject to DORA (published publicly; supplemental to Terms of Service or other agreement)",
+          "periodOrExpiry": "Last updated 2025-01-17 (effective later of 2025-01-17 or customer Agreement effective date)",
+          "access": "public",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://vercel.com/legal/dora-addendum",
+          "dateRead": "2026-12-07"
+        },
+        {
+          "type": "other",
+          "scope": "Annual third-party Application Security Assessment (penetration test) report and vulnerability remediation status for the Vercel application (assessor Latacora); formal reports downloadable via Trust Center",
+          "periodOrExpiry": "Conducted at least annually; updated pen tests announced 2026-08-25 (exact test dates gated in Trust Center PDF)",
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://security.vercel.com/",
+          "dateRead": "2026-12-07"
+        },
+        {
+          "type": "other",
+          "scope": "Annual Business Continuity Plan (BCP) and Disaster Recovery Plan (DRP) testing documentation; reports downloadable via Trust Center",
+          "periodOrExpiry": "Tested annually; Trust Center lists last BCP test 2025-05-30 and last DRP test 2025-07-24",
+          "access": "trust-portal",
+          "basis": "stated_by_vendor",
+          "sourceUrl": "https://security.vercel.com/",
+          "dateRead": "2026-12-07"
         }
       ],
-      "lastChecked": "2026-12-06"
+      "lastChecked": "2026-12-07"
     },
     {
       "id": "vetty",
