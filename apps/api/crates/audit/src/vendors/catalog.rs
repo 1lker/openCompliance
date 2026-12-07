@@ -889,6 +889,8 @@ mod tests {
         ("heap", "contentsquare.com"),
         ("heroku", "salesforce.com"),
         ("hotjar", "contentsquare.com"),
+        ("jobvite", "jobvite.com"),
+        ("keeper-security", "keeper.io"),
         ("lever", "employinc.com"),
         ("loom", "atlassian.com"),
         ("lucca", "luccasoftware.com"),
@@ -897,16 +899,18 @@ mod tests {
         ("neon", "databricks.com"),
         ("notion", "notion.so"),
         ("onelogin", "oneidentity.com"),
+        ("oracle-netsuite", "oracle.com"),
         ("outreach", "outreach.io"),
+        ("paypal", "paypal-trustcenter.com"),
         ("postmark", "activecampaign.com"),
         ("segment", "twilio.com"),
         ("slack", "salesforce.com"),
+        ("splunk", "cisco.com"),
         ("statsig", "amplitude.com"),
         ("sterling", "fadv.com"),
         ("supabase", "supabase.io"),
         ("trello", "atlassian.com"),
-        ("vonage", "ericsson.com"),
-        ("vonage", "vonage.com.au"),
+        ("wiz", "google.com"),
         ("workato", "ctfassets.net"),
     ];
 
@@ -1001,6 +1005,7 @@ mod tests {
             for (field, url) in [
                 ("trustPageUrl", &vendor.trust_page_url),
                 ("securityPageUrl", &vendor.security_page_url),
+                ("privacyPolicyUrl", &vendor.privacy_policy_url),
                 ("dpaUrl", &vendor.dpa_url),
                 ("subprocessorsUrl", &vendor.subprocessors_url),
             ] {
