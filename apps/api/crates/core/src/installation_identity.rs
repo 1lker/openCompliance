@@ -783,7 +783,7 @@ pub async fn confirm_identity(
     )
     .await
     .map_err(|error| match error {
-        ConfirmError::DrillModePermanent => AppError::structured(
+        ConfirmError::DrillModePermanent => AppError::with_payload(
             StatusCode::CONFLICT,
             ErrorCode::DrillModePermanent,
             ConfirmIdentityConflict {
