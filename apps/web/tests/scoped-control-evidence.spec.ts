@@ -470,8 +470,26 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
       },
     }),
   );
+  await page.route(`**/api/controls/${controlCurrent.id}/evidence-items*`, (route) =>
+    route.fulfill({ json: { access: actor, items: [], nextAfter: null } }),
+  );
+  await page.route(`**/api/controls/${controlCurrent.id}/evidence-items/library-changes*`, (route) =>
+    route.fulfill({ json: { access: actor, version: 1, changes: [] } }),
+  );
+  await page.route(`**/api/controls/${controlCurrent.id}/evidence-links*`, (route) =>
+    route.fulfill({ json: { access: actor, links: [], nextBefore: null } }),
+  );
+  await page.route(`**/api/controls/${controlCurrent.id}/evidence-requests*`, (route) =>
+    route.fulfill({ json: { access: actor, requests: [], nextBefore: null } }),
+  );
   await page.route(`**/api/controls/${controlCurrent.id}/manual-evidence*`, (route) =>
     route.fulfill({ json: { access: actor, evidence: [], nextBefore: null } }),
+  );
+  await page.route(`**/api/controls/${controlCurrent.id}/document-pins*`, (route) =>
+    route.fulfill({ json: { access: actor, pins: [], nextBefore: null } }),
+  );
+  await page.route(`**/api/controls/${controlCurrent.id}/prowler-evidence*`, (route) =>
+    route.fulfill({ json: { access: actor, configuredAccountId: null, evidence: [], nextBefore: null } }),
   );
   await page.route(`**/api/controls/${controlCurrent.id}/evidence-requests/${sampleRequest.id}`, (route) =>
     route.fulfill({ json: { access: actor, request: sampleRequest } }),
@@ -485,11 +503,10 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
 
   const detailHeading = page.getByRole("heading", { level: 1, name: detailControl.title, exact: true });
   await expect(detailHeading).toBeFocused();
-  await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Revision 2\b/)).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "The control revision changed." })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "View manual evidence", exact: true }).press("Enter");
-  await expect(page.getByText("No manual evidence has been recorded.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Manual evidence", exact: true }).getByText("No manual evidence has been recorded.", { exact: true })).toBeVisible();
 
   await page.goBack();
   await expect(panel(page)).toBeVisible();

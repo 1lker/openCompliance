@@ -58,7 +58,7 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess, checks: Check[
 
 async function formFor(page: Page) {
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -207,7 +207,7 @@ test("a Type 1 pins a window that starts before its as-of day and its detail rea
   await page.route(windowPath, (route) => route.fulfill({ json: { access: operator, window: early, candidates: [] } }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(asOf.title);
   await chooseAuditType(page, "SOC 2 Type 1");
@@ -291,7 +291,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   await expect(invalidEvidence).toBeVisible();
   await expect(page.getByRole("heading", { name: second.title })).toHaveCount(0);
   replyWithSelectedCheck = true;
-  await selected.getByRole("button", { name: "Retry" }).click();
+  await selected.locator("..").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("heading", { name: check.title })).toBeVisible();
   expect(exactReceipts.length).toBeGreaterThan(0);
   expect(exactReceipts.every((actual) => actual === digest)).toBe(true);

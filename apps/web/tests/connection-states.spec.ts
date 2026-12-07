@@ -51,6 +51,15 @@ async function words(page: Page, label: string) {
   return (await fact(page, label).innerText()).replace(/\s+/g, " ").trim();
 }
 
+/** The connection health shown beside the title in the page header (DESIGN.md pattern 18). */
+function headerStatus(page: Page) {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).locator(".oc-status-text");
+}
+
+async function headerStatusWords(page: Page) {
+  return (await headerStatus(page).innerText()).replace(/\s+/g, " ").trim();
+}
+
 /** Opens the GitHub page with the connection configured and the inventory serving `item()` on every read. */
 async function openGitHub(page: Page, item: () => Connector) {
   await routeRepositories(page, () => reportOf([]));
@@ -97,10 +106,10 @@ async function openGrantedGoogle(page: Page, status: Parameters<typeof googleSta
   return server;
 }
 
-/** Chooses Disconnect in Google access and confirms it. */
+/** Chooses Disconnect in the Google Workspace header menu and confirms it. */
 async function disconnectGoogle(page: Page) {
-  await page.getByRole("region", { name: "Google access", exact: true })
-    .getByRole("button", { name: "Disconnect", exact: true }).click();
+  await page.getByRole("button", { name: "More Google Workspace actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })
     .getByRole("button", { name: "Disconnect", exact: true }).click();
 }
@@ -183,7 +192,7 @@ test("GitHub, Google Workspace and Connectors name each connection state with th
     const onGitHub = await words(page, "Connection");
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await openGoogle(page, () => google);
-    expect(await words(page, "Connection"), name).toBe(onGitHub);
+    expect(await headerStatusWords(page), name).toBe(onGitHub);
 
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.route("**/api/session", (route) => route.fulfill({ json: githubAccess }));
@@ -252,9 +261,9 @@ test("disconnecting Google Workspace stops collection on the screen at once, bef
     return route.fulfill({ json: { revokedAtGoogle: true, status } });
   });
   const reads = await openGoogle(page, () => item, () => status);
-  const start = page.getByRole("button", { name: "Start collection", exact: true });
-  await expect(start).toBeEnabled();
-  await expect(fact(page, "Connection")).toHaveCount(1);
+  const run = page.getByRole("button", { name: "Run now", exact: true });
+  await expect(run).toBeEnabled();
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "on");
   const before = reads();
   // A refresh reads the latest run first; none may run before the screen has changed.
   let refreshes = 0;
@@ -263,12 +272,9 @@ test("disconnecting Google Workspace stops collection on the screen at once, bef
     return route.fulfill({ json: googleLatestReply(null, "configured") });
   });
 
-  await page.getByRole("region", { name: "Google access", exact: true })
-    .getByRole("button", { name: "Disconnect", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })
-    .getByRole("button", { name: "Disconnect", exact: true }).click();
-  await expect(start).toBeDisabled();
-  await expect(fact(page, "Connection")).toHaveCount(0);
+  await disconnectGoogle(page);
+  await expect(page.getByRole("button", { name: "Connect Google Workspace", exact: true })).toBeDisabled();
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "plain");
   await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
   expect(refreshes).toBe(0);
   expect(reads()).toBe(before + 1);
@@ -300,17 +306,18 @@ test("a disconnect the server completed is not undone when the read after it run
   await expect.poll(() => hung).toBe(1);
   await page.evaluate(() => (window as unknown as { expireRequestLimits: () => void }).expireRequestLimits());
   await expect(page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Google access", exact: true })
-    .getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "More Google Workspace actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Disconnect", exact: true })).toHaveCount(0);
 });
 
 test("a refresh that cannot read the inventory keeps Google Workspace disconnected after a disconnect", async ({ page }) => {
   const server = await openGrantedGoogle(page);
-  const start = page.getByRole("button", { name: "Start collection", exact: true });
-  await expect(start).toBeEnabled();
+  const run = page.getByRole("button", { name: "Run now", exact: true });
+  await expect(run).toBeEnabled();
   await disconnectGoogle(page);
-  await expect(start).toBeDisabled();
-  await expect(fact(page, "Connection")).toHaveCount(0);
+  const connect = page.getByRole("button", { name: "Connect Google Workspace", exact: true });
+  await expect(connect).toBeDisabled();
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "plain");
 
   // Everything else the refresh reads has changed, so the screen shows that the refresh landed.
   let failed = 0;
@@ -319,30 +326,29 @@ test("a refresh that cannot read the inventory keeps Google Workspace disconnect
     return route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
   server.status = googleStatusReply({ grant: null, unattended: "not_set_up" });
-  const schedule = page.getByRole("heading", { name: "Schedule", level: 3 });
-  await expect(schedule).toBeVisible();
+  await expect(fact(page, "Schedule")).toHaveText("Off");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(schedule).toHaveCount(0);
+  await expect(fact(page, "Schedule")).toHaveText("Not set up");
   expect(failed).toBeGreaterThan(0);
-  await expect(start).toBeDisabled();
-  await expect(fact(page, "Connection")).toHaveCount(0);
+  await expect(connect).toBeDisabled();
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "plain");
   await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
 });
 
 test("a refresh that began before a disconnect does not bring the connection back when it ends after it", async ({ page }) => {
   const server = await openGrantedGoogle(page);
-  const start = page.getByRole("button", { name: "Start collection", exact: true });
-  await expect(start).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeEnabled();
   const finishRefresh = await holdRefresh(page, server);
 
   await disconnectGoogle(page);
   await expect(page.getByRole("alertdialog", { name: "Disconnect Google Workspace?" })).toHaveCount(0);
-  await expect(start).toBeDisabled();
-  await expect(fact(page, "Connection")).toHaveCount(0);
+  const connect = page.getByRole("button", { name: "Connect Google Workspace", exact: true });
+  await expect(connect).toBeDisabled();
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "plain");
 
   await finishRefresh();
-  await expect(start).toBeDisabled();
-  await expect(fact(page, "Connection")).toHaveCount(0);
+  await expect(connect).toBeDisabled();
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "plain");
   await expect(page.getByRole("link", { name: "Open Connectors" })).toBeVisible();
 });
 
@@ -352,17 +358,16 @@ test("a refresh that began before a schedule change does not bring the old sched
     server.status = { ...server.status, schedule: { enabled: false, intervalHours: 24, nextRunAt: null } };
     return route.fulfill({ json: server.status });
   });
-  const access = page.getByRole("region", { name: "Google access", exact: true });
-  const disable = access.getByRole("button", { name: "Disable schedule", exact: true });
-  await expect(disable).toBeVisible();
+  await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
   const finishRefresh = await holdRefresh(page, server);
 
-  await disable.click();
-  await expect(access.getByText("Disabled", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More Google Workspace actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Disable schedule", exact: true }).click();
+  await expect(fact(page, "Schedule")).toHaveText("Off");
 
   await finishRefresh();
-  await expect(access.getByText("Disabled", { exact: true })).toBeVisible();
-  await expect(disable).toHaveCount(0);
+  await expect(fact(page, "Schedule")).toHaveText("Off");
+  await expect(page.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
 });
 
 test("Google Workspace that the server has no settings for reads as not connected, whatever it recorded before", async ({ page }) => {
@@ -374,8 +379,8 @@ test("Google Workspace that the server has no settings for reads as not connecte
     route.fulfill({ status: 404, json: { error: "google_workspace_not_configured" } }));
   await routeInventory(page, googleAccess, () => []);
   await page.goto("/google-workspace");
-  await expect(fact(page, "Connection").locator('[data-status-form="plain"]')).toHaveCount(1);
-  await expect(fact(page, "Connection").locator('[data-status-form="on"]')).toHaveCount(0);
+  await expect(headerStatus(page)).toHaveAttribute("data-status-form", "plain");
+  await expect(headerStatus(page)).not.toHaveAttribute("data-status-form", "on");
 });
 
 test("each connection page leaves for Connectors from its page menu", async ({ page }) => {

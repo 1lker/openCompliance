@@ -33,6 +33,7 @@ export function useSettingsTests(
   scope: RepositoryScope,
   signal: AbortSignal,
   onAccessFailure: (failure: unknown) => boolean,
+  onHealthChanged?: () => void,
 ): SettingsTests {
   const { workspaceId, memberId } = scope;
   const access: WorkspaceAccess = { workspaceId, memberId, role: "operator" };
@@ -41,11 +42,13 @@ export function useSettingsTests(
   const keyRef = useRef(queryKey);
   keyRef.current = queryKey;
   const accessFailure = useRef(onAccessFailure);
+  const healthChanged = useRef(onHealthChanged);
   const pending = useRef(false);
   const toast = useActionToast();
 
   useLayoutEffect(() => {
     accessFailure.current = onAccessFailure;
+    healthChanged.current = onHealthChanged;
   });
 
   const query = useQuery({
@@ -75,10 +78,12 @@ export function useSettingsTests(
       await runMutation.mutateAsync();
       if (signal.aborted) return;
       toast.done("Tests ran.");
+      healthChanged.current?.();
     } catch (failure) {
       if (signal.aborted || accessFailure.current(failure)) return;
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       toast.failed((code && runRefusals.get(code)) || "Could not run the tests. Try again.");
+      healthChanged.current?.();
     } finally {
       pending.current = false;
     }

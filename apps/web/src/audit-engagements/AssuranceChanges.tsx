@@ -1,8 +1,10 @@
-import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { personName } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { assuranceLabel, type AssuranceChange, type AssuranceValues } from "./assurance";
 
 const NONE = "none";
@@ -32,26 +34,32 @@ function changedLines({ previous, current }: AssuranceChange): string[] {
  */
 export default function AssuranceChanges({ items }: { items: readonly AssuranceChange[] }) {
   return (
-    <VStack as="section" aria-labelledby="assurance-changes-heading" gap={2}>
-      <Heading id="assurance-changes-heading" level={3}>Changes during fieldwork ({items.length})</Heading>
-      <Text as="p" color="secondary">
-        Each change to the audit type, framework, program scope or auditor firm after the audit team was given the engagement.
-      </Text>
-      <VStack as="ul" gap={3} aria-label="Changes during fieldwork">
+    <Region
+      title={`Changes during fieldwork (${items.length})`}
+      headingId="assurance-changes-heading"
+      level={2}
+      description="Each change to the audit type, framework, program scope or auditor firm after the audit team was given the engagement."
+    >
+      <List hasDividers edge="flush" aria-label="Changes during fieldwork">
         {items.map((change) => {
           const lines = changedLines(change);
           return (
-            <VStack as="li" key={change.id} gap={0}>
-              <Text weight="semibold">{personName(change.changedBy)}</Text>
-              <Text color="secondary" hasTabularNumbers><DateText value={change.changedAt} withTime /></Text>
-              {lines.length > 0
-                ? lines.map((line) => <Text key={line}>{line}</Text>)
-                : <Text>Restated without a change</Text>}
-              <Text>Reason: {change.reason}</Text>
-            </VStack>
+            <ListItem
+              key={change.id}
+              label={<Text type="body" weight="semibold">{lines.length > 0 ? lines.join(" · ") : "Restated without a change"}</Text>}
+              description={(
+                <VStack as="span" gap={1}>
+                  <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
+                    <Fact>{personName(change.changedBy)}</Fact>
+                    <Fact><DateText value={change.changedAt} withTime /></Fact>
+                  </Text>
+                  <Text type="body">Reason: {change.reason}</Text>
+                </VStack>
+              )}
+            />
           );
         })}
-      </VStack>
-    </VStack>
+      </List>
+    </Region>
   );
 }

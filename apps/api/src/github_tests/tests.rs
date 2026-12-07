@@ -930,7 +930,10 @@ impl Synthetic {
     }
 }
 
-async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> Json<Value> {
+async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> Response {
+    if let Some(status) = source.answer(format!("/app/installations/{id}")) {
+        return status.into_response();
+    }
     let (account, accepted) =
         source.with(|github| (github.account.clone(), github.accepted.clone()));
     Json(json!({
@@ -938,6 +941,7 @@ async fn installation(State(source): State<Synthetic>, Path(id): Path<u64>) -> J
         "account": account,
         "permissions": accepted,
     }))
+    .into_response()
 }
 
 async fn token(State(source): State<Synthetic>, Json(request): Json<Value>) -> Response {
@@ -2680,24 +2684,43 @@ async fn selected_repository_targets_use_the_immutable_id() {
 /// The installation the deployment's connection moves to: on the personal account below.
 const PERSONAL_INSTALLATION: u64 = 3;
 
-/// Selects the synthetic repository in `installation` too, under the workspace's scope entry.
-async fn select_repository_in(pool: &sqlx::PgPool, workspace: &str, installation: u64) {
+/// Selects `repository` in `installation`, under the workspace's scope entry.
+async fn select_named_repository_in(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    installation: u64,
+    repository: u64,
+    full_name: &str,
+) {
     sqlx::query(
         "INSERT INTO github_repositories
              (workspace_id, installation_id, repository_id, full_name, accessible, archived,
               observed_at, decision, scope_entry_id, decided_by_member_id, decided_at, decided_name)
-         SELECT $1, $2::numeric, $3::numeric, 'northwind/payments-api', true, false,
+         SELECT $1, $2::numeric, $3::numeric, $4, true, false,
                 statement_timestamp(), 'selected', scope.id, 'operator', statement_timestamp(),
-                'northwind/payments-api'
+                $4
          FROM program_scope_entries scope WHERE scope.workspace_id = $1
          ORDER BY scope.id LIMIT 1",
     )
     .bind(workspace)
     .bind(i64::try_from(installation).unwrap())
-    .bind(i64::try_from(REPOSITORY).unwrap())
+    .bind(i64::try_from(repository).unwrap())
+    .bind(full_name)
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// Selects the synthetic repository in `installation` too, under the workspace's scope entry.
+async fn select_repository_in(pool: &sqlx::PgPool, workspace: &str, installation: u64) {
+    select_named_repository_in(
+        pool,
+        workspace,
+        installation,
+        REPOSITORY,
+        "northwind/payments-api",
+    )
+    .await;
 }
 
 /// The router of the same deployment once its connection uses `installation` instead.
@@ -3055,6 +3078,220 @@ async fn an_organization_result_counts_only_through_the_installation_that_read_i
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn report_last_run_at_uses_selected_repositories_and_separates_organization_targets() {
+    const OTHER_REPOSITORY: u64 = 202;
+    const SHARED_TARGET_ID: u64 = 9001;
+
+    let source = Synthetic::new(&ALL);
+    let test = harness(&source).await;
+
+    // A complete run on the initial installation records results for REPOSITORY (101) and org 9001.
+    let (status, first_report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{first_report}");
+    assert!(
+        first_report["lastRunAt"].as_str().is_some(),
+        "{first_report}"
+    );
+
+    // Move to another installation that selects a different repository with no results yet:
+    // the earlier installation's unselected repository must not supply lastRunAt.
+    select_named_repository_in(
+        &test.pool,
+        &test.workspace,
+        OTHER_ORGANIZATION,
+        OTHER_REPOSITORY,
+        "southwind/ledger",
+    )
+    .await;
+    let (other, other_server) = moved_to(&test, &source, OTHER_ORGANIZATION).await;
+    let (status, report) = call(
+        &other,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["repositories"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        report["repositories"][0]["targetId"],
+        OTHER_REPOSITORY.to_string(),
+        "{report}"
+    );
+    assert_eq!(report["repositories"][0]["tests"], json!([]), "{report}");
+    assert_eq!(report["organization"], Value::Null, "{report}");
+    assert_eq!(report["lastRunAt"], Value::Null, "{report}");
+
+    // Once the selected repository has an older recorded result, lastRunAt comes from that
+    // selected repository rather than the newer unselected repository from the earlier installation.
+    let earlier = chrono::DateTime::parse_from_rfc3339("2026-01-15T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let repo_evaluation = REPOSITORY_RULES
+        .into_iter()
+        .zip(evaluate::repository(&facts(
+            Ok(Some(classic(1, true, true, &["ci"]))),
+            Ok(Vec::new()),
+        )))
+        .find(|(rule, _)| rule.id == rules::CODE_OWNER_REVIEW.id)
+        .unwrap()
+        .1;
+    let older_repo_result = run::result(
+        &test.workspace,
+        rules::CODE_OWNER_REVIEW,
+        Target {
+            id: OTHER_REPOSITORY.to_string(),
+            name: "southwind/ledger".to_owned(),
+        },
+        repo_evaluation.clone(),
+        earlier,
+        earlier,
+    );
+    let mut tx = test.pool.begin().await.unwrap();
+    run::record(
+        &mut tx,
+        &test.workspace,
+        NonZeroU64::new(OTHER_ORGANIZATION).unwrap(),
+        &[older_repo_result],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, report) = call(
+        &other,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let reported_last_run = chrono::DateTime::parse_from_rfc3339(
+        report["lastRunAt"]
+            .as_str()
+            .expect("selected repository result should populate lastRunAt"),
+    )
+    .unwrap()
+    .with_timezone(&chrono::Utc);
+    assert_eq!(reported_last_run, earlier, "{report}");
+
+    // Repository and organization results with the exact same numeric target_id stay separate:
+    // the repository's target_name must not overwrite the organization's name, and rules never mix.
+    select_named_repository_in(
+        &test.pool,
+        &test.workspace,
+        REINSTALLED,
+        SHARED_TARGET_ID,
+        "northwind/same-id-repo",
+    )
+    .await;
+    let org_evaluation = evaluate::organization_two_factor(&OrganizationFacts {
+        administration: true,
+        rest: Ok(Some(true)),
+        graphql: None,
+    });
+    let repo_time = chrono::DateTime::parse_from_rfc3339("2026-01-16T10:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let org_time = chrono::DateTime::parse_from_rfc3339("2026-01-16T11:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let colliding_repo = run::result(
+        &test.workspace,
+        rules::CODE_OWNER_REVIEW,
+        Target {
+            id: SHARED_TARGET_ID.to_string(),
+            name: "northwind/same-id-repo".to_owned(),
+        },
+        repo_evaluation,
+        repo_time,
+        repo_time,
+    );
+    let colliding_org = run::result(
+        &test.workspace,
+        rules::ORGANIZATION_TWO_FACTOR,
+        Target {
+            id: SHARED_TARGET_ID.to_string(),
+            name: "northwind".to_owned(),
+        },
+        org_evaluation,
+        org_time,
+        org_time,
+    );
+    let mut tx = test.pool.begin().await.unwrap();
+    run::record(
+        &mut tx,
+        &test.workspace,
+        NonZeroU64::new(REINSTALLED).unwrap(),
+        &[colliding_repo, colliding_org],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (reinstalled, reinstalled_server) = moved_to(&test, &source, REINSTALLED).await;
+    let (status, report) = call(
+        &reinstalled,
+        &test.operator,
+        Method::GET,
+        "/api/connectors/github/tests",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["repositories"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        report["repositories"][0]["targetId"],
+        SHARED_TARGET_ID.to_string(),
+        "{report}"
+    );
+    assert_eq!(
+        report["repositories"][0]["name"], "northwind/same-id-repo",
+        "{report}"
+    );
+    assert_eq!(
+        report["repositories"][0]["tests"].as_array().unwrap().len(),
+        1,
+        "{report}"
+    );
+    assert_eq!(
+        report["repositories"][0]["tests"][0]["ruleId"],
+        rules::CODE_OWNER_REVIEW.id,
+        "{report}"
+    );
+    assert_eq!(
+        report["organization"]["targetId"],
+        SHARED_TARGET_ID.to_string(),
+        "{report}"
+    );
+    assert_eq!(report["organization"]["name"], "northwind", "{report}");
+    assert_eq!(
+        report["organization"]["tests"].as_array().unwrap().len(),
+        1,
+        "{report}"
+    );
+    assert_eq!(
+        report["organization"]["tests"][0]["ruleId"],
+        rules::ORGANIZATION_TWO_FACTOR.id,
+        "{report}"
+    );
+    let colliding_last_run =
+        chrono::DateTime::parse_from_rfc3339(report["lastRunAt"].as_str().unwrap())
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+    assert_eq!(colliding_last_run, org_time, "{report}");
+
+    reinstalled_server.abort();
+    other_server.abort();
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn a_large_failing_listing_keeps_a_bounded_sample_that_exports_and_replays() {
     const WITHOUT_TWO_FACTOR: u64 = 400;
     let source = Synthetic::new(&ALL);
@@ -3176,6 +3413,218 @@ async fn a_run_disconnected_while_github_was_read_records_nothing() {
             .await
             .unwrap();
     assert_eq!(recorded, 0);
+    test.server.abort();
+}
+
+async fn github_inventory_health(router: &Router, cookie: &str) -> (String, Value) {
+    let (status, inventory) = call(
+        router,
+        cookie,
+        Method::GET,
+        "/api/connectors/inventory",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    let github = inventory["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "github")
+        .unwrap_or_else(|| panic!("github missing from inventory: {inventory}"));
+    (
+        github["health"].as_str().unwrap().to_owned(),
+        github["healthReason"].clone(),
+    )
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn run_now_records_connection_health_on_success_failure_and_recovery() {
+    let source = Synthetic::new(&EVERY);
+    let test = harness(&source).await;
+
+    // Before any action runs, the connection is unchecked.
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("unchecked".to_owned(), Value::Null)
+    );
+
+    // Full success records healthy with no failure reason.
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    // Partial missing permission records degraded with missing_permission.
+    source.with(|github| {
+        github.accepted.remove(rules::VULNERABILITY_ALERTS);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("degraded".to_owned(), json!("missing_permission"))
+    );
+
+    // Removed installation (404) records failing with missing_permission.
+    let installation_path = format!("/app/installations/{INSTALLATION_ID}");
+    source.with(|github| {
+        github
+            .refused
+            .insert(installation_path.clone(), StatusCode::NOT_FOUND);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("failing".to_owned(), json!("missing_permission"))
+    );
+
+    // Refused credentials (401) records failing with null reason (distinct from missing_permission).
+    source.with(|github| {
+        github
+            .refused
+            .insert(installation_path.clone(), StatusCode::UNAUTHORIZED);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("failing".to_owned(), Value::Null)
+    );
+
+    // Rate limited (429) records degraded with rate_limit.
+    source.with(|github| {
+        github
+            .refused
+            .insert(installation_path.clone(), StatusCode::TOO_MANY_REQUESTS);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("degraded".to_owned(), json!("rate_limit"))
+    );
+
+    // Restoring access and running tests again recovers health to healthy.
+    source.with(|github| {
+        github.refused.remove(&installation_path);
+        github
+            .accepted
+            .insert(rules::VULNERABILITY_ALERTS.to_owned(), "read".to_owned());
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
+async fn run_now_keeps_connection_healthy_on_per_repository_plan_or_feature_gaps() {
+    let source = Synthetic::new(&EVERY);
+    let test = harness(&source).await;
+
+    // A clean run records healthy with no failure reason.
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    let repository_test = |report: &Value, rule_id: &str| -> Value {
+        report["repositories"][0]["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["ruleId"] == rule_id)
+            .cloned()
+            .unwrap_or_else(|| panic!("rule {rule_id} missing from report: {report}"))
+    };
+
+    // Scenario A: per-repository plan/feature refusals (code scanning 403 when GHAS is not
+    // enabled, secret scanning 404 when the repository is public or secret scanning is disabled)
+    // still produce insufficient_evidence with source_unavailable on those rules without
+    // degrading the verified GitHub connection health.
+    let code_alerts =
+        "/repos/northwind/payments-api/code-scanning/alerts?state=open&ref=refs/heads/main";
+    let secret_alerts =
+        "/repos/northwind/payments-api/secret-scanning/alerts?state=open&hide_secret=true";
+    source.with(|github| {
+        github
+            .refused
+            .insert(code_alerts.to_owned(), StatusCode::FORBIDDEN);
+        github
+            .refused
+            .insert(secret_alerts.to_owned(), StatusCode::NOT_FOUND);
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    for rule_id in [
+        rules::CODE_SCANNING_CRITICAL_HIGH.id,
+        rules::SECRET_ALERTS_RESOLVED.id,
+    ] {
+        let entry = repository_test(&report, rule_id);
+        assert_eq!(entry["outcome"], "insufficient_evidence", "{report}");
+        assert_eq!(
+            entry["coverageReasons"],
+            json!(["source_unavailable"]),
+            "{report}"
+        );
+    }
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
+    // Scenario B: omitted security_and_analysis on the repository response (for example a GitHub
+    // Free private repository) with no code security configuration leaves secret scanning as
+    // insufficient_evidence with source_unavailable while keeping connection health healthy.
+    source.with(|github| {
+        github.refused.clear();
+        github.security_and_analysis = Value::Null;
+        github.configuration = None;
+    });
+    let (status, report) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let secret = repository_test(&report, rules::SECRET_SCANNING.id);
+    assert_eq!(secret["outcome"], "insufficient_evidence", "{report}");
+    assert_eq!(
+        secret["coverageReasons"],
+        json!(["source_unavailable"]),
+        "{report}"
+    );
+    assert_eq!(
+        github_inventory_health(&test.router, &test.operator).await,
+        ("healthy".to_owned(), Value::Null)
+    );
+
     test.server.abort();
 }
 

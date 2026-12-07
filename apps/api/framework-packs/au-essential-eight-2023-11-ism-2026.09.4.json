@@ -4,8 +4,8 @@
   "name": "Essential Eight (ASD)",
   "edition": "2023-11-ism-2026.09.4",
   "sourceEdition": "November 2023 Maturity Model / September 2026 ISM OSCAL Baselines (v2026.09.4)",
-  "sourceNote": "Identifiers are the Information Security Manual (ISM) control identifiers that the Australian Signals Directorate’s Essential Eight baselines list for maturity levels 1, 2 and 3 (126 controls), grouped under the eight mitigation strategies plus one section for cross-cutting asset discovery, event log monitoring and incident response. maturityLevels records the levels at which the baselines list each control. A control that a stricter one replaces at level 3 lists only the lower levels. Titles are short paraphrases written for this project, not the official text. Consult cyber.gov.au for the Essential Eight Maturity Model and the ISM wording.",
-  "licenceNote": "Adapted from the Essential Eight baseline profiles of the Information Security Manual (OSCAL, version 2026.09.4) by the Australian Signals Directorate (ASD). © Commonwealth of Australia, licensed under Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/, excluding the Commonwealth Coat of Arms and the ASD logo. Source: https://www.cyber.gov.au/ism/oscal. Changes: control titles are paraphrased and shortened, and controls are grouped under the eight strategies. ASD accepts no responsibility for reliance on its material; this pack is not endorsed by ASD and is not legal advice.",
+  "sourceNote": "Identifiers and control titles are taken from the Australian Signals Directorate’s Information Security Manual (ISM) Essential Eight OSCAL baseline profiles for maturity levels 1, 2 and 3 (126 controls, version 2026.09.4, https://www.cyber.gov.au/ism/oscal and https://github.com/AustralianCyberSecurityCentre/ism-oscal/tree/v2026.09.4), grouped under the eight mitigation strategies of the Essential Eight Maturity Model (November 2023, https://www.cyber.gov.au/resources-business-and-government/essential-cyber-security/essential-eight/essential-eight-maturity-model) plus one section for cross-cutting asset discovery, event log monitoring and incident response. maturityLevels records the levels at which the baselines list each control. A control that a stricter one replaces at level 3 lists only the lower levels. Consult cyber.gov.au for the Essential Eight Maturity Model and the full ISM wording.",
+  "licenceNote": "Adapted from the Essential Eight baseline profiles of the Information Security Manual (OSCAL, version 2026.09.4) by the Australian Signals Directorate (ASD). © Commonwealth of Australia, licensed under Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/, excluding the Commonwealth Coat of Arms and the ASD logo. Source: https://www.cyber.gov.au/ism/oscal. Changes: controls from the ML1–ML3 baselines are combined with maturityLevels metadata, grouped under the eight Essential Eight mitigation strategies plus a cross-cutting section, and the 32 ISM control statements exceeding 160 characters are shortened to fit the title field. ASD accepts no responsibility for reliance on its material; this pack is not endorsed by ASD and is not legal advice.",
   "requirements": [
     {
       "identifier": "E8-AC",
@@ -13,7 +13,7 @@
     },
     {
       "identifier": "ISM-0843",
-      "title": "Application control on workstations",
+      "title": "Application control is implemented on workstations",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML1",
@@ -23,7 +23,7 @@
     },
     {
       "identifier": "ISM-1490",
-      "title": "Application control on internet-facing servers",
+      "title": "Application control is implemented on internet-facing servers",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML2",
@@ -32,7 +32,7 @@
     },
     {
       "identifier": "ISM-1544",
-      "title": "Microsoft recommended application blocklist implemented",
+      "title": "Microsoft’s recommended application blocklist is implemented",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML2",
@@ -41,7 +41,7 @@
     },
     {
       "identifier": "ISM-1582",
-      "title": "Annual validation of application control rulesets",
+      "title": "Application control rulesets are validated at least annually",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML2",
@@ -50,7 +50,7 @@
     },
     {
       "identifier": "ISM-1656",
-      "title": "Application control on non-internet-facing servers",
+      "title": "Application control is implemented on non-internet-facing servers",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML3"
@@ -58,7 +58,7 @@
     },
     {
       "identifier": "ISM-1657",
-      "title": "Restrict execution of executables, libraries, scripts, installers, compiled HTML, HTML applications, and control panel applets to approved set",
+      "title": "Application control restricts executables, libraries, scripts, installers, compiled HTML, HTML applications and control panel applets to an approved set",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML1",
@@ -68,7 +68,7 @@
     },
     {
       "identifier": "ISM-1658",
-      "title": "Restrict driver execution to approved set",
+      "title": "Application control restricts the execution of drivers to an organisation-approved set",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML3"
@@ -76,7 +76,7 @@
     },
     {
       "identifier": "ISM-1659",
-      "title": "Microsoft vulnerable driver blocklist implemented",
+      "title": "Microsoft’s vulnerable driver blocklist is implemented",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML3"
@@ -84,7 +84,7 @@
     },
     {
       "identifier": "ISM-1660",
-      "title": "Centralised logging of allowed and blocked application control events",
+      "title": "Allowed and blocked application control events are centrally logged",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML2",
@@ -93,7 +93,7 @@
     },
     {
       "identifier": "ISM-1870",
-      "title": "Application control applied to user profiles and temporary folders",
+      "title": "Application control is applied to user profiles and temporary folders used by operating systems, web browsers and email clients",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML1",
@@ -103,7 +103,7 @@
     },
     {
       "identifier": "ISM-1871",
-      "title": "Application control applied outside user profiles and temporary folders",
+      "title": "Application control is applied to all locations other than user profiles and temporary folders used by operating systems, web browsers and email clients",
       "parent": "E8-AC",
       "maturityLevels": [
         "ML2",
@@ -116,7 +116,7 @@
     },
     {
       "identifier": "ISM-0304",
-      "title": "Remove unsupported non-core applications",
+      "title": "Applications other than office suites, web browsers, email clients, PDF applications, Flash Player and security products unsupported by vendors are removed",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML3"
@@ -124,7 +124,7 @@
     },
     {
       "identifier": "ISM-1690",
-      "title": "Patch non-critical vulnerabilities in online services within two weeks",
+      "title": "Patches, updates or other vendor mitigations for online services are applied within two weeks of release when non-critical and no working exploits exist",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -134,7 +134,7 @@
     },
     {
       "identifier": "ISM-1691",
-      "title": "Patch office, browser, email, PDF and security software within two weeks",
+      "title": "Patches, updates or vendor mitigations for office suites, web browsers and extensions, email clients, PDF applications and security products within two weeks",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -143,7 +143,7 @@
     },
     {
       "identifier": "ISM-1692",
-      "title": "Patch exploited or critical flaws in office, browser, email, PDF and security software within 48 hours",
+      "title": "Patches, updates or vendor mitigations for office suites, browsers, email, PDF and security products within 48 hours when critical or working exploits exist",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML3"
@@ -151,7 +151,7 @@
     },
     {
       "identifier": "ISM-1693",
-      "title": "Patch vulnerabilities in other applications within one month",
+      "title": "Patches, updates or vendor mitigations for applications other than office suites, browsers, email, PDF and security products are applied within one month",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML2",
@@ -160,7 +160,7 @@
     },
     {
       "identifier": "ISM-1698",
-      "title": "Daily vulnerability scanning of online services",
+      "title": "A vulnerability scanner is used at least daily to identify missing patches or updates for vulnerabilities in online services",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -170,7 +170,7 @@
     },
     {
       "identifier": "ISM-1699",
-      "title": "Weekly vulnerability scanning of browsers, office suites, email, PDF, and security products",
+      "title": "A vulnerability scanner is used at least weekly to identify missing patches or updates in office suites, web browsers, email, PDF and security products",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -180,7 +180,7 @@
     },
     {
       "identifier": "ISM-1700",
-      "title": "Fortnightly vulnerability scanning of other applications",
+      "title": "A vulnerability scanner is used at least fortnightly for missing patches or updates in apps other than office suites, browsers, email, PDF and security products",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML2",
@@ -189,7 +189,7 @@
     },
     {
       "identifier": "ISM-1704",
-      "title": "Remove unsupported browsers, office suites, email clients, PDF apps, Flash, and security products",
+      "title": "Office productivity suites, web browsers and extensions, email clients, PDF applications, Adobe Flash Player and security products unsupported are removed",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -199,7 +199,7 @@
     },
     {
       "identifier": "ISM-1876",
-      "title": "Patch critical or exploited vulnerabilities in online services within 48 hours",
+      "title": "Patches, updates or other vendor mitigations for online services are applied within 48 hours of release when critical or when working exploits exist",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -209,7 +209,7 @@
     },
     {
       "identifier": "ISM-1901",
-      "title": "Patch other flaws in office, browser, email, PDF and security software within two weeks",
+      "title": "Patches, updates or vendor mitigations for office suites, browsers, email, PDF and security products within two weeks when non-critical and no exploits exist",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML3"
@@ -217,7 +217,7 @@
     },
     {
       "identifier": "ISM-1905",
-      "title": "Remove unsupported online services",
+      "title": "Online services that are no longer supported by vendors are removed",
       "parent": "E8-PA",
       "maturityLevels": [
         "ML1",
@@ -231,7 +231,7 @@
     },
     {
       "identifier": "ISM-1487",
-      "title": "Restrict write access to Microsoft Office Trusted Locations to authorised privileged reviewers",
+      "title": "Only privileged human users responsible for checking Microsoft Office macros are free of malicious code can write to and modify content in Trusted Locations",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML3"
@@ -239,7 +239,7 @@
     },
     {
       "identifier": "ISM-1488",
-      "title": "Block Microsoft Office macros in files from the internet",
+      "title": "Microsoft Office macros in files originating from the internet are blocked",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML1",
@@ -249,7 +249,7 @@
     },
     {
       "identifier": "ISM-1489",
-      "title": "Prevent users from changing Microsoft Office macro security settings",
+      "title": "Microsoft Office macro security settings cannot be changed by human users",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML1",
@@ -259,7 +259,7 @@
     },
     {
       "identifier": "ISM-1671",
-      "title": "Disable Microsoft Office macros for users without business need",
+      "title": "Microsoft Office macros are disabled for human users that do not have a demonstrated business requirement",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML1",
@@ -269,7 +269,7 @@
     },
     {
       "identifier": "ISM-1672",
-      "title": "Enable antivirus scanning for Microsoft Office macros",
+      "title": "Microsoft Office macro antivirus scanning is enabled",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML1",
@@ -279,7 +279,7 @@
     },
     {
       "identifier": "ISM-1673",
-      "title": "Block Microsoft Office macros from making Win32 API calls",
+      "title": "Microsoft Office macros are blocked from making Win32 API calls",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML2",
@@ -288,7 +288,7 @@
     },
     {
       "identifier": "ISM-1674",
-      "title": "Allow only sandboxed, Trusted Location, or trusted-publisher signed Office macros",
+      "title": "Only Microsoft Office macros running within a sandboxed environment, a Trusted Location or digitally signed by a trusted publisher are allowed to execute",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML3"
@@ -296,7 +296,7 @@
     },
     {
       "identifier": "ISM-1675",
-      "title": "Block enabling untrusted-publisher signed macros via Message Bar or Backstage View",
+      "title": "Microsoft Office macros digitally signed by an untrusted publisher cannot be enabled via the Message Bar or Backstage View",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML3"
@@ -304,7 +304,7 @@
     },
     {
       "identifier": "ISM-1676",
-      "title": "Validate Microsoft Office trusted publishers list at least annually",
+      "title": "Microsoft Office’s list of trusted publishers is validated at least annually",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML3"
@@ -312,7 +312,7 @@
     },
     {
       "identifier": "ISM-1890",
-      "title": "Vet Office macros for malicious code before signing or placing in Trusted Locations",
+      "title": "Microsoft Office macros are checked to ensure they are free of malicious code before being digitally signed or placed within Trusted Locations",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML3"
@@ -320,7 +320,7 @@
     },
     {
       "identifier": "ISM-1891",
-      "title": "Block enabling Office macros signed with non-V3 signatures via Message Bar or Backstage View",
+      "title": "Microsoft Office macros digitally signed by signatures other than V3 signatures cannot be enabled via the Message Bar or Backstage View",
       "parent": "E8-OM",
       "maturityLevels": [
         "ML3"
@@ -332,7 +332,7 @@
     },
     {
       "identifier": "ISM-1412",
-      "title": "Harden web browsers using ASD and vendor guidance",
+      "title": "Web browsers are hardened using ASD and vendor hardening guidance, with the most restrictive guidance taking precedence when conflicts occur",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -341,7 +341,7 @@
     },
     {
       "identifier": "ISM-1485",
-      "title": "Block web advertisements in web browsers",
+      "title": "Web browsers do not process web advertisements from the internet",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML1",
@@ -351,7 +351,7 @@
     },
     {
       "identifier": "ISM-1486",
-      "title": "Block Java processing from the internet in web browsers",
+      "title": "Web browsers do not process Java from the internet",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML1",
@@ -361,7 +361,7 @@
     },
     {
       "identifier": "ISM-1542",
-      "title": "Block activation of OLE packages in Microsoft Office",
+      "title": "Microsoft Office is configured to prevent activation of Object Linking and Embedding packages",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -370,7 +370,7 @@
     },
     {
       "identifier": "ISM-1585",
-      "title": "Prevent users from changing web browser security settings",
+      "title": "Web browser security settings cannot be changed by human users",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML1",
@@ -380,7 +380,7 @@
     },
     {
       "identifier": "ISM-1621",
-      "title": "Disable or remove Windows PowerShell 2.0",
+      "title": "Windows PowerShell 2.0 is disabled or removed",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML3"
@@ -388,7 +388,7 @@
     },
     {
       "identifier": "ISM-1622",
-      "title": "Configure PowerShell to use Constrained Language Mode",
+      "title": "PowerShell is configured to use Constrained Language Mode",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML3"
@@ -396,7 +396,7 @@
     },
     {
       "identifier": "ISM-1623",
-      "title": "Centrally log PowerShell module, script block, and transcription events",
+      "title": "PowerShell module logging, script block logging and transcription events are centrally logged",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -405,7 +405,7 @@
     },
     {
       "identifier": "ISM-1654",
-      "title": "Disable or remove Internet Explorer 11",
+      "title": "Internet Explorer 11 is disabled or removed",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML1",
@@ -415,7 +415,7 @@
     },
     {
       "identifier": "ISM-1655",
-      "title": "Disable or remove .NET Framework 3.5 (incl. 2.0 and 3.0)",
+      "title": ".NET Framework 3.5 (includes .NET 2.0 and 3.0) is disabled or removed",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML3"
@@ -423,7 +423,7 @@
     },
     {
       "identifier": "ISM-1667",
-      "title": "Block Microsoft Office from creating child processes",
+      "title": "Microsoft Office is blocked from creating child processes",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -432,7 +432,7 @@
     },
     {
       "identifier": "ISM-1668",
-      "title": "Block Microsoft Office from creating executable content",
+      "title": "Microsoft Office is blocked from creating executable content",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -441,7 +441,7 @@
     },
     {
       "identifier": "ISM-1669",
-      "title": "Block Microsoft Office from injecting code into other processes",
+      "title": "Microsoft Office is blocked from injecting code into other processes",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -450,7 +450,7 @@
     },
     {
       "identifier": "ISM-1670",
-      "title": "Block PDF applications from creating child processes",
+      "title": "PDF applications are blocked from creating child processes",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -459,7 +459,7 @@
     },
     {
       "identifier": "ISM-1823",
-      "title": "Prevent users from changing office productivity suite security settings",
+      "title": "Office productivity suite security settings cannot be changed by human users",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -468,7 +468,7 @@
     },
     {
       "identifier": "ISM-1824",
-      "title": "Prevent users from changing PDF application security settings",
+      "title": "PDF application security settings cannot be changed by human users",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -477,7 +477,7 @@
     },
     {
       "identifier": "ISM-1859",
-      "title": "Harden office productivity suites using ASD and vendor guidance",
+      "title": "Office productivity suites are hardened using ASD and vendor hardening guidance, with the most restrictive guidance taking precedence when conflicts occur",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -486,7 +486,7 @@
     },
     {
       "identifier": "ISM-1860",
-      "title": "Harden PDF applications using ASD and vendor guidance",
+      "title": "PDF applications are hardened using ASD and vendor hardening guidance, with the most restrictive guidance taking precedence when conflicts occur",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -495,7 +495,7 @@
     },
     {
       "identifier": "ISM-1889",
-      "title": "Centrally log command-line process creation events",
+      "title": "Command line process creation events are centrally logged",
       "parent": "E8-UH",
       "maturityLevels": [
         "ML2",
@@ -508,7 +508,7 @@
     },
     {
       "identifier": "ISM-0445",
-      "title": "Assign dedicated privileged accounts solely for privileged duties",
+      "title": "Privileged human users are assigned a dedicated privileged user account to be used solely for duties requiring privileged access",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML1",
@@ -518,7 +518,7 @@
     },
     {
       "identifier": "ISM-1175",
-      "title": "Block privileged accounts from internet, email, and web services unless explicitly authorised",
+      "title": "Privileged user accounts (excluding those explicitly authorised to access online services) are prevented from accessing the internet, email and web services",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML1",
@@ -528,7 +528,7 @@
     },
     {
       "identifier": "ISM-1380",
-      "title": "Separate privileged and unprivileged operating environments",
+      "title": "Privileged human users use separate privileged and unprivileged operating environments",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML1",
@@ -538,7 +538,7 @@
     },
     {
       "identifier": "ISM-1387",
-      "title": "Conduct administrative activities through jump servers",
+      "title": "Administrative activities are conducted through jump servers",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML2",
@@ -547,7 +547,7 @@
     },
     {
       "identifier": "ISM-1507",
-      "title": "Validate requests for privileged access when first requested",
+      "title": "Requests for privileged access to systems and their resources are validated when first requested",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML1",
@@ -557,7 +557,7 @@
     },
     {
       "identifier": "ISM-1508",
-      "title": "Restrict privileged access strictly to required duties (least privilege)",
+      "title": "Privileged access to systems and their resources is limited to only what is required for users to undertake their duties or functions",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML3"
@@ -565,7 +565,7 @@
     },
     {
       "identifier": "ISM-1509",
-      "title": "Centrally log privileged access events",
+      "title": "Privileged access events are centrally logged",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML2",
@@ -574,7 +574,7 @@
     },
     {
       "identifier": "ISM-1647",
-      "title": "Disable privileged access after 12 months unless revalidated",
+      "title": "Privileged access to systems and their resources are disabled after 12 months unless revalidated",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML2",
@@ -583,7 +583,7 @@
     },
     {
       "identifier": "ISM-1648",
-      "title": "Disable privileged access after 45 days of inactivity",
+      "title": "Privileged access to systems and their resources are disabled after 45 days of inactivity",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML2",
@@ -592,7 +592,7 @@
     },
     {
       "identifier": "ISM-1649",
-      "title": "Use just-in-time administration for systems and resources",
+      "title": "Just-in-time administration is used for the administration of systems and their resources",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML3"
@@ -600,7 +600,7 @@
     },
     {
       "identifier": "ISM-1650",
-      "title": "Centrally log privileged account and security group management events",
+      "title": "Privileged user account and security group management events are centrally logged",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML2",
@@ -609,7 +609,7 @@
     },
     {
       "identifier": "ISM-1685",
-      "title": "Long, unique, unpredictable credentials for break-glass, local admin and service accounts",
+      "title": "Credentials for break glass accounts, local administrator accounts and service accounts are long, unique, unpredictable and managed",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML2",
@@ -618,7 +618,7 @@
     },
     {
       "identifier": "ISM-1686",
-      "title": "Enable Credential Guard functionality",
+      "title": "Credential Guard functionality is enabled",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML3"
@@ -626,7 +626,7 @@
     },
     {
       "identifier": "ISM-1687",
-      "title": "Do not virtualise privileged operating environments within unprivileged environments",
+      "title": "Privileged operating environments are not virtualised within unprivileged operating environments",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML2",
@@ -635,7 +635,7 @@
     },
     {
       "identifier": "ISM-1688",
-      "title": "Block unprivileged accounts from logging on to privileged operating environments",
+      "title": "Unprivileged user accounts cannot be used to log on to privileged operating environments",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML1",
@@ -645,7 +645,7 @@
     },
     {
       "identifier": "ISM-1689",
-      "title": "Block privileged accounts (except local admin) from logging on to unprivileged environments",
+      "title": "Privileged user accounts (excluding local administrator accounts) cannot be used to log on to unprivileged operating environments",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML1",
@@ -655,7 +655,7 @@
     },
     {
       "identifier": "ISM-1861",
-      "title": "Enable Local Security Authority (LSA) protection",
+      "title": "Local Security Authority protection functionality is enabled",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML3"
@@ -663,7 +663,7 @@
     },
     {
       "identifier": "ISM-1883",
-      "title": "Strictly limit privileged accounts authorised for online services to required duties",
+      "title": "Privileged user accounts explicitly authorised to access online services are strictly limited to what is required for users to undertake their duties",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML1",
@@ -673,7 +673,7 @@
     },
     {
       "identifier": "ISM-1896",
-      "title": "Enable Memory Integrity (HVCI) functionality",
+      "title": "Memory integrity functionality is enabled",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML3"
@@ -681,7 +681,7 @@
     },
     {
       "identifier": "ISM-1897",
-      "title": "Enable Remote Credential Guard functionality",
+      "title": "Remote Credential Guard functionality is enabled",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML3"
@@ -689,7 +689,7 @@
     },
     {
       "identifier": "ISM-1898",
-      "title": "Use Secure Admin Workstations for administrative activities",
+      "title": "Secure Admin Workstations are used in the performance of administrative activities",
       "parent": "E8-RA",
       "maturityLevels": [
         "ML3"
@@ -701,7 +701,7 @@
     },
     {
       "identifier": "ISM-1407",
-      "title": "Use latest or previous operating system release",
+      "title": "The latest release, or the previous release, of operating systems are used",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -709,7 +709,7 @@
     },
     {
       "identifier": "ISM-1501",
-      "title": "Replace vendor-unsupported operating systems",
+      "title": "Operating systems that are no longer supported by vendors are replaced",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -719,7 +719,7 @@
     },
     {
       "identifier": "ISM-1694",
-      "title": "Patch other operating system flaws on internet-facing servers and network devices within two weeks",
+      "title": "Patches, updates or vendor mitigations for operating systems of internet-facing servers and network devices within two weeks when non-critical, no exploits",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -729,7 +729,7 @@
     },
     {
       "identifier": "ISM-1695",
-      "title": "Patch operating system vulnerabilities on workstations, internal servers and internal network devices within one month",
+      "title": "Patches, updates or vendor mitigations for operating systems of workstations, non-internet-facing servers and network devices are applied within one month",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -738,7 +738,7 @@
     },
     {
       "identifier": "ISM-1696",
-      "title": "Patch exploited or critical operating system flaws on workstations and internal systems within 48 hours",
+      "title": "Patches, updates or vendor mitigations for OS of workstations, non-internet-facing servers and network devices within 48 hours when critical or exploits exist",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -746,7 +746,7 @@
     },
     {
       "identifier": "ISM-1697",
-      "title": "Patch non-critical driver vulnerabilities within one month",
+      "title": "Patches, updates or other vendor mitigations for vulnerabilities in drivers are applied within one month when non-critical and no working exploits exist",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -754,7 +754,7 @@
     },
     {
       "identifier": "ISM-1701",
-      "title": "Daily vulnerability scanning of internet-facing server and network device operating systems",
+      "title": "A vulnerability scanner is used at least daily to identify missing patches or updates in operating systems of internet-facing servers and network devices",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -764,7 +764,7 @@
     },
     {
       "identifier": "ISM-1702",
-      "title": "Fortnightly vulnerability scanning of workstation, internal server and internal network device operating systems",
+      "title": "A vulnerability scanner is used at least fortnightly for missing patches or updates in OS of workstations, non-internet-facing servers and network devices",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -774,7 +774,7 @@
     },
     {
       "identifier": "ISM-1703",
-      "title": "Fortnightly vulnerability scanning of drivers",
+      "title": "A vulnerability scanner is used at least fortnightly to identify missing patches or updates for vulnerabilities in drivers",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -782,7 +782,7 @@
     },
     {
       "identifier": "ISM-1877",
-      "title": "Patch exploited or critical operating system flaws on internet-facing servers and network devices within 48 hours",
+      "title": "Patches, updates or vendor mitigations for operating systems of internet-facing servers and network devices within 48 hours when critical or exploits exist",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML1",
@@ -792,7 +792,7 @@
     },
     {
       "identifier": "ISM-1879",
-      "title": "Patch critical or exploited driver vulnerabilities within 48 hours",
+      "title": "Patches, updates or other vendor mitigations for vulnerabilities in drivers are applied within 48 hours when critical or when working exploits exist",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -800,7 +800,7 @@
     },
     {
       "identifier": "ISM-1900",
-      "title": "Fortnightly vulnerability scanning of firmware",
+      "title": "A vulnerability scanner is used at least fortnightly to identify missing patches or updates for vulnerabilities in firmware",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -808,7 +808,7 @@
     },
     {
       "identifier": "ISM-1902",
-      "title": "Patch other operating system flaws on workstations and internal systems within one month",
+      "title": "Patches, updates or vendor mitigations for OS of workstations, non-internet-facing servers and network devices within one month when non-critical, no exploits",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -816,7 +816,7 @@
     },
     {
       "identifier": "ISM-1903",
-      "title": "Patch critical or exploited firmware vulnerabilities within 48 hours",
+      "title": "Patches, updates or other vendor mitigations for vulnerabilities in firmware are applied within 48 hours when critical or when working exploits exist",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -824,7 +824,7 @@
     },
     {
       "identifier": "ISM-1904",
-      "title": "Patch non-critical firmware vulnerabilities within one month",
+      "title": "Patches, updates or other vendor mitigations for vulnerabilities in firmware are applied within one month when non-critical and no working exploits exist",
       "parent": "E8-PO",
       "maturityLevels": [
         "ML3"
@@ -836,7 +836,7 @@
     },
     {
       "identifier": "ISM-0974",
-      "title": "Require MFA for unprivileged human users of systems",
+      "title": "Multi-factor authentication is used to authenticate unprivileged human users of systems",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML2",
@@ -845,7 +845,7 @@
     },
     {
       "identifier": "ISM-1173",
-      "title": "Require MFA for privileged human users of systems",
+      "title": "Multi-factor authentication is used to authenticate privileged human users of systems",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML2",
@@ -854,7 +854,7 @@
     },
     {
       "identifier": "ISM-1401",
-      "title": "Use possession + knowledge or biometric-unlocked possession factors for MFA",
+      "title": "Multi-factor authentication uses either: something people have and something people know, or something people have unlocked by something people know or are",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML1",
@@ -864,7 +864,7 @@
     },
     {
       "identifier": "ISM-1504",
-      "title": "Require MFA for human users of organisation online services handling sensitive data",
+      "title": "Multi-factor authentication is used to authenticate human users to their organisation’s online services that process, store or communicate sensitive data",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML1",
@@ -874,7 +874,7 @@
     },
     {
       "identifier": "ISM-1505",
-      "title": "Require MFA for human users of data repositories",
+      "title": "Multi-factor authentication is used to authenticate human users of data repositories",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML3"
@@ -882,7 +882,7 @@
     },
     {
       "identifier": "ISM-1679",
-      "title": "Require MFA for human users of third-party online services handling sensitive data",
+      "title": "Multi-factor authentication is used to authenticate human users to third-party online services that process, store or communicate organisation sensitive data",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML1",
@@ -892,7 +892,7 @@
     },
     {
       "identifier": "ISM-1680",
-      "title": "Require MFA (where available) for third-party online services handling non-sensitive data",
+      "title": "Multi-factor authentication (where available) authenticates human users to third-party online services that process, store or communicate non-sensitive data",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML1",
@@ -902,7 +902,7 @@
     },
     {
       "identifier": "ISM-1681",
-      "title": "Require MFA for customers accessing online services handling sensitive customer data",
+      "title": "Multi-factor authentication is used to authenticate customers to online customer services that process, store or communicate sensitive customer data",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML1",
@@ -912,7 +912,7 @@
     },
     {
       "identifier": "ISM-1682",
-      "title": "Require phishing-resistant MFA for human users of systems",
+      "title": "Multi-factor authentication used for authenticating human users of systems is phishing-resistant",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML2",
@@ -921,7 +921,7 @@
     },
     {
       "identifier": "ISM-1683",
-      "title": "Centrally log successful and unsuccessful MFA events",
+      "title": "Successful and unsuccessful multi-factor authentication events are centrally logged",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML2",
@@ -930,7 +930,7 @@
     },
     {
       "identifier": "ISM-1872",
-      "title": "Require phishing-resistant MFA for human users of online services",
+      "title": "Multi-factor authentication used for authenticating human users of online services is phishing-resistant",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML2",
@@ -939,7 +939,7 @@
     },
     {
       "identifier": "ISM-1873",
-      "title": "Offer customers of online customer services a phishing-resistant MFA option",
+      "title": "Multi-factor authentication used for authenticating customers of online customer services provides a phishing-resistant option",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML2"
@@ -947,7 +947,7 @@
     },
     {
       "identifier": "ISM-1874",
-      "title": "Require phishing-resistant MFA for customers of online customer services",
+      "title": "Multi-factor authentication used for authenticating customers of online customer services is phishing-resistant",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML3"
@@ -955,7 +955,7 @@
     },
     {
       "identifier": "ISM-1892",
-      "title": "Require MFA for human users accessing organisation online customer services with sensitive data",
+      "title": "Multi-factor authentication is used for human users of their organisation’s online customer services that process, store or communicate sensitive customer data",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML1",
@@ -965,7 +965,7 @@
     },
     {
       "identifier": "ISM-1893",
-      "title": "Require MFA for human users accessing third-party online customer services with sensitive data",
+      "title": "Multi-factor authentication is used for human users of third-party online customer services that process, store or communicate sensitive customer data",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML1",
@@ -975,7 +975,7 @@
     },
     {
       "identifier": "ISM-1894",
-      "title": "Require phishing-resistant MFA for human users of data repositories",
+      "title": "Multi-factor authentication used for authenticating human users of data repositories is phishing-resistant",
       "parent": "E8-MFA",
       "maturityLevels": [
         "ML3"
@@ -987,7 +987,7 @@
     },
     {
       "identifier": "ISM-1511",
-      "title": "Perform and retain backups of data, applications, and settings per business criticality",
+      "title": "Backups of data, applications and settings are performed and retained in accordance with business criticality and business continuity requirements",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML1",
@@ -997,7 +997,7 @@
     },
     {
       "identifier": "ISM-1515",
-      "title": "Test common-point-in-time restoration from backups during disaster recovery exercises",
+      "title": "Restoration of data, applications and settings from backups to a common point in time is tested as part of disaster recovery exercises",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML1",
@@ -1007,7 +1007,7 @@
     },
     {
       "identifier": "ISM-1705",
-      "title": "Block non-backup privileged accounts from accessing other users' backups",
+      "title": "Privileged user accounts (excluding backup administrator accounts) cannot access backups belonging to other user accounts",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML2",
@@ -1016,7 +1016,7 @@
     },
     {
       "identifier": "ISM-1706",
-      "title": "Block non-backup privileged accounts from accessing their own backups",
+      "title": "Privileged user accounts (excluding backup administrator accounts) cannot access their own backups",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML3"
@@ -1024,7 +1024,7 @@
     },
     {
       "identifier": "ISM-1707",
-      "title": "Prevent non-backup privileged accounts from modifying or deleting backups",
+      "title": "Privileged user accounts (excluding backup administrator accounts) are prevented from modifying and deleting backups",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML2",
@@ -1033,7 +1033,7 @@
     },
     {
       "identifier": "ISM-1708",
-      "title": "Prevent backup administrator accounts from modifying or deleting backups during retention",
+      "title": "Backup administrator accounts are prevented from modifying and deleting backups during their retention period",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML3"
@@ -1041,7 +1041,7 @@
     },
     {
       "identifier": "ISM-1810",
-      "title": "Synchronise backups of data, applications, and settings to a common restore point",
+      "title": "Backups of data, applications and settings are synchronised to enable restoration to a common point in time",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML1",
@@ -1051,7 +1051,7 @@
     },
     {
       "identifier": "ISM-1811",
-      "title": "Retain backups in a secure and resilient manner",
+      "title": "Backups of data, applications and settings are retained in a secure and resilient manner",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML1",
@@ -1061,7 +1061,7 @@
     },
     {
       "identifier": "ISM-1812",
-      "title": "Block unprivileged accounts from accessing other users' backups",
+      "title": "Unprivileged user accounts cannot access backups belonging to other user accounts",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML1",
@@ -1071,7 +1071,7 @@
     },
     {
       "identifier": "ISM-1813",
-      "title": "Block unprivileged accounts from accessing their own backups",
+      "title": "Unprivileged user accounts cannot access their own backups",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML3"
@@ -1079,7 +1079,7 @@
     },
     {
       "identifier": "ISM-1814",
-      "title": "Prevent unprivileged accounts from modifying or deleting backups",
+      "title": "Unprivileged user accounts are prevented from modifying and deleting backups",
       "parent": "E8-RB",
       "maturityLevels": [
         "ML1",
@@ -1093,7 +1093,7 @@
     },
     {
       "identifier": "ISM-0109",
-      "title": "Timely analysis of workstation event logs for security events",
+      "title": "Event logs from workstations are analysed in a timely manner to detect cyber security events",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML3"
@@ -1101,7 +1101,7 @@
     },
     {
       "identifier": "ISM-0123",
-      "title": "Report cyber security incidents promptly to CISO or delegate",
+      "title": "Cyber security incidents are reported to the chief information security officer, or a delegate, as soon as possible after they occur or are discovered",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML2",
@@ -1110,7 +1110,7 @@
     },
     {
       "identifier": "ISM-0140",
-      "title": "Report cyber security incidents promptly to ASD",
+      "title": "Cyber security incidents are reported to ASD as soon as possible after they occur or are discovered",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML2",
@@ -1119,7 +1119,7 @@
     },
     {
       "identifier": "ISM-1228",
-      "title": "Timely analysis of cyber security events to identify incidents",
+      "title": "Cyber security events are analysed in a timely manner to identify cyber security incidents",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML2",
@@ -1128,7 +1128,7 @@
     },
     {
       "identifier": "ISM-1807",
-      "title": "Fortnightly automated asset discovery to support vulnerability scanning",
+      "title": "An automated method of asset discovery is used at least fortnightly to support the detection of assets for subsequent vulnerability scanning activities",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML1",
@@ -1138,7 +1138,7 @@
     },
     {
       "identifier": "ISM-1808",
-      "title": "Maintain an up-to-date vulnerability scanner database",
+      "title": "A vulnerability scanner with an up-to-date vulnerability database is used for vulnerability scanning activities",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML1",
@@ -1148,7 +1148,7 @@
     },
     {
       "identifier": "ISM-1815",
-      "title": "Protect event logs from unauthorised modification and deletion",
+      "title": "Event logs are protected from unauthorised modification and deletion",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML2",
@@ -1157,7 +1157,7 @@
     },
     {
       "identifier": "ISM-1819",
-      "title": "Enact cyber security incident response plan upon identifying an incident",
+      "title": "Following the identification of a cyber security incident, the cyber security incident response plan is enacted",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML2",
@@ -1166,7 +1166,7 @@
     },
     {
       "identifier": "ISM-1906",
-      "title": "Timely analysis of internet-facing server event logs for security events",
+      "title": "Event logs from internet-facing servers are analysed in a timely manner to detect cyber security events",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML2",
@@ -1175,7 +1175,7 @@
     },
     {
       "identifier": "ISM-1907",
-      "title": "Timely analysis of non-internet-facing server event logs for security events",
+      "title": "Event logs from non-internet-facing servers are analysed in a timely manner to detect cyber security events",
       "parent": "E8-CC",
       "maturityLevels": [
         "ML3"

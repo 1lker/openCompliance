@@ -1,0 +1,1083 @@
+//! Trust Center (IAN-15) and read-only subprocessor list (IAN-311).
+//!
+//! Operators with program management choose existing workspace evidence documents to publish
+//! publicly, withdraw them immediately, and toggle the read-only subprocessor list sourced live
+//! from the vendor register (`vendor_current`). Anonymous visitors read only currently published
+//! documents and, when enabled, only the public subprocessor fields named by IAN-311.
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+    response::Response,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    control_register::{TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
+    evidence_documents,
+    people::{PersonRef, person_json},
+    valid_id,
+    vendors::{ProcessingRole, VendorStatus},
+};
+
+/// Maximum JSON request body size accepted on operator Trust Center write endpoints.
+pub const BODY_LIMIT: usize = 16 * 1024;
+
+const DEFAULT_TITLE: &str = "Trust Center";
+const DIGEST_PREFIX: &str = "sha256:";
+const PUBLICATION_ID_LEN: usize = 32;
+
+const EVENT_DOCUMENT_PUBLISHED: &str = "trust_center_document_published";
+const EVENT_DOCUMENT_WITHDRAWN: &str = "trust_center_document_withdrawn";
+const EVENT_SETTINGS_UPDATED: &str = "trust_center_settings_updated";
+
+/// Whether a Trust Center document publication is currently served publicly.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TrustCenterDocumentStatus {
+    Published,
+    Withdrawn,
+}
+
+/// Workspace Trust Center display and subprocessor publication settings.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TrustCenterSettings {
+    slug: String,
+    title: String,
+    #[schema(required = true)]
+    summary: Option<String>,
+    subprocessors_enabled: bool,
+    #[schema(required = true)]
+    updated_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    updated_by: Option<PersonRef>,
+}
+
+/// One Trust Center disclosure record for an evidence document version, as operators see it.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TrustCenterDocument {
+    id: String,
+    document_id: String,
+    document_title: String,
+    document_version: i32,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    /// SHA-256 frozen when the version was published, prefixed with `sha256:`.
+    digest: String,
+    public_title: String,
+    #[schema(required = true)]
+    public_summary: Option<String>,
+    status: TrustCenterDocumentStatus,
+    published_at: DateTime<Utc>,
+    published_by: PersonRef,
+    #[schema(required = true)]
+    withdrawn_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    withdrawn_by: Option<PersonRef>,
+}
+
+/// Read-only public subprocessor entry taken live from the vendor register (IAN-311).
+/// Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
+#[derive(Clone, Debug, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PublicSubprocessor {
+    name: String,
+    processing_role: ProcessingRole,
+    status: VendorStatus,
+}
+
+/// Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCenterOverview {
+    access: Member,
+    document_storage_available: bool,
+    settings: TrustCenterSettings,
+    documents: Vec<TrustCenterDocument>,
+    published_count: i64,
+    withdrawn_count: i64,
+    subprocessors: Vec<PublicSubprocessor>,
+}
+
+fn deserialize_optional_nullable<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+/// Request body to update Trust Center display settings and toggle the subprocessor list.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateTrustCenterSettings {
+    workspace_id: String,
+    member_id: String,
+    subprocessors_enabled: bool,
+    /// Public Trust Center heading, up to 160 characters; omitted preserves the current title.
+    #[serde(default)]
+    title: Option<String>,
+    /// Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
+    summary: Option<Option<String>>,
+}
+
+/// Response after updating Trust Center settings.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCenterSettingsResponse {
+    access: Member,
+    settings: TrustCenterSettings,
+}
+
+/// Request body to publish an existing workspace evidence document on the Trust Center.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PublishTrustCenterDocument {
+    workspace_id: String,
+    member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+    document_id: String,
+    /// Specific evidence document version to publish; defaults to the document's latest version.
+    #[serde(default)]
+    version: Option<i32>,
+    /// Public display title, up to 160 characters; defaults to the evidence document's title.
+    #[serde(default)]
+    public_title: Option<String>,
+    /// Optional public description shown alongside the document, up to 2,000 characters.
+    #[serde(default)]
+    public_summary: Option<String>,
+}
+
+/// Response after publishing or withdrawing a Trust Center document.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCenterDocumentResponse {
+    access: Member,
+    document: TrustCenterDocument,
+}
+
+/// Request body to withdraw a published Trust Center document immediately.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WithdrawTrustCenterDocument {
+    workspace_id: String,
+    member_id: String,
+}
+
+/// One currently published document as anonymous Trust Center visitors see it.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PublicTrustCenterDocument {
+    id: String,
+    title: String,
+    #[schema(required = true)]
+    summary: Option<String>,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    published_at: DateTime<Utc>,
+    download_path: String,
+}
+
+/// Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicTrustCenter {
+    slug: String,
+    title: String,
+    #[schema(required = true)]
+    summary: Option<String>,
+    #[schema(required = true)]
+    updated_at: Option<DateTime<Utc>>,
+    documents: Vec<PublicTrustCenterDocument>,
+    subprocessors_enabled: bool,
+    subprocessors: Vec<PublicSubprocessor>,
+}
+
+#[derive(FromRow)]
+struct StoredSettings {
+    title: String,
+    summary: Option<String>,
+    subprocessors_enabled: bool,
+    updated_at: DateTime<Utc>,
+    #[sqlx(json)]
+    updated_by: PersonRef,
+}
+
+#[derive(FromRow)]
+struct StoredDocument {
+    id: String,
+    document_id: String,
+    document_title: String,
+    document_version: i32,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    digest: String,
+    public_title: String,
+    public_summary: Option<String>,
+    published_at: DateTime<Utc>,
+    #[sqlx(json)]
+    published_by: PersonRef,
+    withdrawn_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    withdrawn_by: Option<PersonRef>,
+}
+
+impl From<StoredDocument> for TrustCenterDocument {
+    fn from(row: StoredDocument) -> Self {
+        let status = if row.withdrawn_at.is_some() {
+            TrustCenterDocumentStatus::Withdrawn
+        } else {
+            TrustCenterDocumentStatus::Published
+        };
+        Self {
+            id: row.id,
+            document_id: row.document_id,
+            document_title: row.document_title,
+            document_version: row.document_version,
+            file_name: row.file_name,
+            content_type: row.content_type,
+            size_bytes: row.size_bytes,
+            digest: row.digest,
+            public_title: row.public_title,
+            public_summary: row.public_summary,
+            status,
+            published_at: row.published_at,
+            published_by: row.published_by,
+            withdrawn_at: row.withdrawn_at,
+            withdrawn_by: row.withdrawn_by,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct StoredPublicDocument {
+    id: String,
+    title: String,
+    summary: Option<String>,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    published_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct StoredDownload {
+    content_digest: String,
+    content_type: String,
+    file_name: String,
+}
+
+fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), ApiFailure> {
+    if workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if member_id != member.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+    }
+    Ok(())
+}
+
+fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, ApiFailure> {
+    value
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| text(value, maximum))
+        .transpose()
+}
+
+fn public_download_path(slug: &str, id: &str) -> String {
+    format!("/api/public/trust-center/{slug}/documents/{id}/download")
+}
+
+fn document_select_sql() -> String {
+    format!(
+        "SELECT t.id, t.document_id::text AS document_id, d.title AS document_title,
+                t.document_version, v.file_name, v.content_type, v.size_bytes,
+                '{DIGEST_PREFIX}' || t.content_digest AS digest,
+                t.public_title, t.public_summary, t.published_at,
+                {published_by} AS published_by, t.withdrawn_at,
+                {withdrawn_by} AS withdrawn_by
+         FROM trust_center_documents t
+         JOIN evidence_documents d
+           ON (d.workspace_id, d.id) = (t.workspace_id, t.document_id)
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+            = (t.workspace_id, t.document_id, t.document_version, t.content_digest)",
+        published_by = person_json("t.workspace_id", "t.published_by_member_id"),
+        withdrawn_by = person_json("t.workspace_id", "t.withdrawn_by_member_id"),
+    )
+}
+
+async fn load_settings(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<TrustCenterSettings, ApiFailure> {
+    let statement = format!(
+        "SELECT s.title, s.summary, s.subprocessors_enabled, s.updated_at,
+                {updated_by} AS updated_by
+         FROM trust_center_settings s
+         WHERE s.workspace_id = $1",
+        updated_by = person_json("s.workspace_id", "s.updated_by_member_id"),
+    );
+    let stored = sqlx::query_as::<_, StoredSettings>(&statement)
+        .bind(workspace_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?;
+    Ok(match stored {
+        Some(row) => TrustCenterSettings {
+            slug: workspace_id.to_owned(),
+            title: row.title,
+            summary: row.summary,
+            subprocessors_enabled: row.subprocessors_enabled,
+            updated_at: Some(row.updated_at),
+            updated_by: Some(row.updated_by),
+        },
+        None => TrustCenterSettings {
+            slug: workspace_id.to_owned(),
+            title: DEFAULT_TITLE.to_owned(),
+            summary: None,
+            subprocessors_enabled: false,
+            updated_at: None,
+            updated_by: None,
+        },
+    })
+}
+
+async fn load_subprocessors(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<Vec<PublicSubprocessor>, ApiFailure> {
+    sqlx::query_as::<_, PublicSubprocessor>(
+        "SELECT v.name, v.processing_role, v.status
+         FROM vendor_current v
+         WHERE v.workspace_id = $1
+           AND v.processing_role = 'subprocessor'
+           AND v.status = 'in_use'
+         ORDER BY lower(v.name) ASC, v.vendor_id ASC",
+    )
+    .bind(workspace_id)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+async fn load_document(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    id: &str,
+) -> Result<Option<TrustCenterDocument>, ApiFailure> {
+    let statement = format!(
+        "{} WHERE t.workspace_id = $1 AND t.id = $2",
+        document_select_sql()
+    );
+    let row = sqlx::query_as::<_, StoredDocument>(&statement)
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?;
+    Ok(row.map(TrustCenterDocument::from))
+}
+
+async fn load_document_by_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Option<TrustCenterDocument>, ApiFailure> {
+    let statement = format!(
+        "{} WHERE t.workspace_id = $1 AND t.published_by_member_id = $2 AND t.request_id = $3",
+        document_select_sql()
+    );
+    let row = sqlx::query_as::<_, StoredDocument>(&statement)
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(request_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?;
+    Ok(row.map(TrustCenterDocument::from))
+}
+
+#[utoipa::path(
+    get, path = "/api/trust-center", operation_id = "getTrustCenter",
+    responses(
+        (status = 200, description = "Trust Center settings, published and withdrawn document history, and live subprocessor preview", body = TrustCenterOverview),
+        (status = 404, description = "Trust Center unavailable in this workspace", body = ApiError),
+        (status = 500, description = "Trust Center could not be read", body = ApiError)
+    )
+)]
+pub async fn overview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<TrustCenterOverview>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let settings = load_settings(&mut tx, &member.workspace_id).await?;
+    let (published_count, withdrawn_count): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE withdrawn_at IS NULL),
+                count(*) FILTER (WHERE withdrawn_at IS NOT NULL)
+         FROM trust_center_documents
+         WHERE workspace_id = $1",
+    )
+    .bind(&member.workspace_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let list_sql = format!(
+        "{} WHERE t.workspace_id = $1 ORDER BY t.published_at DESC, t.id DESC",
+        document_select_sql()
+    );
+    let documents: Vec<TrustCenterDocument> = sqlx::query_as::<_, StoredDocument>(&list_sql)
+        .bind(&member.workspace_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .into_iter()
+        .map(TrustCenterDocument::from)
+        .collect();
+    let subprocessors = load_subprocessors(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(TrustCenterOverview {
+        access: member,
+        document_storage_available: state.evidence_store.is_some(),
+        settings,
+        documents,
+        published_count,
+        withdrawn_count,
+        subprocessors,
+    }))
+}
+
+#[utoipa::path(
+    put, path = "/api/trust-center/settings", operation_id = "updateTrustCenterSettings",
+    request_body = UpdateTrustCenterSettings,
+    responses(
+        (status = 200, description = "Trust Center settings updated and recorded in Activity", body = TrustCenterSettingsResponse),
+        (status = 400, description = "Invalid Trust Center settings", body = ApiError),
+        (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
+    )
+)]
+pub async fn update_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
+) -> Result<Json<TrustCenterSettingsResponse>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+
+    let existing: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT title, summary FROM trust_center_settings WHERE workspace_id = $1 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    let (existing_title, existing_summary) =
+        existing.unwrap_or_else(|| (DEFAULT_TITLE.to_owned(), None));
+    let title = match input.title.as_deref() {
+        Some(raw) => text(raw, TITLE_MAX)?,
+        None => existing_title,
+    };
+    let summary = match input.summary {
+        None => existing_summary,
+        Some(None) => None,
+        Some(Some(raw)) => optional_text(Some(&raw), TEXT_MAX)?,
+    };
+
+    sqlx::query(
+        "INSERT INTO trust_center_settings
+             (workspace_id, title, summary, subprocessors_enabled, updated_by_member_id, updated_at)
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+         ON CONFLICT (workspace_id) DO UPDATE
+             SET title = EXCLUDED.title,
+                 summary = EXCLUDED.summary,
+                 subprocessors_enabled = EXCLUDED.subprocessors_enabled,
+                 updated_by_member_id = EXCLUDED.updated_by_member_id,
+                 updated_at = statement_timestamp()",
+    )
+    .bind(&member.workspace_id)
+    .bind(&title)
+    .bind(&summary)
+    .bind(input.subprocessors_enabled)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        EVENT_SETTINGS_UPDATED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+
+    let settings = load_settings(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(TrustCenterSettingsResponse {
+        access: member,
+        settings,
+    }))
+}
+
+fn matches_publish_request(
+    existing: &TrustCenterDocument,
+    document_id: i64,
+    requested_version: Option<i32>,
+    final_title: &str,
+    requested_summary: Option<&str>,
+) -> bool {
+    existing.document_id == document_id.to_string()
+        && requested_version.is_none_or(|version| version == existing.document_version)
+        && existing.public_title == final_title
+        && existing.public_summary.as_deref() == requested_summary
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/documents", operation_id = "publishTrustCenterDocument",
+    request_body = PublishTrustCenterDocument,
+    responses(
+        (status = 200, description = "Original publication for an identical request by this operator", body = TrustCenterDocumentResponse),
+        (status = 201, description = "Document version published on the Trust Center and recorded in Activity", body = TrustCenterDocumentResponse),
+        (status = 400, description = "Invalid publication request", body = ApiError),
+        (status = 404, description = "Document version not found in this workspace", body = ApiError),
+        (status = 409, description = "Request ID reused with different inputs, or this document version is already published", body = ApiError),
+        (status = 500, description = "Document could not be published", body = ApiError)
+    )
+)]
+pub async fn publish_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<PublishTrustCenterDocument>, JsonRejection>,
+) -> Result<(StatusCode, Json<TrustCenterDocumentResponse>), ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    let document_id = positive_id(&input.document_id)?;
+    if input.version.is_some_and(|version| version <= 0) {
+        return Err(invalid());
+    }
+    let requested_title = optional_text(input.public_title.as_deref(), TITLE_MAX)?;
+    let requested_summary = optional_text(input.public_summary.as_deref(), TEXT_MAX)?;
+
+    // Lock the workspace's evidence document row first so concurrent publishes of the same
+    // document serialize cleanly and another workspace's document always answers 404.
+    let doc_title: String = sqlx::query_scalar(
+        "SELECT title FROM evidence_documents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(document_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+
+    let final_title = requested_title.unwrap_or(doc_title);
+
+    if let Some(existing) = load_document_by_request(&mut tx, &member, &input.request_id).await? {
+        if !matches_publish_request(
+            &existing,
+            document_id,
+            input.version,
+            &final_title,
+            requested_summary.as_deref(),
+        ) {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(TrustCenterDocumentResponse {
+                access: member,
+                document: existing,
+            }),
+        ));
+    }
+
+    let (version, content_digest): (i32, String) = match input.version {
+        Some(requested_version) => sqlx::query_as(
+            "SELECT version, content_digest FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(document_id)
+        .bind(requested_version)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?,
+        None => sqlx::query_as(
+            "SELECT version, content_digest FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2
+             ORDER BY version DESC LIMIT 1",
+        )
+        .bind(&member.workspace_id)
+        .bind(document_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?,
+    };
+
+    let already_published: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM trust_center_documents
+             WHERE workspace_id = $1 AND document_id = $2 AND document_version = $3
+               AND withdrawn_at IS NULL
+         )",
+    )
+    .bind(&member.workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if already_published {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "document_already_published",
+        ));
+    }
+
+    let token = access::random_token()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    let publication_id = &token[..PUBLICATION_ID_LEN];
+
+    let inserted: Option<String> = sqlx::query_scalar(
+        "INSERT INTO trust_center_documents
+             (workspace_id, id, document_id, document_version, content_digest,
+              public_title, public_summary, published_by_member_id, request_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (workspace_id, published_by_member_id, request_id) DO NOTHING
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(publication_id)
+    .bind(document_id)
+    .bind(version)
+    .bind(&content_digest)
+    .bind(&final_title)
+    .bind(&requested_summary)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    let Some(inserted_id) = inserted else {
+        let existing = load_document_by_request(&mut tx, &member, &input.request_id)
+            .await?
+            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        if !matches_publish_request(
+            &existing,
+            document_id,
+            input.version,
+            &final_title,
+            requested_summary.as_deref(),
+        ) {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(TrustCenterDocumentResponse {
+                access: member,
+                document: existing,
+            }),
+        ));
+    };
+
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        EVENT_DOCUMENT_PUBLISHED,
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+
+    let document = load_document(&mut tx, &member.workspace_id, &inserted_id)
+        .await?
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(TrustCenterDocumentResponse {
+            access: member,
+            document,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/documents/{id}/withdraw",
+    operation_id = "withdrawTrustCenterDocument",
+    params(("id" = String, Path, description = "Published Trust Center document ID")),
+    request_body = WithdrawTrustCenterDocument,
+    responses(
+        (status = 200, description = "Document withdrawn immediately from public Trust Center access and recorded in Activity", body = TrustCenterDocumentResponse),
+        (status = 400, description = "Invalid withdrawal request", body = ApiError),
+        (status = 404, description = "Published Trust Center document not found in this workspace", body = ApiError),
+        (status = 500, description = "Document could not be withdrawn", body = ApiError)
+    )
+)]
+pub async fn withdraw_document(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<WithdrawTrustCenterDocument>, JsonRejection>,
+) -> Result<Json<TrustCenterDocumentResponse>, ApiFailure> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_id(&id) {
+        return Err(not_found());
+    }
+
+    let updated = sqlx::query(
+        "UPDATE trust_center_documents
+         SET withdrawn_at = statement_timestamp(),
+             withdrawn_by_member_id = $3
+         WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    if updated.rows_affected() == 1 {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            EVENT_DOCUMENT_WITHDRAWN,
+            None,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
+
+    let document = load_document(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(TrustCenterDocumentResponse {
+        access: member,
+        document,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}", operation_id = "getPublicTrustCenter",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    responses(
+        (status = 200, description = "Public Trust Center view with currently published documents and, when enabled, the read-only subprocessor list", body = PublicTrustCenter),
+        (status = 404, description = "Trust Center not found", body = ApiError),
+        (status = 500, description = "Trust Center could not be read", body = ApiError)
+    )
+)]
+pub async fn public_view(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Json<PublicTrustCenter>, ApiFailure> {
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let workspace_exists: Option<String> =
+        sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 AND id <> $2")
+            .bind(&slug)
+            .bind(access::DEMO_WORKSPACE)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+    if workspace_exists.is_none() {
+        return Err(not_found());
+    }
+
+    let settings_row: Option<(String, Option<String>, bool, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT title, summary, subprocessors_enabled, updated_at
+         FROM trust_center_settings
+         WHERE workspace_id = $1",
+    )
+    .bind(&slug)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    let (title, summary, subprocessors_enabled, settings_updated_at) = match settings_row {
+        Some((title, summary, enabled, updated_at)) => (title, summary, enabled, Some(updated_at)),
+        None => (DEFAULT_TITLE.to_owned(), None, false, None),
+    };
+
+    let stored_docs: Vec<StoredPublicDocument> = sqlx::query_as(
+        "SELECT t.id, t.public_title AS title, t.public_summary AS summary,
+                v.file_name, v.content_type, v.size_bytes, t.published_at
+         FROM trust_center_documents t
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+            = (t.workspace_id, t.document_id, t.document_version, t.content_digest)
+         WHERE t.workspace_id = $1 AND t.withdrawn_at IS NULL
+         ORDER BY t.published_at DESC, t.id DESC",
+    )
+    .bind(&slug)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    let latest_doc_published_at = stored_docs.iter().map(|doc| doc.published_at).max();
+    let updated_at = match (settings_updated_at, latest_doc_published_at) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    };
+
+    let documents: Vec<PublicTrustCenterDocument> = stored_docs
+        .into_iter()
+        .map(|doc| {
+            let download_path = public_download_path(&slug, &doc.id);
+            PublicTrustCenterDocument {
+                id: doc.id,
+                title: doc.title,
+                summary: doc.summary,
+                file_name: doc.file_name,
+                content_type: doc.content_type,
+                size_bytes: doc.size_bytes,
+                published_at: doc.published_at,
+                download_path,
+            }
+        })
+        .collect();
+
+    let subprocessors = if subprocessors_enabled {
+        load_subprocessors(&mut tx, &slug).await?
+    } else {
+        Vec::new()
+    };
+
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(PublicTrustCenter {
+        slug,
+        title,
+        summary,
+        updated_at,
+        documents,
+        subprocessors_enabled,
+        subprocessors,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/documents/{id}/download",
+    operation_id = "downloadPublicTrustCenterDocument",
+    params(
+        ("slug" = String, Path, description = "Trust Center workspace slug"),
+        ("id" = String, Path, description = "Published Trust Center document ID")
+    ),
+    responses(
+        (status = 200, description = "The published document bytes as an attachment, verified against the frozen digest", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 404, description = "Published document not found", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match the frozen digest", body = ApiError),
+        (status = 503, description = "Document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn public_download(
+    State(state): State<AppState>,
+    Path((slug, id)): Path<(String, String)>,
+) -> Result<Response, ApiFailure> {
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
+        return Err(not_found());
+    }
+    let stored: StoredDownload = sqlx::query_as(
+        "SELECT t.content_digest, v.content_type, v.file_name
+         FROM trust_center_documents t
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+            = (t.workspace_id, t.document_id, t.document_version, t.content_digest)
+         WHERE t.workspace_id = $1
+           AND t.workspace_id <> $2
+           AND t.id = $3
+           AND t.withdrawn_at IS NULL",
+    )
+    .bind(&slug)
+    .bind(access::DEMO_WORKSPACE)
+    .bind(&id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+
+    let store = evidence_documents::storage(&state)?;
+    let bytes = store.read(&stored.content_digest).await.map_err(|_| {
+        tracing::error!("Published Trust Center document bytes are missing or changed");
+        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+    })?;
+    Ok(evidence_documents::attachment(
+        &stored.content_type,
+        &stored.file_name,
+        bytes,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn public_subprocessor_serializes_only_the_three_ian_311_fields() {
+        let entry = PublicSubprocessor {
+            name: "Northwind Mail".to_owned(),
+            processing_role: ProcessingRole::Subprocessor,
+            status: VendorStatus::InUse,
+        };
+        let value = serde_json::to_value(&entry).unwrap();
+        let keys: BTreeSet<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            BTreeSet::from(["name", "processingRole", "status"]),
+            "{value}"
+        );
+        assert_eq!(value["name"], "Northwind Mail");
+        assert_eq!(value["processingRole"], "subprocessor");
+        assert_eq!(value["status"], "in_use");
+    }
+
+    #[test]
+    fn update_settings_distinguishes_omitted_null_and_present_summary() {
+        let omitted: UpdateTrustCenterSettings = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "subprocessorsEnabled": true
+        }))
+        .unwrap();
+        assert_eq!(omitted.summary, None);
+        assert_eq!(omitted.title, None);
+
+        let cleared: UpdateTrustCenterSettings = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "subprocessorsEnabled": false,
+            "summary": null
+        }))
+        .unwrap();
+        assert_eq!(cleared.summary, Some(None));
+
+        let set: UpdateTrustCenterSettings = serde_json::from_value(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "subprocessorsEnabled": true,
+            "title": "Acme Trust Center",
+            "summary": "Public assurance documents."
+        }))
+        .unwrap();
+        assert_eq!(set.title.as_deref(), Some("Acme Trust Center"));
+        assert_eq!(
+            set.summary,
+            Some(Some("Public assurance documents.".to_owned()))
+        );
+    }
+
+    #[test]
+    fn update_settings_rejects_unknown_fields() {
+        let err = serde_json::from_value::<UpdateTrustCenterSettings>(json!({
+            "workspaceId": "acme",
+            "memberId": "priya",
+            "subprocessorsEnabled": true,
+            "unexpected": "nope"
+        }));
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn public_download_path_matches_documented_route() {
+        assert_eq!(
+            public_download_path("acme-corp", "0123456789abcdef0123456789abcdef"),
+            "/api/public/trust-center/acme-corp/documents/0123456789abcdef0123456789abcdef/download"
+        );
+    }
+
+    #[test]
+    fn optional_text_trims_and_rejects_oversized_or_nul() {
+        assert_eq!(optional_text(None, TITLE_MAX).ok(), Some(None));
+        assert_eq!(optional_text(Some("   "), TITLE_MAX).ok(), Some(None));
+        assert_eq!(
+            optional_text(Some("  SOC 2 Report  "), TITLE_MAX).ok(),
+            Some(Some("SOC 2 Report".to_owned()))
+        );
+        assert!(optional_text(Some("bad\0title"), TITLE_MAX).is_err());
+        assert!(optional_text(Some(&"a".repeat(TITLE_MAX + 1)), TITLE_MAX).is_err());
+    }
+
+    #[test]
+    fn public_document_never_serializes_internal_fields() {
+        let doc = PublicTrustCenterDocument {
+            id: "abc123".to_owned(),
+            title: "SOC 2 Summary".to_owned(),
+            summary: Some("Public summary".to_owned()),
+            file_name: "soc2.pdf".to_owned(),
+            content_type: "application/pdf".to_owned(),
+            size_bytes: 1024,
+            published_at: DateTime::parse_from_rfc3339("2026-12-06T12:00:00Z")
+                .unwrap()
+                .with_timezone(&Utc),
+            download_path: public_download_path("acme", "abc123"),
+        };
+        let value: Value = serde_json::to_value(&doc).unwrap();
+        let keys: BTreeSet<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            BTreeSet::from([
+                "id",
+                "title",
+                "summary",
+                "fileName",
+                "contentType",
+                "sizeBytes",
+                "publishedAt",
+                "downloadPath",
+            ]),
+            "{value}"
+        );
+    }
+}

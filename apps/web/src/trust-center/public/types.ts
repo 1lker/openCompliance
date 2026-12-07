@@ -1,0 +1,27 @@
+import type { components } from "../../generated/schema";
+
+export type PublicTrustCenter = components["schemas"]["PublicTrustCenter"];
+export type PublicTrustCenterDocument = components["schemas"]["PublicTrustCenterDocument"];
+export type PublicSubprocessor = components["schemas"]["PublicSubprocessor"];
+export type PublicProcessingRole = components["schemas"]["ProcessingRole"];
+export type PublicVendorStatus = components["schemas"]["VendorStatus"];
+
+export const publicProcessingRoleLabels: Record<PublicProcessingRole, string> = {
+  none: "Not a processor",
+  processor: "Processor",
+  subprocessor: "Subprocessor",
+};
+
+/** Explicit view state for the anonymous public Trust Center page. */
+export type PublicTrustCenterState =
+  | { kind: "loading" }
+  | { kind: "not_found" }
+  | { kind: "error"; retry: () => void; isFetching: boolean }
+  | {
+    kind: "ready";
+    data: PublicTrustCenter;
+    refreshFailed: boolean;
+    loadedAt: string | null;
+    retry: () => void;
+    isFetching: boolean;
+  };

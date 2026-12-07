@@ -51,10 +51,28 @@ async function mockSession(page: Page, access: typeof operator | typeof reviewer
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) => route.fulfill({ json: { access, risks: [], nextBefore: null } }));
 }
 
+async function mockControlRecord(page: Page) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/evidence-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/12/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+  await page.route("**/api/controls/12/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
+}
+
 test("a control keeps its pinned version, notes the newer one and pins an exact version with its evidence date", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page, operator);
+  await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
-  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
   const writes: components["schemas"]["PinDocumentVersion"][] = [];
   await page.route("**/api/controls/12/document-pins*", (route) => {
     if (route.request().method() === "POST") {
@@ -77,9 +95,7 @@ test("a control keeps its pinned version, notes the newer one and pins an exact 
       ] },
   }));
 
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View manual evidence" }).click();
+  await page.goto("/controls/12");
   const section = page.getByRole("region", { name: "Pinned documents", exact: true });
   const item = section.getByRole("listitem").filter({ hasText: pin.documentTitle });
   await expect(item.getByText(/^Version 1 ·/)).toBeVisible();
@@ -112,8 +128,8 @@ const throughToken = "Backup script";
 
 test("a version a token uploaded names the token in the pinned list and in the pin form, and a member's upload does not", async ({ page }) => {
   await mockSession(page, operator);
+  await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
-  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
   const tokenPin = { ...pin, id: "46", documentId: "9", documentTitle: "Key rotation receipts", uploadedThrough: throughToken };
   await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({
     json: { access: operator, pins: [tokenPin, pin], nextBefore: null },
@@ -132,9 +148,7 @@ test("a version a token uploaded names the token in the pinned list and in the p
     versions: [version(2, "2026-11-02T08:00:00Z"), version(1, "2026-03-02T08:00:00Z", throughToken)],
   } }));
 
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View manual evidence" }).click();
+  await page.goto("/controls/12");
   const section = page.getByRole("region", { name: "Pinned documents", exact: true });
   await expect(section.getByRole("listitem").filter({ hasText: tokenPin.documentTitle })).toContainText(throughToken);
   const member = section.getByRole("listitem").filter({ hasText: pin.documentTitle });
@@ -155,15 +169,13 @@ test("a version a token uploaded names the token in the pinned list and in the p
 
 test("pinned document and audit engagement decoders reject null or blank uploadedThrough", async ({ page }) => {
   await mockSession(page, operator);
+  await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
-  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
   for (const invalid of [null, "   "]) {
     await page.route("**/api/controls/12/document-pins*", (route) => route.fulfill({
       json: { access: operator, pins: [{ ...pin, uploadedThrough: invalid }], nextBefore: null },
     }));
-    await page.goto("/?view=controls");
-    await page.getByRole("button", { name: control.title, exact: true }).click();
-    await page.getByRole("button", { name: "View manual evidence" }).click();
+    await page.goto("/controls/12");
     const section = page.getByRole("region", { name: "Pinned documents", exact: true });
     await expect(section.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
     await expect(section.getByRole("listitem")).toHaveCount(0);
@@ -200,7 +212,7 @@ test("the engagement picker names the token that uploaded a pinned version, and 
   await page.route("**/api/audit-engagements", (route) => route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -318,7 +330,7 @@ test("the create form selects a pinned version inside the period and sends it as
   }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await chooseAuditType(page);
@@ -344,8 +356,8 @@ test("the create form selects a pinned version inside the period and sends it as
 
 test("the pin drawer searches documents and reaches older documents and versions page by page", async ({ page }) => {
   await mockSession(page, operator);
+  await mockControlRecord(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
-  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
   const writes: components["schemas"]["PinDocumentVersion"][] = [];
   await page.route("**/api/controls/12/document-pins*", (route) => {
     if (route.request().method() === "POST") {
@@ -381,9 +393,7 @@ test("the pin drawer searches documents and reaches older documents and versions
     } });
   });
 
-  await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View manual evidence" }).click();
+  await page.goto("/controls/12");
   await page.getByRole("region", { name: "Pinned documents", exact: true }).getByRole("button", { name: "Pin document", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Pin document" });
   await drawer.getByRole("button", { name: "Load more documents" }).click();
@@ -434,7 +444,7 @@ test("the create form reaches controls and pinned documents beyond the first pag
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await chooseAuditType(page);
   await form.getByLabel("Audit period start").fill(engagement.periodFrom);

@@ -82,7 +82,7 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
 
 async function openForm(page: Page) {
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   await page.getByLabel("Engagement title").fill("January sample");
   await chooseAuditType(page);
   await page.getByLabel("Audit period start").fill("2026-01-10");
@@ -101,7 +101,7 @@ test("a Create engagement press before the engagements screen has loaded opens t
     await route.continue();
   });
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await expect(drawer).toHaveCount(0);
   releaseScreen();
@@ -241,7 +241,8 @@ test("an engagement shows the server's period state next to its audit team state
   await expect(row("Withdrawn review").locator("[data-status-form]")).toHaveCount(1);
 
   // In the header an ended period is a governing date that carries the period's end; a running one adds no mark.
-  await page.getByRole("button", { name: /Quarterly review/ }).click();
+  await page.getByRole("link", { name: "Quarterly review", exact: true }).click();
+  await page.getByRole("dialog", { name: "Quarterly review" }).getByRole("link", { name: "Open full record" }).click();
   const detail = page.getByLabel("Quarterly review", { exact: true });
   await expect(detail.getByText("Released", { exact: true }).first()).toBeVisible();
   await expect(detail.locator('[data-status-form="plain"] time[datetime="2026-04-01"]')).toBeVisible();

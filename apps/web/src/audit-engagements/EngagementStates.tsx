@@ -6,19 +6,23 @@ import { DueText, TimeNoteText } from "../ui/status/DueText";
 import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
 import type { AuditEngagement, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
-type StatedEngagement = Pick<AuditEngagement, "state" | "accessStartsOn">;
+type StatedEngagement = Pick<AuditEngagement, "state" | "accessStartsOn" | "revokedAt">;
 
 /** The engagement's state as words, for labels that cannot hold a `<time>`. */
-export function engagementStateText({ state, accessStartsOn }: StatedEngagement) {
+export function engagementStateText({ state, accessStartsOn, revokedAt }: StatedEngagement) {
+  if (revokedAt && state === "completed") return lifecycleEntry("record", "revoked").label;
   const { label } = lifecycleEntry("engagement", state);
   return state === "access_scheduled" && accessStartsOn ? `${label} · access from ${formatDate(accessStartsOn)}` : label;
 }
 
 /**
  * Where the engagement stands for its audit team, as the server judged it. A released engagement
- * whose access has not started yet says when it starts.
+ * whose access has not started yet says when it starts. A revoked engagement never reads Completed.
  */
 export function EngagementLifecycleState({ engagement }: { engagement: StatedEngagement }) {
+  if (engagement.revokedAt && engagement.state === "completed") {
+    return <LifecycleText kind="record" state="revoked" />;
+  }
   const scheduled = engagement.state === "access_scheduled" && engagement.accessStartsOn;
   return (
     <LifecycleText

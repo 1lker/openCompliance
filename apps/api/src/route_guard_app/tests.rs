@@ -944,9 +944,15 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 11] = [
+const PUBLIC_ROUTES: [(&str, &str); 16] = [
     // Readiness probes run before anyone signs in.
     ("GET", "/health"),
+    // Process liveness probes run before anyone signs in.
+    ("GET", "/health/live"),
+    // Readiness probes run before anyone signs in.
+    ("GET", "/health/ready"),
+    // Opt-in Prometheus metrics; returns 404 unless enabled on the public listener with a token file.
+    ("GET", "/metrics"),
     // Google returns the browser here; the next step checks the session again.
     ("GET", "/connectors/google-workspace/callback"),
     // The sign-in page lists the sign-in methods before a session exists.
@@ -968,6 +974,11 @@ const PUBLIC_ROUTES: [(&str, &str); 11] = [
     // Slack returns the browser here after an install, as a cross-site navigation that carries
     // no session cookie; the page posts to /connectors/slack/complete, which checks the session.
     ("GET", "/connectors/slack/callback"),
+    // Serves published Trust Center documents and, when enabled, the read-only subprocessor list
+    // to anonymous visitors without a session.
+    ("GET", "/public/trust-center/{slug}"),
+    // Serves a published Trust Center document attachment to anonymous visitors while published.
+    ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
 ];
 
 type MethodAndPath = (String, String);

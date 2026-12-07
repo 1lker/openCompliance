@@ -8,4 +8,4 @@ use open_compliance_controls::{control_register, evidence_documents};
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, config, people, route_guard, valid_id,
 };
-use open_compliance_github::github_routes;
+use open_compliance_github::{github_inventory, github_routes};

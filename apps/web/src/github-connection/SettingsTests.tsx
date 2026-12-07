@@ -3,12 +3,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { CONNECTOR_SETUP_GUIDE_URL } from "../connector-coverage/display";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Region } from "../ui/Region";
@@ -24,6 +27,9 @@ import {
   type TestTarget,
 } from "./testResults";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
+
+/** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
+export const GITHUB_PERMISSIONS_GUIDE_URL = `${CONNECTOR_SETUP_GUIDE_URL}#install-the-app-and-set-the-connection`;
 
 /** The search parameter that holds the repository whose tests are open in the side panel. */
 const OPEN_TESTS_PARAM = "tests";
@@ -67,8 +73,9 @@ function TestRow({ test }: { test: SettingsTest }) {
         <Text type="supporting">Checked <DateText value={test.checkedAt} withTime /></Text>
       </HStack>
       <TestGap test={test} />
-      <Button label="Open check" variant="ghost" size="sm" href={evidenceHref(test.checkId)}
-        aria-label={`Open the ${test.title} check`} />
+      <Link href={evidenceHref(test.checkId)} hasUnderline aria-label={`Open the ${test.title} check`}>
+        Open check
+      </Link>
     </VStack>
   );
 }
@@ -106,7 +113,7 @@ function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[];
       header: "Repository",
       width: proportional(1),
       renderCell: (target) => (
-        <VStack gap={2}>
+        <VStack gap={1.5}>
           {name(target)}
           <Summary tests={target.tests} />
           {open(target, true)}
@@ -114,14 +121,14 @@ function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[];
       ),
     }]
     : [
-      { key: "repository", header: "Repository", width: proportional(1, { minWidth: 180 }), renderCell: name },
-      { key: "results", header: "Results", width: proportional(1.4, { minWidth: 240 }),
+      { key: "repository", header: "Repository", width: proportional(1.2), renderCell: name },
+      { key: "results", header: "Results", width: proportional(1.5),
         renderCell: (target) => <Summary tests={target.tests} /> },
-      { key: "checked", header: "Last checked", width: pixel(200), renderCell: latest },
-      { key: "actions", header: "Actions", width: pixel(148), align: "end", renderCell: (target) => open(target) },
+      { key: "checked", header: "Last checked", width: proportional(1), renderCell: latest },
+      { key: "actions", header: "Actions", width: proportional(0.75), align: "end", renderCell: (target) => open(target) },
     ];
   return (
-    <VStack isScrollable maxWidth="100%">
+    <VStack className="oc-whole-times">
       <Table aria-label="Repository tests" data={repositories} idKey="targetId" density="compact" dividers="rows"
         hasHover verticalAlign="middle" columns={columns} />
     </VStack>
@@ -129,24 +136,37 @@ function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[];
 }
 
 function PermissionsBanner({ report, missing }: { report: SettingsReport; missing: MissingPermission[] }) {
-  // On a narrow screen the action goes under the text, so the text keeps the banner's width.
+  // On a narrow screen the action goes under the text at full width, so the text keeps the banner's width.
   const isNarrow = useIsNarrow();
-  const action = <Button label="Open GitHub" variant="secondary" href={installationUrl(report)} />;
+  const action = (
+    <Button
+      label="Open GitHub"
+      variant="secondary"
+      width={isNarrow ? "100%" : undefined}
+      href={installationUrl(report)}
+    />
+  );
   return (
     <Banner
       status="warning"
-      title="Accept the new permissions in GitHub"
+      title="Update and accept the new permissions in GitHub"
       description={
-        <VStack gap={1}>
+        <VStack gap={1.5}>
           {missing.map((item) => (
             <Text key={item.permission} as="p">
               {permissionName(item.permission)} for {item.tests.join(", ")}.
             </Text>
           ))}
           <Text as="p">
-            An organization owner opens the installation in GitHub, reviews the request and accepts it. Then run the tests again.
+            1. For a self-hosted GitHub App, update the App&apos;s permissions in GitHub (Permissions &amp; events) to Read-only and save changes.
           </Text>
-          {isNarrow && <HStack>{action}</HStack>}
+          <Text as="p">
+            2. Then have an organization owner open the installation in GitHub, review the request and accept it, and run the tests again.{" "}
+            <Link href={GITHUB_PERMISSIONS_GUIDE_URL} isExternalLink color="inherit" hasUnderline>
+              Setup guide
+            </Link>
+          </Text>
+          {isNarrow && <VStack>{action}</VStack>}
         </VStack>
       }
       endContent={isNarrow ? undefined : action}
@@ -159,8 +179,9 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
  * Dependabot alerts, secret scanning, code scanning) and of the organization, each with its latest result. A repository's
  * tests open in a side panel; a permission the installation has not accepted is named with the step to take.
  */
-export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
+export default function SettingsTests({ tests, blocked = false }: { tests: SettingsTestsHook; blocked?: boolean }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
+  const isNarrow = useIsNarrow();
   const open = new URLSearchParams(search).get(OPEN_TESTS_PARAM) ?? undefined;
   const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
   const { state, running, reload, run } = tests;
@@ -168,13 +189,19 @@ export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
   const target = report?.repositories.find((item) => item.targetId === open);
   return (
     <>
-      <Region
+      <ActionRegion
         title="Repository settings tests"
         meta={report?.lastRunAt ? <>Last run <DateText value={report.lastRunAt} withTime /></> : undefined}
         description="Branch protection, required reviews and status checks, code owners, Dependabot alerts, secret scanning and code scanning of each selected repository. They run with every scheduled collection."
         actions={(
-          <Button label="Run tests" variant="secondary" isLoading={running}
-            isDisabled={state.kind !== "ready" || report?.repositories.length === 0} onClick={() => void run()} />
+          <Button
+            label="Run tests"
+            variant="secondary"
+            width={isNarrow ? "100%" : undefined}
+            isLoading={running}
+            isDisabled={blocked || state.kind !== "ready" || report?.repositories.length === 0}
+            onClick={() => void run()}
+          />
         )}
       >
         {state.kind === "loading" && <Skeleton height="6rem" />}
@@ -197,16 +224,16 @@ export default function SettingsTests({ tests }: { tests: SettingsTestsHook }) {
             <EmptyState isCompact headingLevel={3} title="No repository selected"
               description="Select repositories above. Their settings are tested on the next scheduled collection or when you run the tests." />
           ))}
-      </Region>
+      </ActionRegion>
       {report && (
         <Region
           title="Organization tests"
+          meta={report.organization ? <Code size="inherit">{report.organization.name}</Code> : undefined}
           description="Settings of the GitHub organization the App is installed on."
         >
           {report.organization && report.organization.tests.length > 0
             ? (
               <VStack gap={3}>
-                <Text><Code size="inherit">{report.organization.name}</Code></Text>
                 {report.organization.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
               </VStack>
             )

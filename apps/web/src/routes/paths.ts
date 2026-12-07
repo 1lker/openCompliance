@@ -38,9 +38,12 @@ export const viewPaths = {
   notifications: "/notifications",
   tests: "/tests",
   "connector-coverage": "/connector-coverage",
+  "trust-center": "/trust-center",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
 const viewSearchKey = "view";
+const controlRecordPathPrefix = `${viewPaths.controls}/`;
+const controlPathSearchKey = "controlId";
 
 const viewByPath = new Map<string, WorkspaceView>(
   (Object.entries(viewPaths) as [WorkspaceView, string][]).map(([view, path]) => [path, view]),
@@ -54,10 +57,22 @@ function trimTrailingSlash(pathname: string) {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
+function controlRecordIdForPath(path: string): string | undefined {
+  if (!path.startsWith(controlRecordPathPrefix)) return undefined;
+  const segment = path.slice(controlRecordPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /** The view a path shows, or undefined when the path is not a workspace route. */
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
-  return path === homePath ? "overview" : viewByPath.get(path);
+  if (path === homePath) return "overview";
+  return viewByPath.get(path) ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined);
 }
 
 function withQuery(path: string, params: URLSearchParams) {
@@ -80,6 +95,13 @@ export function hrefForViewSearch(search: string): string {
   const requested = params.get(viewSearchKey);
   const view = isWorkspaceView(requested) ? requested : "overview";
   params.delete(viewSearchKey);
+  if (view === "controls") {
+    const controlId = params.get(controlPathSearchKey);
+    if (controlId) {
+      params.delete(controlPathSearchKey);
+      return withQuery(`${controlRecordPathPrefix}${encodeURIComponent(controlId)}`, params);
+    }
+  }
   return withQuery(viewPaths[view], params);
 }
 
@@ -89,12 +111,18 @@ export function hrefForViewSearch(search: string): string {
  */
 export function viewSearchForLocation(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
-  const view = trimTrailingSlash(pathname) === homePath ? undefined : viewForPath(pathname);
+  const path = trimTrailingSlash(pathname);
+  const view = path === homePath ? undefined : viewForPath(path);
   if (view === undefined) {
     const query = params.toString();
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
+  if (view === "controls") {
+    const controlId = controlRecordIdForPath(path);
+    if (controlId !== undefined) params.set(controlPathSearchKey, controlId);
+    else params.delete(controlPathSearchKey);
+  }
   const rest = params.toString();
   return `?${viewSearchKey}=${view}${rest ? `&${rest}` : ""}`;
 }
@@ -102,4 +130,18 @@ export function viewSearchForLocation(pathname: string, search: string): string 
 /** True when a home-path search still uses the legacy `?view=` form and must move to its path. */
 export function isLegacyViewSearch(search: string): boolean {
   return new URLSearchParams(search).has(viewSearchKey);
+}
+
+/** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */
+export const publicTrustCenterPath = "/trust/$slug";
+
+/** Link to a workspace's anonymous public Trust Center page. */
+export function publicTrustCenterHref(slug: string): string {
+  return `/trust/${encodeURIComponent(slug)}`;
+}
+
+/** True when a pathname addresses the anonymous public Trust Center route (`/trust/<slug>`). */
+export function isPublicTrustCenterPath(pathname: string): boolean {
+  const path = trimTrailingSlash(pathname);
+  return path.startsWith("/trust/") && path.length > "/trust/".length && !path.slice("/trust/".length).includes("/");
 }

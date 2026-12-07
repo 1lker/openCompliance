@@ -1,26 +1,28 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
-import { Identifier } from "../ui/Identifier";
-import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
+import { Region } from "../ui/Region";
+import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPinPage, type PinChoice } from "./documentPinsTransport";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import { ControlApiError, type Control } from "./transport";
-import { useActionToast } from "../ui/feedback";
-import { changesControl } from "../workspace-session/capabilities";
-import { useControlSectionLevel } from "./outline";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 
@@ -32,18 +34,15 @@ const pinMessages: Record<string, string> = {
 export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
   return (
     <VStack gap={1}>
-      <Text type="supporting">Version {pin.version} · {pin.fileName}</Text>
-      <Text type="supporting">
-        Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} withTime /><ThroughApiToken name={pin.uploadedThrough} />
+      <Text type="supporting" color="secondary">
+        Version {pin.version} · {pin.fileName} · Evidence date <DateText value={pin.evidenceOn} /> · Uploaded <DateText value={pin.uploadedAt} withTime /><ThroughApiToken name={pin.uploadedThrough} />
       </Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
-        <Text type="supporting">SHA-256</Text>
+        <Text type="supporting" color="secondary">SHA-256</Text>
         <Identifier value={pin.digest} label="SHA-256 hash" />
-      </HStack>
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        <Text type="supporting">Pinned by</Text>
+        <Text type="supporting" color="secondary">· Pinned by</Text>
         <Person person={{ id: pin.pinnedByMemberId, displayName: pin.pinnedByName ?? "", active: true }} />
-        <Text type="supporting">on <DateText value={pin.pinnedAt} withTime /></Text>
+        <Text type="supporting" color="secondary">on <DateText value={pin.pinnedAt} withTime /></Text>
       </HStack>
       {pin.newerVersionExists && (
         <HStack gap={1.5} vAlign="center" className="oc-status-text">
@@ -55,12 +54,29 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
   );
 }
 
+function DocumentPinsPending() {
+  return (
+    <VStack gap={2} aria-busy="true">
+      <VisuallyHidden role="status">Loading pinned documents</VisuallyHidden>
+      <VStack gap={2} aria-hidden="true">
+        {["min(55%, 15rem)", "min(45%, 12rem)"].map((width) => (
+          <VStack key={width} gap={1}>
+            <Skeleton width={width} height="var(--spacing-4)" radius={1} />
+            <Skeleton width="min(80%, 24rem)" height="var(--spacing-3)" radius={1} />
+          </VStack>
+        ))}
+      </VStack>
+    </VStack>
+  );
+}
+
 export default function ControlDocumentPins({ access, control, onAccessError }: {
   access: WorkspaceAccess;
   control: Control;
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const [page, setPage] = useState<DocumentPinPage>();
   const [listBusy, setListBusy] = useState(true);
   const [listError, setListError] = useState(false);
@@ -124,30 +140,38 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
   }
 
   return (
-    <VStack as="section" id="control-document-pins" aria-labelledby="document-pins-heading" gap={3}>
-      <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="document-pins-heading" level={sectionLevel}>Pinned documents</Heading>
-        {changesControl(access, control) && (
-          <Button ref={opener} label="Pin document" onClick={() => { setError(""); setDrawerOpen(true); }} />
-        )}
-      </HStack>
-      {listBusy && !page && <Spinner label="Loading pinned documents" />}
+    <Region
+      title="Pinned documents"
+      level={sectionLevel}
+      headingId="document-pins-heading"
+      actions={changesControl(access, control) ? (
+        <Button ref={opener} label="Pin document" variant="secondary" onClick={() => { setError(""); setDrawerOpen(true); }} />
+      ) : undefined}
+    >
+      {listBusy && !page && <DocumentPinsPending />}
       {listError && (
         <Banner status="error" role="alert" title="Could not load pinned documents."
           endContent={<Button label="Retry" variant="secondary" onClick={() => void load()} />} />
       )}
       {page?.pins.length ? (
-        <List hasDividers aria-label="Pinned document versions">
+        <List hasDividers edge="flush" aria-label="Pinned document versions">
           {page.pins.map((item) => (
             <ListItem key={item.id} label={item.documentTitle} description={<PinnedDocumentFacts pin={item} />} />
           ))}
         </List>
       ) : page && (
-        <Text as="p" color="secondary">No documents are pinned. Pin a version from Evidence documents to keep it with this control.</Text>
+        <EmptyState
+          isCompact
+          headingLevel={subsectionLevel}
+          title="No pinned documents"
+          description="Pin a version from Evidence documents to keep it with this control."
+        />
       )}
       {page?.nextBefore && (
-        <Button label="Load older pins" variant="secondary" isDisabled={listBusy}
-          onClick={() => void load(page.nextBefore)} />
+        <VStack hAlign="start">
+          <Button label="Load older pins" variant="secondary" isDisabled={listBusy}
+            onClick={() => void load(page.nextBefore)} />
+        </VStack>
       )}
       <DocumentPinDrawer
         isOpen={drawerOpen}
@@ -156,6 +180,6 @@ export default function ControlDocumentPins({ access, control, onAccessError }: 
         onPin={(next) => void pin(next)}
         onClose={() => { setDrawerOpen(false); opener.current?.focus(); }}
       />
-    </VStack>
+    </Region>
   );
 }

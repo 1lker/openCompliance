@@ -1,55 +1,60 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
-import { Person, type PersonRecord } from "../ui/Person";
+import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { useRecordTitle } from "../ui/documentTitle";
+import { clearToasts, useActionToast } from "../ui/feedback";
 import { isOpenEnded } from "../ui/format";
+import { Mark } from "../ui/marks/Mark";
+import { PageHeader, PageHeaderMenu } from "../ui/PageHeader";
+import { Person, type PersonRecord } from "../ui/Person";
+import { Region } from "../ui/Region";
 import { useIsNarrow } from "../my-work/useIsNarrow";
-import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
-import { EngagementCommandDialogs, type EngagementDialog } from "./EngagementCommandDialogs";
-import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
-import { EngagementTeamSection } from "./EngagementTeamSection";
-import InviteReviewerDrawer from "./InviteReviewerDrawer";
-import { useEngagementTeam } from "./useEngagementTeam";
-import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
-import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
-import { focusNarrowHeading, pinnedSelectionLabel, selectionKey, selectionMatches, selectionTitles } from "./helpers";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
-import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
-import PinnedDocumentVersions from "./PinnedDocumentVersions";
-import PinnedManualEvidence from "./PinnedManualEvidence";
-import PinnedPolicies from "./PinnedPolicies";
-import PinnedRisks from "./PinnedRisks";
+import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
-import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
-import EngagementContinuity from "./EngagementContinuity";
 import { assuranceLabel, isAuditTypeStated, isPointInTime, NO_AUDIT_TYPE, type EngagementScopeEntry } from "./assurance";
+import { EngagementCommandDialogs, type EngagementDialog } from "./EngagementCommandDialogs";
+import EngagementContinuity from "./EngagementContinuity";
+import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
+import EngagementGitHubWindow from "./EngagementGitHubWindow";
+import { AccessWindowText } from "./EngagementList";
+import { EngagementRecordSkeleton } from "./EngagementsSkeleton";
+import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
+import { EngagementTeamSection } from "./EngagementTeamSection";
+import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
+import { engagementHref, pinnedSelectionLabel, selectionKey, selectionMatches, selectionTitles } from "./helpers";
+import InviteReviewerDrawer from "./InviteReviewerDrawer";
+import PinnedDocumentVersions from "./PinnedDocumentVersions";
+import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
+import PinnedManualEvidence from "./PinnedManualEvidence";
+import PinnedPolicies from "./PinnedPolicies";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
-import SetAuditTypeDialog from "./SetAuditTypeDialog";
+import PinnedRisks from "./PinnedRisks";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
+import SetAuditTypeDialog from "./SetAuditTypeDialog";
 import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
-import { useActionToast } from "../ui/feedback";
-import { useRecordTitle } from "../ui/documentTitle";
+import { useEngagementTeam } from "./useEngagementTeam";
 
 type ScopeStretches = NonNullable<EngagementScopeEntry["inScope"]>;
 
@@ -79,13 +84,13 @@ export function EngagementDetailSheet({
   detailRefreshNonce,
   focusHeadingOnLoad,
   onHeadingFocused,
+  focusSelectedEvidence,
+  onSelectedEvidenceFocused,
   onSelectItem,
   onSelectSample,
-  selectedEvidenceHeadingRef,
   onOpenFollowUp,
   onCloseFollowUp,
   onRevoked,
-  onBackToList,
   onEngagementMissing,
   onAuthFailure,
   headingRef,
@@ -97,13 +102,13 @@ export function EngagementDetailSheet({
   detailRefreshNonce: number;
   focusHeadingOnLoad: boolean;
   onHeadingFocused: () => void;
+  focusSelectedEvidence: boolean;
+  onSelectedEvidenceFocused: () => void;
   onSelectItem: (selection?: AuditSelection) => void;
   onSelectSample: (selection: AuditSelection) => void;
-  selectedEvidenceHeadingRef: RefCallback<HTMLHeadingElement>;
   onOpenFollowUp: (followUpId: string) => void;
   onCloseFollowUp: () => void;
   onRevoked: () => void;
-  onBackToList: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -140,10 +145,21 @@ export function EngagementDetailSheet({
 
   const people = useMemberPeople(access);
   const named = (person: PersonRecord | null | undefined, memberId: string, displayName: string | null | undefined) => person
-    ? people(person)
+    ? (
+      <Person
+        person={person}
+        secondary={person.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+        inline
+      />
+    )
     : displayName
-    ? <Person person={{ id: memberId, displayName, active: true }}
-      secondary={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined} />
+    ? (
+      <Person
+        person={{ id: memberId, displayName, active: true }}
+        secondary={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+        inline
+      />
+    )
     : people(memberId);
   const toast = useActionToast();
   const [dialog, setDialog] = useState<EngagementDialog>();
@@ -151,8 +167,12 @@ export function EngagementDetailSheet({
   const [addingEvidence, setAddingEvidence] = useState(false);
   const [settingType, setSettingType] = useState(false);
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
+  const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
   const narrow = useIsNarrow();
   const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    if (exporting) clearToasts();
+  }, [exporting]);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
   const inviteButton = useRef<HTMLButtonElement>(null);
   const handleTeamChanged = useCallback(() => {
@@ -185,27 +205,51 @@ export function EngagementDetailSheet({
 
   useEffect(() => {
     if (!focusHeadingOnLoad || detailLoading || !detail) return;
-    window.requestAnimationFrame(() => focusNarrowHeading(headingRef.current));
+    if (requestedItem && requestedItem !== "invalid") {
+      if (evidenceLoading) return;
+      window.requestAnimationFrame(() => (pinnedHeadingRef.current ?? headingRef.current)?.focus());
+      onHeadingFocused();
+      return;
+    }
+    window.requestAnimationFrame(() => headingRef.current?.focus());
     onHeadingFocused();
-  }, [detail, detailLoading, focusHeadingOnLoad, headingRef, onHeadingFocused]);
+  }, [detail, detailLoading, evidenceLoading, focusHeadingOnLoad, headingRef, onHeadingFocused, requestedItem]);
+
+  useEffect(() => {
+    if (!focusSelectedEvidence || detailLoading || !detail) return;
+    window.requestAnimationFrame(() => {
+      document.getElementById("selected-evidence-heading")?.focus();
+    });
+    onSelectedEvidenceFocused();
+  }, [detail, detailLoading, focusSelectedEvidence, onSelectedEvidenceFocused]);
 
   useRecordTitle(detail?.engagement.title);
+
+  const crumbs = (
+    <Breadcrumbs label="Audit engagement navigation">
+      <BreadcrumbItem href={workspaceHref("engagements")}>Audit engagements</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{detail?.engagement.title ?? "Audit engagement"}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
+
   if (detailLoading && !detail) {
     return (
-      <VStack gap={4} className="engagements-detail-sheet">
-        <Spinner label="Loading engagement details" />
+      <VStack gap={4}>
+        {crumbs}
+        <EngagementRecordSkeleton />
       </VStack>
     );
   }
 
   if (detailMissing) {
     return (
-      <VStack gap={4} className="engagements-detail-sheet">
+      <VStack gap={4}>
+        {crumbs}
         <EmptyState
           title="Engagement unavailable"
           description="This engagement could not be found or is no longer active in your scope."
-          headingLevel={2}
-          actions={<Button label="Back to engagements" variant="secondary" onClick={onBackToList} />}
+          headingLevel={1}
+          actions={<Link href={workspaceHref("engagements")} hasUnderline>Back to engagements</Link>}
         />
       </VStack>
     );
@@ -213,12 +257,14 @@ export function EngagementDetailSheet({
 
   if (detailError && !detail) {
     return (
-      <VStack gap={4} className="engagements-detail-sheet">
+      <VStack gap={4}>
+        {crumbs}
+        <PageHeader title="Audit engagement" />
         <Banner
           status="error"
           role="alert"
           title={detailError}
-          endContent={<Button label="Retry" onClick={refreshDetail} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={refreshDetail} />}
         />
       </VStack>
     );
@@ -232,6 +278,7 @@ export function EngagementDetailSheet({
   const completed = engagement.state === "completed";
   const locked = revoked || completed;
   const operator = access.role === "operator";
+  const draft = operator && engagement.state === "draft" && !revoked;
   const leadReviewer = access.role === "reviewer"
     && detail.reviewers.some((reviewer) => reviewer.memberId === access.memberId && reviewer.lead && reviewer.removedAt === null);
   const canReadPinned = operator || (access.role === "reviewer" && !revoked);
@@ -262,75 +309,76 @@ export function EngagementDetailSheet({
     || manualSelections.length > 0 || prowlerEvidence.length > 0 || documentVersions.length > 0;
   const canAddEvidence = operator && !locked;
   const heldPolicyIds = [...new Set((detail.policies ?? []).map((policy) => policy.policyId))];
-  const addEvidence = canAddEvidence && (
-    <Button ref={addEvidenceButton} label="Add evidence" variant="secondary" width={narrow ? "100%" : undefined}
-      onClick={() => setAddingEvidence(true)} />
+  const totalEvidenceCount = selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length;
+  const addEvidence = canAddEvidence ? (
+    <Button
+      ref={addEvidenceButton}
+      label="Add evidence"
+      variant="secondary"
+      width={narrow ? "100%" : undefined}
+      onClick={() => setAddingEvidence(true)}
+    />
+  ) : undefined;
+
+  const primaryAction = draft ? (
+    <Button
+      label="Release to audit team"
+      variant="primary"
+      isLoading={team.busy && !dialog}
+      onClick={() => { team.clearError(); setDialog("release"); }}
+    />
+  ) : (
+    <Button
+      label="Export handoff"
+      variant="primary"
+      onClick={() => setExporting(true)}
+    />
   );
+
+  const secondaryActions = (draft || menuItems.length > 0) ? (
+    <>
+      {draft && (
+        <Button
+          label="Export handoff"
+          variant="secondary"
+          width={narrow ? "100%" : undefined}
+          onClick={() => setExporting(true)}
+        />
+      )}
+      {menuItems.length > 0 && (
+        <PageHeaderMenu label="More engagement actions" items={menuItems} />
+      )}
+    </>
+  ) : undefined;
 
   return (
     <VStack
       as="article"
       id="engagement-detail"
-      aria-labelledby="selected-engagement"
-      gap={5}
-      className="engagements-detail-sheet"
+      aria-label={engagement.title}
+      gap={6}
     >
-      <VStack as="header" gap={2}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Heading level={2} id="selected-engagement" tabIndex={-1} ref={headingRef}>
-            {engagement.title}
-          </Heading>
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            {operator && engagement.state === "draft" && !revoked && (
-              <Button
-                label="Release to audit team"
-                variant="primary"
-                size="sm"
-                className="engagements-touch-action"
-                isLoading={team.busy && !dialog}
-                onClick={() => { team.clearError(); setDialog("release"); }}
-              />
-            )}
-            {operator && !locked && (
-              <Button
-                ref={inviteButton}
-                label="Invite reviewer"
-                variant="secondary"
-                size="sm"
-                className="engagements-touch-action"
-                onClick={() => { team.clearError(); setInviting(true); }}
-              />
-            )}
-            <Button
-              label="Export handoff"
-              variant="secondary"
-              size="sm"
-              className="engagements-touch-action"
-              onClick={() => setExporting(true)}
-            />
-            {menuItems.length > 0 && (
-              <MoreMenu label="More engagement actions" size="lg" alignment="end" items={menuItems} />
-            )}
-          </HStack>
-        </HStack>
-
-        <HStack gap={3} wrap="wrap" vAlign="center">
-          <EngagementLifecycleState engagement={engagement} />
-          <EngagementPeriodState
-            state={engagement.periodState}
-            periodUntil={engagement.periodUntil}
-            asOfOn={engagement.asOfOn ?? undefined}
+      <VStack gap={3}>
+        {crumbs}
+        <VStack gap={2}>
+          <PageHeader
+            title={engagement.title}
+            headingRef={headingRef}
+            primaryAction={primaryAction}
+            secondaryActions={secondaryActions}
           />
-        </HStack>
-
-        <Button
-          label="Back to engagements"
-          variant="ghost"
-          icon={<Icon icon="chevronLeft" />}
-          className="engagements-back-button"
-          onClick={onBackToList}
-        />
+          <HStack gap={3} wrap="wrap" vAlign="center">
+            <EngagementLifecycleState engagement={engagement} />
+            <EngagementPeriodState
+              state={engagement.periodState}
+              periodUntil={engagement.periodUntil}
+              asOfOn={engagement.asOfOn ?? undefined}
+            />
+          </HStack>
+        </VStack>
       </VStack>
+
+      <Divider />
 
       {detailStale && detailLoadedAt && (
         <Banner
@@ -338,7 +386,7 @@ export function EngagementDetailSheet({
           role="status"
           title="Engagement details could not be refreshed"
           description={<>Showing data loaded at <DateText value={detailLoadedAt} withTime />.</>}
-          endContent={<Button label="Retry" onClick={refreshDetail} />}
+          endContent={<Button label="Retry" variant="secondary" onClick={refreshDetail} />}
         />
       )}
 
@@ -362,51 +410,320 @@ export function EngagementDetailSheet({
         />
       )}
 
-      <div className="evidence-metadata-panel">
-        <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Audit type">
-            {isAuditTypeStated(engagement.assuranceType)
-              ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
-              : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+        <MetadataListItem label="Audit type">
+          {isAuditTypeStated(engagement.assuranceType)
+            ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
+            : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+        </MetadataListItem>
+        {engagement.asOfOn ? (
+          <MetadataListItem label="As of (UTC)">
+            <DateText value={engagement.asOfOn} />
           </MetadataListItem>
-          {engagement.asOfOn ? (
-            <MetadataListItem label="As of (UTC)">
-              <DateText value={engagement.asOfOn} />
-            </MetadataListItem>
-          ) : (
-            <MetadataListItem label="Period (UTC)">
-              <Text hasTabularNumbers>
-                <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
-                <DateText value={engagement.periodUntil} /> (exclusive)
-              </Text>
-            </MetadataListItem>
-          )}
-          {engagement.frameworkPack && (
-            <MetadataListItem label="Framework">
+        ) : (
+          <MetadataListItem label="Period (UTC)">
+            <Text hasTabularNumbers>
+              <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
+              <DateText value={engagement.periodUntil} /> (exclusive)
+            </Text>
+          </MetadataListItem>
+        )}
+        <MetadataListItem label="Access">
+          <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
+        </MetadataListItem>
+        {engagement.frameworkPack && (
+          <MetadataListItem label="Framework">
+            <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
               <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
-            </MetadataListItem>
-          )}
-          {engagement.scopeEntries && (
-            <MetadataListItem label="Program scope">
-              <VStack as="ul" gap={1} aria-label="Program scope entries">
-                {engagement.scopeEntries.map((entry) => (
-                  <VStack as="li" key={entry.id} gap={0}>
-                    <Text>{entry.name}</Text>
-                    {entry.inScope && entry.inScope.length > 0 && (
-                      <Text color="secondary" hasTabularNumbers>
-                        <ScopeEntryDates inScope={entry.inScope} />
-                      </Text>
-                    )}
-                  </VStack>
-                ))}
+            </Mark>
+          </MetadataListItem>
+        )}
+        {engagement.auditorFirm && (
+          <MetadataListItem label="Auditor firm">
+            <Text>{engagement.auditorFirm}</Text>
+          </MetadataListItem>
+        )}
+      </MetadataList>
+
+      {(operator || detail.reviewers.length > 0) && (
+        <>
+          <Divider />
+          <EngagementTeamSection
+            engagement={engagement}
+            reviewers={detail.reviewers}
+            currentMemberId={access.memberId}
+            canManage={operator && !locked}
+            busy={team.busy}
+            inviteButtonRef={inviteButton}
+            onInvite={() => { team.clearError(); setInviting(true); }}
+            onRemove={async (reviewer) => {
+              const done = await team.remove(reviewer.memberId);
+              if (done) toast.done(`${memberInSentence(reviewer)} no longer has access to this engagement.`);
+              return done;
+            }}
+          />
+        </>
+      )}
+
+      {(evidenceShown || canAddEvidence) && (
+        <>
+          <Divider />
+          <VStack gap={6}>
+            <Region
+              title={`Selected evidence (${totalEvidenceCount})`}
+              headingId="selected-evidence-heading"
+              level={2}
+              isFocusTarget
+              actions={!narrow ? addEvidence : undefined}
+            >
+              <VStack gap={4}>
+                {narrow && addEvidence}
+                {selections.length > 0 && detail.reviewSummary && (
+                  <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }} aria-label="Review of checks and reports">
+                    <MetadataListItem label="Accepted">
+                      <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text>
+                    </MetadataListItem>
+                    <MetadataListItem label="Waiting for review">
+                      <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text>
+                    </MetadataListItem>
+                    <MetadataListItem label="Flagged">
+                      <Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text>
+                    </MetadataListItem>
+                  </MetadataList>
+                )}
+                {selections.length > 0 && (
+                  <List hasDividers edge="flush" aria-label="Pinned checks and reports">
+                    {selections.map((selection) => {
+                      const key = selectionKey(selection);
+                      const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
+                      const label = pinnedSelectionLabel(selection);
+                      const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
+                      return (
+                        <ListItem
+                          key={key}
+                          label={(
+                            <Link
+                              href={engagementHref({ engagementId: engagement.id, item: selection, followUpId: requestedFollowUpId })}
+                              aria-current={selected ? "true" : undefined}
+                              onClick={(event) => {
+                                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                event.preventDefault();
+                                onSelectItem(selection);
+                              }}
+                            >
+                              {label}
+                            </Link>
+                          )}
+                          description={selfReported ? <Text type="supporting" color="secondary">{SELF_REPORTED}</Text> : undefined}
+                          endContent={selected ? <Text type="supporting" color="secondary">Selected</Text> : undefined}
+                        />
+                      );
+                    })}
+                  </List>
+                )}
               </VStack>
-            </MetadataListItem>
-          )}
-          {engagement.auditorFirm && (
-            <MetadataListItem label="Auditor firm">
-              <Text>{engagement.auditorFirm}</Text>
-            </MetadataListItem>
-          )}
+            </Region>
+
+            {evidenceShown && (selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && (
+              <>
+                <Divider />
+                <PinnedEvidencePanel
+                  engagementId={engagementId}
+                  selection={activeSelection}
+                  checkEvidence={checkEvidence}
+                  reportEvidence={reportEvidence}
+                  loading={evidenceLoading}
+                  error={evidenceError || undefined}
+                  viewer={access}
+                  headingRef={pinnedHeadingRef}
+                  onRetry={retryEvidence}
+                  onClearInvalid={() => onSelectItem(undefined)}
+                  isInvalidItem={isInvalidItem}
+                />
+              </>
+            )}
+
+            {access.role === "reviewer" && !locked && activeSelection && !isInvalidItem && (
+              <ReviewerFeedbackForms
+                access={access}
+                engagementId={engagement.id}
+                selection={activeSelection}
+                onCommitted={() => { refreshLedger(); refreshDetail(); }}
+                onEngagementMissing={refreshDetail}
+                onAuthFailure={onAuthFailure}
+              />
+            )}
+
+            {manualSelections.length > 0 && (
+              <>
+                <Divider />
+                <PinnedManualEvidence
+                  key={`manual:${engagement.id}`}
+                  inspectorRef={manualInspector}
+                  access={access}
+                  engagementId={engagement.id}
+                  selections={manualSelections}
+                  onAuthFailure={onAuthFailure}
+                  onEngagementMissing={refreshDetail}
+                />
+              </>
+            )}
+
+            {prowlerEvidence.length > 0 && (
+              <>
+                <Divider />
+                <PinnedProwlerEvidence items={prowlerEvidence} />
+              </>
+            )}
+
+            {documentVersions.length > 0 && (
+              <>
+                <Divider />
+                <PinnedDocumentVersions
+                  key={`documents:${engagement.id}`}
+                  access={access}
+                  engagementId={engagement.id}
+                  revoked={locked}
+                  items={documentVersions}
+                  onChanged={refreshDetail}
+                  onAuthFailure={onAuthFailure}
+                />
+              </>
+            )}
+          </VStack>
+        </>
+      )}
+
+      {detail.policies && detail.policies.length > 0 && (
+        <>
+          <Divider />
+          <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
+        </>
+      )}
+
+      {detail.risks && detail.risks.length > 0 && (
+        <>
+          <Divider />
+          <PinnedRisks items={detail.risks} />
+        </>
+      )}
+
+      {engagement.scopeEntries && engagement.scopeEntries.length > 0 && (
+        <>
+          <Divider />
+          <Region title="Program scope" headingId="engagement-scope-heading" level={2}>
+            <List hasDividers edge="flush" aria-label="Program scope entries">
+              {engagement.scopeEntries.map((entry) => (
+                <ListItem
+                  key={entry.id}
+                  label={entry.name}
+                  description={entry.inScope && entry.inScope.length > 0 ? (
+                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                      <ScopeEntryDates inScope={entry.inScope} />
+                    </Text>
+                  ) : undefined}
+                />
+              ))}
+            </List>
+          </Region>
+        </>
+      )}
+
+      {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
+        <>
+          <Divider />
+          <AssuranceChanges items={engagement.assuranceChanges} />
+        </>
+      )}
+
+      {canReadPinned && !isPointInTime(engagement.assuranceType) && (
+        <>
+          <Divider />
+          <EngagementContinuity
+            key={`continuity:${engagement.id}`}
+            access={access}
+            engagementId={engagement.id}
+            periodState={engagement.periodState}
+            loadedAt={detailLoadedAt}
+            onAuthFailure={onAuthFailure}
+          />
+        </>
+      )}
+
+      {pinnedStatement && (
+        <>
+          <Divider />
+          <PinnedStatement
+            key={`statement:${engagement.id}:${pinnedStatement.id}`}
+            access={access}
+            engagementId={engagement.id}
+            statement={pinnedStatement}
+            onAuthFailure={onAuthFailure}
+            onEngagementMissing={refreshDetail}
+          />
+        </>
+      )}
+
+      {canReadPinned && (access.role === "operator" || detail.githubWindowSample) && (
+        <>
+          <Divider />
+          <EngagementGitHubWindow
+            key={engagement.id}
+            access={access}
+            detail={detail}
+            onSelectSample={onSelectSample}
+            onAuthFailure={onAuthFailure}
+            onRefresh={refreshDetail}
+          />
+        </>
+      )}
+
+      {requestedFollowUpId && hasFeedbackTargets && (
+        <>
+          <Divider />
+          <FollowUpThreadPanel
+            titles={titles}
+            access={access}
+            engagement={engagement}
+            followUpId={requestedFollowUpId}
+            refreshNonce={feedbackRefresh}
+            onClose={onCloseFollowUp}
+            onInspectSelection={inspectFeedbackTarget}
+            onFeedbackCommitted={refreshLedger}
+            onEngagementMissing={refreshDetail}
+            onAuthFailure={onAuthFailure}
+          />
+        </>
+      )}
+
+      {hasFeedbackTargets && (
+        <>
+          <Divider />
+          <EngagementFeedbackSection
+            titles={titles}
+            entries={feedbackEntries}
+            nextBefore={feedbackNextBefore}
+            loading={feedbackLoading}
+            loadingMore={feedbackLoadingMore}
+            error={feedbackError}
+            onRetry={refreshLedger}
+            onLoadOlder={() => void loadOlderFeedback()}
+            onInspectSelection={inspectFeedbackTarget}
+            onOpenFollowUp={onOpenFollowUp}
+          />
+        </>
+      )}
+
+      <Divider />
+
+      <Region title="Engagement details" headingId="engagement-details-heading" level={2}>
+        <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+          <MetadataListItem label="Created">
+            <DateText value={engagement.createdAt} withTime />
+          </MetadataListItem>
+          <MetadataListItem label="Created by">
+            {named(engagement.createdBy, engagement.createdByMemberId, engagement.createdByDisplayName)}
+          </MetadataListItem>
           {engagement.releasedAt && (
             <MetadataListItem label="Released">
               <DateText value={engagement.releasedAt} withTime />
@@ -414,222 +731,23 @@ export function EngagementDetailSheet({
           )}
           {engagement.completedAt && (
             <MetadataListItem label="Closed">
-              <DateText value={engagement.completedAt} withTime />
+              <VStack gap={0.5}>
+                <DateText value={engagement.completedAt} withTime />
+                {engagement.completedBy && <Person person={engagement.completedBy} inline />}
+              </VStack>
             </MetadataListItem>
           )}
-          {engagement.completedBy && (
-            <MetadataListItem label="Closed by">
-              <Person person={engagement.completedBy} />
-            </MetadataListItem>
-          )}
-          <MetadataListItem label="Created by">
-            {named(engagement.createdBy, engagement.createdByMemberId, engagement.createdByDisplayName)}
-          </MetadataListItem>
-          <MetadataListItem label="Created">
-            <DateText value={engagement.createdAt} withTime />
-          </MetadataListItem>
           {engagement.revokedAt && (
             <MetadataListItem label="Revoked">
-              <DateText value={engagement.revokedAt} withTime />
-            </MetadataListItem>
-          )}
-          {engagement.revokedByMemberId && (
-            <MetadataListItem label="Revoked by">
-              {named(engagement.revokedBy, engagement.revokedByMemberId, engagement.revokedByDisplayName)}
+              <VStack gap={0.5}>
+                <DateText value={engagement.revokedAt} withTime />
+                {engagement.revokedByMemberId
+                  && named(engagement.revokedBy, engagement.revokedByMemberId, engagement.revokedByDisplayName)}
+              </VStack>
             </MetadataListItem>
           )}
         </MetadataList>
-      </div>
-
-      {(operator || detail.reviewers.length > 0) && (
-        <EngagementTeamSection
-          engagement={engagement}
-          reviewers={detail.reviewers}
-          currentMemberId={access.memberId}
-          canManage={operator && !locked}
-          busy={team.busy}
-          onRemove={async (reviewer) => {
-            const done = await team.remove(reviewer.memberId);
-            if (done) toast.done(`${memberInSentence(reviewer)} no longer has access to this engagement.`);
-            return done;
-          }}
-        />
-      )}
-
-      <Divider />
-
-      {(evidenceShown || canAddEvidence) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
-            Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length})
-          </Heading>
-          {!narrow && addEvidence}
-        </HStack>
-        {narrow && addEvidence}
-        {selections.length > 0 && detail.reviewSummary && (
-          <MetadataList label={{ position: "top" }} orientation="horizontal" aria-label="Review of checks and reports">
-            <MetadataListItem label="Accepted"><Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text></MetadataListItem>
-            <MetadataListItem label="Waiting for review">
-              <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text>
-            </MetadataListItem>
-            <MetadataListItem label="Flagged"><Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text></MetadataListItem>
-          </MetadataList>
-        )}
-        {selections.length > 0 && (
-          <div className="engagements-selection-list">
-            {selections.map((selection) => {
-              const key = selectionKey(selection);
-              const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
-              const label = pinnedSelectionLabel(selection);
-              const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
-              return (
-                <Button
-                  key={key}
-                  aria-current={selected ? "true" : undefined}
-                  label={selfReported ? `${label} ${SELF_REPORTED}` : label}
-                  variant={selected ? "secondary" : "ghost"}
-                  width="100%"
-                  className="engagements-selection-button"
-                  onClick={() => onSelectItem(selection)}
-                >
-                  <Text type="label" weight="semibold" display={selfReported ? "block" : undefined}>{label}</Text>
-                  {selfReported ? (
-                    <>
-                      {" "}
-                      <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">{SELF_REPORTED}</Text>
-                    </>
-                  ) : null}
-                </Button>
-              );
-            })}
-          </div>
-        )}
-
-        {evidenceShown && (selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && <PinnedEvidencePanel
-          engagementId={engagementId}
-          selection={activeSelection}
-          checkEvidence={checkEvidence}
-          reportEvidence={reportEvidence}
-          loading={evidenceLoading}
-          error={evidenceError || undefined}
-          viewer={access}
-          onRetry={retryEvidence}
-          onClearInvalid={() => onSelectItem(undefined)}
-          isInvalidItem={isInvalidItem}
-        />}
-
-        {access.role === "reviewer" && !locked && activeSelection && !isInvalidItem && (
-          <ReviewerFeedbackForms
-            access={access}
-            engagementId={engagement.id}
-            selection={activeSelection}
-            onCommitted={() => { refreshLedger(); refreshDetail(); }}
-            onEngagementMissing={refreshDetail}
-            onAuthFailure={onAuthFailure}
-          />
-        )}
-        {manualSelections.length > 0 && (
-          <PinnedManualEvidence
-            key={`manual:${engagement.id}`}
-            inspectorRef={manualInspector}
-            access={access}
-            engagementId={engagement.id}
-            selections={manualSelections}
-            onAuthFailure={onAuthFailure}
-            onEngagementMissing={refreshDetail}
-          />
-        )}
-        {prowlerEvidence.length > 0 && (
-          <PinnedProwlerEvidence items={prowlerEvidence} />
-        )}
-        {documentVersions.length > 0 && (
-          <PinnedDocumentVersions
-            key={`documents:${engagement.id}`}
-            access={access}
-            engagementId={engagement.id}
-            revoked={locked}
-            items={documentVersions}
-            onChanged={refreshDetail}
-            onAuthFailure={onAuthFailure}
-          />
-        )}
-      </VStack>}
-
-      {detail.policies && detail.policies.length > 0 && (
-        <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
-      )}
-
-      {detail.risks && detail.risks.length > 0 && (
-        <>
-          <Divider />
-          <PinnedRisks items={detail.risks} />
-          {((engagement.assuranceChanges && engagement.assuranceChanges.length > 0)
-            || (canReadPinned && !isPointInTime(engagement.assuranceType))
-            || Boolean(pinnedStatement)
-            || (canReadPinned && (access.role === "operator" || Boolean(detail.githubWindowSample)))) && <Divider />}
-        </>
-      )}
-
-      {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
-        <AssuranceChanges items={engagement.assuranceChanges} />
-      )}
-
-      {canReadPinned && !isPointInTime(engagement.assuranceType) && (
-        <EngagementContinuity
-          key={`continuity:${engagement.id}`}
-          access={access}
-          engagementId={engagement.id}
-          periodState={engagement.periodState}
-          loadedAt={detailLoadedAt}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
-
-      {pinnedStatement && (
-        <PinnedStatement
-          key={`statement:${engagement.id}:${pinnedStatement.id}`}
-          access={access}
-          engagementId={engagement.id}
-          statement={pinnedStatement}
-          onAuthFailure={onAuthFailure}
-          onEngagementMissing={refreshDetail}
-        />
-      )}
-
-      {canReadPinned && (access.role === "operator" || detail.githubWindowSample) && (
-        <EngagementGitHubWindow key={engagement.id} access={access} detail={detail}
-          onSelectSample={onSelectSample} onAuthFailure={onAuthFailure} onRefresh={refreshDetail} />
-      )}
-
-      {selections.length > 0 && <Divider />}
-
-      {requestedFollowUpId && hasFeedbackTargets && (
-        <FollowUpThreadPanel
-          titles={titles}
-          access={access}
-          engagement={engagement}
-          followUpId={requestedFollowUpId}
-          refreshNonce={feedbackRefresh}
-          onClose={onCloseFollowUp}
-          onInspectSelection={inspectFeedbackTarget}
-          onFeedbackCommitted={refreshLedger}
-          onEngagementMissing={refreshDetail}
-          onAuthFailure={onAuthFailure}
-        />
-      )}
-
-      {hasFeedbackTargets && <EngagementFeedbackSection
-        titles={titles}
-        entries={feedbackEntries}
-        nextBefore={feedbackNextBefore}
-        loading={feedbackLoading}
-        loadingMore={feedbackLoadingMore}
-        error={feedbackError}
-        onRetry={refreshLedger}
-        onLoadOlder={() => void loadOlderFeedback()}
-        onInspectSelection={inspectFeedbackTarget}
-        onOpenFollowUp={onOpenFollowUp}
-      />}
+      </Region>
 
       <EngagementCommandDialogs
         open={revokeOpen ? "revoke" : dialog}
@@ -682,7 +800,7 @@ export function EngagementDetailSheet({
           heldPolicyIds={heldPolicyIds}
           heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}
-          heldCount={selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length
+          heldCount={totalEvidenceCount
             + heldPolicyIds.length + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
             + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
           onAdded={(added) => {

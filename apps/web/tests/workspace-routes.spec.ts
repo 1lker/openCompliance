@@ -16,6 +16,7 @@ const restoreRisk: Risk = {
   ownerMemberId: "priya-shah", ownerActive: true, owner: priya, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: null, exceptions: [], createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah", createdBy: priya,
   revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah", revisedBy: priya, acceptance: null,
+  ownerAcceptance: null,
 };
 const vendorRisk: Risk = { ...restoreRisk, id: "17", title: "Payroll vendor loses access logs" };
 // A screen's module: its source file on the dev server, its own chunk in a production build.
@@ -184,7 +185,7 @@ test("shows the shared denied state when a role opens a route it cannot use", as
     riskReads += 1;
     return route.fulfill({ json: { access: reviewer, risks: [restoreRisk], nextBefore: null } });
   });
-  for (const path of ["/risk-register", "/controls", "/github", "/migrations"]) {
+  for (const path of ["/risk-register", "/controls", "/github", "/migrations", "/trust-center"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
@@ -203,7 +204,7 @@ test("returns to sign-in when the session expires during a risk register query",
     return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: restoreRisk.id } });
   });
   await page.goto("/risk-register");
-  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
 
   await page.getByRole("button", { name: "Load older risks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view the risk register", exact: true })).toBeVisible();
@@ -224,7 +225,7 @@ test("keeps the loaded risks under the failure banner and retries the older page
       : route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
   await page.goto("/risk-register");
-  const risks = page.getByRole("list", { name: "Recorded risks" });
+  const risks = page.getByRole("table", { name: "Recorded risks" });
   await expect(risks).toContainText(restoreRisk.title);
 
   await page.getByRole("button", { name: "Load older risks", exact: true }).click();
@@ -251,7 +252,7 @@ test("lists the risks on a direct link when the session answers after the screen
   });
   const reads = await countRiskReads(page);
   await page.goto("/risk-register");
-  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
   expect(reads.count).toBe(1);
 });
 
@@ -263,6 +264,6 @@ test("lists the risks when the risk register is opened from the navigation", { t
   await expect(pageHeading(page, "Home")).toBeVisible();
   await (await openNavigation(page)).getByRole("link", { name: "Risk register", exact: true }).click();
   await expect(page).toHaveURL("/risk-register");
-  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+  await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
   expect(reads.count).toBe(1);
 });

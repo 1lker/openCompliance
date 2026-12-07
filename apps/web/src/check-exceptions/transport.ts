@@ -4,8 +4,18 @@ import { isRevisionNumber } from "../controls/controlChoices";
 import { peopleOf, personOf } from "../people/personRecord";
 import { isProgramRecordId, trimProgramText } from "../program-scope/transport";
 import type { VerifiedProof } from "../remediation/types";
+import {
+  riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason,
+} from "../risk-register/acceptance";
 import type { PersonRecord } from "../ui/Person";
 import { sameAccess } from "../workspace-session/selectors";
+
+export { riskAcceptanceReasonCodes as exceptionReasonCodes, riskAcceptanceReasons as exceptionReasons };
+export type ExceptionReasonCode = RiskAcceptanceReason;
+
+export function isExceptionReasonCode(value: unknown): value is ExceptionReasonCode {
+  return typeof value === "string" && Object.hasOwn(riskAcceptanceReasons, value);
+}
 
 export type Decision = "approved" | "rejected";
 export type ExceptionState = "pending" | "approved" | "rejected" | "expired" | "lapsed" | "undecidable";
@@ -17,6 +27,7 @@ function isExceptionState(value: unknown): value is ExceptionState {
 type CompensatingControl = { controlId: string; controlRevision: number; controlTitle: string };
 type Proposal = {
   ownerMemberId: string;
+  reasonCode: ExceptionReasonCode;
   reason: string;
   expiresAt: string;
   compensatingControl?: CompensatingControl;
@@ -46,10 +57,12 @@ export type VerifiedRetest = {
   linkedBy?: PersonRecord;
 };
 export type RetestCandidate = { id: string; proof: VerifiedProof };
-export type CheckException = Proposal & {
+export type CheckException = Omit<Proposal, "reasonCode"> & {
   id: string;
   /** The check the exception was recorded on: this run, or another run of the same rule and target. */
   checkId?: string | null;
+  /** Structured reason code from the risk acceptance list; null for exceptions recorded before reason codes existed. */
+  reasonCode?: ExceptionReasonCode | null;
   owner?: PersonRecord;
   proposedByMemberId: string;
   proposedBy?: PersonRecord;
@@ -65,6 +78,8 @@ export type CoveringException = {
   /** The check the exception was decided on. */
   checkId: string;
   owner: PersonRecord;
+  /** Structured reason code from the risk acceptance list; null for exceptions recorded before reason codes existed. */
+  reasonCode?: ExceptionReasonCode | null;
   reason: string;
   expiresAt: string;
   state: ExceptionState;
@@ -158,6 +173,12 @@ function reasonText(value: unknown): value is string {
   return typeof value === "string" && normalizeReason(value) === value;
 }
 
+function decodeReasonCode(value: unknown): ExceptionReasonCode | null {
+  if (value === undefined || value === null) return null;
+  if (!isExceptionReasonCode(value)) throw new ExceptionScopeError();
+  return value;
+}
+
 function decodeDecision(value: unknown): RecordedDecision | null {
   if (value === null) return null;
   const raw = record(value);
@@ -211,10 +232,11 @@ export function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
   const raw = record(value);
   const {
-    id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl,
+    id, checkId, ownerMemberId, proposedByMemberId, proposedAt, reasonCode, reason, expiresAt, state, decision, compensatingControl,
     verifiedRetest, riskId, riskTitle, renewsExceptionId,
   } = raw;
   const people = peopleOf(raw, { owner: "ownerMemberId", proposedBy: "proposedByMemberId" });
+  const decodedReasonCode = decodeReasonCode(reasonCode);
   if (!people || !exceptionId(id) || (checkId != null && (typeof checkId !== "string" || !checkId))
     || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
@@ -230,7 +252,7 @@ export function decodeException(value: unknown): CheckException | null {
   }
   return {
     id, checkId: (checkId as string | null | undefined) ?? null,
-    ...people, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
+    ...people, ownerMemberId, proposedByMemberId, proposedAt, reasonCode: decodedReasonCode, reason, expiresAt, state, decision: recorded,
     compensatingControl: decodeCompensatingControl(compensatingControl),
     verifiedRetest: decodeVerifiedRetest(verifiedRetest),
     riskId: (riskId as string | null | undefined) ?? null,
@@ -242,9 +264,10 @@ export function decodeException(value: unknown): CheckException | null {
 /** The exception that covered a failed run, as the API sends it; throws `ExceptionScopeError` on anything it cannot read. */
 export function decodeCoveringException(value: unknown): CoveringException | null {
   if (value == null) return null;
-  const { exceptionId: id, checkId, owner, reason, expiresAt, state, recordedAt, decidedAs, singleOperator } = record(value);
+  const { exceptionId: id, checkId, owner, reasonCode, reason, expiresAt, state, recordedAt, decidedAs, singleOperator } = record(value);
   const memberId = owner == null ? null : record(owner).id;
   const person = typeof memberId === "string" && isValidMemberId(memberId) ? personOf(owner, memberId) : null;
+  const decodedReasonCode = decodeReasonCode(reasonCode);
   if (!exceptionId(id) || typeof checkId !== "string" || !checkId || !person || !reasonText(reason)
     || !timestamp(expiresAt) || !timestamp(recordedAt) || !isExceptionState(state)
     || (decidedAs !== "operator" && decidedAs !== "reviewer") || typeof singleOperator !== "boolean"
@@ -252,7 +275,7 @@ export function decodeCoveringException(value: unknown): CoveringException | nul
     throw new ExceptionScopeError();
   }
   return {
-    exceptionId: id, checkId, reason, expiresAt, state, recordedAt,
+    exceptionId: id, checkId, reasonCode: decodedReasonCode, reason, expiresAt, state, recordedAt,
     owner: person, decidedAs, singleOperator,
   };
 }
@@ -365,6 +388,7 @@ export function loadCheckException(scope: ExceptionScope, signal: AbortSignal) {
 function sameProposal(actual: CheckException, expected: CheckException) {
   return actual.id === expected.id && actual.ownerMemberId === expected.ownerMemberId
     && actual.proposedByMemberId === expected.proposedByMemberId && actual.proposedAt === expected.proposedAt
+    && (actual.reasonCode ?? null) === (expected.reasonCode ?? null)
     && actual.reason === expected.reason && actual.expiresAt === expected.expiresAt
     && sameCompensatingControl(actual.compensatingControl, expected.compensatingControl);
 }
@@ -398,7 +422,8 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
   const expectedControl = draft.kind === "proposal" ? draft.proposal.compensatingControl : draft.compensatingControl;
   const result = draft.kind === "proposal"
     ? await request(scope, path, signal, {
-      ...binding, ownerMemberId: draft.proposal.ownerMemberId, reason: draft.proposal.reason, expiresAt: draft.proposal.expiresAt,
+      ...binding, ownerMemberId: draft.proposal.ownerMemberId, reasonCode: draft.proposal.reasonCode,
+      reason: draft.proposal.reason, expiresAt: draft.proposal.expiresAt,
       ...(expectedControl && { compensatingControl: { controlId: expectedControl.controlId, controlRevision: expectedControl.controlRevision } }),
       ...(draft.proposal.riskId && { riskId: draft.proposal.riskId }),
       ...(draft.proposal.renewsExceptionId && { renewsExceptionId: draft.proposal.renewsExceptionId }),
@@ -409,6 +434,7 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
   if (!saved || !sameCompensatingControl(saved.compensatingControl, expectedControl)) throw new ExceptionScopeError();
   if (draft.kind === "proposal") {
     if (saved.ownerMemberId !== draft.proposal.ownerMemberId || saved.proposedByMemberId !== access.memberId
+      || saved.reasonCode !== draft.proposal.reasonCode
       || saved.reason !== draft.proposal.reason || Date.parse(saved.expiresAt) !== Date.parse(draft.proposal.expiresAt)) {
       throw new ExceptionScopeError();
     }

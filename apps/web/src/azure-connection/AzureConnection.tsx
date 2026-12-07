@@ -1,25 +1,29 @@
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
+import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../my-work/useIsNarrow";
-import { reasonText } from "../test-catalog/display";
+import { reasonText, testHref } from "../test-catalog/display";
+import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeaderActions } from "../ui/PageHeader";
+import { PageHeaderActions, PageHeaderMenu, PageHeaderStatus, usePageHeadingId } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { views } from "../workspace-nav";
@@ -60,10 +64,6 @@ const accessStates: Record<AzureSubscriptionAccess, { state: ConnectionHealthSta
   not_enabled: { state: "degraded", reason: "Not enabled, so its resources are not read" },
 };
 
-function intervalText(hours: number) {
-  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
-}
-
 function LatestRun({ connection }: { connection: Connection }) {
   const run = connection.lastRun;
   if (!run) return <Text>No run yet</Text>;
@@ -85,42 +85,32 @@ function LatestRun({ connection }: { connection: Connection }) {
   );
 }
 
-function ConnectionFacts({ connection }: { connection: Connection }) {
-  return (
-    <MetadataList label={{ position: "top" }}>
-      <MetadataListItem label="Connection">
-        <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
-      </MetadataListItem>
-      {connection.tenantId && (
-        <MetadataListItem label="Tenant">
-          <Identifier value={connection.tenantId} label="tenant ID" />
-        </MetadataListItem>
-      )}
-      {connection.credentialSource && (
-        <MetadataListItem label="Signs in with">{credentialLabels[connection.credentialSource]}</MetadataListItem>
-      )}
-      {connection.clientId && (
-        <MetadataListItem label="Application">
-          <Identifier value={connection.clientId} label="application client ID" />
-        </MetadataListItem>
-      )}
-      <MetadataListItem label="Latest run"><LatestRun connection={connection} /></MetadataListItem>
-    </MetadataList>
-  );
-}
-
-function ScheduleFacts({ connection }: { connection: Connection }) {
+function AzureFacts({ connection }: { connection: Connection }) {
   const { schedule } = connection;
+  const count = connection.subscriptions.length;
   return (
-    <MetadataList columns="multi" label={{ position: "top" }}>
-      <MetadataListItem label="Schedule">
-        {schedule === null ? "Not set up" : schedule.enabled ? intervalText(schedule.intervalHours) : "Off"}
-      </MetadataListItem>
-      <MetadataListItem label="Next run">
-        {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-          : connection.disconnected ? "Stopped" : "Not scheduled"}
-      </MetadataListItem>
-    </MetadataList>
+    <section aria-label="Connection">
+      <Panel>
+        <ConnectionFacts>
+          <MetadataListItem label="Subscriptions">
+            {count === 1 ? "1 subscription" : `${count} subscriptions`}
+          </MetadataListItem>
+          <MetadataListItem label="Schedule">
+            {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+          </MetadataListItem>
+          <MetadataListItem label="Latest run"><LatestRun connection={connection} /></MetadataListItem>
+          <MetadataListItem label="Next run">
+            {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
+              : connection.disconnected ? "Stopped" : "Not scheduled"}
+          </MetadataListItem>
+          {connection.tenantId && (
+            <MetadataListItem label="Tenant">
+              <Identifier value={connection.tenantId} label="tenant ID" />
+            </MetadataListItem>
+          )}
+        </ConnectionFacts>
+      </Panel>
+    </section>
   );
 }
 
@@ -177,7 +167,7 @@ function VerificationPanel({ verification }: { verification: AzureVerificationSt
 }
 
 function TestTitle({ test }: { test: AzureTestResult }) {
-  return <Text>{test.title}</Text>;
+  return <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>;
 }
 
 function ResultCell({ test }: { test: AzureTestResult }) {
@@ -212,10 +202,10 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
       ),
     }]
     : [
-      { key: "test", header: "Test", width: proportional(2), renderCell: (test) => <TestTitle test={test} /> },
-      { key: "result", header: "Result", width: proportional(1), renderCell: (test) => <ResultCell test={test} /> },
-      { key: "coverage", header: "Coverage", width: proportional(1.2), renderCell: (test) => <CoverageCell test={test} /> },
-      { key: "checked", header: "Checked", width: proportional(1), renderCell: (test) => <CheckedCell test={test} /> },
+      { key: "test", header: "Test", width: proportional(2, { minWidth: 0 }), renderCell: (test) => <TestTitle test={test} /> },
+      { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (test) => <ResultCell test={test} /> },
+      { key: "coverage", header: "Coverage", width: proportional(1.1, { minWidth: 0 }), renderCell: (test) => <CoverageCell test={test} /> },
+      { key: "checked", header: "Checked", width: proportional(1, { minWidth: 0 }), renderCell: (test) => <CheckedCell test={test} /> },
     ];
   return (
     <Region
@@ -229,11 +219,16 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
   );
 }
 
-function NotConfigured({ connection, access }: { connection: Connection; access: WorkspaceAccess }) {
+function NotConfigured({ connection, access, headingId }: {
+  connection: Connection;
+  access: WorkspaceAccess;
+  headingId: string | undefined;
+}) {
   return (
     <VStack gap={5}>
       <NotSetUp
-        capability="Azure connection"
+        capability="Azure"
+        labelledBy={headingId}
         consequence="The Azure security tests do not run until the server has Azure settings for this workspace."
         access={access}
       />
@@ -252,11 +247,16 @@ export default function AzureConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const headingId = usePageHeadingId();
   const {
-    viewState, verification, starting, savingSchedule, retry, verify, runNow, saveSchedule,
+    viewState, verification, starting, savingSchedule, togglingConnection,
+    retry, verify, runNow, saveSchedule, setConnectionState,
   } = useAzureConnection(access, onAccessChange);
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const [disconnectError, setDisconnectError] = useState("");
+  const toast = useActionToast();
 
   if (viewState.kind === "loading") return <WorkspacePending view="azure" />;
 
@@ -283,83 +283,83 @@ export default function AzureConnection({ access, onAccessChange }: {
   }
 
   const { connection } = viewState;
-  if (!connection.configured) return <NotConfigured connection={connection} access={access} />;
+  if (!connection.configured) return <NotConfigured connection={connection} access={access} headingId={headingId} />;
 
   const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
   const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
 
+  function openSchedule() {
+    toast.clearFailures();
+    setScheduleError("");
+    setEditingSchedule(true);
+  }
+
   async function submitSchedule(enabled: boolean, hours: number) {
     setScheduleError("");
     const error = await saveSchedule({ enabled, intervalHours: hours });
-    if (error) setScheduleError(error);
-    else setEditingSchedule(false);
+    if (!error) setEditingSchedule(false);
+    else if (editingSchedule) setScheduleError(error);
+    else toast.failed(error);
   }
+
+  async function confirmDisconnect() {
+    setDisconnectError("");
+    const error = await setConnectionState(false);
+    if (error) setDisconnectError(error);
+    else setConfirmingDisconnect(false);
+  }
+
+  async function reconnect() {
+    const error = await setConnectionState(true);
+    if (error) toast.failed(error);
+  }
+
   return (
     <VStack gap={6}>
+      <PageHeaderStatus>
+        <ConnectorHealthText state={connection.disconnected ? "not_configured" : connection.health} />
+      </PageHeaderStatus>
       <PageHeaderActions>
-        <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting}
-          isDisabled={connection.disconnected || running} onClick={() => void runNow()} />
+        {!scheduleOn && (
+          <Button label="Enable schedule" variant="secondary"
+            isDisabled={savingSchedule || connection.disconnected} onClick={openSchedule} />
+        )}
+        <Button label={connection.lastRun ? "Run again" : "Run now"} variant="secondary" isLoading={starting || running}
+          isDisabled={connection.disconnected || running || starting} onClick={() => void runNow()} />
+        <PageHeaderMenu label="Azure connection actions" items={[
+          ...(scheduleOn ? [
+            { label: "Edit schedule", isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
+            { label: "Disable schedule", isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
+            { type: "divider" as const },
+          ] : []),
+          { label: "Open Setup check", href: views["setup-check"].href },
+          { label: "Manage connectors", href: views.connectors.href },
+          { type: "divider" as const },
+          ...(connection.disconnected
+            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: () => void reconnect() }]
+            : [{
+              label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
+              onClick: () => {
+                setDisconnectError("");
+                setConfirmingDisconnect(true);
+              },
+            }]),
+        ]} />
       </PageHeaderActions>
       {connection.disconnected && (
         <Banner
           status="warning"
           title="Azure is disconnected"
-          description="Scheduled runs are stopped and earlier results stay. Reconnect Azure on Connections to run the tests again."
-          endContent={<Link href={views.connectors.href} hasUnderline>Open Connections</Link>}
+          description="Scheduled runs are stopped and earlier results stay. Reconnect Azure on Connectors to run the tests again."
+          endContent={<Link href={views.connectors.href} hasUnderline>Open Connectors</Link>}
         />
       )}
 
-      <Region
-        title="Connection"
-        description="A read-only identity reads each configured subscription. Open Compliance keeps no Azure token."
-        actions={
-          <Button label="Verify connection" variant="secondary" isLoading={verification.kind === "checking"}
-            onClick={() => void verify()} />
-        }
-      >
-        <Panel layout="rows">
-          <div><ConnectionFacts connection={connection} /></div>
-          {(verification.kind === "ready" || verification.kind === "error") && (
-            <div><VerificationPanel verification={verification} /></div>
-          )}
-        </Panel>
-      </Region>
+      <AzureFacts connection={connection} />
 
       <Region
-        title="Schedule"
-        description="Every scheduled run reads each subscription and records one result per test. A run that cannot read records insufficient evidence and the schedule keeps running."
-        actions={
-          <HStack gap={2} wrap="wrap">
-            <Button label={scheduleOn ? "Edit schedule" : "Enable schedule"} variant="secondary"
-              isDisabled={savingSchedule || (!scheduleOn && connection.disconnected)}
-              onClick={() => {
-                setScheduleError("");
-                setEditingSchedule(true);
-              }} />
-            {scheduleOn && (
-              <Button label="Disable schedule" variant="secondary" isLoading={savingSchedule && !editingSchedule}
-                isDisabled={savingSchedule} onClick={() => void submitSchedule(false, intervalHours)} />
-            )}
-          </HStack>
-        }
-      >
-        <Panel><ScheduleFacts connection={connection} /></Panel>
-      </Region>
-
-      <ScheduleDrawer
-        isOpen={editingSchedule}
-        enabled={scheduleOn}
-        intervalHours={intervalHours}
-        busy={savingSchedule}
-        error={scheduleError}
-        subtitle="Scheduled runs read every configured subscription with the connector's read-only identity."
-        onSave={(hours) => void submitSchedule(true, hours)}
-        onClose={() => setEditingSchedule(false)}
-      />
-
-      <Region
-        title="Results"
+        title="Tests"
         meta={`${connection.subscriptions.length} ${connection.subscriptions.length === 1 ? "subscription" : "subscriptions"} · ${connection.tests.length} tests`}
         description="Each test's latest result per subscription. A subscription that could not be read leaves its tests at insufficient evidence."
       >
@@ -382,6 +382,60 @@ export default function AzureConnection({ access, onAccessChange }: {
           </VStack>
         )}
       </Region>
+
+      <ActionRegion
+        title="Access"
+        description="A read-only identity reads each configured subscription. Open Compliance keeps no Azure token."
+        actions={
+          <Button label="Verify connection" variant="secondary" isLoading={verification.kind === "checking"}
+            onClick={() => void verify()} />
+        }
+      >
+        <Panel layout="rows">
+          <div>
+            <ConnectionFacts>
+              {connection.credentialSource && (
+                <MetadataListItem label="Signs in with">{credentialLabels[connection.credentialSource]}</MetadataListItem>
+              )}
+              {connection.clientId && (
+                <MetadataListItem label="Application">
+                  <Identifier value={connection.clientId} label="application client ID" />
+                </MetadataListItem>
+              )}
+            </ConnectionFacts>
+          </div>
+          {(verification.kind === "ready" || verification.kind === "error") && (
+            <div><VerificationPanel verification={verification} /></div>
+          )}
+        </Panel>
+      </ActionRegion>
+
+      {editingSchedule && (
+        <ScheduleDialog
+          enabled={scheduleOn}
+          intervalHours={intervalHours}
+          busy={savingSchedule}
+          error={scheduleError}
+          subtitle="Scheduled runs read every configured subscription at this interval, in UTC, until you turn the schedule off."
+          onSave={(hours) => void submitSchedule(true, hours)}
+          onClose={() => setEditingSchedule(false)}
+        />
+      )}
+
+      {confirmingDisconnect && (
+        <AlertDialog
+          isOpen
+          onOpenChange={(open) => { if (!open && !togglingConnection) setConfirmingDisconnect(false); }}
+          title="Disconnect Azure?"
+          description={[
+            disconnectError,
+            "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later.",
+          ].filter(Boolean).join(" ")}
+          actionLabel="Disconnect"
+          isActionLoading={togglingConnection}
+          onAction={() => void confirmDisconnect()}
+        />
+      )}
     </VStack>
   );
 }

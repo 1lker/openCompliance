@@ -81,7 +81,7 @@ GitHub, Google Workspace and **Connectors** name a connection's state with the s
 | Verified | **Connected · Verified**, with the time of the last complete run | The latest validation or run reached the provider |
 | Revoked or failing | **Needs attention**, with the reason category | The latest attempt was refused or could not read the provider: **Access refused or revoked**, **Credentials refused**, **Source unreachable**, **Rate limited**, **Incomplete listing**, or the secret problem |
 
-Only these attempts set the state: for GitHub, **Validate** on **Connectors** and each scheduled run; for Google Workspace, each collection, from **Start collection** or the schedule. GitHub's own **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** show their result on **GitHub connection** and leave the state as it was.
+Only these attempts set the state: for GitHub, **Validate** on **Connectors**, each scheduled run, and **Verify connection**, **Verify repositories**, **Run tests**, **Record pull request** and **Collect window** on **GitHub connection**; for Google Workspace, each collection, from **Start collection** or the schedule.
 
 After you remove the GitHub App installation, the next validation or scheduled run reads **Needs attention · Access refused or revoked**: GitHub refuses a token for a removed installation as it refuses a missing permission. After you remove Open Compliance's access in the Google account, the next scheduled collection reads the same, because Google refuses the stored grant; **Start collection** asks Google for access again, so it does not try the stored grant. Earlier runs, checks and their exports stay readable.
 
@@ -602,8 +602,17 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | The workspace that owns the connector. |
 | `OPEN_COMPLIANCE_OKTA_ORG_URL` | The org's address, for example `https://northwind.okta.com`, with no path. |
 | `OPEN_COMPLIANCE_OKTA_CLIENT_ID` | The service app's client ID. |
-| `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). |
+| `OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE` | The container path of the private key file (PEM, RSA or P-256). With Docker Compose and `compose.okta.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/okta_private_key`. |
 | `OPEN_COMPLIANCE_OKTA_KEY_ID` | Optional: the key's KID, which Okta needs when the app has more than one key. |
+
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the private key file outside the checkout, readable by UID 10001). `compose.yaml` forwards all five settings, and `compose.okta.yaml` mounts the private key file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `okta: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable key file without printing the key):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.okta.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.okta.yaml up -d
+```
 
 The schedule is not a setting: an operator sets it on the Okta screen. Nothing runs on a schedule until an operator chooses **Enable schedule** and saves an interval of 1 to 168 hours (the form offers 24 hours) (`POST /api/connectors/okta/schedule`). The first scheduled run starts at the next poll and the check then runs at that interval, in UTC. Once the schedule is on, **Edit schedule** and **Disable schedule** in the screen's menu change the interval or turn it off. **Run now** runs the check on demand whether or not a schedule is on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the org, and the schedule cannot be turned on. Every schedule change is an Activity entry.
 
@@ -649,9 +658,10 @@ Each run keeps a receipt with everything the rule read: the roster and exclusion
 
 ### Check it works
 
-1. With a consenting Okta test org, set up the app as above, start the server and open **Okta** from **Connectors**. The screen lists the four scopes.
-2. Choose **Run now**. Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
-3. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
+1. With a consenting Okta test org, set up the app as above, start the server and open **Setup check** as a workspace operator. The **Okta connection** line confirms the settings are present and the private key file is readable without printing the key (or names any missing setting or unreadable file), and **Okta connector workspace** confirms the configured workspace exists.
+2. Open **Okta** from **Connectors**. The screen lists the four scopes.
+3. Choose **Run again** (or **Run now**). Every administrator found appears outside the roster; add each one to the roster or exclude it, then run again.
+4. Expect a pass only when every roster administrator has an enrolled factor that counts and the Admin Console policy requires two factors. Take one scope away from the app and run again: the screen names the missing scope and the result is insufficient evidence.
 
 ## Rippling setup
 
@@ -679,11 +689,18 @@ Configure shared OIDC sign-in first; the connector refuses to start without it a
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | The workspace that owns the connector. |
-| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. |
-| `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` | The device platforms in scope, comma separated: any of `MACOS`, `WINDOWS`, `IOS`, `IPADOS`. No default. |
-| `OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC` | The most whole days since a device last synced with device management before its encryption state is too old to decide on; at least 1. No default. |
+| `OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE` | The container path of the file that holds the API token. With Docker Compose and `compose.rippling.yaml`, set this in `.env` to the host path; the overlay mounts it read-only at `/run/secrets/rippling_api_token`. |
 
-The two check parameters have no default because no source states one: each is the organization's own decision. While either is not set, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the Rippling screen and the receipt name the parameter. A run made while one was not set never counts, also after the parameter is set: coverage counts again with the first run made with both set. The app refuses to start when a parameter is malformed, and the error names the setting.
+With Docker Compose, add both settings to `.env` beside `compose.yaml` (keeping the token file outside the checkout, readable by UID 10001). `compose.yaml` forwards both settings, and `compose.rippling.yaml` mounts the token file read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `rippling: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable token file without printing the token):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.rippling.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.rippling.yaml up -d
+```
+
+The two parameters for the device disk encryption check (`rippling.device-disk-encryption`) — the device platforms in scope (`MACOS`, `WINDOWS`, `IOS`, `IPADOS`) and the maximum whole days since last MDM sync — are configured on that test's own **Settings** page under **Tests**, not as deployment environment variables. Both parameters have no default because no source states one: each is the organization's own decision. While either is unset, no device is decided: every device Rippling does not exclude is **Not decided**, the check is insufficient evidence and does not count toward connector coverage, and the check and its receipt name the missing parameter. Each result records the parameter values it was judged with, so replay reproduces the verdict and an earlier run made while a parameter was unset stays undecided after the parameter is set.
 
 **Connectors** lists Rippling from the connector inventory, like Okta: its health, latest run and next run, and **Disconnect** and **Reconnect** in its actions menu. A disconnected Rippling runs nothing, on demand or on a schedule, until it is reconnected.
 
@@ -707,7 +724,7 @@ Each person is kept with their Rippling ID, status (`ACTIVE` is active, `TERMINA
 
 The check reads every device and decides each one in this order:
 
-- Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside `OPEN_COMPLIANCE_RIPPLING_PLATFORMS` are out of scope and not listed.
+- Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside the platforms in scope configured on the test's Settings page are out of scope and not listed.
 - While a parameter is not set, every other device is **Not decided**.
 - A device Rippling does not say is managed is **Management not reported**, one with no lifecycle state is **Lifecycle not reported**, and one with no platform, or one the connector does not know, is **Unknown platform**.
 - A device that last synced longer ago than the sync window, or never, is **Sync too old**, whatever encryption state it reports.
@@ -725,9 +742,10 @@ Each run keeps a receipt with everything the rule read: the parameters, the work
 
 ### Check it works
 
-1. With a consenting Rippling test company, create the token as above, add the settings, start the server and open **Rippling** from **Connectors**. The screen lists the three scopes and both parameters.
-2. Choose **Run now**. When the run ends, the screen shows the outcome, how many devices in scope are encrypted, one row for each device in scope, and the roster's counts by status. Choose a period under **Joiners and leavers** and choose **Show**.
-3. Find both checks, disk encryption and end dates, under **Evidence** and both tests in **Tests**. Take `devices.read` away from the token and run again: the screen names the missing scope and the disk encryption result is insufficient evidence.
+1. With a consenting Rippling test company, create the token as above, add the settings, start the server and open **Setup check** as a workspace operator. The **Rippling connection** line confirms the settings are present and the token file is readable without printing the token (or names any missing setting or unreadable file), and **Rippling connector workspace** confirms the configured workspace exists.
+2. Open **Rippling** from **Connectors**. The screen lists the connector's tests and its three scopes. Open the disk encryption test's **Settings** page under **Tests** to set the platforms in scope and the MDM-sync window.
+3. Run the connector on demand. When the run ends, the screen shows the outcome, how many devices in scope are encrypted, one row for each device in scope, and the roster's counts by status. Choose a period under **Joiners and leavers** and choose **Show**.
+4. Find both checks, disk encryption and end dates, under **Evidence** and both tests in **Tests**. Take `devices.read` away from the token and run again: the screen names the missing scope and the disk encryption result is insufficient evidence.
 
 ## Google Cloud setup
 
@@ -977,7 +995,7 @@ Operators manage enabled connectors on the **Connectors** screen (`/?view=connec
 | --- | --- |
 | `OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY` | Absolute path of the directory every runtime secret reference must resolve inside, for example `/run/secrets` in Docker Compose. Without it, rotation on the Connectors screen is unavailable and the `*_FILE` settings stay the only source. The directory must be owned by the operator and not shared with other services. |
 
-- **Validate** makes a dry read: GitHub mints a repository-scoped token for each selected repository and reports which are reachable and which read permissions are missing. The result is recorded as connection health.
+- **Validate** makes a dry read: GitHub mints a repository-scoped token for each selected repository and reports which are reachable and which read permissions are missing, or lists the installation's repositories when no repository is selected. The result is recorded as connection health.
 - **Change scope** sets the GitHub repositories the connector may read. Names compare case-insensitively, as on GitHub. Scheduled runs, manual capture and date windows collect only the configured repository and only while it is selected; the screen marks it as collected, and shows no next run while it is left out.
 - **Rotate secret** takes a file name or a path inside the secret directory, never the secret itself. A reference with `..`, a path outside the directory, a symbolic link at any step, a hard link, anything but a regular file, or a file over 4 KiB (a 4096-bit RSA key in PEM is about 3.3 KB) is refused. Mount key files directly, not through links. The new key passes a dry read first, against every selected repository, or against the installation when none is selected; the next run uses it without a restart, and the replaced reference is kept until a run with the new one completes. GitHub Apps accept two private keys at once, so delete the old key in GitHub only after the screen no longer lists a previous reference.
 - **Disconnect** stops every new run, scheduled or manual, and records who disconnected and when. Earlier runs, checks and receipts stay readable and exportable. **Reconnect** resumes collection with the recorded selection and reference.
@@ -1127,8 +1145,19 @@ The Microsoft Entra ID connector reads one tenant through an app registration an
 | `OPEN_COMPLIANCE_ENTRA_WORKSPACE` | The workspace the check is recorded in |
 | `OPEN_COMPLIANCE_ENTRA_TENANT_ID` | The directory (tenant) ID, a GUID |
 | `OPEN_COMPLIANCE_ENTRA_CLIENT_ID` | The app registration's application (client) ID, a GUID |
-| `OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. With Docker Compose, set it in `.env` to the host path and add `compose.entra.yaml` (client secret at `/run/secrets/entra_client_secret`) or `compose.entra-certificate.yaml` (certificate PEM at `/run/secrets/entra_client_certificate`). The file is read when a token is needed and is never stored or logged |
 | `OPEN_COMPLIANCE_ENTRA_ACCOUNTS` | Comma-separated object IDs of the selected accounts, at least one |
+
+With Docker Compose, add the settings above to `.env` beside `compose.yaml` (keeping the secret or certificate file outside the checkout, readable by UID 10001). `compose.yaml` forwards all six settings; add `-f compose.entra.yaml` for a client secret or `-f compose.entra-certificate.yaml` for a certificate PEM file so the file is mounted read-only as a Compose secret. Check the settings, then recreate the app (`check-deployment` reports `entra: configured`; `check-deployment --live` and **Setup check** name any missing setting or unreadable credential file without printing the secret or key):
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.entra.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.entra.yaml up -d
+```
+
+Replace `compose.entra.yaml` with `compose.entra-certificate.yaml` when authenticating with a client certificate.
 
 Each run asks the tenant's token endpoint for a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) with the client credentials grant; a certificate signs a client assertion. Tokens stay in memory for that run. The secret, the certificate and the token never reach the browser, the logs, the checks or the receipts. Recreate the application service after changing a setting.
 
@@ -1170,7 +1199,8 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 ### Check it works
 
 1. Start from an install with [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) configured, add the settings above, start the app and sign in as an operator of the workspace. Without the settings the screen says the connector is not set up.
-2. Open **Microsoft Entra ID**. It shows the tenant, the app's client ID, whether it signs in with a secret or a certificate, and how many accounts are selected.
-3. Choose **Run now**. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
-4. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
-5. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
+2. Open **Setup check**. The **Microsoft Entra ID connection** line confirms the settings are present and the client secret or RSA certificate file is readable without printing it (or names any missing setting or unreadable file), and **Microsoft Entra ID connector workspace** confirms the configured workspace exists.
+3. Open **Microsoft Entra ID**. It shows the tenant, the app's client ID, whether it signs in with a secret or a certificate, and how many accounts are selected.
+4. Run the connector on demand. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
+5. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
+6. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.

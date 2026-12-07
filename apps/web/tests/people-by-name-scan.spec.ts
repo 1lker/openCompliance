@@ -168,9 +168,9 @@ test.describe("a workspace outside the example", () => {
       members: [priya, lena].map(({ id, displayName }) => ({ memberId: id, displayName, role: "operator" })),
     } }));
     await page.goto("/?view=controls");
-    await page.getByRole("button", { name: control.title }).first().click();
-    const detail = page.getByRole("region", { name: control.title, exact: true });
-    await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+    await page.getByRole("link", { name: control.title }).first().click();
+    const peek = page.getByRole("dialog", { name: control.title, exact: true });
+    await peek.getByRole("button", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
     await expect(chosenPerson(form, "Evidence assignee")).toHaveText(lena.displayName);
     await expect(chosenPerson(form, "Control owner")).toHaveText(priya.displayName);
