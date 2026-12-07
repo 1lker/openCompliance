@@ -425,7 +425,7 @@ test("returns to sign-in when the session expires during a vulnerability registe
   await expect(page.getByText(openPastDueFinding.title)).toHaveCount(0);
 });
 
-test("loads earlier vulnerability history with Show earlier history and keeps loaded entries on Retry", async ({ page }) => {
+test("pages vulnerability history via Astryx Pagination and keeps loaded entries on Retry", async ({ page }) => {
   await mockSession(page, () => operator);
   let failHistoryPage = true;
   const requestedCursors: Array<string | null> = [];
@@ -488,18 +488,25 @@ test("loads earlier vulnerability history with Show earlier history and keeps lo
   await expect(historyList).toContainText("Assigned remediation owner.");
   await expect(historyList).toContainText("Shared with SOC 2 Type II 2026.");
 
-  const showEarlier = page.getByRole("button", { name: "Show earlier history", exact: true });
-  await expect(showEarlier).toBeVisible();
-  await showEarlier.click();
+  const historyPagination = page.getByRole("navigation", { name: "Vulnerability history pages" });
+  const nextPage = historyPagination.getByRole("button", { name: "Go to next page" });
+  await expect(nextPage).toBeEnabled();
+  await nextPage.click();
 
-  // Failure surfaces a Retry banner while preserving already-loaded entries.
+  // Failure surfaces a Retry banner while preserving already-loaded page 1 entries.
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(historyList).toContainText("Assigned remediation owner.");
 
   await retry.click();
   await expect(historyList).toContainText("Initial scanner import recorded.");
-  await expect(showEarlier).toHaveCount(0);
   await expect(retry).toHaveCount(0);
+  await expect(nextPage).toBeDisabled();
+
+  // Previous page returns to page 1 entries without re-fetching.
+  const prevPage = historyPagination.getByRole("button", { name: "Go to previous page" });
+  await expect(prevPage).toBeEnabled();
+  await prevPage.click();
+  await expect(historyList).toContainText("Assigned remediation owner.");
   expect(requestedCursors).toEqual(["h-2", "h-2"]);
 });

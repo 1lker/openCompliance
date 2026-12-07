@@ -68,6 +68,7 @@ import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 
 /** DESIGN.md 4.8: stacked rows below 640 px, desktop columns at 640 px and up. */
 const STACKED_QUERY = "(width < 40rem)";
+const COMPACT_DESKTOP_QUERY = "(width < 64rem)";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function dateInputValue(value: string | undefined): DateInputProps["value"] {
@@ -165,6 +166,8 @@ export default function VulnerabilitiesView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const stacked = useMediaQuery(STACKED_QUERY);
+  const compactDesktop = useMediaQuery(COMPACT_DESKTOP_QUERY);
+  const showOwnerColumn = !stacked && !compactDesktop;
   const operator = access.role === "operator";
   const route = useMemo(() => parseVulnerabilityRegisterRoute(search), [search]);
   const [searchDraft, setSearchDraft] = useState(route.filters.q ?? "");
@@ -474,7 +477,7 @@ export default function VulnerabilitiesView({
                     {!stacked && (
                       <>
                         <TableHeaderCell scope="col">Severity</TableHeaderCell>
-                        <TableHeaderCell scope="col">Owner</TableHeaderCell>
+                        {showOwnerColumn && <TableHeaderCell scope="col">Owner</TableHeaderCell>}
                         <TableHeaderCell scope="col">Status</TableHeaderCell>
                         <TableHeaderCell scope="col">Deadline</TableHeaderCell>
                         {operator && <TableHeaderCell scope="col" aria-label="Actions" />}
@@ -525,17 +528,20 @@ export default function VulnerabilitiesView({
                             </Link>
                             <Text type="supporting" color="secondary" className="oc-facts-line">
                               <Fact>{sourceLabels[item.source]}</Fact>
+                              {!showOwnerColumn && <Fact><bdi>{personName(item.owner)}</bdi></Fact>}
                               {item.affectedScope && <Fact>{item.affectedScope.name}</Fact>}
-                              {item.scannerName && <Fact>{item.scannerName}</Fact>}
+                              {showOwnerColumn && item.scannerName && <Fact>{item.scannerName}</Fact>}
                             </Text>
                           </VStack>
                         </TableCell>
                         <TableCell>
                           <VulnerabilitySeverityText vulnerability={item} />
                         </TableCell>
-                        <TableCell>
-                          <Person person={item.owner} operator={item.ownerActive} />
-                        </TableCell>
+                        {showOwnerColumn && (
+                          <TableCell>
+                            <Person person={item.owner} operator={item.ownerActive} />
+                          </TableCell>
+                        )}
                         <TableCell>
                           <VulnerabilityStatusText status={item.status} />
                         </TableCell>
