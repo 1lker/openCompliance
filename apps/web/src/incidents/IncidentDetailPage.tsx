@@ -398,7 +398,11 @@ function BreachAssessmentTab({
         title="Notification clock and scope"
         actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
       >
-        <MetadataList orientation={narrow ? "vertical" : "horizontal"} label={{ position: "top" }}>
+        <MetadataList
+          columns={narrow ? "single" : (showProcessorField ? 5 : 4)}
+          orientation="vertical"
+          label={{ position: "top" }}
+        >
           <MetadataListItem label="Awareness time">
             {assessment.awareAt
               ? <DateText value={assessment.awareAt} withTime />
@@ -1199,7 +1203,11 @@ export default function IncidentDetailPage({
           </>
         )}
 
-        <MetadataList orientation={narrow ? "vertical" : "horizontal"} label={{ position: "top" }}>
+        <MetadataList
+          columns={narrow ? "single" : 5}
+          orientation="vertical"
+          label={{ position: "top" }}
+        >
           <MetadataListItem label="Status">
             <IncidentStateText state={incident.state} />
           </MetadataListItem>

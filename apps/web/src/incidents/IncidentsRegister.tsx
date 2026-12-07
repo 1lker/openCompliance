@@ -101,7 +101,7 @@ function RegisterSkeleton() {
  */
 function SummaryFacts({ summary, narrow }: { summary: IncidentRegisterSummary; narrow: boolean }) {
   return (
-    <MetadataList orientation={narrow ? "vertical" : "horizontal"} label={{ position: "top" }}>
+    <MetadataList columns={narrow ? "single" : 4} orientation="vertical" label={{ position: "top" }}>
       <MetadataListItem label="Incidents">
         <Text hasTabularNumbers>{summary.totalIncidents}</Text>
       </MetadataListItem>
