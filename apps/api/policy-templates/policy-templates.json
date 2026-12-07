@@ -156,9 +156,8 @@
           "edition": "2.0-32cfr170",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (AT.L2-3.2.1, CA.L2-3.12.4)",
+          "basis": "Shipped requiredPolicies entry (CA.L2-3.12.4)",
           "requirements": [
-            "AT.L2-3.2.1",
             "CA.L2-3.12.4"
           ]
         },
@@ -927,11 +926,10 @@
           "edition": "2.0-32cfr170",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (CM.L2-3.4.3, CM.L2-3.4.5, CM.L2-3.4.8)",
+          "basis": "Shipped requiredPolicies entry (CM.L2-3.4.3, CM.L2-3.4.5)",
           "requirements": [
             "CM.L2-3.4.3",
-            "CM.L2-3.4.5",
-            "CM.L2-3.4.8"
+            "CM.L2-3.4.5"
           ]
         },
         {
@@ -3265,9 +3263,8 @@
           "edition": "cr26-v33",
           "need": "required_when_applicable",
           "inShippedPack": true,
-          "basis": "Shipped requiredPolicies entry (CMU-CSO-CMD, KSI-SVC-ASM, KSI-SVC-SIN)",
+          "basis": "Shipped requiredPolicies entry (KSI-SVC-ASM, KSI-SVC-SIN)",
           "requirements": [
-            "CMU-CSO-CMD",
             "KSI-SVC-ASM",
             "KSI-SVC-SIN"
           ]

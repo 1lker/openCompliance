@@ -148,13 +148,6 @@
           ]
         },
         {
-          "framework": "cmmc",
-          "edition": "2.0-32cfr170",
-          "requirements": [
-            "CA.L2-3.12.3"
-          ]
-        },
-        {
           "framework": "fedramp",
           "edition": "cr26-v33",
           "requirements": [
@@ -627,8 +620,7 @@
           "framework": "nist-sp-800-171",
           "edition": "r3",
           "requirements": [
-            "03.12.01",
-            "03.12.03"
+            "03.12.01"
           ]
         },
         {
@@ -777,7 +769,6 @@
           "framework": "cmmc",
           "edition": "2.0-32cfr170",
           "requirements": [
-            "AT.L2-3.2.1",
             "CA.L2-3.12.4"
           ]
         },
@@ -907,13 +898,6 @@
           "requirements": [
             "PM-2",
             "PM-19"
-          ]
-        },
-        {
-          "framework": "cmmc",
-          "edition": "2.0-32cfr170",
-          "requirements": [
-            "AT.L2-3.2.2"
           ]
         },
         {
@@ -2390,13 +2374,6 @@
             "IA.L2-3.5.2",
             "IA.L2-3.5.3",
             "MA.L2-3.7.5"
-          ]
-        },
-        {
-          "framework": "fedramp",
-          "edition": "cr26-v33",
-          "requirements": [
-            "KSI-IAM-APM"
           ]
         },
         {
@@ -4078,13 +4055,6 @@
           ]
         },
         {
-          "framework": "nist-ai-rmf",
-          "edition": "1.0",
-          "requirements": [
-            "MEASURE 2.7"
-          ]
-        },
-        {
           "framework": "nydfs-500",
           "edition": "23nycrr500-2023",
           "requirements": [
@@ -4370,7 +4340,6 @@
           "framework": "fedramp",
           "edition": "cr26-v33",
           "requirements": [
-            "KSI-MLA-ALA",
             "MAS-CSO-FLO"
           ]
         },
@@ -4706,9 +4675,7 @@
           "edition": "cr26-v33",
           "requirements": [
             "KSI-SVC-ASM",
-            "KSI-SVC-SIN",
-            "KSI-SVC-VCM",
-            "CMU-CSO-CMD"
+            "KSI-SVC-SIN"
           ]
         },
         {
@@ -6704,7 +6671,6 @@
           "edition": "1.0",
           "requirements": [
             "GOVERN 6.2",
-            "MEASURE 2.7",
             "MANAGE 2.3",
             "MANAGE 4.1"
           ]
@@ -6774,13 +6740,6 @@
           "edition": "2.0",
           "requirements": [
             "GV.OC-03"
-          ]
-        },
-        {
-          "framework": "nist-sp-800-171",
-          "edition": "r3",
-          "requirements": [
-            "03.14.08"
           ]
         },
         {
@@ -8779,8 +8738,7 @@
           "requirements": [
             "CM.L2-3.4.3",
             "CM.L2-3.4.4",
-            "CM.L2-3.4.5",
-            "CM.L2-3.4.8"
+            "CM.L2-3.4.5"
           ]
         },
         {

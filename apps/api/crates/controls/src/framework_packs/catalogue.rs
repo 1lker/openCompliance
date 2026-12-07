@@ -556,7 +556,7 @@ mod tests {
                 (
                     "cmmc",
                     "2.0-32cfr170",
-                    "00ef9023d467bc52676c2b0663b5aec8eb193101bb4381aab115399c618f63f7",
+                    "7b2a0685a760e15b4fe95c39438c917ab7b4123c9273ed7042f759dc149098fe",
                     149
                 ),
                 (
@@ -769,7 +769,7 @@ mod tests {
                 &[
                     "32 CFR Part 170",
                     "17 U.S.C.",
-                    "Republished courtesy of the National Institute of Standards and Technology",
+                    "Republished courtesy of the National Institute of Standards and Technology.",
                 ],
             ),
             (

@@ -89,7 +89,6 @@
       "title": "Cryptography and key management policy",
       "need": "required_when_applicable",
       "requirements": [
-        "CMU-CSO-CMD",
         "KSI-SVC-ASM",
         "KSI-SVC-SIN"
       ],

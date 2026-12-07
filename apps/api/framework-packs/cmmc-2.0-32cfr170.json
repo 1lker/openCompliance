@@ -5,14 +5,13 @@
   "edition": "2.0-32cfr170",
   "sourceEdition": "32 CFR Part 170 (Final Rule, effective December 16, 2024; eCFR verified December 3, 2026)",
   "sourceNote": "Identifiers follow the official CMMC 2.0 numbering scheme codified in 32 CFR § 170.14(c)(1) (DD.L#-REQ), verified on eCFR (https://www.ecfr.gov/current/title-32/part-170, current as of December 3, 2026). Covers all 15 Level 1 requirements from 48 CFR 52.204-21(b)(1)(i)–(xv), all 110 Level 2 requirements from NIST SP 800-171 Rev. 2 (NIST CPRT SP_800_171_2_0_0), and all 24 Level 3 enhanced requirements with DoD Organization-Defined Parameters codified in Table 1 to 32 CFR § 170.14(c)(4) (selected from NIST SP 800-172 Feb 2021): 149 mappable leaf requirements across 3 levels and 14 Level 2 domains (166 entries including level and domain headers). All 122 requirements fitting within 160 characters carry the complete official wording verbatim in title; the 27 longer requirements carry a shortened official extract in title and the complete verbatim official wording in description. Level 2 supersedes Level 1; Level 3 requires Level 2 certification as prerequisite (134 cumulative requirements).",
-  "licenceNote": "Codified in U.S. federal regulations (32 CFR Part 170 and 48 CFR 52.204-21) and incorporated NIST publications (NIST SP 800-171 Rev. 2 and NIST SP 800-172). Pursuant to 17 U.S.C. § 105 and 1 CFR § 2.6, works of the U.S. Federal Government and texts of the Code of Federal Regulations are in the public domain in the United States and may be reproduced or republished without restriction. Republished courtesy of the National Institute of Standards and Technology (https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications). This pack is not endorsed by the U.S. Department of Defense or NIST.",
+  "licenceNote": "Codified in U.S. federal regulations (32 CFR Part 170 and 48 CFR 52.204-21) and incorporated NIST publications (NIST SP 800-171 Rev. 2 and NIST SP 800-172). Pursuant to 17 U.S.C. § 105 and 1 CFR § 2.6, works of the U.S. Federal Government and texts of the Code of Federal Regulations are in the public domain in the United States and may be reproduced or republished without restriction. Republished courtesy of the National Institute of Standards and Technology. See NIST Technical Series licensing policy (https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications). This pack is not endorsed by the U.S. Department of Defense or NIST.",
   "requiredPolicies": [
     {
       "policy": "information-security-policy",
       "title": "Information security policy",
       "need": "required_when_applicable",
       "requirements": [
-        "AT.L2-3.2.1",
         "CA.L2-3.12.4"
       ],
       "starterControl": "security-policy"
@@ -43,8 +42,7 @@
       "need": "required_when_applicable",
       "requirements": [
         "CM.L2-3.4.3",
-        "CM.L2-3.4.5",
-        "CM.L2-3.4.8"
+        "CM.L2-3.4.5"
       ],
       "starterControl": "change-management-policy"
     },
