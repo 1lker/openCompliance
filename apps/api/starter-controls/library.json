@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 26,
+  "version": 27,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -808,7 +808,8 @@
       "connectorTests": [
         "google-workspace.leavers-suspended@1",
         "rippling.leavers-have-end-date@1",
-        "slack.leavers-deactivated@1"
+        "slack.leavers-deactivated@1",
+        "azure-rbac-no-disabled-accounts@1"
       ],
       "mappings": [
         {
@@ -903,7 +904,8 @@
         "google-cloud.run-no-public-invoker@1",
         "google-cloud.functions-no-public-invoker@1",
         "google-cloud.kms-key-not-public@1",
-        "google-cloud.bq-dataset-not-public@1"
+        "google-cloud.bq-dataset-not-public@1",
+        "azure-rbac-no-guest-owners@1"
       ],
       "mappings": [
         {
@@ -1208,7 +1210,9 @@
         "google-workspace.super-admin-count@2",
         "aws-iam-admin-users-mfa@1",
         "aws-iam-no-full-admin-custom-policies@1",
-        "google-cloud.iam-sa-no-admin-roles@1"
+        "google-cloud.iam-sa-no-admin-roles@1",
+        "azure-rbac-owner-count-max@1",
+        "azure-rbac-no-guest-owners@1"
       ],
       "mappings": [
         {
@@ -2727,7 +2731,8 @@
         "aws-dax-encryption@1",
         "aws-backup-recovery-points-encrypted@1",
         "rippling.device-disk-encryption@2",
-        "google-cloud.kms-key-not-public@1"
+        "google-cloud.kms-key-not-public@1",
+        "azure-sql-tde-enabled@1"
       ],
       "mappings": [
         {
@@ -3250,7 +3255,8 @@
         "google-cloud.cloud-logging-app-control-events@1",
         "aws-cloudwatch-app-control-event-logging@1",
         "azure-monitor-dcr-windows-event-logging@1",
-        "google-cloud.audit-logs-data-access@1"
+        "google-cloud.audit-logs-data-access@1",
+        "azure-sql-auditing-enabled@1"
       ],
       "mappings": [
         {
@@ -3431,7 +3437,8 @@
         "aws-redshiftserverless-not-public@1",
         "google-cloud.fw-no-public-all-ports@1",
         "google-cloud.run-no-public-invoker@1",
-        "google-cloud.functions-no-public-invoker@1"
+        "google-cloud.functions-no-public-invoker@1",
+        "azure-nsg-no-all-ports-from-internet@1"
       ],
       "mappings": [
         {

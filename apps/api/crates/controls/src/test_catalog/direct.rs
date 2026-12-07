@@ -729,7 +729,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 76);
+        assert_eq!(count, 78);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
         // backup checks meet the ART-32 backup, protection and recovery rule.
@@ -934,6 +934,7 @@ mod tests {
             rule_set(&[
                 "aws-cloudtrail-all-regions",
                 "azure-activitylog-diagnostic-setting",
+                "azure-sql-auditing-enabled",
                 "aws-cloudwatch-app-control-event-logging",
                 "google-cloud.audit-logs-data-access",
                 "google-cloud.cloud-logging-app-control-events",
