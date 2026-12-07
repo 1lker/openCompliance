@@ -1508,7 +1508,7 @@ test("Add vulnerability form handles very long deadline policies without crashin
 
   expect(createBodies).toHaveLength(1);
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByRole("alert")).toContainText(/9999/);
+  await expect(drawer.getByRole("alert").filter({ hasText: /9999/ })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 
@@ -1557,8 +1557,6 @@ test("Header-only CSV preview with no closing findings explains that no rows wer
   await drawer.getByRole("button", { name: "Preview import", exact: true }).click();
 
   await expect(drawer.getByRole("button", { name: "Run import", exact: true })).toBeDisabled();
-  const reason = drawer.getByRole("status");
-  await expect(reason).toBeVisible();
-  await expect(reason).toContainText(/no rows/i);
-  await expect(reason).not.toContainText(/invalid/i);
+  await expect(drawer.getByRole("status").filter({ hasText: /no rows/i })).toBeVisible();
+  await expect(drawer.getByRole("status").filter({ hasText: /invalid/i })).toHaveCount(0);
 });
