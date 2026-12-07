@@ -973,11 +973,12 @@ fn verify_retro_independence(
 }
 
 /// How an evaluated MR affects `gitlab_open_emergency_mrs` persistence, checkpoint advancement,
-/// and multi-chunk catch-up carry-forward (325-47).
+/// and multi-chunk catch-up carry-forward (325-47, 325-64).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MrEmergencyPersistence {
     /// Inside its retrospective deadline without a verified independent approval: persist in
-    /// `gitlab_open_emergency_mrs` and hold checkpoint advancement.
+    /// `gitlab_open_emergency_mrs` for carry-forward across subsequent runs while allowing the
+    /// branch checkpoint to advance (325-47, 325-64).
     PendingEmergency,
     /// `emergency_label` or `retrospective_approval_days` is unset: do NOT bloat
     /// `gitlab_open_emergency_mrs`, yet hold checkpoint advancement until settings are configured.

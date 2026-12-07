@@ -10,7 +10,7 @@ use std::{
 };
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, SubsecRound as _, Utc};
 use serde_json::json;
 use tempfile::NamedTempFile;
 use tokio::time::Instant;
@@ -2607,7 +2607,7 @@ async fn db_429_and_401_stop_immediately_reflect_in_completeness_and_revoked_has
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn db_open_emergency_mr_holds_checkpoint_and_null_default_branch_skips_mr_query() {
+async fn db_open_emergency_mr_advances_checkpoint_and_null_default_branch_skips_mr_query() {
     let (pool, workspace, member) = db_pool_and_workspace("emergency-null").await;
     let token_str = "glpat-db-emg";
     let token_file = write_token_file(token_str);
@@ -2701,8 +2701,9 @@ async fn db_open_emergency_mr_holds_checkpoint_and_null_default_branch_skips_mr_
         FakePage::ok(json!({"approval_rules_overwritten": false})),
     );
 
-    // 325-47: Completely read window with open emergency MR returns InsufficientEvidence on the MR
-    // check, stores MR !29 in `gitlab_open_emergency_mrs`, and NEVER advances the checkpoint past it!
+    // 325-47 / 325-64: Completely read window with open emergency MR returns InsufficientEvidence
+    // on the MR check, persists MR !29 in `gitlab_open_emergency_mrs`, and advances the branch
+    // checkpoint to `window_until` (relying on carry-forward instead of pinning the checkpoint).
     let claim1 = claim_test_lease(&pool, &workspace).await;
     let res = store::collect_workspace(
         &pool,
@@ -2732,9 +2733,10 @@ async fn db_open_emergency_mr_holds_checkpoint_and_null_default_branch_skips_mr_
     .await
     .unwrap()
     .flatten();
-    assert!(
-        checkpoint.is_none(),
-        "325-47: checkpoint must NEVER advance past an open emergency MR (got {checkpoint:?})"
+    assert_eq!(
+        checkpoint,
+        Some(window_until.trunc_subsecs(6)),
+        "325-64: checkpoint must advance past persisted open emergency MR !29"
     );
     let open_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM gitlab_open_emergency_mrs
@@ -3569,11 +3571,11 @@ async fn empty_author_username_rejected_on_wire_and_safe_for_replay() {
     assert_replays(&res, Outcome::InsufficientEvidence);
 }
 
-// ---- 325-47 (P1): Multi-run open emergency MR carry-forward through deadline expiry ----
+// ---- 325-47 / 325-64: Multi-run open emergency MR carry-forward with checkpoint advancement ----
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_deadline() {
+async fn db_open_emergency_mr_carries_forward_advances_checkpoint_and_fails_past_deadline() {
     let (pool, workspace, member) = db_pool_and_workspace("emg-carry").await;
     let token_str = "glpat-db-emg-carry";
     let token_file = write_token_file(token_str);
@@ -3811,18 +3813,20 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
     .unwrap();
     assert_eq!(
         cp1,
-        Some(day0),
-        "Day 1 checkpoint must stay pinned at day0 and NEVER advance past open emergency MR !29"
+        Some(day1),
+        "325-64: Day 1 checkpoint must advance past persisted open emergency MR !29"
     );
 
     // Day 2 (2026-12-02T18:00:00Z, 30h after merge <= 48h deadline): API returns [] for newer
-    // window, yet MR !29 is carried forward from `gitlab_open_emergency_mrs` across catch-up ->
-    // latest check is STILL InsufficientEvidence, checkpoint STILL pinned at day0, and portable
-    // replay passes with `merged_at < window_from`!
+    // window, yet MR !29 is carried forward from `gitlab_open_emergency_mrs` without re-scanning
+    // `[day0, day1)` -> latest check is STILL InsufficientEvidence, checkpoint advances to day2,
+    // MR !29 detail endpoints are NOT re-fetched, and portable replay passes with
+    // `merged_at < window_from`!
     fake.set(
         "/api/v4/projects/101/merge_requests",
         FakePage::ok(json!([])),
     );
+    fake.reset_hits();
     let day2 = ts("2026-12-02T18:00:00Z");
     let claim2 = claim_test_lease(&pool, &workspace).await;
     let run2 = store::collect_workspace_at(
@@ -3835,11 +3839,35 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
     )
     .await
     .unwrap();
-    let chk2 = run2
+    let mr_checks2: Vec<_> = run2
         .checks
         .iter()
-        .rfind(|c| c.rule_id == MERGED_MR_APPROVED.id)
-        .unwrap();
+        .filter(|c| c.rule_id == MERGED_MR_APPROVED.id)
+        .collect();
+    assert_eq!(
+        mr_checks2.len(),
+        1,
+        "Day 2 must scan only the single new chunk [day1, day2) without re-scanning [day0, day1)"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests"),
+        1,
+        "Day 2 must issue exactly one MR listing request for [day1, day2)"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests/29/approvals"),
+        0,
+        "Day 2 must carry MR !29 from gitlab_open_emergency_mrs without re-fetching its approvals"
+    );
+    assert!(
+        fake.requests().iter().any(|(_, pq)| {
+            pq.starts_with("/api/v4/projects/101/merge_requests?")
+                && pq.contains("updated_after=2026-12-01T18%3A00%3A00")
+        }),
+        "Day 2 MR query must start at advanced checkpoint day1, got: {:?}",
+        fake.requests()
+    );
+    let chk2 = mr_checks2[0];
     assert_eq!(
         chk2.outcome, "insufficient_evidence",
         "Day 2 latest check must carry forward open emergency MR !29 instead of reporting Passed"
@@ -3869,14 +3897,16 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
     .unwrap();
     assert_eq!(
         cp2,
-        Some(day0),
-        "Day 2 checkpoint must stay pinned at day0 while MR !29 remains open"
+        Some(day2),
+        "325-64: Day 2 checkpoint must advance to day2 while MR !29 remains in gitlab_open_emergency_mrs"
     );
 
-    // Day 4 (2026-12-04T18:00:00Z, 78h after merge > 48h deadline): catch-up splits `[day0, day4]`
-    // into 4 daily chunks; API still returns [], and the LAST `gitlab-merged-mr-approved` check
-    // in `run3` MUST be `Outcome::Failed` (never masked by later chunks reporting Passed!), evict
-    // MR !29 from `gitlab_open_emergency_mrs`, and advance checkpoint to Day 4!
+    // Day 4 (2026-12-04T18:00:00Z, 78h after merge > 48h deadline): catch-up splits ONLY the
+    // uncollected `[day2, day4]` span into 2 daily chunks (never re-scanning `[day0, day2)`!);
+    // API still returns [], and the LAST `gitlab-merged-mr-approved` check in `run3` MUST be
+    // `Outcome::Failed` (never masked by later chunks reporting Passed!), evict MR !29 from
+    // `gitlab_open_emergency_mrs`, and advance checkpoint to Day 4!
+    fake.reset_hits();
     let day4 = ts("2026-12-04T18:00:00Z");
     let claim3 = claim_test_lease(&pool, &workspace).await;
     let run3 = store::collect_workspace_at(
@@ -3894,10 +3924,16 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
         .iter()
         .filter(|c| c.rule_id == MERGED_MR_APPROVED.id)
         .collect();
-    assert!(
-        mr_checks3.len() >= 4,
-        "expected multi-chunk catch-up over [day0, day4], got {} checks",
+    assert_eq!(
+        mr_checks3.len(),
+        2,
+        "expected exactly 2 daily catch-up chunks over [day2, day4] without re-scanning [day0, day2), got {} checks",
         mr_checks3.len()
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests/29/approvals"),
+        0,
+        "Day 4 must not re-fetch carried MR !29 approvals"
     );
     let chk3 = mr_checks3.last().unwrap();
     assert_eq!(
@@ -4009,8 +4045,8 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
     .unwrap();
     assert_eq!(
         cp4,
-        Some(day4),
-        "checkpoint must NOT advance past open emergency MR !30"
+        Some(day5),
+        "325-64: checkpoint must advance to day5 while open emergency MR !30 is persisted"
     );
 
     // Record independent retrospective approval stamped between merged_at and deadline.
@@ -4611,4 +4647,254 @@ async fn db_free_developer_protected_branches_403_keeps_health_verified() {
         .unwrap();
     assert_eq!(h.state, HealthState::Verified);
     assert_eq!(h.reason, None);
+}
+
+// ---- 325-64 (P2): No prior-checkpoint gap & no O(N^2) rescan while emergency MR is open ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_open_emergency_mr_avoids_rescan_livelock_and_no_prior_checkpoint_gap() {
+    let (pool, workspace, member) = db_pool_and_workspace("emg-gap-64").await;
+    let token_str = "glpat-db-emg-gap-64";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(1),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        &workspace,
+        MERGED_MR_APPROVED.id,
+        &EMERGENCY_LABEL,
+        SettingChange::Operator {
+            value: SettingValue::Label {
+                label: "emergency".to_owned(),
+            },
+        },
+        "op-1",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    test_settings::change(
+        &mut tx,
+        &workspace,
+        MERGED_MR_APPROVED.id,
+        &RETROSPECTIVE_APPROVAL_DAYS,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 7 },
+        },
+        "op-1",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // Run 1 (no prior checkpoint, interval_hours = 1) at T0+1h: emergency MR !41 merged at T0+10m.
+    // Must persist MR !41 in `gitlab_open_emergency_mrs` AND advance checkpoint to T0+1h.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([{
+            "iid": 41,
+            "target_branch": "main",
+            "sha": "emg41head",
+            "merge_commit_sha": "emg41merge",
+            "merged_at": "2026-12-01T00:10:00Z",
+            "author": user_basic(10, "alice", "Alice"),
+            "merge_user": user_basic(10, "alice", "Alice"),
+            "labels": ["emergency"]
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/41/approvals",
+        FakePage::ok(json!({
+            "approvals_required": 1,
+            "approvals_left": 1,
+            "approved_by": [],
+            "merge_request_approvers_available": true,
+            "multiple_approval_rules_available": true
+        })),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/41/versions",
+        FakePage::ok(json!([{
+            "id": 1,
+            "head_commit_sha": "emg41head",
+            "created_at": "2026-12-01T00:05:00Z"
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/41/notes",
+        FakePage::ok(json!([])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/41/approval_state",
+        FakePage::ok(json!({"approval_rules_overwritten": false})),
+    );
+
+    let t1 = ts("2026-12-01T01:00:00Z");
+    let claim1 = claim_test_lease(&pool, &workspace).await;
+    let run1 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim1 },
+        None,
+        t1,
+    )
+    .await
+    .unwrap();
+    assert!(run1.complete);
+    let cp1: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_optional(&pool)
+    .await
+    .unwrap()
+    .flatten();
+    assert_eq!(
+        cp1,
+        Some(t1),
+        "Run 1 with no prior checkpoint must advance checkpoint past open emergency MR !41"
+    );
+
+    // Skip Run 2 at T0+2h; a non-emergency unapproved MR !42 merges at T0+1h30m.
+    // Run 3 at T0+3h MUST catch up [T0+1h, T0+2h) and [T0+2h, T0+3h) so MR !42 is caught as Failed
+    // instead of permanently skipped via `started_at - 1h`.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([{
+            "iid": 42,
+            "target_branch": "main",
+            "sha": "bypass42head",
+            "merge_commit_sha": "bypass42merge",
+            "merged_at": "2026-12-01T01:30:00Z",
+            "author": user_basic(10, "alice", "Alice"),
+            "merge_user": user_basic(10, "alice", "Alice"),
+            "labels": []
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/42/approvals",
+        FakePage::ok(json!({
+            "approvals_required": 1,
+            "approvals_left": 1,
+            "approved_by": [],
+            "merge_request_approvers_available": true,
+            "multiple_approval_rules_available": true
+        })),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/42/versions",
+        FakePage::ok(json!([{
+            "id": 2,
+            "head_commit_sha": "bypass42head",
+            "created_at": "2026-12-01T01:20:00Z"
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/42/notes",
+        FakePage::ok(json!([])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/42/approval_state",
+        FakePage::ok(json!({"approval_rules_overwritten": false})),
+    );
+    fake.reset_hits();
+
+    let t3 = ts("2026-12-01T03:00:00Z");
+    let claim3 = claim_test_lease(&pool, &workspace).await;
+    let run3 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim3 },
+        None,
+        t3,
+    )
+    .await
+    .unwrap();
+    assert!(run3.complete);
+    let mr_checks3: Vec<_> = run3
+        .checks
+        .iter()
+        .filter(|c| c.rule_id == MERGED_MR_APPROVED.id)
+        .collect();
+    assert_eq!(
+        mr_checks3.len(),
+        2,
+        "Run 3 must scan [T0+1h, T0+2h) and [T0+2h, T0+3h) without skipping the missed hour or re-scanning [T0, T0+1h)"
+    );
+    assert_eq!(
+        mr_checks3[0].outcome, "failed",
+        "non-emergency unapproved MR !42 from missed hour [T0+1h, T0+2h) must be caught as failed"
+    );
+    assert_eq!(
+        mr_checks3[1].outcome, "insufficient_evidence",
+        "open emergency MR !41 must stay carried forward as insufficient_evidence"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests/41/approvals"),
+        0,
+        "Run 3 must not re-fetch carried open emergency MR !41"
+    );
+    let cp3: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(cp3, Some(t3));
+
+    // Run 4 at T0+4h with empty MR list: O(1) single hourly chunk [T0+3h, T0+4h), no re-scan.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    fake.reset_hits();
+    let t4 = ts("2026-12-01T04:00:00Z");
+    let claim4 = claim_test_lease(&pool, &workspace).await;
+    let run4 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim4 },
+        None,
+        t4,
+    )
+    .await
+    .unwrap();
+    assert!(run4.complete);
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests"),
+        1,
+        "Run 4 must issue exactly 1 MR listing call for [T0+3h, T0+4h) (O(1) per run)"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests/41/approvals"),
+        0
+    );
+    let cp4: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(cp4, Some(t4));
 }

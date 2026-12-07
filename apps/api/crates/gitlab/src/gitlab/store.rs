@@ -954,24 +954,6 @@ async fn delete_open_emergency_mr(
     Ok(())
 }
 
-async fn earliest_open_emergency_merged_at(
-    conn: &mut PgConnection,
-    workspace: &str,
-    project_id: i64,
-    production_branch: &str,
-) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-        "SELECT MIN((observed_mr->>'mergedAt')::timestamptz)
-         FROM gitlab_open_emergency_mrs
-         WHERE workspace_id = $1 AND project_id = $2 AND production_branch = $3",
-    )
-    .bind(workspace)
-    .bind(project_id)
-    .bind(production_branch)
-    .fetch_one(conn)
-    .await
-}
-
 async fn upsert_observed_mr(
     conn: &mut PgConnection,
     workspace: &str,
@@ -1218,8 +1200,9 @@ async fn release_lease_matching(pool: &PgPool, workspace: &str, claim: ClaimedLe
 /// - immediate stop on HTTP `429 RateLimited` or `401 Authentication`,
 /// - bounded `collection_catch_up` windows when catching up behind `started_at`,
 /// - MR window idempotency decoupled from as-of project config checks,
-/// - open emergency MR carry-forward (`gitlab_open_emergency_mrs`) with checkpoints never moving
-///   past an open emergency MR (325-47),
+/// - open emergency MR carry-forward (`gitlab_open_emergency_mrs`) with branch checkpoints
+///   advancing past persisted open emergency MRs and holding only on unset emergency settings
+///   (325-47, 325-64),
 /// - exact `(claim_fence, lease_until)` matched lease release on every error path (325-60).
 pub(crate) async fn collect_workspace(
     pool: &PgPool,
@@ -1808,34 +1791,32 @@ async fn collect_workspace_claimed(
                 .execute(&mut *tx)
                 .await?;
 
-                // Never advance a branch checkpoint past an open emergency MR (325-47).
+                // Advance the branch checkpoint whenever the MR window completed without
+                // unset-emergency-setting holds; open emergency MRs are retained in
+                // `gitlab_open_emergency_mrs` and carried forward into subsequent runs
+                // (325-47, 325-64).
                 if mr_win.advance_checkpoint {
-                    let earliest_open =
-                        earliest_open_emergency_merged_at(&mut tx, workspace, project_id, branch)
-                            .await?;
-                    if earliest_open.is_none_or(|earliest| mr_win.window_until <= earliest) {
-                        sqlx::query(
-                            "INSERT INTO gitlab_collection_checkpoints
-                                 (workspace_id, project_id, production_branch, checkpoint)
-                             VALUES ($1, $2, $3, $4)
-                             ON CONFLICT (workspace_id, project_id) DO UPDATE SET
-                                 production_branch = EXCLUDED.production_branch,
-                                 checkpoint = CASE
-                                     WHEN gitlab_collection_checkpoints.production_branch = EXCLUDED.production_branch
-                                     THEN GREATEST(
-                                         COALESCE(gitlab_collection_checkpoints.checkpoint, EXCLUDED.checkpoint),
-                                         EXCLUDED.checkpoint
-                                     )
-                                     ELSE EXCLUDED.checkpoint
-                                 END",
-                        )
-                        .bind(workspace)
-                        .bind(project_id)
-                        .bind(branch)
-                        .bind(mr_win.window_until)
-                        .execute(&mut *tx)
-                        .await?;
-                    }
+                    sqlx::query(
+                        "INSERT INTO gitlab_collection_checkpoints
+                             (workspace_id, project_id, production_branch, checkpoint)
+                         VALUES ($1, $2, $3, $4)
+                         ON CONFLICT (workspace_id, project_id) DO UPDATE SET
+                             production_branch = EXCLUDED.production_branch,
+                             checkpoint = CASE
+                                 WHEN gitlab_collection_checkpoints.production_branch = EXCLUDED.production_branch
+                                 THEN GREATEST(
+                                     COALESCE(gitlab_collection_checkpoints.checkpoint, EXCLUDED.checkpoint),
+                                     EXCLUDED.checkpoint
+                                 )
+                                 ELSE EXCLUDED.checkpoint
+                             END",
+                    )
+                    .bind(workspace)
+                    .bind(project_id)
+                    .bind(branch)
+                    .bind(mr_win.window_until)
+                    .execute(&mut *tx)
+                    .await?;
                 }
             }
 
@@ -2432,9 +2413,13 @@ async fn collect_mr_window(
             }
         }
     }
-    let hold_checkpoint = !open_emergency_mrs.is_empty() || has_unset_emergency_settings;
-    let cache_window = mr_api_complete && !hold_checkpoint && !used_carried;
-    // A checkpoint NEVER moves past an open emergency MR or MRs blocked by unset emergency settings (325-47).
+    let hold_checkpoint = has_unset_emergency_settings;
+    let cache_window = mr_api_complete
+        && !hold_checkpoint
+        && open_emergency_mrs.is_empty()
+        && !used_carried;
+    // Advance checkpoint on complete MR windows unless emergency settings are unset; open
+    // emergency MRs are persisted in `gitlab_open_emergency_mrs` and carried forward (325-47, 325-64).
     let advance_checkpoint = mr_api_complete && !hold_checkpoint;
     let failure = first_error.map(|err| format!("{err}"));
 
@@ -2681,7 +2666,7 @@ async fn collect_single_project(
                                     }
                                 }
                             }
-                            let hold_cp = !open_mrs.is_empty() || has_unset;
+                            let hold_cp = has_unset;
                             mr_windows.push(MrWindowOutcome {
                                 window_from: win_from,
                                 window_until: win_until,
