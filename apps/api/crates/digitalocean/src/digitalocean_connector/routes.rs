@@ -333,7 +333,7 @@ pub async fn connect(
     .map_err(access::unavailable)?;
 
     let resources = vec![identity.target_id.clone()];
-    let inventory = connector_inventory::store::lock(
+    let _ = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Digitalocean,
@@ -342,17 +342,15 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    if inventory.resources != resources {
-        connector_inventory::store::set_resources(
-            &mut tx,
-            &member.workspace_id,
-            Provider::Digitalocean,
-            &resources,
-            &member.member_id,
-        )
-        .await
-        .map_err(access::unavailable)?;
-    }
+    connector_inventory::store::set_resources(
+        &mut tx,
+        &member.workspace_id,
+        Provider::Digitalocean,
+        &resources,
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,
@@ -690,7 +688,7 @@ pub async fn disconnect(
         .map_err(access::unavailable)?;
 
     let resources = vec![stored.target_id];
-    let inventory = connector_inventory::store::lock(
+    let _ = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Digitalocean,
@@ -699,17 +697,6 @@ pub async fn disconnect(
     )
     .await
     .map_err(access::unavailable)?;
-    if inventory.resources != resources {
-        connector_inventory::store::set_resources(
-            &mut tx,
-            &member.workspace_id,
-            Provider::Digitalocean,
-            &resources,
-            &member.member_id,
-        )
-        .await
-        .map_err(access::unavailable)?;
-    }
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,

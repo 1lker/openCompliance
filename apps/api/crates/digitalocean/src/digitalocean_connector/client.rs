@@ -1388,7 +1388,7 @@ impl DigitaloceanClient {
                                     "v2",
                                     "security",
                                     "scans",
-                                    scan_id,
+                                    &scan_id,
                                     "findings",
                                     &key,
                                     "affected_resources",

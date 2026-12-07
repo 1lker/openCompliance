@@ -323,17 +323,15 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    if inventory.resources.as_slice() != std::slice::from_ref(&account.id) {
-        connector_inventory::store::set_resources(
-            &mut tx,
-            &member.workspace_id,
-            Provider::Heroku,
-            std::slice::from_ref(&account.id),
-            &member.member_id,
-        )
-        .await
-        .map_err(access::unavailable)?;
-    }
+    connector_inventory::store::set_resources(
+        &mut tx,
+        &member.workspace_id,
+        Provider::Heroku,
+        std::slice::from_ref(&account.id),
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
     if inventory.disconnected_at.is_some() {
         connector_inventory::store::set_connected(
             &mut tx,

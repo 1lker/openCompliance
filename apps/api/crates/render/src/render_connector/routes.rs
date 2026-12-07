@@ -432,7 +432,7 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    let inventory = connector_inventory::store::lock(
+    let _ = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Render,
@@ -441,17 +441,15 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    if inventory.resources.as_slice() != std::slice::from_ref(&owner.id) {
-        connector_inventory::store::set_resources(
-            &mut tx,
-            &member.workspace_id,
-            Provider::Render,
-            std::slice::from_ref(&owner.id),
-            &member.member_id,
-        )
-        .await
-        .map_err(access::unavailable)?;
-    }
+    connector_inventory::store::set_resources(
+        &mut tx,
+        &member.workspace_id,
+        Provider::Render,
+        std::slice::from_ref(&owner.id),
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
     connector_inventory::store::set_connected(
         &mut tx,
         &member.workspace_id,
