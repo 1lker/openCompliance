@@ -10,8 +10,8 @@ use chrono::{DateTime, Datelike};
 use serde_json::Value;
 
 use super::parser::{
-    LooseMap, LooseResources, RawOcsfElement, valid_account_id, valid_aws_region, valid_check_id,
-    valid_service_name,
+    LooseMap, LooseResources, RawExtraResource, RawOcsfElement, contains_control_or_bidi,
+    valid_account_id, valid_aws_region, valid_check_id, valid_service_name,
 };
 use crate::limits::TEXT_MAX;
 
@@ -57,6 +57,7 @@ pub const DOCUMENTED_AWS_REGIONS: &[&str] = &[
     "cn-northwest-1",
     "eu-central-1",
     "eu-central-2",
+    "eu-isoe-west-1",
     "eu-north-1",
     "eu-south-1",
     "eu-south-2",
@@ -76,6 +77,7 @@ pub const DOCUMENTED_AWS_REGIONS: &[&str] = &[
     "us-iso-east-1",
     "us-iso-west-1",
     "us-isob-east-1",
+    "us-isob-west-1",
     "us-isof-east-1",
     "us-isof-south-1",
     "us-west-1",
@@ -377,6 +379,9 @@ fn validate_ocsf_1_5_0(
     let LooseMap::Value(cloud) = &element.cloud else {
         return Err(SchemaViolation::new("cloud", "must be an object"));
     };
+    if cloud.provider.as_ref().and_then(Value::as_str) != Some("aws") {
+        return Err(SchemaViolation::new("cloud.provider", "must be \"aws\""));
+    }
     let LooseMap::Value(account) = &cloud.account else {
         return Err(SchemaViolation::new("cloud.account", "must be an object"));
     };
@@ -399,19 +404,23 @@ fn validate_ocsf_1_5_0(
     validate_bounded_text(finding_info.uid.as_ref(), "finding_info.uid")?;
     validate_bounded_text(finding_info.title.as_ref(), "finding_info.title")?;
 
-    let LooseResources::Array { count, first } = &element.resources else {
+    let LooseResources::Array {
+        first,
+        invalid_extra,
+    } = &element.resources
+    else {
         return Err(SchemaViolation::new(
             "resources",
             "must be a non-empty array",
         ));
     };
-    if *count == 0 {
+    let Some(first_resource) = first else {
         return Err(SchemaViolation::new(
             "resources",
             "must contain at least one resource",
         ));
-    }
-    let Some(LooseMap::Value(resource)) = first else {
+    };
+    let LooseMap::Value(resource) = first_resource else {
         return Err(SchemaViolation::new("resources[0]", "must be an object"));
     };
     validate_bounded_text(resource.uid.as_ref(), "resources[0].uid")?;
@@ -436,21 +445,100 @@ fn validate_ocsf_1_5_0(
     if let Some(resource_type) = &resource.resource_type
         && !resource_type.is_null()
     {
-        let Some(text) = resource_type.as_str() else {
-            return Err(SchemaViolation::new(
-                "resources[0].type",
-                "when present, must be a string",
-            ));
-        };
-        if text.contains('\0') || text.chars().count() > TEXT_MAX {
-            return Err(SchemaViolation::new(
-                "resources[0].type",
-                format!("must not contain NUL bytes and must be <= {TEXT_MAX} characters"),
-            ));
-        }
+        validate_optional_bounded_text(resource_type, "resources[0].type")?;
+    }
+    if let Some(violation) = invalid_extra {
+        return Err(violation.clone());
     }
 
     let _region = resolve_finding_region(element)?;
+
+    if let LooseMap::Value(unmapped) = &element.unmapped
+        && let LooseMap::Value(compliance) = &unmapped.compliance
+        && let Some(detail) = &compliance.invalid_text
+    {
+        return Err(SchemaViolation::new("unmapped.compliance", detail.clone()));
+    }
+
+    Ok(())
+}
+
+/// Shape-checks an additional resource element (`resources[1..]`) during streaming
+/// deserialization without retaining it.
+pub(crate) fn validate_extra_resource(
+    index: usize,
+    resource: &LooseMap<RawExtraResource>,
+) -> Result<(), SchemaViolation> {
+    let LooseMap::Value(resource) = resource else {
+        return Err(SchemaViolation::new(
+            "resources",
+            format!("resources[{index}]: must be an object"),
+        ));
+    };
+    if let Err(err) = validate_bounded_text(resource.uid.as_ref(), "resources") {
+        return Err(SchemaViolation::new(
+            "resources",
+            format!("resources[{index}].uid: {}", err.detail),
+        ));
+    }
+    if let Some(resource_type) = &resource.resource_type
+        && !resource_type.is_null()
+        && let Err(err) = validate_optional_bounded_text(resource_type, "resources")
+    {
+        return Err(SchemaViolation::new(
+            "resources",
+            format!("resources[{index}].type: {}", err.detail),
+        ));
+    }
+    if let Some(region) = &resource.region
+        && !region.is_null()
+    {
+        let Some(region_str) = region.as_str() else {
+            return Err(SchemaViolation::new(
+                "resources",
+                format!("resources[{index}].region: when present, must be a string"),
+            ));
+        };
+        if !region_str.is_empty()
+            && !valid_aws_region(region_str)
+            && !is_documented_aws_region(region_str)
+            && region_str != "global"
+        {
+            let bounded = bound_region_detail(region_str);
+            return Err(SchemaViolation::new(
+                "resources",
+                format!("resources[{index}].region: invalid AWS region \"{bounded}\""),
+            ));
+        }
+    }
+    if let Some(group) = &resource.group {
+        let LooseMap::Value(group) = group else {
+            return Err(SchemaViolation::new(
+                "resources",
+                format!("resources[{index}].group: when present, must be an object"),
+            ));
+        };
+        if let Some(name) = &group.name
+            && !name.is_null()
+        {
+            let Some(service) = name.as_str() else {
+                return Err(SchemaViolation::new(
+                    "resources",
+                    format!(
+                        "resources[{index}].group.name: when present, must be a non-empty AWS service name"
+                    ),
+                ));
+            };
+            if !valid_service_name(service) {
+                return Err(SchemaViolation::new(
+                    "resources",
+                    format!(
+                        "resources[{index}].group.name: must contain 1..=64 lowercase ASCII letters, digits, underscores, or hyphens"
+                    ),
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -461,10 +549,42 @@ fn validate_bounded_text(
     let Some(text) = value.and_then(Value::as_str) else {
         return Err(SchemaViolation::new(field, "must be a non-empty string"));
     };
-    if text.trim().is_empty() || text.contains('\0') || text.chars().count() > TEXT_MAX {
+    if contains_control_or_bidi(text) {
         return Err(SchemaViolation::new(
             field,
-            format!("must be non-empty, contain no NUL bytes, and be <= {TEXT_MAX} characters"),
+            "must not contain control or bidirectional characters",
+        ));
+    }
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > TEXT_MAX {
+        return Err(SchemaViolation::new(
+            field,
+            format!("must be non-empty and <= {TEXT_MAX} characters"),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_optional_bounded_text(
+    value: &Value,
+    field: &'static str,
+) -> Result<(), SchemaViolation> {
+    let Some(text) = value.as_str() else {
+        return Err(SchemaViolation::new(
+            field,
+            "when present, must be a string",
+        ));
+    };
+    if contains_control_or_bidi(text) {
+        return Err(SchemaViolation::new(
+            field,
+            "must not contain control or bidirectional characters",
+        ));
+    }
+    if text.trim().chars().count() > TEXT_MAX {
+        return Err(SchemaViolation::new(
+            field,
+            format!("must be <= {TEXT_MAX} characters"),
         ));
     }
     Ok(())

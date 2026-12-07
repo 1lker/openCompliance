@@ -241,6 +241,14 @@ pub fn valid_service_name(value: &str) -> bool {
         })
 }
 
+/// Returns `true` when `value` contains any Unicode control character or Unicode bidirectional
+/// control character.
+pub(crate) fn contains_control_or_bidi(value: &str) -> bool {
+    value
+        .chars()
+        .any(crate::evidence_documents::unsafe_file_name_char)
+}
+
 /// Trims, ASCII-lowercases, sorts, and deduplicates scope items for settings storage.
 pub fn normalize_scope_items<I, S>(items: I) -> Vec<String>
 where
@@ -501,8 +509,9 @@ impl<R: Read> Read for BoundedHashingReader<R> {
 /// Loose allow-listed JSON-OCSF finding object deserialized one element at a time.
 ///
 /// Untrusted and secret-bearing fields (`message`, `status_detail`, `resources[].data`,
-/// `resources[1..]`, arbitrary `unmapped.*`, and non-SOC2/ISO27001/GDPR compliance keys)
-/// are skipped via `serde::de::IgnoredAny` during streaming and never retained.
+/// arbitrary `unmapped.*`, and non-SOC2/ISO27001/GDPR compliance keys) are skipped via
+/// `serde::de::IgnoredAny` during streaming and never retained; `resources[1..]` are
+/// shape-checked during streaming without being retained.
 #[derive(Debug, Default, Deserialize)]
 pub struct RawOcsfElement {
     #[serde(default)]
@@ -590,6 +599,18 @@ pub(crate) struct RawResource {
 }
 
 #[derive(Debug, Default, Deserialize)]
+pub(crate) struct RawExtraResource {
+    #[serde(default)]
+    pub(crate) uid: Option<Value>,
+    #[serde(default)]
+    pub(crate) region: Option<Value>,
+    #[serde(rename = "type", default)]
+    pub(crate) resource_type: Option<Value>,
+    #[serde(default)]
+    pub(crate) group: Option<LooseMap<RawResourceGroup>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
 pub(crate) struct RawResourceGroup {
     #[serde(default)]
     pub(crate) name: Option<Value>,
@@ -598,12 +619,15 @@ pub(crate) struct RawResourceGroup {
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct RawUnmapped {
     #[serde(default)]
+    pub(crate) provider: Option<Value>,
+    #[serde(default)]
     pub(crate) compliance: LooseMap<RawCompliance>,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct RawCompliance {
-    pub(crate) entries: Vec<(String, Vec<String>)>,
+    pub(crate) tags: Vec<catalog::NormalizedFrameworkTag>,
+    pub(crate) invalid_text: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for RawCompliance {
@@ -624,18 +648,41 @@ impl<'de> Deserialize<'de> for RawCompliance {
             where
                 A: MapAccess<'de>,
             {
-                let mut entries = Vec::new();
+                let mut seen_keys = HashSet::new();
+                let mut seen_targets = HashSet::new();
+                let mut tags = Vec::new();
+                let mut invalid_text = None;
+
                 while let Some(key) = map.next_key::<String>()? {
-                    if catalog::classify_framework_key(&key).is_some() {
-                        let codes = map.next_value::<LooseStringList>()?;
-                        if !codes.0.is_empty() {
-                            entries.push((key, codes.0));
+                    if seen_keys.contains(&key) {
+                        return Err(serde::de::Error::custom(
+                            "duplicate key in unmapped.compliance",
+                        ));
+                    }
+                    if contains_control_or_bidi(&key) {
+                        if invalid_text.is_none() {
+                            invalid_text = Some(
+                                "framework key must not contain control or bidirectional characters"
+                                    .to_owned(),
+                            );
                         }
+                        seen_keys.insert(key);
+                        let _ = map.next_value::<IgnoredAny>()?;
+                        continue;
+                    }
+                    if catalog::classify_framework_key(&key).is_some() {
+                        map.next_value_seed(ComplianceCodesSeed {
+                            framework_key: &key,
+                            seen_targets: &mut seen_targets,
+                            tags: &mut tags,
+                            invalid_text: &mut invalid_text,
+                        })?;
                     } else {
                         let _ = map.next_value::<IgnoredAny>()?;
                     }
+                    seen_keys.insert(key);
                 }
-                Ok(RawCompliance { entries })
+                Ok(RawCompliance { tags, invalid_text })
             }
         }
 
@@ -643,134 +690,156 @@ impl<'de> Deserialize<'de> for RawCompliance {
     }
 }
 
-struct LooseStringList(Vec<String>);
+struct ComplianceCodesSeed<'a> {
+    framework_key: &'a str,
+    seen_targets: &'a mut HashSet<(FrameworkTagKind, String)>,
+    tags: &'a mut Vec<catalog::NormalizedFrameworkTag>,
+    invalid_text: &'a mut Option<String>,
+}
 
-impl<'de> Deserialize<'de> for LooseStringList {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+impl<'de> DeserializeSeed<'de> for ComplianceCodesSeed<'_> {
+    type Value = ();
+
+    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
     where
         D: serde::Deserializer<'de>,
     {
-        struct LooseStringListVisitor;
-
-        impl<'de> Visitor<'de> for LooseStringListVisitor {
-            type Value = LooseStringList;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("any JSON value")
-            }
-
-            fn visit_bool<E>(self, _value: bool) -> Result<Self::Value, E> {
-                Ok(LooseStringList(Vec::new()))
-            }
-
-            fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E> {
-                Ok(LooseStringList(Vec::new()))
-            }
-
-            fn visit_u64<E>(self, _value: u64) -> Result<Self::Value, E> {
-                Ok(LooseStringList(Vec::new()))
-            }
-
-            fn visit_f64<E>(self, _value: f64) -> Result<Self::Value, E> {
-                Ok(LooseStringList(Vec::new()))
-            }
-
-            fn visit_str<E>(self, _value: &str) -> Result<Self::Value, E> {
-                Ok(LooseStringList(Vec::new()))
-            }
-
-            fn visit_unit<E>(self) -> Result<Self::Value, E> {
-                Ok(LooseStringList(Vec::new()))
-            }
-
-            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
-            where
-                A: MapAccess<'de>,
-            {
-                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-                Ok(LooseStringList(Vec::new()))
-            }
-
-            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-            where
-                A: SeqAccess<'de>,
-            {
-                let mut values = Vec::new();
-                while let Some(item) = seq.next_element::<LooseOptionalString>()? {
-                    if let Some(text) = item.0 {
-                        values.push(text);
-                    }
-                }
-                Ok(LooseStringList(values))
-            }
-        }
-
-        deserializer.deserialize_any(LooseStringListVisitor)
+        deserializer.deserialize_any(self)
     }
 }
 
-struct LooseOptionalString(Option<String>);
+impl<'de> Visitor<'de> for ComplianceCodesSeed<'_> {
+    type Value = ();
 
-impl<'de> Deserialize<'de> for LooseOptionalString {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("any JSON value")
+    }
+
+    fn visit_bool<E>(self, _value: bool) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _value: u64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _value: f64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, _value: &str) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        let mut elem = ComplianceCodeElementSeed {
+            framework_key: self.framework_key,
+            seen_targets: self.seen_targets,
+            tags: self.tags,
+            invalid_text: self.invalid_text,
+        };
+        while seq.next_element_seed(&mut elem)?.is_some() {}
+        Ok(())
+    }
+}
+
+struct ComplianceCodeElementSeed<'a> {
+    framework_key: &'a str,
+    seen_targets: &'a mut HashSet<(FrameworkTagKind, String)>,
+    tags: &'a mut Vec<catalog::NormalizedFrameworkTag>,
+    invalid_text: &'a mut Option<String>,
+}
+
+impl<'de> DeserializeSeed<'de> for &mut ComplianceCodeElementSeed<'_> {
+    type Value = ();
+
+    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
     where
         D: serde::Deserializer<'de>,
     {
-        struct OptionalStringVisitor;
+        deserializer.deserialize_any(self)
+    }
+}
 
-        impl<'de> Visitor<'de> for OptionalStringVisitor {
-            type Value = LooseOptionalString;
+impl<'de> Visitor<'de> for &mut ComplianceCodeElementSeed<'_> {
+    type Value = ();
 
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("any JSON value")
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("any JSON value")
+    }
+
+    fn visit_bool<E>(self, _value: bool) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _value: u64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _value: f64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
+        if contains_control_or_bidi(value) {
+            if self.invalid_text.is_none() {
+                *self.invalid_text = Some(
+                    "requirement code must not contain control or bidirectional characters"
+                        .to_owned(),
+                );
             }
-
-            fn visit_bool<E>(self, _value: bool) -> Result<Self::Value, E> {
-                Ok(LooseOptionalString(None))
-            }
-
-            fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E> {
-                Ok(LooseOptionalString(None))
-            }
-
-            fn visit_u64<E>(self, _value: u64) -> Result<Self::Value, E> {
-                Ok(LooseOptionalString(None))
-            }
-
-            fn visit_f64<E>(self, _value: f64) -> Result<Self::Value, E> {
-                Ok(LooseOptionalString(None))
-            }
-
-            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
-                Ok(LooseOptionalString(Some(value.to_owned())))
-            }
-
-            fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
-                Ok(LooseOptionalString(Some(value)))
-            }
-
-            fn visit_unit<E>(self) -> Result<Self::Value, E> {
-                Ok(LooseOptionalString(None))
-            }
-
-            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
-            where
-                A: SeqAccess<'de>,
-            {
-                while seq.next_element::<IgnoredAny>()?.is_some() {}
-                Ok(LooseOptionalString(None))
-            }
-
-            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
-            where
-                A: MapAccess<'de>,
-            {
-                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-                Ok(LooseOptionalString(None))
-            }
+            return Ok(());
         }
+        if let Some(tag) = catalog::normalize_framework_tag(self.framework_key, value)
+            && let Some(req_id) = tag.suggested_requirement_identifier.clone()
+            && self.seen_targets.insert((tag.framework, req_id))
+        {
+            self.tags.push(tag);
+        }
+        Ok(())
+    }
 
-        deserializer.deserialize_any(OptionalStringVisitor)
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        while seq.next_element::<IgnoredAny>()?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+        Ok(())
     }
 }
 
@@ -849,14 +918,14 @@ where
 }
 
 /// Deserializes `resources` loosely, retaining only `resources[0]` (without its `data` blob)
-/// and discarding `resources[1..]` via `IgnoredAny`.
+/// while shape-checking every additional element `resources[1..]` without retaining them.
 #[derive(Debug, Default)]
 pub(crate) enum LooseResources {
     #[default]
     Other,
     Array {
-        count: usize,
         first: Option<LooseMap<RawResource>>,
+        invalid_extra: Option<versions::SchemaViolation>,
     },
 }
 
@@ -912,17 +981,23 @@ impl<'de> Deserialize<'de> for LooseResources {
             {
                 let Some(first) = seq.next_element::<LooseMap<RawResource>>()? else {
                     return Ok(LooseResources::Array {
-                        count: 0,
                         first: None,
+                        invalid_extra: None,
                     });
                 };
-                let mut count: usize = 1;
-                while seq.next_element::<IgnoredAny>()?.is_some() {
-                    count = count.saturating_add(1);
+                let mut invalid_extra = None;
+                let mut index: usize = 1;
+                while let Some(extra) = seq.next_element::<LooseMap<RawExtraResource>>()? {
+                    if invalid_extra.is_none()
+                        && let Err(violation) = versions::validate_extra_resource(index, &extra)
+                    {
+                        invalid_extra = Some(violation);
+                    }
+                    index = index.saturating_add(1);
                 }
                 Ok(LooseResources::Array {
-                    count,
                     first: Some(first),
+                    invalid_extra,
                 })
             }
         }
@@ -935,8 +1010,7 @@ impl<'de> Deserialize<'de> for LooseResources {
 struct SuggestionKey {
     prowler_check_id: String,
     framework: FrameworkTagKind,
-    source_framework_key: String,
-    source_requirement_code: String,
+    suggested_requirement_identifier: String,
 }
 
 struct FindingCollector<'a> {
@@ -989,7 +1063,7 @@ impl<'a> FindingCollector<'a> {
             });
         };
         if report_version.trim().is_empty()
-            || report_version.contains('\0')
+            || contains_control_or_bidi(report_version)
             || report_version.chars().count() > 64
         {
             return Err(ParseError::SchemaMismatch {
@@ -1016,10 +1090,21 @@ impl<'a> FindingCollector<'a> {
             self.release = Some(release);
         }
 
-        // Step B — Cloud provider check.
-        let report_provider = match &element.cloud {
-            LooseMap::Value(cloud) => cloud.provider.as_ref().and_then(Value::as_str),
+        // Step B — Cloud provider check (falling back to `unmapped.provider` when `cloud.provider`
+        // is absent, as in Prowler Kubernetes JSON-OCSF reports that omit `cloud`).
+        let cloud_provider = match &element.cloud {
+            LooseMap::Value(cloud) => match &cloud.provider {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value),
+            },
             LooseMap::Other => None,
+        };
+        let report_provider = match cloud_provider {
+            Some(value) => value.as_str(),
+            None => match &element.unmapped {
+                LooseMap::Value(unmapped) => unmapped.provider.as_ref().and_then(Value::as_str),
+                LooseMap::Other => None,
+            },
         };
         let Some(report_provider) = report_provider else {
             return Err(ParseError::SchemaMismatch {
@@ -1027,7 +1112,7 @@ impl<'a> FindingCollector<'a> {
             });
         };
         if report_provider.trim().is_empty()
-            || report_provider.contains('\0')
+            || contains_control_or_bidi(report_provider)
             || report_provider.chars().count() > 64
         {
             return Err(ParseError::SchemaMismatch {
@@ -1122,11 +1207,15 @@ impl<'a> FindingCollector<'a> {
             .resource_type
             .as_ref()
             .and_then(Value::as_str)
+            .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_owned);
 
-        // Step D — Single-account & expected-account enforcement (including resource ARN).
-        let governing_account = match self.expected_account {
+        // Step D — Single-account & expected-account enforcement via `cloud.account.uid`.
+        // Resource ARN account segments are intentionally not checked because AWS Organizations
+        // member-account scans legitimately reference organization-owned and shared resources in
+        // other accounts.
+        match self.expected_account {
             Some(expected) => {
                 if report_account != expected {
                     return Err(ParseError::AccountMismatch {
@@ -1137,7 +1226,6 @@ impl<'a> FindingCollector<'a> {
                 if self.account_id.is_none() {
                     self.account_id = Some(expected.to_owned());
                 }
-                expected
             }
             None => {
                 if let Some(first_account) = self.account_id.as_deref() {
@@ -1150,17 +1238,7 @@ impl<'a> FindingCollector<'a> {
                 } else {
                     self.account_id = Some(report_account.to_owned());
                 }
-                report_account
             }
-        };
-
-        if let Some(arn_account) = arn_account_id(resource_id)
-            && arn_account != governing_account
-        {
-            return Err(ParseError::AccountMismatch {
-                report_account: arn_account.to_owned(),
-                expected_account: governing_account.to_owned(),
-            });
         }
 
         let Some(epoch_seconds) = element.time.as_ref().and_then(Value::as_i64) else {
@@ -1249,15 +1327,15 @@ impl<'a> FindingCollector<'a> {
         let finding_index = self.findings.len();
         self.findings.push(ParsedFinding {
             finding_index,
-            finding_uid: finding_uid.to_owned(),
+            finding_uid: finding_uid.trim().to_owned(),
             prowler_check_id: prowler_check_id.to_owned(),
             catalog_rule_id: catalog_entry.map(|entry| entry.catalog_rule_id),
             catalog_rule_version: catalog_entry.map(|entry| entry.catalog_rule_version),
             region,
             service: service.to_owned(),
-            resource_id: resource_id.to_owned(),
+            resource_id: resource_id.trim().to_owned(),
             resource_type,
-            check_title: check_title.to_owned(),
+            check_title: check_title.trim().to_owned(),
             observed_at,
             raw_status_code: raw_status_code.to_owned(),
             scanner_suppressed,
@@ -1265,31 +1343,28 @@ impl<'a> FindingCollector<'a> {
             reported_verdict,
         });
 
-        if let LooseMap::Value(unmapped) = &element.unmapped
-            && let LooseMap::Value(compliance) = &unmapped.compliance
+        if let LooseMap::Value(unmapped) = element.unmapped
+            && let LooseMap::Value(compliance) = unmapped.compliance
         {
-            for (framework_key, codes) in &compliance.entries {
-                for code in codes {
-                    if let Some(tag) = catalog::normalize_framework_tag(framework_key, code) {
-                        let dedup_key = SuggestionKey {
-                            prowler_check_id: prowler_check_id.to_owned(),
-                            framework: tag.framework,
-                            source_framework_key: tag.source_framework_key.clone(),
-                            source_requirement_code: tag.source_requirement_code.clone(),
-                        };
-                        if self.seen_suggestions.insert(dedup_key) {
-                            self.framework_suggestions.push(ParsedFrameworkSuggestion {
-                                prowler_check_id: prowler_check_id.to_owned(),
-                                framework: tag.framework,
-                                source_framework_key: tag.source_framework_key,
-                                source_requirement_code: tag.source_requirement_code,
-                                suggested_pack_framework: tag.suggested_pack_framework,
-                                suggested_pack_edition: tag.suggested_pack_edition,
-                                suggested_requirement_identifier: tag
-                                    .suggested_requirement_identifier,
-                            });
-                        }
-                    }
+            for tag in compliance.tags {
+                let Some(req_id) = tag.suggested_requirement_identifier.clone() else {
+                    continue;
+                };
+                let dedup_key = SuggestionKey {
+                    prowler_check_id: prowler_check_id.to_owned(),
+                    framework: tag.framework,
+                    suggested_requirement_identifier: req_id,
+                };
+                if self.seen_suggestions.insert(dedup_key) {
+                    self.framework_suggestions.push(ParsedFrameworkSuggestion {
+                        prowler_check_id: prowler_check_id.to_owned(),
+                        framework: tag.framework,
+                        source_framework_key: tag.source_framework_key,
+                        source_requirement_code: tag.source_requirement_code,
+                        suggested_pack_framework: tag.suggested_pack_framework,
+                        suggested_pack_edition: tag.suggested_pack_edition,
+                        suggested_requirement_identifier: tag.suggested_requirement_identifier,
+                    });
                 }
             }
         }
@@ -1364,23 +1439,6 @@ impl<'de> Visitor<'de> for &mut FindingCollector<'_> {
             }
         }
         Ok(())
-    }
-}
-
-fn arn_account_id(resource_uid: &str) -> Option<&str> {
-    if !resource_uid.starts_with("arn:") {
-        return None;
-    }
-    let mut parts = resource_uid.split(':');
-    let _arn = parts.next()?;
-    let _partition = parts.next()?;
-    let _service = parts.next()?;
-    let _region = parts.next()?;
-    let account = parts.next()?;
-    if !account.is_empty() && valid_account_id(account) {
-        Some(account)
-    } else {
-        None
     }
 }
 

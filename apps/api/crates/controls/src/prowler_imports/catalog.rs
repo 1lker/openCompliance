@@ -10,7 +10,7 @@ use std::{collections::HashSet, sync::OnceLock};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::versions;
+use super::{parser, versions};
 use crate::framework_packs::catalogue as pack_catalogue;
 
 /// Whether a Prowler AWS check evaluates an account-wide resource or per-region resources.
@@ -80,7 +80,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
     entry(
         "cloudtrail_multi_region_enabled",
         "cloudtrail",
-        ProwlerCheckScope::Global,
+        ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-cloudtrail-all-regions",
         "aws-cloudtrail-all-regions@1",
@@ -563,10 +563,14 @@ pub struct NormalizedFrameworkTag {
 }
 
 /// Classifies a Prowler `unmapped.compliance` key into SOC 2, ISO 27001, or GDPR.
-/// Returns `None` for every other compliance framework (CIS, HIPAA, MITRE, etc.).
+/// Returns `None` for every other compliance framework (CIS, HIPAA, MITRE, etc.)
+/// or for keys containing control or bidirectional characters.
 pub fn classify_framework_key(key: &str) -> Option<FrameworkTagKind> {
+    if parser::contains_control_or_bidi(key) {
+        return None;
+    }
     let trimmed = key.trim();
-    if trimmed.is_empty() || trimmed.contains('\0') || trimmed.chars().count() > 64 {
+    if trimmed.is_empty() || trimmed.chars().count() > 64 {
         return None;
     }
     let lower = trimmed.to_ascii_lowercase();
@@ -585,22 +589,28 @@ pub fn classify_framework_key(key: &str) -> Option<FrameworkTagKind> {
 }
 
 /// Normalizes one `(source_framework_key, source_requirement_code)` pair from Prowler's
-/// `unmapped.compliance` object. Validates any pre-matched `suggested_requirement_identifier`
-/// strictly against the mappable requirements of the corresponding shipped pack and leaves it
-/// `None` whenever no exact mappable requirement exists.
+/// `unmapped.compliance` object. Returns `Some` only when `source_framework_key` is SOC 2,
+/// ISO 27001, or GDPR and `source_requirement_code` matches a mappable requirement in that
+/// framework's shipped pack; returns `None` for every other pair or when control or
+/// bidirectional characters are present.
 pub fn normalize_framework_tag(
     source_framework_key: &str,
     source_requirement_code: &str,
 ) -> Option<NormalizedFrameworkTag> {
+    if parser::contains_control_or_bidi(source_framework_key)
+        || parser::contains_control_or_bidi(source_requirement_code)
+    {
+        return None;
+    }
     let framework = classify_framework_key(source_framework_key)?;
     let key = source_framework_key.trim();
     let code = source_requirement_code.trim();
-    if code.is_empty() || code.contains('\0') || code.chars().count() > 128 {
+    if code.is_empty() || code.chars().count() > 128 {
         return None;
     }
 
     let (pack_framework, pack_edition) = framework.shipped_pack();
-    let suggested_requirement_identifier = match_shipped_requirement(framework, key, code);
+    let suggested_requirement_identifier = match_shipped_requirement(framework, key, code)?;
 
     Some(NormalizedFrameworkTag {
         framework,
@@ -608,7 +618,7 @@ pub fn normalize_framework_tag(
         source_requirement_code: code.to_owned(),
         suggested_pack_framework: Some(pack_framework),
         suggested_pack_edition: Some(pack_edition),
-        suggested_requirement_identifier,
+        suggested_requirement_identifier: Some(suggested_requirement_identifier),
     })
 }
 
@@ -667,7 +677,7 @@ fn match_shipped_requirement(
         }
         FrameworkTagKind::Iso27001 => {
             // ISO/IEC 27001:2013 Annex A identifiers do not correspond 1:1 with the 2022 edition;
-            // keep `None` so an operator explicitly picks the active 2022 requirement.
+            // return `None` so unmatched 2013 tags are dropped at parse time.
             if source_framework_key.to_ascii_lowercase().contains("2013") {
                 return None;
             }

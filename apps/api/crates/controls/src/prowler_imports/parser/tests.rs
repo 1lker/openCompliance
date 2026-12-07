@@ -21,6 +21,8 @@ use crate::{
             MAX_UNMAPPED_RULE_ID_CHARS, build_check_result, build_check_result_for_parsed,
             check_id_for_finding, check_id_for_parsed,
         },
+        store::compute_scope_assessments,
+        types::{AssessmentState, ScopeItemKind, ScopeVerdict},
         versions::{
             AWS_REGIONS_DOCS_URL, DOCUMENTED_AWS_REGIONS, OCSF_SCHEMA_VERSION,
             PY_OCSF_MODELS_RELEASE_URL, SUPPORTED_RELEASES, SUPPORTED_VERSION_RANGE, find_release,
@@ -333,7 +335,7 @@ fn catalog_entries_match_shipped_aws_rules_with_no_duplicates() {
     );
     assert_eq!(
         scope_kind_for("cloudtrail_multi_region_enabled"),
-        ProwlerCheckScope::Global
+        ProwlerCheckScope::Regional
     );
     assert_eq!(
         scope_kind_for("ec2_ebs_default_encryption"),
@@ -563,7 +565,7 @@ fn classifies_oversized_truncated_malformed_empty_and_non_aws_distinctly() {
 }
 
 #[test]
-fn rejects_wrong_and_mixed_aws_accounts_including_arn_account_segment() {
+fn rejects_wrong_and_mixed_cloud_account_uids() {
     // Mismatched cloud.account.uid against expected account.
     let mut wrong_account = default_finding("5.54.0");
     wrong_account["cloud"]["account"]["uid"] = json!(OTHER_ACCOUNT);
@@ -582,20 +584,6 @@ fn rejects_wrong_and_mixed_aws_accounts_including_arn_account_segment() {
     let rendered = err.to_string();
     assert!(rendered.contains(OTHER_ACCOUNT));
     assert!(rendered.contains(ACCOUNT));
-
-    // Matching cloud.account.uid, but mismatched 5th ARN segment in resources[0].uid.
-    let mut wrong_arn = default_finding("5.54.0");
-    wrong_arn["resources"][0]["uid"] = json!(format!(
-        "arn:aws:ec2:us-east-1:{OTHER_ACCOUNT}:instance/i-123"
-    ));
-    let bytes = encode_report(&[wrong_arn]);
-    assert_eq!(
-        parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
-        Err(ParseError::AccountMismatch {
-            report_account: OTHER_ACCOUNT.to_owned(),
-            expected_account: ACCOUNT.to_owned(),
-        })
-    );
 
     // S3 bucket ARN with empty 5th segment and AWS-managed IAM policy ARN are valid.
     let s3_bucket = sample_finding(
@@ -626,19 +614,68 @@ fn rejects_wrong_and_mixed_aws_accounts_including_arn_account_segment() {
     .expect("empty S3 ARN segment and aws-managed IAM ARN must succeed");
     assert_eq!(parsed.finding_count(), 2);
 
-    // Mixed accounts in one file when expected_account is None must also fail AccountMismatch.
+    // Mixed cloud.account.uid in one file must fail AccountMismatch with or without expected_account.
     let first = default_finding("5.54.0");
     let mut second = default_finding("5.54.0");
     second["cloud"]["account"]["uid"] = json!(OTHER_ACCOUNT);
     second["resources"][0]["uid"] = json!(format!("arn:aws:s3:us-east-1:{OTHER_ACCOUNT}:account"));
     let mixed = encode_report(&[first, second]);
-    assert_eq!(
-        parse_stream(Cursor::new(&mixed), MAX_OBJECT_BYTES, None, false),
-        Err(ParseError::AccountMismatch {
-            report_account: OTHER_ACCOUNT.to_owned(),
-            expected_account: ACCOUNT.to_owned(),
-        })
+    for expected in [Some(ACCOUNT), None] {
+        assert_eq!(
+            parse_stream(Cursor::new(&mixed), MAX_OBJECT_BYTES, expected, false),
+            Err(ParseError::AccountMismatch {
+                report_account: OTHER_ACCOUNT.to_owned(),
+                expected_account: ACCOUNT.to_owned(),
+            })
+        );
+    }
+}
+
+#[test]
+fn accepts_member_account_scan_with_management_account_org_and_trail_arns() {
+    let org_arn = format!("arn:aws:organizations::{OTHER_ACCOUNT}:organization/o-abc123def4");
+    let org_trail_arn = format!("arn:aws:cloudtrail:us-east-1:{OTHER_ACCOUNT}:trail/org-trail");
+
+    let org_finding = sample_finding(
+        "5.54.0",
+        "organizations_account_part_of_organizations",
+        "organizations",
+        "us-east-1",
+        &org_arn,
+        "PASS",
+        SAMPLE_EPOCH,
     );
+    let trail_finding = sample_finding(
+        "5.54.0",
+        "cloudtrail_multi_region_enabled",
+        "cloudtrail",
+        "us-east-1",
+        &org_trail_arn,
+        "PASS",
+        SAMPLE_EPOCH + 1,
+    );
+
+    let bytes = encode_report(&[org_finding.clone(), trail_finding.clone()]);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("member-account scan with management-account org and trail ARNs must succeed");
+    assert_eq!(parsed.account_id, ACCOUNT);
+    assert_eq!(parsed.finding_count(), 2);
+    assert_eq!(parsed.findings[0].resource_id, org_arn);
+    assert_eq!(parsed.findings[1].resource_id, org_trail_arn);
+
+    // Changing cloud.account.uid on a finding still fails with AccountMismatch.
+    let mut mismatched_trail = trail_finding;
+    mismatched_trail["cloud"]["account"]["uid"] = json!(OTHER_ACCOUNT);
+    let mixed_bytes = encode_report(&[org_finding, mismatched_trail]);
+    for expected in [Some(ACCOUNT), None] {
+        assert_eq!(
+            parse_stream(Cursor::new(&mixed_bytes), MAX_OBJECT_BYTES, expected, false),
+            Err(ParseError::AccountMismatch {
+                report_account: OTHER_ACCOUNT.to_owned(),
+                expected_account: ACCOUNT.to_owned(),
+            })
+        );
+    }
 }
 
 #[test]
@@ -794,8 +831,12 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
             .cloned()
     };
 
-    // Total unique SOC2 (4) + ISO27001-2022 (3) + ISO27001-2013 (2) + GDPR (4) = 13.
-    assert_eq!(parsed.framework_suggestions.len(), 13);
+    // Only shipped-pack-matched pairs are kept (and deduplicated per shipped requirement):
+    // SOC2 (cc_6_1 -> CC6.1, CC7.2 -> CC7.2), ISO27001-2022 (A.8.24, A.5.1),
+    // GDPR (article_25 -> ART-25, Article 32 -> ART-32; article_32_1 deduplicates into ART-32).
+    // Unmatched tags (cc_6, a_1_2, A.5, ISO27001-2013, article_999) and non-target frameworks
+    // (CIS, HIPAA, MITRE) are dropped at parse time.
+    assert_eq!(parsed.framework_suggestions.len(), 6);
 
     // SOC 2
     let soc2_cc61 = lookup(FrameworkTagKind::Soc2, "SOC2", "cc_6_1").expect("cc_6_1");
@@ -815,20 +856,10 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
             .as_deref(),
         Some("CC7.2")
     );
-    assert_eq!(
-        lookup(FrameworkTagKind::Soc2, "SOC2", "cc_6")
-            .expect("section cc_6")
-            .suggested_requirement_identifier,
-        None
-    );
-    assert_eq!(
-        lookup(FrameworkTagKind::Soc2, "SOC2", "a_1_2")
-            .expect("non-security a_1_2")
-            .suggested_requirement_identifier,
-        None
-    );
+    assert!(lookup(FrameworkTagKind::Soc2, "SOC2", "cc_6").is_none());
+    assert!(lookup(FrameworkTagKind::Soc2, "SOC2", "a_1_2").is_none());
 
-    // ISO 27001:2022 vs 2013
+    // ISO 27001:2022 kept; section header and ISO 27001:2013 dropped.
     let iso_a824 = lookup(FrameworkTagKind::Iso27001, "ISO27001-2022", "A.8.24").expect("A.8.24");
     assert_eq!(iso_a824.suggested_pack_framework, Some("iso-iec-27001"));
     assert_eq!(iso_a824.suggested_pack_edition, Some("2022"));
@@ -843,24 +874,9 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
             .as_deref(),
         Some("A.5.1")
     );
-    assert_eq!(
-        lookup(FrameworkTagKind::Iso27001, "ISO27001-2022", "A.5")
-            .expect("section A.5")
-            .suggested_requirement_identifier,
-        None
-    );
-    assert_eq!(
-        lookup(FrameworkTagKind::Iso27001, "ISO27001-2013", "A.10.1.A")
-            .expect("2013 A.10.1.A")
-            .suggested_requirement_identifier,
-        None
-    );
-    assert_eq!(
-        lookup(FrameworkTagKind::Iso27001, "ISO27001-2013", "A.8.2")
-            .expect("2013 A.8.2 must never auto-map to 2022")
-            .suggested_requirement_identifier,
-        None
-    );
+    assert!(lookup(FrameworkTagKind::Iso27001, "ISO27001-2022", "A.5").is_none());
+    assert!(lookup(FrameworkTagKind::Iso27001, "ISO27001-2013", "A.10.1.A").is_none());
+    assert!(lookup(FrameworkTagKind::Iso27001, "ISO27001-2013", "A.8.2").is_none());
 
     // GDPR
     let gdpr_25 = lookup(FrameworkTagKind::Gdpr, "GDPR", "article_25").expect("article_25");
@@ -877,24 +893,20 @@ fn extracts_only_soc2_iso27001_and_gdpr_tags_validating_against_shipped_packs() 
             .as_deref(),
         Some("ART-32")
     );
+    assert!(lookup(FrameworkTagKind::Gdpr, "GDPR", "article_32_1").is_none());
     assert_eq!(
-        lookup(FrameworkTagKind::Gdpr, "GDPR", "article_32_1")
-            .expect("article_32_1")
+        catalog::normalize_framework_tag("GDPR", "article_32_1")
+            .expect("article_32_1 normalizes to ART-32")
             .suggested_requirement_identifier
             .as_deref(),
         Some("ART-32")
     );
-    assert_eq!(
-        lookup(FrameworkTagKind::Gdpr, "GDPR", "article_999")
-            .expect("article_999")
-            .suggested_requirement_identifier,
-        None
-    );
+    assert!(lookup(FrameworkTagKind::Gdpr, "GDPR", "article_999").is_none());
 
     // CIS, HIPAA, MITRE ignored.
     assert!(!parsed.framework_suggestions.iter().any(|item| matches!(
         item.source_framework_key.as_str(),
-        "CIS-3.0" | "HIPAA" | "MITRE-ATTACK"
+        "CIS-3.0" | "HIPAA" | "MITRE-ATTACK" | "ISO27001-2013"
     )));
 }
 
@@ -1242,7 +1254,7 @@ fn handles_4byte_utf8_at_exact_8192_chunk_boundary_and_invalid_utf8_in_ignored_b
 }
 
 #[test]
-fn rejects_deeply_nested_ignored_json_and_duplicate_keys_as_malformed() {
+fn skips_deeply_nested_ignored_json_and_rejects_deep_retained_or_duplicate_keys_as_malformed() {
     let mut deep = String::new();
     for _ in 0..200 {
         deep.push_str("{\"a\":");
@@ -1449,4 +1461,432 @@ fn rejects_float_or_i64_max_time_null_resource_and_accepts_12_digit_s3_bucket_ar
     let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
         .expect("documented European Sovereign Cloud region must parse");
     assert_eq!(parsed.findings[0].region, "eusc-de-east-1");
+}
+
+#[test]
+fn cloudtrail_multi_region_enabled_is_regional_and_missing_region_never_passes() {
+    assert_eq!(
+        scope_kind_for("cloudtrail_multi_region_enabled"),
+        ProwlerCheckScope::Regional
+    );
+
+    let trail = sample_finding(
+        "5.54.0",
+        "cloudtrail_multi_region_enabled",
+        "cloudtrail",
+        "us-east-1",
+        &format!("arn:aws:cloudtrail:us-east-1:{ACCOUNT}:trail/main"),
+        "PASS",
+        SAMPLE_EPOCH,
+    );
+    let bytes = encode_report(&[trail]);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("cloudtrail finding must parse");
+
+    let assessments = compute_scope_assessments(
+        &["cloudtrail_multi_region_enabled".to_owned()],
+        &["us-east-1".to_owned(), "eu-west-1".to_owned()],
+        &["cloudtrail".to_owned()],
+        &parsed.findings,
+    )
+    .expect("compute scope assessments");
+
+    let parent = assessments
+        .iter()
+        .find(|item| {
+            item.item_kind == ScopeItemKind::Check
+                && item.item_key == "cloudtrail_multi_region_enabled"
+        })
+        .expect("check assessment");
+    assert_eq!(parent.assessment_state, AssessmentState::Assessed);
+    assert_eq!(parent.verdict, Some(ScopeVerdict::InsufficientEvidence));
+
+    let scanned = assessments
+        .iter()
+        .find(|item| {
+            item.item_kind == ScopeItemKind::CheckRegion
+                && item.item_key == "cloudtrail_multi_region_enabled@us-east-1"
+        })
+        .expect("us-east-1 check_region assessment");
+    assert_eq!(scanned.assessment_state, AssessmentState::Assessed);
+    assert_eq!(scanned.verdict, Some(ScopeVerdict::Passed));
+
+    let unscanned = assessments
+        .iter()
+        .find(|item| {
+            item.item_kind == ScopeItemKind::CheckRegion
+                && item.item_key == "cloudtrail_multi_region_enabled@eu-west-1"
+        })
+        .expect("eu-west-1 check_region assessment");
+    assert_eq!(unscanned.assessment_state, AssessmentState::NotAssessed);
+    assert_eq!(unscanned.verdict, None);
+    assert_eq!(unscanned.finding_count, 0);
+}
+
+#[test]
+fn bounds_compliance_suggestions_by_shipped_packs_and_rejects_duplicate_keys_or_control_bidi() {
+    // (a) A large list of unmatched SOC2 codes is dropped at parse time with 0 kept suggestions.
+    let mut unmatched_flood = default_finding("5.54.0");
+    let bogus_codes: Vec<String> = (0..20_000_usize).map(|idx| idx.to_string()).collect();
+    unmatched_flood["unmapped"]["compliance"] = json!({
+        "SOC2": bogus_codes,
+    });
+    let flood_bytes = encode_report(&[unmatched_flood]);
+    let parsed_flood = parse_stream(
+        Cursor::new(&flood_bytes),
+        MAX_OBJECT_BYTES,
+        Some(ACCOUNT),
+        false,
+    )
+    .expect("large unmatched SOC2 tag list must parse and drop unmatched pairs");
+    assert!(parsed_flood.framework_suggestions.is_empty());
+
+    // Repeated GDPR sub-article aliases mapping to the same shipped requirement collapse to 1 row.
+    let mut alias_flood = default_finding("5.54.0");
+    let gdpr_aliases: Vec<String> = (1..=2_000_usize)
+        .map(|idx| format!("article_32_{idx}"))
+        .collect();
+    alias_flood["unmapped"]["compliance"] = json!({
+        "GDPR": gdpr_aliases,
+    });
+    let alias_bytes = encode_report(&[alias_flood]);
+    let parsed_aliases = parse_stream(
+        Cursor::new(&alias_bytes),
+        MAX_OBJECT_BYTES,
+        Some(ACCOUNT),
+        false,
+    )
+    .expect("repeated GDPR sub-article aliases must parse");
+    assert_eq!(parsed_aliases.framework_suggestions.len(), 1);
+    assert_eq!(
+        parsed_aliases.framework_suggestions[0]
+            .suggested_requirement_identifier
+            .as_deref(),
+        Some("ART-32")
+    );
+
+    // (b) Duplicate keys inside unmapped.compliance are rejected as Malformed.
+    let base_raw = serde_json::to_string(&[default_finding("5.54.0")]).expect("serialize base");
+    let compliance_needle = "\"compliance\":{\"SOC2\":[\"cc_6_1\"]}";
+    assert!(base_raw.contains(compliance_needle));
+    for dup_compliance in [
+        "\"compliance\":{\"SOC2\":[\"cc_6_1\"],\"SOC2\":[\"CC7.2\"]}",
+        "\"compliance\":{\"CIS-3.0\":[\"1.1\"],\"CIS-3.0\":[\"1.2\"]}",
+    ] {
+        let dup_raw = base_raw.replacen(compliance_needle, dup_compliance, 1);
+        assert_eq!(
+            parse_stream(
+                Cursor::new(dup_raw.as_bytes()),
+                MAX_OBJECT_BYTES,
+                Some(ACCOUNT),
+                false,
+            ),
+            Err(ParseError::Malformed),
+            "duplicate compliance key must be Malformed: {dup_compliance}"
+        );
+    }
+
+    // (c) Control and BiDi characters in framework keys or requirement codes are rejected.
+    let bad_keys = [
+        "SOC2\u{202E}",
+        "SOC2\n",
+        "SOC2-2017\u{0007}",
+        "\u{200F}GDPR",
+        "ISO27001-2022\u{2066}",
+    ];
+    for key in bad_keys {
+        assert!(catalog::classify_framework_key(key).is_none());
+        assert!(catalog::normalize_framework_tag(key, "cc_6_1").is_none());
+        let mut row = default_finding("5.54.0");
+        let mut map = serde_json::Map::new();
+        map.insert(key.to_owned(), json!(["cc_6_1"]));
+        row["unmapped"]["compliance"] = Value::Object(map);
+        let bytes = encode_report(&[row]);
+        assert!(
+            matches!(
+                parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+                Err(ParseError::SchemaMismatch { .. })
+            ),
+            "framework key {key:?} must be rejected"
+        );
+    }
+
+    let bad_codes = [
+        ("SOC2", "cc_6_1\u{202E}"),
+        ("SOC2", "cc_6_1\n"),
+        ("SOC2", "\u{0007}cc_6_1"),
+        ("SOC2", "\tcc_6_1"),
+        ("ISO27001-2022", "\u{2066}A.8.24\u{2069}"),
+        ("ISO27001-2013", "A.10.1\u{202E}"),
+        ("GDPR", "article_32\u{061C}"),
+    ];
+    for (key, code) in bad_codes {
+        assert!(catalog::normalize_framework_tag(key, code).is_none());
+        let mut row = default_finding("5.54.0");
+        row["unmapped"]["compliance"] = json!({ key: [code] });
+        let bytes = encode_report(&[row]);
+        assert!(
+            matches!(
+                parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+                Err(ParseError::SchemaMismatch { .. })
+            ),
+            "requirement code ({key:?}, {code:?}) must be rejected"
+        );
+    }
+}
+
+#[test]
+fn rejects_real_kubernetes_report_without_cloud_object_as_unsupported_provider() {
+    // Real Prowler 5.51.0..=5.54.0 Kubernetes JSON-OCSF omits `cloud` completely and places
+    // `"provider": "kubernetes"` under `unmapped`.
+    let k8s_finding = json!({
+        "class_uid": 2004,
+        "type_uid": 200401,
+        "category_uid": 2,
+        "activity_id": 1,
+        "status": "New",
+        "status_id": 1,
+        "status_code": "PASS",
+        "time": SAMPLE_EPOCH,
+        "metadata": {
+            "version": OCSF_SCHEMA_VERSION,
+            "profiles": ["container", "datetime"],
+            "event_code": "apiserver_anonymous_requests",
+            "product": {
+                "uid": "prowler",
+                "version": "5.54.0",
+            },
+        },
+        "finding_info": {
+            "uid": "prowler-kubernetes-apiserver_anonymous_requests-cluster-1",
+            "title": "Ensure that the --anonymous-auth argument is set to false",
+        },
+        "resources": [
+            {
+                "uid": "kube-apiserver",
+                "type": "KubernetesPod",
+                "group": {
+                    "name": "apiserver",
+                },
+            }
+        ],
+        "unmapped": {
+            "provider": "kubernetes",
+        },
+    });
+    let bytes = encode_report(&[k8s_finding]);
+    assert_eq!(
+        parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+        Err(ParseError::UnsupportedProvider {
+            report_provider: "kubernetes".to_owned(),
+        })
+    );
+
+    // An AWS finding missing `cloud.provider` cannot bypass schema validation via `unmapped.provider`.
+    let mut missing_cloud_provider = default_finding("5.54.0");
+    missing_cloud_provider["cloud"]
+        .as_object_mut()
+        .expect("cloud object")
+        .remove("provider");
+    missing_cloud_provider["unmapped"]["provider"] = json!("aws");
+    let missing_bytes = encode_report(&[missing_cloud_provider]);
+    assert!(matches!(
+        parse_stream(
+            Cursor::new(&missing_bytes),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false
+        ),
+        Err(ParseError::SchemaMismatch { .. })
+    ));
+}
+
+#[test]
+fn accepts_documented_iso_regions_eu_isoe_west_1_and_us_isob_west_1() {
+    for (region, partition) in [
+        ("eu-isoe-west-1", "aws-iso-e"),
+        ("us-isob-west-1", "aws-iso-b"),
+    ] {
+        assert!(is_documented_aws_region(region), "missing {region}");
+        let finding = sample_finding(
+            "5.54.0",
+            "ec2_ebs_default_encryption",
+            "ec2",
+            region,
+            &format!("arn:{partition}:ec2:{region}:{ACCOUNT}:account"),
+            "PASS",
+            SAMPLE_EPOCH,
+        );
+        let bytes = encode_report(&[finding]);
+        let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+            .unwrap_or_else(|err| panic!("region {region} must parse: {err}"));
+        assert_eq!(parsed.findings[0].region, region);
+    }
+}
+
+#[test]
+fn trims_retained_ocsf_text_fields_handles_blank_resource_type_and_rejects_control_bidi() {
+    let mut padded = default_finding("5.54.0");
+    padded["finding_info"]["uid"] = json!("  prowler-uid-trimmed  ");
+    padded["finding_info"]["title"] = json!("  Trimmed check title  ");
+    padded["resources"][0]["uid"] = json!(format!("  arn:aws:s3:us-east-1:{ACCOUNT}:account  "));
+    padded["resources"][0]["type"] = json!("  AwsS3Account  ");
+    let bytes = encode_report(&[padded]);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("leading/trailing spaces on retained text fields must be trimmed");
+    assert_eq!(parsed.findings[0].finding_uid, "prowler-uid-trimmed");
+    assert_eq!(parsed.findings[0].check_title, "Trimmed check title");
+    assert_eq!(
+        parsed.findings[0].resource_id,
+        format!("arn:aws:s3:us-east-1:{ACCOUNT}:account")
+    );
+    assert_eq!(
+        parsed.findings[0].resource_type.as_deref(),
+        Some("AwsS3Account")
+    );
+
+    // Whitespace-only resources[0].type is stored as absent (None).
+    let mut blank_type = default_finding("5.54.0");
+    blank_type["resources"][0]["type"] = json!("   ");
+    let blank_bytes = encode_report(&[blank_type]);
+    let parsed_blank = parse_stream(
+        Cursor::new(&blank_bytes),
+        MAX_OBJECT_BYTES,
+        Some(ACCOUNT),
+        false,
+    )
+    .expect("whitespace-only resources[0].type must succeed as None");
+    assert_eq!(parsed_blank.findings[0].resource_type, None);
+
+    // Control and BiDi characters are rejected across all retained OCSF text fields.
+    let bad_values = [
+        "bad\nline",
+        "bad\rreturn",
+        "\tleading-tab",
+        "bad\u{0007}bell",
+        "bad\u{001B}[31mred",
+        "bad\u{007F}del",
+        "bad\u{061C}alm",
+        "bad\u{200E}lrm",
+        "bad\u{200F}rlm",
+        "bad\u{202E}rlo",
+        "bad\u{2066}lri\u{2069}",
+    ];
+    for pointer in [
+        "/finding_info/uid",
+        "/finding_info/title",
+        "/resources/0/uid",
+        "/resources/0/type",
+    ] {
+        for bad in bad_values {
+            let mut row = default_finding("5.54.0");
+            *row.pointer_mut(pointer)
+                .unwrap_or_else(|| panic!("missing {pointer}")) = json!(bad);
+            let bytes = encode_report(&[row]);
+            assert!(
+                matches!(
+                    parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+                    Err(ParseError::SchemaMismatch { .. })
+                ),
+                "expected SchemaMismatch for {pointer} = {bad:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn shape_checks_extra_resources_while_retaining_first_resource() {
+    // Valid second resource is shape-checked and discarded while resources[0] is retained.
+    let mut valid_multi = default_finding("5.54.0");
+    valid_multi["resources"]
+        .as_array_mut()
+        .expect("resources array")
+        .push(json!({
+            "uid": "arn:aws:s3:::secondary-resource",
+            "region": "us-east-1",
+            "type": "AwsS3Bucket",
+            "group": { "name": "s3" },
+            "data": { "secret": "SYNTHETIC_EXTRA_RESOURCE_SECRET" },
+        }));
+    let bytes = encode_report(&[valid_multi]);
+    let parsed = parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false)
+        .expect("valid extra resource must be accepted");
+    assert_eq!(
+        parsed.findings[0].resource_id,
+        format!("arn:aws:s3:us-east-1:{ACCOUNT}:account")
+    );
+    assert!(!format!("{parsed:?}").contains("SYNTHETIC_EXTRA_RESOURCE_SECRET"));
+
+    // Malformed extra resources at resources[1] or resources[2] are refused as SchemaMismatch.
+    let invalid_extras = [
+        ("null element", json!(null)),
+        ("number element", json!(42)),
+        ("string element", json!("not-an-object")),
+        ("array element", json!([])),
+        ("missing uid", json!({})),
+        ("blank uid", json!({"uid": "   "})),
+        ("non-string uid", json!({"uid": 123})),
+        ("bidi uid", json!({"uid": "arn:aws:s3:::bad\u{202E}"})),
+        ("non-string type", json!({"uid": "arn:aws:s3:::ok", "type": 99})),
+        ("control type", json!({"uid": "arn:aws:s3:::ok", "type": "bad\n"})),
+        ("invalid region", json!({"uid": "arn:aws:s3:::ok", "region": "not-a-region"})),
+        ("non-string region", json!({"uid": "arn:aws:s3:::ok", "region": 7})),
+        ("non-object group", json!({"uid": "arn:aws:s3:::ok", "group": "s3"})),
+        ("bad group service", json!({"uid": "arn:aws:s3:::ok", "group": {"name": "BAD_SVC!"}})),
+    ];
+    for (label, extra) in invalid_extras {
+        let mut row = default_finding("5.54.0");
+        row["resources"]
+            .as_array_mut()
+            .expect("resources array")
+            .push(extra);
+        let bytes = encode_report(&[row]);
+        assert!(
+            matches!(
+                parse_stream(Cursor::new(&bytes), MAX_OBJECT_BYTES, Some(ACCOUNT), false),
+                Err(ParseError::SchemaMismatch { .. })
+            ),
+            "expected SchemaMismatch for extra resource case: {label}"
+        );
+    }
+
+    // Malformed resources[2] after a valid resources[1] is also refused.
+    let mut bad_third = default_finding("5.54.0");
+    let resources = bad_third["resources"].as_array_mut().expect("resources array");
+    resources.push(json!({"uid": "arn:aws:s3:::valid-second"}));
+    resources.push(json!(null));
+    let third_bytes = encode_report(&[bad_third]);
+    assert!(matches!(
+        parse_stream(
+            Cursor::new(&third_bytes),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false
+        ),
+        Err(ParseError::SchemaMismatch { .. })
+    ));
+
+    // Duplicate key inside resources[1] is rejected as Malformed.
+    let mut with_second = default_finding("5.54.0");
+    with_second["resources"]
+        .as_array_mut()
+        .expect("resources array")
+        .push(json!({"uid": "arn:aws:s3:::second"}));
+    let raw = serde_json::to_string(&[with_second]).expect("serialize");
+    let needle = "{\"uid\":\"arn:aws:s3:::second\"}";
+    assert!(raw.contains(needle));
+    let dup_extra = raw.replacen(
+        needle,
+        "{\"uid\":\"arn:aws:s3:::second\",\"uid\":\"arn:aws:s3:::dup\"}",
+        1,
+    );
+    assert_eq!(
+        parse_stream(
+            Cursor::new(dup_extra.as_bytes()),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false,
+        ),
+        Err(ParseError::Malformed)
+    );
 }
