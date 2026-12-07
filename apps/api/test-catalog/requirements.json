@@ -4625,6 +4625,45 @@
       ]
     },
     {
+      "rule": "github.default-code-security-configuration",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-default-code-security-configuration"
+      },
+      "review": "Evidences that the organization sets default code security configurations enabling the operator's required scanning features for new repositories and attaches configurations to selected repositories. Whether individual scanners actually ran on private repositories is evidenced by the per-repository scanning tests. For the EU and UK packs, enforcing baseline security configurations across repositories directly evidences NIS2 configuration management (CIR-6.3.1) and DORA data and system security controls (RTS-1774-ART-11, RTS-1774-ART-35).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.dependabot-alerts-enabled",
       "source": {
         "file": "tests-github.json",

@@ -9,6 +9,7 @@
 //! permission, never a failure.
 
 pub mod alerts;
+pub mod code_security;
 pub mod collect;
 pub mod evaluate;
 pub mod manifest;

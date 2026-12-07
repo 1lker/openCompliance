@@ -1206,6 +1206,7 @@ mod tests {
             .union(&rule_set(&[
                 "aws-securityhub-enabled",
                 "rippling.device-disk-encryption",
+                "github.default-code-security-configuration",
                 "github.secret-alerts-resolved",
                 "aws-ssm-app-control-compliance",
                 "google-cloud.osconfig-app-control-policies",

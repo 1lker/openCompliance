@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::{
     alerts::{self, Alert, Family, OpenAlerts},
+    code_security,
     evaluate::{
         Account, AccountKind, CodeScanning, EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR,
         OrganizationFacts, RepositoryFacts, Source, TwoFactorAccounts, WITHOUT_TWO_FACTOR,
@@ -650,5 +651,149 @@ pub async fn organization(
         administration: true,
         rest,
         graphql,
+    }
+}
+
+fn code_security_gap(unlisted: Unlisted) -> Gap {
+    match unlisted {
+        Unlisted::Forbidden => Gap::because(CoverageReason::MissingPermission),
+        Unlisted::NotFound | Unlisted::Gone => Gap::because(CoverageReason::SourceUnavailable),
+        Unlisted::Failed(error) => gap(error),
+    }
+}
+
+/// Reads the organization's default code security configurations, configurations list, and
+/// repository attachments across every configuration. Without Organization administration (read)
+/// nothing is read and the gap names the permission.
+pub async fn code_security_configurations(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    limit: Duration,
+) -> code_security::CodeSecurityFacts {
+    let unread = |gap: Gap| code_security::CodeSecurityFacts {
+        defaults: Err(gap),
+        configurations: Err(gap),
+        attachments: Err(gap),
+    };
+    if let Err(gap) = require(installation, ORGANIZATION_ADMINISTRATION) {
+        return unread(gap);
+    }
+    let token = match tokio::time::timeout(
+        limit,
+        transport.settings_token(credentials, None, &[ORGANIZATION_ADMINISTRATION]),
+    )
+    .await
+    .unwrap_or(Err(SourceError::Unavailable))
+    {
+        Ok(token) => token,
+        Err(error) => return unread(gap(error)),
+    };
+    let login = installation.account_login.as_str();
+    let defaults = match tokio::time::timeout(
+        limit,
+        transport.read_alert_pages(
+            &token,
+            &["orgs", login, "code-security", "configurations", "defaults"],
+            &[],
+            Paging::CursorOrPage,
+        ),
+    )
+    .await
+    .unwrap_or(Err(Unlisted::Failed(SourceError::Unavailable)))
+    {
+        Ok(records) => records
+            .iter()
+            .map(|record| {
+                code_security::parse_default(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            .collect::<Source<Vec<_>>>(),
+        Err(unlisted) => Err(code_security_gap(unlisted)),
+    };
+    let configurations = match tokio::time::timeout(
+        limit,
+        transport.read_alert_pages(
+            &token,
+            &["orgs", login, "code-security", "configurations"],
+            &[],
+            Paging::CursorOrPage,
+        ),
+    )
+    .await
+    .unwrap_or(Err(Unlisted::Failed(SourceError::Unavailable)))
+    {
+        Ok(records) => records
+            .iter()
+            .map(|record| {
+                code_security::parse_configuration(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            .collect::<Source<Vec<_>>>(),
+        Err(unlisted) => Err(code_security_gap(unlisted)),
+    };
+    let attachments = match (&defaults, &configurations) {
+        (Ok(default_list), Ok(config_list)) => {
+            let ids: BTreeSet<u64> = config_list
+                .iter()
+                .map(|cfg| cfg.id)
+                .chain(default_list.iter().map(|def| def.configuration.id))
+                .collect();
+            let mut collected = Vec::new();
+            let mut failure = None;
+            for id in ids {
+                let id_str = id.to_string();
+                let path = [
+                    "orgs",
+                    login,
+                    "code-security",
+                    "configurations",
+                    id_str.as_str(),
+                    "repositories",
+                ];
+                match tokio::time::timeout(
+                    limit,
+                    transport.read_alert_pages(
+                        &token,
+                        &path,
+                        &[("status", "all")],
+                        Paging::CursorOrPage,
+                    ),
+                )
+                .await
+                .unwrap_or(Err(Unlisted::Failed(SourceError::Unavailable)))
+                {
+                    Ok(records) => {
+                        for record in &records {
+                            match code_security::parse_attachment(id, record) {
+                                Some(attachment) => collected.push(attachment),
+                                None => {
+                                    failure =
+                                        Some(Gap::because(CoverageReason::SourceUnavailable));
+                                    break;
+                                }
+                            }
+                        }
+                        if failure.is_some() {
+                            break;
+                        }
+                    }
+                    Err(unlisted) => {
+                        failure = Some(code_security_gap(unlisted));
+                        break;
+                    }
+                }
+            }
+            match failure {
+                Some(gap) => Err(gap),
+                None => Ok(collected),
+            }
+        }
+        (Err(gap), _) | (_, Err(gap)) => Err(*gap),
+    };
+    code_security::CodeSecurityFacts {
+        defaults,
+        configurations,
+        attachments,
     }
 }

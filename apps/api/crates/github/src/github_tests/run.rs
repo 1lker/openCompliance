@@ -11,7 +11,7 @@ use crate::test_settings::{self, Settings};
 
 use super::{
     alerts::{self, AlertSettings},
-    collect,
+    code_security, collect,
     evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
     owners,
     rules::{
@@ -141,6 +141,7 @@ pub struct RunSettings {
     pub alerts: AlertSettings,
     pub visibility: Settings,
     pub owners: Settings,
+    pub code_security: Settings,
 }
 
 impl RunSettings {
@@ -150,6 +151,7 @@ impl RunSettings {
             alerts: AlertSettings::defaults(),
             visibility: Settings::defaults(visibility::PARAMETERS.parameters),
             owners: Settings::defaults(owners::PARAMETERS.parameters),
+            code_security: Settings::defaults(code_security::PARAMETERS.parameters),
         }
     }
 
@@ -163,7 +165,13 @@ impl RunSettings {
             alerts: AlertSettings::resolve(&mut *connection, workspace).await?,
             visibility: test_settings::resolve(&mut *connection, workspace, &visibility::PARAMETERS)
                 .await?,
-            owners: test_settings::resolve(connection, workspace, &owners::PARAMETERS).await?,
+            owners: test_settings::resolve(&mut *connection, workspace, &owners::PARAMETERS).await?,
+            code_security: test_settings::resolve(
+                connection,
+                workspace,
+                &code_security::PARAMETERS,
+            )
+            .await?,
         })
     }
 }
@@ -251,6 +259,7 @@ pub(crate) async fn collect_with_status(
     };
     let workspace = connection.workspace();
     let mut results = Vec::new();
+    let mut current_repositories = Vec::with_capacity(repositories.len());
     for repository in repositories {
         let facts = match &described {
             Ok((credentials, installation)) => {
@@ -269,12 +278,18 @@ pub(crate) async fn collect_with_status(
         };
         // The name GitHub shows now, once the repository was read; a rename or a transfer leaves
         // the name stored at selection behind.
+        let current_name = facts.as_ref().map_or_else(
+            |_| repository.full_name.clone(),
+            |facts| facts.full_name.clone(),
+        );
+        current_repositories.push(SelectedRepository {
+            id: repository.id,
+            full_name: current_name.clone(),
+            scope_entry_id: repository.scope_entry_id.clone(),
+        });
         let target = Target {
             id: repository.id.to_string(),
-            name: facts.as_ref().map_or_else(
-                |_| repository.full_name.clone(),
-                |facts| facts.full_name.clone(),
-            ),
+            name: current_name,
         };
         let evaluations = match &facts {
             Ok(facts) => evaluate::repository(facts).to_vec(),
@@ -317,6 +332,7 @@ pub(crate) async fn collect_with_status(
             transport,
             credentials,
             installation,
+            &current_repositories,
             settings,
             started_at,
             PREPARE_TIMEOUT,
@@ -349,6 +365,7 @@ pub async fn organization(
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
+    selected_repositories: &[SelectedRepository],
     settings: &RunSettings,
     started_at: DateTime<Utc>,
     limit: Duration,
@@ -358,6 +375,7 @@ pub async fn organization(
         transport,
         credentials,
         installation,
+        selected_repositories,
         settings,
         started_at,
         limit,
@@ -371,6 +389,7 @@ async fn organization_with_health(
     transport: &crate::github_transport::GitHubTransport,
     credentials: &crate::github_transport::AppCredentials,
     installation: &Installation,
+    selected_repositories: &[SelectedRepository],
     settings: &RunSettings,
     started_at: DateTime<Utc>,
     limit: Duration,
@@ -402,6 +421,11 @@ async fn organization_with_health(
     let org_owners =
         collect::organization_owners(transport, credentials, installation, limit).await;
     health.note_source(&org_owners);
+    let code_sec =
+        collect::code_security_configurations(transport, credentials, installation, limit).await;
+    health.note_source(&code_sec.defaults);
+    health.note_source(&code_sec.configurations);
+    health.note_source(&code_sec.attachments);
     let accounts = account_lists.iter().map(|accounts| {
         (
             account_rule(accounts.kind),
@@ -429,9 +453,18 @@ async fn organization_with_health(
         .collect();
     results.push(owners::result(
         workspace,
-        target,
+        target.clone(),
         &org_owners,
         &settings.owners,
+        started_at,
+        finished_at,
+    ));
+    results.push(code_security::result(
+        workspace,
+        target,
+        &code_sec,
+        selected_repositories,
+        &settings.code_security,
         started_at,
         finished_at,
     ));
