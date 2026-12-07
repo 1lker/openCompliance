@@ -5,6 +5,14 @@
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+pub use super::critical_tests::{
+    AUDIT_LOGS_DATA_ACCESS, BQ_DATASET_NOT_PUBLIC, CATALOG_AUDIT_LOGS_DATA_ACCESS,
+    CATALOG_BQ_DATASET_NOT_PUBLIC, CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER,
+    CATALOG_FW_NO_PUBLIC_ALL_PORTS, CATALOG_IAM_SA_NO_ADMIN_ROLES, CATALOG_KMS_KEY_NOT_PUBLIC,
+    CATALOG_RUN_NO_PUBLIC_INVOKER, CATALOG_SQL_AUTOMATED_BACKUPS, CRITICAL_TESTS_CATALOG,
+    FUNCTIONS_NO_PUBLIC_INVOKER, FW_NO_PUBLIC_ALL_PORTS, IAM_SA_NO_ADMIN_ROLES, KMS_KEY_NOT_PUBLIC,
+    RUN_NO_PUBLIC_INVOKER, SQL_AUTOMATED_BACKUPS,
+};
 pub use super::essential_eight::{
     BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
     BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
@@ -23,7 +31,7 @@ pub use super::essential_eight::{
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
     collect::{InheritedPolicy, Snapshot},
-    essential_eight,
+    critical_tests, essential_eight, normalize_firewall_protocol,
     source::{Listing, SourceError},
 };
 use crate::connector_contract::{
@@ -165,6 +173,14 @@ pub const RULES: &[RuleIdentity] = &[
     CLOUD_LOGGING_APP_CONTROL_EVENTS,
     STORAGE_BUCKET_LOCK_IMMUTABILITY,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    AUDIT_LOGS_DATA_ACCESS,
+    IAM_SA_NO_ADMIN_ROLES,
+    FW_NO_PUBLIC_ALL_PORTS,
+    RUN_NO_PUBLIC_INVOKER,
+    FUNCTIONS_NO_PUBLIC_INVOKER,
+    SQL_AUTOMATED_BACKUPS,
+    KMS_KEY_NOT_PUBLIC,
+    BQ_DATASET_NOT_PUBLIC,
 ];
 
 /// Whether a permission is checked on a folder or the organization above a project rather
@@ -521,16 +537,6 @@ fn no_default_network(snapshot: &Snapshot) -> Evaluation {
     }
 }
 
-/// The protocol of an allow entry in lowercase words; Google also accepts IANA numbers.
-fn protocol(value: &str) -> String {
-    match value {
-        "6" => "tcp".to_owned(),
-        "17" => "udp".to_owned(),
-        "132" => "sctp".to_owned(),
-        other => other.to_ascii_lowercase(),
-    }
-}
-
 fn port_covered(spec: &str, port: u16) -> bool {
     match spec.split_once('-') {
         Some((low, high)) => match (low.trim().parse::<u16>(), high.trim().parse::<u16>()) {
@@ -550,7 +556,10 @@ fn allows(entry: &Value, protocol_port: &str) -> bool {
     let Ok(port) = port.parse::<u16>() else {
         return false;
     };
-    let Some(listed) = entry["IPProtocol"].as_str().map(protocol) else {
+    let Some(listed) = entry["IPProtocol"]
+        .as_str()
+        .and_then(normalize_firewall_protocol)
+    else {
         return false;
     };
     if listed != "all" && listed != wanted.to_ascii_lowercase() {
@@ -726,7 +735,10 @@ fn evaluate(
         id if id == NO_PUBLIC_RDP.id => open_firewall(snapshot, parameters, RDP_PROTOCOL_PORTS),
         id if id == SQL_NOT_OPEN.id => sql_not_open(snapshot),
         id if id == SQL_SSL_ENFORCED.id => sql_ssl_enforced(snapshot),
-        _ => return essential_eight::evaluate(rule, snapshot, parameters, now),
+        _ => {
+            return critical_tests::evaluate(rule, snapshot, parameters)
+                .or_else(|| essential_eight::evaluate(rule, snapshot, parameters, now));
+        }
     })
 }
 
@@ -794,6 +806,23 @@ pub fn unread(
         app_engine_services: Listing::failed(error),
         app_engine_versions: Listing::failed(error),
         gke_clusters: Listing::failed(error),
+        cloud_run_locations: Listing::failed(error),
+        cloud_run_services: Listing::failed(error),
+        cloud_run_location_gaps: Vec::new(),
+        cloud_run_service_policies: Vec::new(),
+        cloud_functions_api_disabled: false,
+        cloud_functions_v1: Listing::failed(error),
+        cloud_function_policies: Vec::new(),
+        cloud_function_backing_services: Vec::new(),
+        kms_locations: Listing::failed(error),
+        kms_key_rings: Listing::failed(error),
+        kms_key_ring_gaps: Vec::new(),
+        kms_key_ring_policies: Vec::new(),
+        kms_crypto_keys: Listing::failed(error),
+        kms_crypto_key_gaps: Vec::new(),
+        kms_crypto_key_policies: Vec::new(),
+        bq_datasets: Listing::failed(error),
+        bq_dataset_details: Vec::new(),
     };
     results(
         &snapshot,
