@@ -30,7 +30,7 @@ import {
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
-import { isHttpsLink } from "./catalog";
+import { isHttpsLink, vendorMark } from "./catalog";
 import { FindingRemediation } from "./FindingRemediation";
 import { buildVendorSearch, type VendorRoute, type VendorTab } from "./route";
 import {
@@ -129,6 +129,7 @@ export function VendorRecord({
     );
   }
   const vendor = detail.vendor;
+  const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
   const primary = operator ? primaryTask(vendor) : null;
   const menu = operator && vendor.status !== "ended" ? [
     { label: "Edit details", onClick: () => onTask("edit") },
@@ -174,6 +175,7 @@ export function VendorRecord({
       type="record"
       breadcrumbs={crumbs}
       title={vendor.name}
+      mark={mark}
       description={vendor.service}
       headingRef={heading}
       primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => onTask(primary)} /> : undefined}

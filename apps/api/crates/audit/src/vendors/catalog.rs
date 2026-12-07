@@ -262,6 +262,7 @@ fn parse(source: &str) -> Result<VendorCatalog, String> {
         vendors,
     };
     let mut ids = HashSet::with_capacity(catalog.vendors.len());
+    let mut names = HashSet::with_capacity(catalog.vendors.len());
     for vendor in &mut catalog.vendors {
         if !valid_slug(&vendor.id) {
             return Err(format!("{}: invalid vendor id", vendor.id));
@@ -271,6 +272,9 @@ fn parse(source: &str) -> Result<VendorCatalog, String> {
         }
         let id = vendor.id.clone();
         vendor.name = check_text(&vendor.name, TITLE_MAX, &format!("{id} name"))?;
+        if !names.insert(vendor.name.to_lowercase()) {
+            return Err(format!("{id}: duplicate vendor name: {}", vendor.name));
+        }
         vendor.service = check_text(&vendor.service, TEXT_MAX, &format!("{id} service"))?;
         if let Some(parent) = &vendor.parent
             && !valid_slug(parent)
@@ -624,6 +628,207 @@ mod tests {
         assert!(parse(&long_note.to_string()).is_err());
     }
 
+    fn fixture_catalog(vendors: Value) -> Value {
+        json!({
+            "formatVersion": FORMAT_VERSION,
+            "note": "Fixture starter catalog.",
+            "vendors": vendors
+        })
+    }
+
+    fn minimal_vendor_fixture(id: &str, name: &str) -> Value {
+        json!({
+            "id": id,
+            "name": name,
+            "parent": null,
+            "category": "developer-and-code",
+            "service": "Hosted developer tooling",
+            "website": "https://example.com",
+            "legalEntities": [],
+            "typicalDataAccess": [],
+            "hosting": null,
+            "trustPageUrl": null,
+            "securityPageUrl": null,
+            "privacyPolicyUrl": null,
+            "dpaUrl": null,
+            "subprocessorsUrl": null,
+            "statusPageUrl": null,
+            "securityContact": null,
+            "certifications": [],
+            "lastChecked": "2026-12-07"
+        })
+    }
+
+    fn populated_vendor_fixture(id: &str, name: &str) -> Value {
+        json!({
+            "id": id,
+            "name": name,
+            "parent": "example-parent",
+            "category": "developer-and-code",
+            "service": "Hosted developer tooling",
+            "website": "https://example.com",
+            "legalEntities": [
+                {
+                    "name": "Example Inc.",
+                    "country": "US",
+                    "role": "Primary contracting entity",
+                    "sourceUrl": "https://example.com/legal",
+                    "dateRead": "2026-12-07"
+                }
+            ],
+            "typicalDataAccess": ["account_emails", "source_code"],
+            "hosting": {
+                "regions": "US and EU regions",
+                "euDataResidencyOffered": true,
+                "sourceUrl": "https://example.com/hosting",
+                "dateRead": "2026-12-07"
+            },
+            "trustPageUrl": "https://trust.example.com",
+            "securityPageUrl": "https://example.com/security",
+            "privacyPolicyUrl": "https://example.com/privacy",
+            "dpaUrl": "https://example.com/dpa",
+            "subprocessorsUrl": "https://example.com/subprocessors",
+            "statusPageUrl": "https://status.example.com",
+            "securityContact": "security@example.com",
+            "certifications": [
+                {
+                    "type": "SOC 2 Type II",
+                    "scope": "Platform services",
+                    "periodOrExpiry": "2026-01-01 to 2026-12-31",
+                    "access": "trust-portal",
+                    "basis": "stated_by_vendor",
+                    "sourceUrl": "https://trust.example.com/soc2",
+                    "dateRead": "2026-12-07"
+                }
+            ],
+            "lastChecked": "2026-12-07"
+        })
+    }
+
+    #[test]
+    fn minimal_vendor_with_empty_optional_fields_parses_and_serializes() {
+        let mut nested_nulls = minimal_vendor_fixture("nested-nulls", "Nested Nulls Vendor");
+        nested_nulls["legalEntities"] = json!([
+            {
+                "name": "Nested Nulls LLC",
+                "country": null,
+                "role": null,
+                "sourceUrl": null,
+                "dateRead": null
+            }
+        ]);
+        nested_nulls["hosting"] = json!({
+            "regions": null,
+            "euDataResidencyOffered": null,
+            "sourceUrl": null,
+            "dateRead": null
+        });
+        nested_nulls["certifications"] = json!([
+            {
+                "type": "ISO/IEC 27001",
+                "scope": null,
+                "periodOrExpiry": null,
+                "access": null,
+                "basis": "stated_by_vendor",
+                "sourceUrl": "https://example.com/iso",
+                "dateRead": "2026-12-07"
+            }
+        ]);
+
+        let raw = fixture_catalog(json!([
+            minimal_vendor_fixture("minimal-vendor", "Minimal Vendor"),
+            nested_nulls,
+        ]));
+        let parsed = parse(&raw.to_string()).expect("minimal catalog must parse");
+        assert!(startup_check(&Ok(parsed.clone())).is_ok());
+
+        let minimal = &parsed.vendors[0];
+        assert_eq!(minimal.id, "minimal-vendor");
+        assert!(minimal.parent.is_none());
+        assert!(minimal.legal_entities.is_empty());
+        assert!(minimal.typical_data_access.is_empty());
+        assert!(minimal.hosting.is_none());
+        assert!(minimal.trust_page_url.is_none());
+        assert!(minimal.security_page_url.is_none());
+        assert!(minimal.privacy_policy_url.is_none());
+        assert!(minimal.dpa_url.is_none());
+        assert!(minimal.subprocessors_url.is_none());
+        assert!(minimal.status_page_url.is_none());
+        assert!(minimal.security_contact.is_none());
+        assert!(minimal.certifications.is_empty());
+
+        let serialized = serde_json::to_string(&parsed).expect("minimal catalog must serialize");
+        assert_eq!(parse(&serialized), Ok(parsed));
+    }
+
+    #[test]
+    fn whitespace_optional_fields_invalid_access_and_malformed_dates_stop_startup() {
+        let vendor = populated_vendor_fixture("fixture-vendor", "Fixture Vendor");
+        let base = fixture_catalog(json!([vendor]));
+        assert!(
+            parse(&base.to_string()).is_ok(),
+            "populated fixture must parse cleanly"
+        );
+
+        let cases = [
+            ("legalEntities/0/country", json!("   ")),
+            ("legalEntities/0/role", json!("   ")),
+            ("typicalDataAccess", json!(["   "])),
+            ("hosting/regions", json!("   ")),
+            ("securityContact", json!("   ")),
+            ("certifications/0/scope", json!("   ")),
+            ("certifications/0/periodOrExpiry", json!("   ")),
+            ("certifications/0/access", json!("invite-only")),
+            ("legalEntities/0/dateRead", json!("7 Dec 2026")),
+            ("hosting/dateRead", json!("7 Dec 2026")),
+        ];
+
+        for (path, value) in cases {
+            let mut broken = base.clone();
+            set(&mut broken["vendors"][0], path, value);
+            let result = parse(&broken.to_string());
+            assert!(startup_check(&result).is_err(), "{path} must stop startup");
+            let Err(error) = result else {
+                panic!("{path} must stop startup");
+            };
+            assert!(error.contains("fixture-vendor"), "{path}: {error}");
+        }
+    }
+
+    #[test]
+    fn duplicate_vendor_names_stop_startup_case_insensitively() {
+        let distinct = fixture_catalog(json!([
+            minimal_vendor_fixture("acme-primary", "Acme"),
+            minimal_vendor_fixture("acme-secondary", "Beacon"),
+        ]));
+        assert!(parse(&distinct.to_string()).is_ok());
+
+        for (first, second) in [
+            ("Acme", "Acme"),
+            ("Acme", "acme"),
+            ("Acme", "ACME"),
+            ("Acme", "  acme  "),
+            ("Éclair", "éclair"),
+        ] {
+            let duplicate = fixture_catalog(json!([
+                minimal_vendor_fixture("acme-primary", first),
+                minimal_vendor_fixture("acme-secondary", second),
+            ]));
+            let result = parse(&duplicate.to_string());
+            assert!(
+                startup_check(&result).is_err(),
+                "duplicate names ({first:?}, {second:?}) must stop startup"
+            );
+            let Err(error) = result else {
+                panic!("duplicate names ({first:?}, {second:?}) must stop startup");
+            };
+            assert!(
+                error.contains("acme-secondary"),
+                "({first:?}, {second:?}): {error}"
+            );
+        }
+    }
+
     fn shipped_vendor<'a>(catalog: &'a VendorCatalog, id: &str) -> &'a CatalogVendor {
         catalog
             .vendors
@@ -889,6 +1094,8 @@ mod tests {
         ("heap", "contentsquare.com"),
         ("heroku", "salesforce.com"),
         ("hotjar", "contentsquare.com"),
+        ("jobvite", "jobvite.com"),
+        ("keeper-security", "keeper.io"),
         ("lever", "employinc.com"),
         ("loom", "atlassian.com"),
         ("lucca", "luccasoftware.com"),
@@ -897,16 +1104,18 @@ mod tests {
         ("neon", "databricks.com"),
         ("notion", "notion.so"),
         ("onelogin", "oneidentity.com"),
+        ("oracle-netsuite", "oracle.com"),
         ("outreach", "outreach.io"),
+        ("paypal", "paypal-trustcenter.com"),
         ("postmark", "activecampaign.com"),
         ("segment", "twilio.com"),
         ("slack", "salesforce.com"),
+        ("splunk", "cisco.com"),
         ("statsig", "amplitude.com"),
         ("sterling", "fadv.com"),
         ("supabase", "supabase.io"),
         ("trello", "atlassian.com"),
-        ("vonage", "ericsson.com"),
-        ("vonage", "vonage.com.au"),
+        ("wiz", "google.com"),
         ("workato", "ctfassets.net"),
     ];
 
@@ -1001,6 +1210,7 @@ mod tests {
             for (field, url) in [
                 ("trustPageUrl", &vendor.trust_page_url),
                 ("securityPageUrl", &vendor.security_page_url),
+                ("privacyPolicyUrl", &vendor.privacy_policy_url),
                 ("dpaUrl", &vendor.dpa_url),
                 ("subprocessorsUrl", &vendor.subprocessors_url),
             ] {

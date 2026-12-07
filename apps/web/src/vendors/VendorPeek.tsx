@@ -9,6 +9,7 @@ import { ContentStack, Facts, NavigationRoot, Rows } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
+import { vendorMark } from "./catalog";
 import { vendorRecordHref, type VendorRoute } from "./route";
 import {
   dataSharedLabels,
@@ -56,6 +57,7 @@ export function VendorPeek({
   const missing = state.status === "missing";
   const vendor = missing ? null : (detail?.vendor ?? summary);
 
+  const mark = vendor ? vendorMark(vendor.catalogVendorId) ?? undefined : undefined;
   const primary = operator && vendor && detail ? primaryTask(vendor) : null;
   const subtitle = vendor
     ? vendor.processingRole === "subprocessor" ? "Subprocessor · Vendor" : "Vendor"
@@ -83,6 +85,7 @@ export function VendorPeek({
   return (
     <PeekPanel
       title={vendor?.name ?? "Vendor"}
+      mark={mark}
       subtitle={subtitle}
       isOpen
       focusKey={route.peekId}
