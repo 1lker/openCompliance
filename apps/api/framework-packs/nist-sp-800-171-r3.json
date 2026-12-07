@@ -21,7 +21,6 @@
       "title": "Access control policy",
       "need": "required",
       "requirements": [
-        "03.01.01",
         "03.01.02"
       ],
       "starterControl": "access-control-rules"
@@ -44,15 +43,6 @@
         "03.06.05"
       ],
       "starterControl": "incident-response"
-    },
-    {
-      "policy": "supplier-security-policy",
-      "title": "Supplier security policy",
-      "need": "required",
-      "requirements": [
-        "03.17.01"
-      ],
-      "starterControl": "supplier-security-policy"
     }
   ],
   "requirements": [
