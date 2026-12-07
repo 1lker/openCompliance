@@ -10,7 +10,6 @@ use axum::{
     body::Bytes,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -31,15 +30,15 @@ use super::{
     },
 };
 use crate::{
-    ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
+    errors,
     limits::FOLLOW_UP_TEXT_LIMIT,
     oidc_provider::REQUEST_TIMEOUT,
     people::PersonRef,
@@ -101,29 +100,19 @@ pub async fn finish_disconnect(
     Ok(changed)
 }
 
-fn hidden() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
+fn require_config(config: &GitlabConfig, workspace: &str) -> Result<Arc<Config>, AppError> {
+    configured_for(config, workspace).ok_or_else(errors::not_found)
 }
 
-fn require_config(config: &GitlabConfig, workspace: &str) -> Result<Arc<Config>, ApiFailure> {
-    configured_for(config, workspace).ok_or_else(hidden)
-}
-
-fn invalid(code: &'static str) -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, code)
-}
-
-pub(crate) fn map_source_error(error: SourceError) -> ApiFailure {
+pub(crate) fn map_source_error(error: SourceError) -> AppError {
     match error {
-        SourceError::Authentication => api_error(StatusCode::CONFLICT, "gitlab_token_refused"),
-        SourceError::ScopeDenied => api_error(StatusCode::CONFLICT, "gitlab_scope_denied"),
-        SourceError::ProjectUnreachable => {
-            api_error(StatusCode::CONFLICT, "gitlab_project_unreachable")
-        }
-        SourceError::PlanUnavailable => api_error(StatusCode::CONFLICT, "gitlab_plan_unavailable"),
-        SourceError::RateLimited => api_error(StatusCode::TOO_MANY_REQUESTS, "gitlab_rate_limited"),
+        SourceError::Authentication => errors::conflict(ErrorCode::GitlabTokenRefused),
+        SourceError::ScopeDenied => errors::conflict(ErrorCode::GitlabScopeDenied),
+        SourceError::ProjectUnreachable => errors::conflict(ErrorCode::GitlabProjectUnreachable),
+        SourceError::PlanUnavailable => errors::conflict(ErrorCode::GitlabPlanUnavailable),
+        SourceError::RateLimited => AppError::too_many_requests(ErrorCode::GitlabRateLimited),
         SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
-            api_error(StatusCode::BAD_GATEWAY, "gitlab_unavailable")
+            AppError::bad_gateway(ErrorCode::GitlabUnavailable)
         }
     }
 }
@@ -134,27 +123,70 @@ pub(crate) fn map_source_error(error: SourceError) -> ApiFailure {
 #[serde(rename_all = "camelCase")]
 #[schema(as = GitlabTargetConflictError)]
 pub struct TargetConflictError {
-    pub error: &'static str,
+    pub error: ErrorCode,
     pub current_base_url: String,
     pub requested_base_url: String,
     pub message: String,
 }
 
-fn target_conflict_response(conflict: TargetConflict) -> Response {
+/// OpenAPI union for `409 Conflict` responses from `POST /api/connectors/gitlab/connect`.
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+#[schema(as = GitlabConnectConflictError)]
+pub enum ConnectConflictResponse {
+    TargetConflict(TargetConflictError),
+    Error(ApiError),
+}
+
+fn target_conflict_error(conflict: TargetConflict) -> AppError {
     let message = format!(
         "Workspace is already connected to {}; disconnect before connecting to {}",
         conflict.current_base_url, conflict.requested_base_url
     );
-    (
+    AppError::with_payload(
         StatusCode::CONFLICT,
-        Json(TargetConflictError {
-            error: "gitlab_target_conflict",
+        ErrorCode::GitlabTargetConflict,
+        TargetConflictError {
+            error: ErrorCode::GitlabTargetConflict,
             current_base_url: conflict.current_base_url,
             requested_base_url: conflict.requested_base_url,
             message,
-        }),
+        },
     )
-        .into_response()
+}
+
+/// Returned with HTTP `400 Bad Request` when `POST /api/connectors/gitlab/retrospective-approvals`
+/// rejects an omitted, malformed, unknown-project-identity, or self-approving GitLab username,
+/// naming the rejected approver identifier.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GitlabRetrospectiveApproverError)]
+pub struct RetrospectiveApproverError {
+    pub error: ErrorCode,
+    pub approver_gitlab_username: String,
+    pub message: String,
+}
+
+/// OpenAPI union for `400 Bad Request` responses from
+/// `POST /api/connectors/gitlab/retrospective-approvals`.
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+#[schema(as = GitlabRetrospectiveApprovalBadRequest)]
+pub enum RetrospectiveApprovalBadRequestResponse {
+    Approver(RetrospectiveApproverError),
+    Error(ApiError),
+}
+
+fn reject_retro_approver(code: ErrorCode, approver: &str, message: String) -> AppError {
+    AppError::with_payload(
+        StatusCode::BAD_REQUEST,
+        code,
+        RetrospectiveApproverError {
+            error: code,
+            approver_gitlab_username: approver.to_owned(),
+            message,
+        },
+    )
 }
 
 /// Public connection metadata returned by `GET /api/connectors/gitlab`. Never includes secret bytes
@@ -296,12 +328,16 @@ pub struct ProjectDecisionResponse {
 
 /// Request body for `POST /api/connectors/gitlab/retrospective-approvals`.
 /// `approvedAt` is stamped server-side from database UTC time and cannot be supplied by callers.
+/// `approverGitlabUsername` is required, must be a well-formed GitLab username read by the
+/// connector for that project, and must not be the merge request author (325-48).
 #[derive(Clone, Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GitlabRetrospectiveApprovalRequest)]
 pub struct RetrospectiveApprovalRequest {
     pub project_id: i64,
     pub merge_request_iid: i64,
+    #[serde(default)]
+    #[schema(value_type = String, required = true)]
     pub approver_gitlab_username: Option<String>,
     pub reason: String,
 }
@@ -310,21 +346,21 @@ async fn view(
     conn: &mut PgConnection,
     member: Member,
     configured: bool,
-) -> Result<GitlabConnectionStatus, ApiFailure> {
+) -> Result<GitlabConnectionStatus, AppError> {
     let workspace = member.workspace_id.clone();
     let stored = store::connection(conn, &workspace, false)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let projects = store::projects(conn, &workspace)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let health_latest = health::latest(conn, &workspace, Provider::Gitlab)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let inv_state =
         connector_inventory::collection_state(conn, &workspace, Provider::Gitlab, configured)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     let now = Utc::now();
     let connected = inv_state == CollectionState::Connected
         && stored
@@ -343,7 +379,7 @@ async fn view(
     });
     let latest_run = store::latest_run(conn, &workspace, expiry_warning.clone())
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let details = stored.map(|row| ConnectionDetails {
         base_url: row.base_url,
         has_private_ca: row.ca_cert_pem.is_some(),
@@ -378,29 +414,43 @@ fn validate_schedule_fields(
     interval_hours: Option<i32>,
     enabled: bool,
     token_expiry_warning_days: Option<i32>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if let Some(days) = token_expiry_warning_days
         && !(0..=MAX_TOKEN_EXPIRY_WARNING_DAYS).contains(&days)
     {
-        return Err(invalid("invalid_expiry_warning_days"));
+        return Err(errors::invalid_code(ErrorCode::InvalidExpiryWarningDays));
     }
     if enabled && interval_hours.is_none() {
-        return Err(invalid("invalid_schedule_interval"));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if let Some(hours) = interval_hours
         && !INTERVAL_HOURS.contains(&hours)
     {
-        return Err(invalid("invalid_schedule_interval"));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     Ok(())
 }
 
-fn valid_gitlab_username(username: &str) -> bool {
-    !username.is_empty()
-        && username.len() <= 255
-        && username
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+/// Validates a GitLab username per GitLab's documented namespace/username syntax
+/// (`https://docs.gitlab.com/user/reserved_names/#limitations-on-project-and-group-names`):
+/// 1..=255 ASCII characters from `[A-Za-z0-9_.-]`, starting and ending with an alphanumeric
+/// character, with no consecutive dots (`..`) and no `.git` / `.atom` suffix.
+pub(crate) fn valid_gitlab_username(username: &str) -> bool {
+    let bytes = username.as_bytes();
+    if bytes.is_empty() || bytes.len() > 255 {
+        return false;
+    }
+    if !bytes[0].is_ascii_alphanumeric() || !bytes[bytes.len() - 1].is_ascii_alphanumeric() {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    {
+        return false;
+    }
+    let lower = username.to_ascii_lowercase();
+    !lower.contains("..") && !lower.ends_with(".git") && !lower.ends_with(".atom")
 }
 
 #[utoipa::path(
@@ -409,21 +459,21 @@ fn valid_gitlab_username(username: &str) -> bool {
     operation_id = "readGitlabConnection",
     responses(
         (status = 200, description = "GitLab connection status, selected projects, latest run and health", body = GitlabConnectionStatus),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access required"),
-        (status = 404, description = "Unavailable in the public demo")
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 404, description = "Unavailable in the public demo", body = ApiError)
     )
 )]
 pub async fn read(
     State(state): State<AppState>,
     config: GitlabConfig,
     headers: HeaderMap,
-) -> Result<Json<GitlabConnectionStatus>, ApiFailure> {
+) -> Result<Json<GitlabConnectionStatus>, AppError> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let configured = configured_for(&config, &member.workspace_id).is_some();
     let status = view(&mut tx, member, configured).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(status))
 }
 
@@ -434,12 +484,12 @@ pub async fn read(
     request_body = ConnectRequest,
     responses(
         (status = 200, description = "GitLab connection verified using OPEN_COMPLIANCE_GITLAB_TOKEN_FILE and saved", body = GitlabConnectionStatus),
-        (status = 400, description = "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field"),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access required"),
-        (status = 409, description = "Connector not configured, token file unreadable, already connected to a different GitLab base URL, disconnected mid-flight, or GitLab refused token/scope"),
-        (status = 429, description = "GitLab rate limited requests"),
-        (status = 502, description = "GitLab unreachable, project listing failed, or TLS verification failed")
+        (status = 400, description = "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 409, description = "Connector not configured, token file unreadable, already connected to a different GitLab base URL, disconnected mid-flight, or GitLab refused token/scope", body = ConnectConflictResponse),
+        (status = 429, description = "GitLab rate limited requests", body = ApiError),
+        (status = 502, description = "GitLab unreachable, DNS lookup failed/timed out, project listing failed, or TLS verification failed", body = ApiError)
     )
 )]
 pub async fn connect(
@@ -447,29 +497,19 @@ pub async fn connect(
     config: GitlabConfig,
     headers: HeaderMap,
     payload: Result<Json<ConnectRequest>, JsonRejection>,
-) -> Result<Json<GitlabConnectionStatus>, Response> {
-    state
-        .access
-        .require_private_mode()
-        .map_err(IntoResponse::into_response)?;
-    state
-        .access
-        .require_origin(&headers)
-        .map_err(IntoResponse::into_response)?;
-    let member = access::current_member(&state, &headers)
-        .await
-        .map_err(IntoResponse::into_response)?;
-    let config =
-        require_config(&config, &member.workspace_id).map_err(IntoResponse::into_response)?;
+) -> Result<Json<GitlabConnectionStatus>, AppError> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let member = access::current_member(&state, &headers).await?;
+    let config = require_config(&config, &member.workspace_id)?;
 
     let Json(request) =
-        payload.map_err(|_| invalid("invalid_gitlab_connection").into_response())?;
+        payload.map_err(|_| errors::invalid_code(ErrorCode::InvalidGitlabConnection))?;
     validate_schedule_fields(
         request.interval_hours,
         request.schedule_enabled,
         request.token_expiry_warning_days,
-    )
-    .map_err(IntoResponse::into_response)?;
+    )?;
 
     let raw_base = request
         .base_url
@@ -486,8 +526,13 @@ pub async fn connect(
     let client = GitLabClient::connect_validated(raw_base, ca_pem, config.secure())
         .await
         .map_err(|err| match err {
-            ConfigError::ForbiddenAddress => invalid("gitlab_base_url_forbidden").into_response(),
-            _ => invalid("invalid_gitlab_connection").into_response(),
+            ConfigError::ForbiddenAddress => {
+                errors::invalid_code(ErrorCode::GitlabBaseUrlForbidden)
+            }
+            ConfigError::DnsResolutionFailed => AppError::bad_gateway(ErrorCode::GitlabUnavailable),
+            ConfigError::InvalidBaseUrl
+            | ConfigError::InvalidCaCertificate
+            | ConfigError::ClientBuild => errors::invalid_code(ErrorCode::InvalidGitlabConnection),
         })?;
 
     // Pre-flight check with no transaction held across HTTP: fail fast on active target switch
@@ -497,66 +542,77 @@ pub async fn connect(
             .pool
             .acquire()
             .await
-            .map_err(|e| access::unavailable(e).into_response())?;
+            .map_err(errors::database_unavailable)?;
         if let Some(existing) = store::connection(&mut conn, &member.workspace_id, false)
             .await
-            .map_err(|e| access::unavailable(e).into_response())?
+            .map_err(errors::database_unavailable)?
             && existing.disconnected_at.is_none()
             && existing.base_url != client.base_url()
         {
-            return Err(target_conflict_response(TargetConflict {
+            return Err(target_conflict_error(TargetConflict {
                 current_base_url: existing.base_url,
                 requested_base_url: client.base_url().to_owned(),
             }));
         }
         connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Gitlab)
             .await
-            .map_err(|e| access::unavailable(e).into_response())?
+            .map_err(errors::database_unavailable)?
     };
 
     // Read the GitLab token exclusively from the operator-managed regular secret file.
-    let token = config.read_token_file().await.map_err(|_| {
-        api_error(StatusCode::CONFLICT, "gitlab_token_file_unreadable").into_response()
-    })?;
+    let token = config
+        .read_token_file()
+        .await
+        .map_err(|_| errors::conflict(ErrorCode::GitlabTokenFileUnreadable))?;
 
     // External GitLab calls run under a hard deadline with no DB transaction open.
     let deadline = Instant::now() + REQUEST_TIMEOUT;
     let token_metadata = client
         .inspect_token(&token, Some(deadline))
         .await
-        .map_err(|err| map_source_error(err).into_response())?;
+        .map_err(map_source_error)?;
     if !token_metadata.has_only_read_api() {
-        return Err(invalid("gitlab_token_scope_must_be_read_api_only").into_response());
+        return Err(errors::invalid_code(
+            ErrorCode::GitlabTokenScopeMustBeReadApiOnly,
+        ));
     }
     let discovered = client.list_projects(&token, Some(deadline)).await;
     if let Some(error) = discovered.error {
-        return Err(map_source_error(error).into_response());
+        return Err(map_source_error(error));
     }
     let sealed_token = config
         .seal()
         .seal(&member.workspace_id, client.base_url(), &token)
-        .ok_or_else(|| {
-            api_error(StatusCode::INTERNAL_SERVER_ERROR, "token_seal_failed").into_response()
-        })?;
+        .ok_or_else(|| AppError::internal(ErrorCode::TokenSealFailed))?;
     drop(token);
 
     let mut tx = state
         .pool
         .begin()
         .await
-        .map_err(|e| access::unavailable(e).into_response())?;
-    access::require_same_member(&mut tx, &state, &headers, &member)
-        .await
-        .map_err(IntoResponse::into_response)?;
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
 
-    let inv_changed_after =
-        connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Gitlab)
+    // Acquire `connector_inventory` `FOR UPDATE` directly FIRST (canonical lock order, 325-56),
+    // rejecting mid-flight inventory changes without a `FOR SHARE` -> `FOR UPDATE` upgrade.
+    let bootstrap_resources =
+        store::inventory_resources(&mut tx, &member.workspace_id, client.base_url())
             .await
-            .map_err(|e| access::unavailable(e).into_response())?;
-    if inv_changed_after != inv_changed_before {
+            .map_err(errors::database_unavailable)?;
+    let Some(inv_row) = connector_inventory::store::lock_if_unchanged(
+        &mut tx,
+        &member.workspace_id,
+        Provider::Gitlab,
+        &bootstrap_resources,
+        &member.member_id,
+        inv_changed_before,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
+    else {
         let _ = tx.rollback().await;
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into_response());
-    }
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    };
 
     match store::save_connection(
         &mut tx,
@@ -572,34 +628,35 @@ pub async fn connect(
         },
     )
     .await
-    .map_err(|e| access::unavailable(e).into_response())?
+    .map_err(errors::database_input)?
     {
         Ok(()) => {}
         Err(conflict) => {
             let _ = tx.rollback().await;
-            return Err(target_conflict_response(conflict));
+            return Err(target_conflict_error(conflict));
         }
     }
 
     if !discovered.items.is_empty() {
         store::upsert_discovered_projects(&mut tx, &member.workspace_id, &discovered.items)
             .await
-            .map_err(|e| access::unavailable(e).into_response())?;
+            .map_err(errors::database_unavailable)?;
     }
 
-    // Keep central `connector_inventory` synchronized: clear `disconnected_at` on reconnect.
-    let resources = store::inventory_resources(&mut tx, &member.workspace_id, client.base_url())
-        .await
-        .map_err(|e| access::unavailable(e).into_response())?;
-    let inv_row = connector_inventory::store::lock(
+    // Keep central `connector_inventory` synchronized (already locked `FOR UPDATE`).
+    let refreshed_resources =
+        store::inventory_resources(&mut tx, &member.workspace_id, client.base_url())
+            .await
+            .map_err(errors::database_unavailable)?;
+    connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,
         Provider::Gitlab,
-        &resources,
+        &refreshed_resources,
         &member.member_id,
     )
     .await
-    .map_err(|e| access::unavailable(e).into_response())?;
+    .map_err(errors::database_unavailable)?;
     if inv_row.disconnected_at.is_some() {
         connector_inventory::store::set_connected(
             &mut tx,
@@ -609,15 +666,11 @@ pub async fn connect(
             &member.member_id,
         )
         .await
-        .map_err(|e| access::unavailable(e).into_response())?;
+        .map_err(errors::database_unavailable)?;
     }
 
-    let status = view(&mut tx, member, true)
-        .await
-        .map_err(IntoResponse::into_response)?;
-    tx.commit()
-        .await
-        .map_err(|e| access::unavailable(e).into_response())?;
+    let status = view(&mut tx, member, true).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(status))
 }
 
@@ -627,31 +680,33 @@ pub async fn connect(
     operation_id = "disconnectGitlab",
     responses(
         (status = 200, description = "GitLab disconnected, sealed token wiped, and collection stopped", body = GitlabConnectionStatus),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access required"),
-        (status = 404, description = "GitLab is not connected")
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 404, description = "GitLab is not connected", body = ApiError)
     )
 )]
 pub async fn disconnect(
     State(state): State<AppState>,
     config: GitlabConfig,
     headers: HeaderMap,
-) -> Result<Json<GitlabConnectionStatus>, ApiFailure> {
+) -> Result<Json<GitlabConnectionStatus>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
-    let Some(existing) = store::connection(&mut tx, &member.workspace_id, true)
+    // Non-locking read to discover bootstrap resources, then lock `connector_inventory` BEFORE
+    // locking `gitlab_connections` (`FOR UPDATE`), preserving canonical lock order (325-56).
+    let Some(existing) = store::connection(&mut tx, &member.workspace_id, false)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     else {
-        return Err(hidden());
+        return Err(errors::not_found());
     };
     if existing.disconnected_at.is_some() {
-        return Err(hidden());
+        return Err(errors::not_found());
     }
     let resources = store::inventory_resources(&mut tx, &member.workspace_id, &existing.base_url)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let inv_row = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
@@ -660,7 +715,16 @@ pub async fn disconnect(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    let Some(locked) = store::connection(&mut tx, &member.workspace_id, true)
+        .await
+        .map_err(errors::database_unavailable)?
+    else {
+        return Err(errors::not_found());
+    };
+    if locked.disconnected_at.is_some() {
+        return Err(errors::not_found());
+    }
     let removed = finish_disconnect(
         &mut tx,
         &member.workspace_id,
@@ -668,13 +732,13 @@ pub async fn disconnect(
         inv_row.disconnected_at.is_none(),
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if !removed {
-        return Err(hidden());
+        return Err(errors::not_found());
     }
     let configured = configured_for(&config, &member.workspace_id).is_some();
     let status = view(&mut tx, member, configured).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(status))
 }
 
@@ -685,11 +749,11 @@ pub async fn disconnect(
     request_body = RunRequest,
     responses(
         (status = 200, description = "GitLab collection run completed", body = RunSummary),
-        (status = 400, description = "Invalid collection window (including future windowUntil)"),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access required"),
-        (status = 404, description = "GitLab is not connected"),
-        (status = 409, description = "GitLab not configured, connector disconnected, or run already in progress")
+        (status = 400, description = "Invalid collection window (including future windowUntil)", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 404, description = "GitLab is not connected", body = ApiError),
+        (status = 409, description = "GitLab not configured, connector disconnected, or run already in progress", body = ApiError)
     )
 )]
 pub async fn run_now(
@@ -697,7 +761,7 @@ pub async fn run_now(
     config: GitlabConfig,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<Json<RunSummary>, ApiFailure> {
+) -> Result<Json<RunSummary>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
@@ -706,7 +770,7 @@ pub async fn run_now(
     let req: RunRequest = if body.iter().all(u8::is_ascii_whitespace) {
         RunRequest::default()
     } else {
-        serde_json::from_slice(&body).map_err(|_| invalid("invalid_window"))?
+        serde_json::from_slice(&body).map_err(|_| errors::invalid_code(ErrorCode::InvalidWindow))?
     };
     let now = Utc::now();
     let explicit_window = match (req.window_from, req.window_until) {
@@ -714,7 +778,7 @@ pub async fn run_now(
         (Some(from), Some(until)) if from < until && until <= now => {
             Some(ExplicitWindow { from, until })
         }
-        _ => return Err(invalid("invalid_window")),
+        _ => return Err(errors::invalid_code(ErrorCode::InvalidWindow)),
     };
 
     let summary = store::collect_workspace(
@@ -730,12 +794,12 @@ pub async fn run_now(
     )
     .await
     .map_err(|error| match error {
-        RunError::NotConnected => hidden(),
-        RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
-        RunError::RunInProgress => api_error(StatusCode::CONFLICT, "gitlab_run_in_progress"),
-        RunError::InvalidWindow => invalid("invalid_window"),
-        RunError::Database => api_error(StatusCode::INTERNAL_SERVER_ERROR, "gitlab_run_failed"),
-        RunError::Refused(status, code) => api_error(status, code),
+        RunError::NotConnected => errors::not_found(),
+        RunError::Disconnected => errors::conflict(ErrorCode::ConnectorDisconnected),
+        RunError::RunInProgress => errors::conflict(ErrorCode::GitlabRunInProgress),
+        RunError::InvalidWindow => errors::invalid_code(ErrorCode::InvalidWindow),
+        RunError::Database => AppError::internal(ErrorCode::GitlabRunFailed),
+        RunError::Refused(status, code) => AppError::new(status, code),
     })?;
     Ok(Json(summary))
 }
@@ -747,11 +811,11 @@ pub async fn run_now(
     request_body = ScheduleRequest,
     responses(
         (status = 200, description = "GitLab schedule updated", body = GitlabConnectionStatus),
-        (status = 400, description = "Invalid schedule interval or expiry warning days"),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access required"),
-        (status = 404, description = "GitLab is not connected"),
-        (status = 409, description = "Connector is disconnected in Connector Inventory")
+        (status = 400, description = "Invalid schedule interval or expiry warning days", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 404, description = "GitLab is not connected", body = ApiError),
+        (status = 409, description = "Connector is disconnected in Connector Inventory", body = ApiError)
     )
 )]
 pub async fn configure_schedule(
@@ -759,11 +823,12 @@ pub async fn configure_schedule(
     config: GitlabConfig,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<GitlabConnectionStatus>, ApiFailure> {
+) -> Result<Json<GitlabConnectionStatus>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(request) = payload.map_err(|_| invalid("invalid_gitlab_schedule"))?;
+    let Json(request) =
+        payload.map_err(|_| errors::invalid_code(ErrorCode::InvalidGitlabSchedule))?;
     validate_schedule_fields(
         request.interval_hours,
         request.enabled,
@@ -778,13 +843,13 @@ pub async fn configure_schedule(
         request.token_expiry_warning_days,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     if !updated {
-        return Err(hidden());
+        return Err(errors::not_found());
     }
     let configured = configured_for(&config, &member.workspace_id).is_some();
     let status = view(&mut tx, member, configured).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(status))
 }
 
@@ -798,11 +863,11 @@ pub async fn configure_schedule(
     request_body = DecideProjectRequest,
     responses(
         (status = 200, description = "GitLab project selection updated with live reachability", body = ProjectDecisionResponse),
-        (status = 400, description = "Invalid project ID or decision"),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access required"),
-        (status = 404, description = "GitLab is not connected"),
-        (status = 409, description = "GitLab not configured, disconnected, or token unreadable")
+        (status = 400, description = "Invalid project ID or decision", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 404, description = "GitLab is not connected", body = ApiError),
+        (status = 409, description = "GitLab not configured, disconnected, or token unreadable", body = ApiError)
     )
 )]
 pub async fn decide_project(
@@ -811,19 +876,22 @@ pub async fn decide_project(
     headers: HeaderMap,
     Path(project_id): Path<i64>,
     payload: Result<Json<DecideProjectRequest>, JsonRejection>,
-) -> Result<Json<ProjectDecisionResponse>, ApiFailure> {
+) -> Result<Json<ProjectDecisionResponse>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
     let config = require_config(&config, &member.workspace_id)?;
 
     if project_id <= 0 {
-        return Err(invalid("invalid_gitlab_project"));
+        return Err(errors::invalid_code(ErrorCode::InvalidGitlabProject));
     }
-    let Json(request) = payload.map_err(|_| invalid("invalid_gitlab_project"))?;
+    let Json(request) =
+        payload.map_err(|_| errors::invalid_code(ErrorCode::InvalidGitlabProject))?;
     let decision = request.decision.trim();
     if decision != "selected" && decision != "out_of_scope" {
-        return Err(invalid("invalid_gitlab_project_decision"));
+        return Err(errors::invalid_code(
+            ErrorCode::InvalidGitlabProjectDecision,
+        ));
     }
     let production_branch = request
         .production_branch
@@ -836,24 +904,31 @@ pub async fn decide_project(
         .map(str::trim)
         .filter(|value| !value.is_empty());
     if decision == "out_of_scope" && out_of_scope_reason.is_none() {
-        return Err(invalid("out_of_scope_reason_required"));
+        return Err(errors::invalid_code(ErrorCode::OutOfScopeReasonRequired));
     }
 
     let stored = {
-        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
         if connector_inventory::disconnected_held(&mut conn, &member.workspace_id, Provider::Gitlab)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
-            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
         }
         store::connection(&mut conn, &member.workspace_id, false)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
     }
     .filter(|row| row.disconnected_at.is_none())
-    .ok_or_else(hidden)?;
-    let expected_fence = stored.claim_fence;
+    .ok_or_else(errors::not_found)?;
+    // Detect disconnect or target reconnection mid-probe without failing when a concurrent
+    // scheduled or manual run legitimately bumps `claim_fence` (325-62).
+    let expected_base_url = stored.base_url.clone();
+    let expected_connected_at = stored.connected_at;
     let token = stored
         .sealed_token
         .as_deref()
@@ -862,35 +937,46 @@ pub async fn decide_project(
                 .seal()
                 .open(&member.workspace_id, &stored.base_url, bytes)
         })
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "gitlab_token_unreadable"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::GitlabTokenUnreadable))?;
     let client = GitLabClient::connect_validated(
         &stored.base_url,
         stored.ca_cert_pem.as_deref(),
         config.secure(),
     )
     .await
-    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "gitlab_unavailable"))?;
+    .map_err(|_| AppError::bad_gateway(ErrorCode::GitlabUnavailable))?;
 
     // Live probe with no DB transaction open: detects scope isolation immediately when a token
-    // scoped to project A cannot read selected project B.
+    // scoped to project A cannot read selected project B, and reads project members for 325-48.
     let deadline = Instant::now() + REQUEST_TIMEOUT;
     let probe = client.get_project(&token, project_id, Some(deadline)).await;
+    let discovered_members = if probe.is_ok() && decision == "selected" {
+        client
+            .list_project_members(&token, project_id, Some(deadline))
+            .await
+            .items
+    } else {
+        Vec::new()
+    };
     drop(token);
 
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Gitlab)
+    let mut tx = state
+        .pool
+        .begin()
         .await
-        .map_err(access::unavailable)?
-    {
-        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
-    }
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    // Canonical lock order (325-56): `connector_inventory` (`FOR SHARE`) BEFORE `gitlab_connections`.
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Gitlab).await?;
     let current = store::connection(&mut tx, &member.workspace_id, true)
         .await
-        .map_err(access::unavailable)?;
-    if current.is_none_or(|row| row.disconnected_at.is_some() || row.claim_fence != expected_fence)
-    {
-        return Err(hidden());
+        .map_err(errors::database_unavailable)?;
+    if current.is_none_or(|row| {
+        row.disconnected_at.is_some()
+            || row.base_url != expected_base_url
+            || row.connected_at != expected_connected_at
+    }) {
+        return Err(errors::not_found());
     }
     let project = store::decide_project(
         &mut tx,
@@ -902,8 +988,18 @@ pub async fn decide_project(
         probe.as_ref().map_err(|err| *err),
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
+    if !discovered_members.is_empty() {
+        store::upsert_project_identities(
+            &mut tx,
+            &member.workspace_id,
+            project_id,
+            &discovered_members,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let (reachable, unreachable_reason) = match probe {
         Ok(_) => (true, None),
@@ -922,61 +1018,121 @@ pub async fn decide_project(
     operation_id = "recordGitlabRetrospectiveApproval",
     request_body = RetrospectiveApprovalRequest,
     responses(
-        (status = 200, description = "Server-stamped retrospective approval recorded for emergency merge request", body = RetrospectiveApprovalReceipt),
-        (status = 400, description = "Invalid project ID, merge request IID, GitLab username, reason, or disallowed approvedAt field"),
-        (status = 401, description = "Sign-in required"),
-        (status = 403, description = "Operator access required"),
-        (status = 404, description = "GitLab is not connected"),
-        (status = 409, description = "Connector disconnected or retrospective approval already recorded")
+        (status = 200, description = "Server-stamped retrospective approval recorded or replaced for emergency merge request", body = RetrospectiveApprovalReceipt),
+        (status = 400, description = "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username", body = RetrospectiveApprovalBadRequestResponse),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 404, description = "GitLab is not connected", body = ApiError),
+        (status = 409, description = "Connector disconnected", body = ApiError)
     )
 )]
 pub async fn record_retrospective_approval(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<RetrospectiveApprovalRequest>, JsonRejection>,
-) -> Result<Json<RetrospectiveApprovalReceipt>, ApiFailure> {
+) -> Result<Json<RetrospectiveApprovalReceipt>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(request) = payload.map_err(|_| invalid("invalid_retrospective_approval"))?;
+    let Json(request) =
+        payload.map_err(|_| errors::invalid_code(ErrorCode::InvalidRetrospectiveApproval))?;
     let trimmed_reason = request.reason.trim();
     if request.project_id <= 0
         || request.merge_request_iid <= 0
         || trimmed_reason.is_empty()
         || trimmed_reason.chars().count() > FOLLOW_UP_TEXT_LIMIT
     {
-        return Err(invalid("invalid_retrospective_approval"));
+        return Err(errors::invalid_code(
+            ErrorCode::InvalidRetrospectiveApproval,
+        ));
     }
-    let approver_username = match request.approver_gitlab_username.as_deref().map(str::trim) {
-        None | Some("") => None,
-        Some(name) if valid_gitlab_username(name) => Some(name),
-        Some(_) => return Err(invalid("invalid_retrospective_approval")),
-    };
+
+    // 325-48: Provider approver ID is required and must be a well-formed GitLab username.
+    let raw_approver = request
+        .approver_gitlab_username
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or_default();
+    if raw_approver.is_empty() {
+        return Err(reject_retro_approver(
+            ErrorCode::InvalidRetrospectiveApprover,
+            "",
+            "approverGitlabUsername is required for retrospective approval".to_owned(),
+        ));
+    }
+    if !valid_gitlab_username(raw_approver) {
+        return Err(reject_retro_approver(
+            ErrorCode::InvalidRetrospectiveApprover,
+            raw_approver,
+            format!("GitLab approver username '{raw_approver}' is not a well-formed GitLab username"),
+        ));
+    }
 
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Gitlab).await?;
     let active = store::connection(&mut tx, &member.workspace_id, false)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .is_some_and(|row| row.disconnected_at.is_none());
     if !active {
-        return Err(hidden());
+        return Err(errors::not_found());
     }
-    let Some(receipt) = store::record_retrospective_approval(
+
+    // 325-48: Must name an identity the connector has read for this project, and must NOT be the
+    // author of the merge request. Refuse any other ID with 400 naming it and store nothing.
+    let Some((matched_user_id, canonical_username)) = store::find_project_identity(
+        &mut tx,
+        &member.workspace_id,
+        request.project_id,
+        raw_approver,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
+    else {
+        return Err(reject_retro_approver(
+            ErrorCode::InvalidRetrospectiveApprover,
+            raw_approver,
+            format!(
+                "GitLab approver username '{raw_approver}' is not a known identity read for project {}",
+                request.project_id
+            ),
+        ));
+    };
+
+    if let Some((author_user_id, author_username)) = store::known_mr_author(
+        &mut tx,
+        &member.workspace_id,
+        request.project_id,
+        request.merge_request_iid,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
+    {
+        let same_username = author_username.eq_ignore_ascii_case(&canonical_username);
+        let same_user_id = author_user_id
+            .zip(matched_user_id)
+            .is_some_and(|(a, b)| a == b);
+        if same_username || same_user_id {
+            return Err(reject_retro_approver(
+                ErrorCode::SelfApprovalNotAllowed,
+                raw_approver,
+                format!(
+                    "GitLab approver username '{raw_approver}' is the author of merge request !{} and cannot retrospectively approve it",
+                    request.merge_request_iid
+                ),
+            ));
+        }
+    }
+
+    let receipt = store::record_retrospective_approval(
         &mut tx,
         &member,
         request.project_id,
         request.merge_request_iid,
-        approver_username,
+        &canonical_username,
         trimmed_reason,
     )
     .await
-    .map_err(access::unavailable)?
-    else {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "retrospective_approval_already_recorded",
-        ));
-    };
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(receipt))
 }

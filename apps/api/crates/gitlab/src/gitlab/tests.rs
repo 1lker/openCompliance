@@ -23,8 +23,8 @@ use super::{
         AccessToken, ConfigError, GitLabActor, GitLabApprovalRule, GitLabClient,
         GitLabMrApprovalEntry, GitLabMrApprovals, GitLabMrNote, GitLabMrVersion,
         GitLabProjectApprovals, GitLabProtectedBranch, GitLabProtectedBranchRef, Listing,
-        SourceError, is_forbidden_production_ip, link_next_page, next_page_number,
-        normalize_base_url, parse_ca_cert_pem, validate_resolved_ips,
+        SourceError, is_forbidden_non_loopback_ip, is_forbidden_production_ip, link_next_page,
+        next_page_number, normalize_base_url, parse_ca_cert_pem, validate_resolved_ips,
     },
     fixture_seal,
     routes::{self, ConnectRequest, RetrospectiveApprovalRequest, ScheduleRequest},
@@ -362,7 +362,10 @@ async fn production_base_url_blocks_loopback_unspecified_and_link_local_while_al
         validate_resolved_ips(&[good_addr, imds_addr]),
         Err(ConfigError::ForbiddenAddress)
     );
-    assert_eq!(validate_resolved_ips(&[]), Err(ConfigError::InvalidBaseUrl));
+    assert_eq!(
+        validate_resolved_ips(&[]),
+        Err(ConfigError::DnsResolutionFailed)
+    );
 
     // Production connect_validated refuses loopback & IMDS even before any HTTP call.
     assert_eq!(
@@ -557,7 +560,6 @@ async fn live_gitlab_v4_wire_payloads_with_extra_fields_and_nulls_decode_cleanly
 
 #[test]
 fn correlate_mr_evidence_uses_server_versions_and_system_notes() {
-    let merged_at = ts("2026-12-01T12:00:00Z");
     let versions = vec![
         GitLabMrVersion {
             id: 1,
@@ -590,7 +592,7 @@ fn correlate_mr_evidence_uses_server_versions_and_system_notes() {
         created_at: ts("2026-12-01T11:00:00Z"),
         system: true,
     }];
-    let correlated = rules::correlate_mr_evidence(Some(&approvals), &versions, &notes, merged_at);
+    let correlated = rules::correlate_mr_evidence(Some(&approvals), &versions, &notes);
     assert_eq!(correlated.latest_version_head_sha.as_deref(), Some("v2sha"));
     assert_eq!(
         correlated.latest_version_created_at,
@@ -614,7 +616,7 @@ fn correlate_mr_evidence_uses_server_versions_and_system_notes() {
         created_at: ts("2026-12-01T09:00:00Z"),
         system: true,
     }];
-    let stale = rules::correlate_mr_evidence(Some(&approvals), &versions, &stale_notes, merged_at);
+    let stale = rules::correlate_mr_evidence(Some(&approvals), &versions, &stale_notes);
     assert_eq!(
         stale.approvers[0].approved_commit_sha.as_deref(),
         Some("v1sha")
@@ -637,7 +639,7 @@ fn correlate_mr_evidence_uses_server_versions_and_system_notes() {
             system: true,
         },
     ];
-    let reset = rules::correlate_mr_evidence(Some(&approvals), &versions, &reset_notes, merged_at);
+    let reset = rules::correlate_mr_evidence(Some(&approvals), &versions, &reset_notes);
     assert!(reset.saw_dismissed_or_reset_note);
     assert_eq!(reset.approvers[0].approved_at, None);
 }
@@ -856,7 +858,8 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
     let res_retro = rules::evaluate_merged_mr_approved(&reading_retro, emergency_settings.clone());
     assert_replays(&res_retro, Outcome::Passed);
 
-    // 4. 325-3: Missing approver_gitlab_username -> fail closed to InsufficientEvidence naming why.
+    // 4. 325-48: Missing approver_gitlab_username -> InsufficientEvidence inside deadline,
+    //    then MUST transition to Outcome::Failed once observed_at > deadline.
     let mut unverified_retro = emergency_mr.clone();
     unverified_retro.retrospective_approval = Some(RetrospectiveApprovalReceipt {
         approver_member_id: "member-carol".to_owned(),
@@ -865,17 +868,23 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
         approved_at: ts("2026-12-02T10:00:00Z"),
         reason: "Reviewed without GitLab username".to_owned(),
     });
-    let mut reading_unverified = base_window(vec![unverified_retro]);
-    reading_unverified.finished_at = ts("2026-12-04T00:00:00Z");
-    let res_unverified =
-        rules::evaluate_merged_mr_approved(&reading_unverified, emergency_settings.clone());
-    assert_replays(&res_unverified, Outcome::InsufficientEvidence);
+    let mut reading_unverified_inside = base_window(vec![unverified_retro.clone()]);
+    reading_unverified_inside.finished_at = ts("2026-12-02T12:00:00Z");
+    let res_unverified_inside =
+        rules::evaluate_merged_mr_approved(&reading_unverified_inside, emergency_settings.clone());
+    assert_replays(&res_unverified_inside, Outcome::InsufficientEvidence);
     assert!(
-        res_unverified
+        res_unverified_inside
             .observations()
             .iter()
             .any(|o| o.detail.contains("cannot be verified") && o.detail.contains("alice"))
     );
+
+    let mut reading_unverified_past = base_window(vec![unverified_retro]);
+    reading_unverified_past.finished_at = ts("2026-12-04T00:00:00Z");
+    let res_unverified_past =
+        rules::evaluate_merged_mr_approved(&reading_unverified_past, emergency_settings.clone());
+    assert_replays(&res_unverified_past, Outcome::Failed);
 
     // 5. Self retrospective approval by author does NOT pass.
     let mut with_self_retro = emergency_mr.clone();
@@ -995,6 +1004,7 @@ fn large_population_exports_fit_portable_max_bytes_and_replay_all_four_rules() {
                 name: "main".to_owned(),
             }],
             eligible_approver_ids: (1..=100).collect(),
+            eligible_approvers: Vec::new(),
         })
         .collect();
     let rule_reading = ApprovalRuleReading {
@@ -1331,6 +1341,7 @@ async fn approval_rule_unset_required_approvals_free_tier_grape_403_and_protecte
                     name: "release/*".to_owned(),
                 }],
                 eligible_approver_ids: vec![20, 30],
+                eligible_approvers: Vec::new(),
             }],
             error: None,
         },
@@ -1814,9 +1825,9 @@ fn upstream_auth_and_scope_errors_map_to_conflict_not_oc_401_or_403() {
         ),
         (SourceError::PlanUnavailable, "gitlab_plan_unavailable"),
     ] {
-        let (status, body) = routes::map_source_error(error);
-        assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(body.0.error, code);
+        let err = routes::map_source_error(error);
+        assert_eq!(err.status(), StatusCode::CONFLICT);
+        assert_eq!(err.code().as_str(), code);
     }
 }
 
@@ -1921,6 +1932,16 @@ async fn setup_full_fake_gitlab(token_str: &str) -> FakeGitLab {
             "default_branch": "main",
             "archived": false
         })),
+    );
+    fake.set(
+        "/api/v4/projects/101/members/all",
+        FakePage::ok(json!([
+            user_basic(10, "alice", "Alice"),
+            user_basic(20, "bob", "Bob"),
+            user_basic(30, "carol", "Carol"),
+            user_basic(40, "dave", "Dave"),
+            user_basic(50, "elena", "Elena")
+        ])),
     );
     fake.set(
         "/api/v4/projects/101/protected_branches",
@@ -2270,9 +2291,8 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
     .await
     .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    store::record_retrospective_approval(&mut tx, &member, 101, 17, Some("carol"), "Emergency fix")
+    store::record_retrospective_approval(&mut tx, &member, 101, 17, "carol", "Emergency fix")
         .await
-        .unwrap()
         .unwrap();
     tx.commit().await.unwrap();
 
@@ -2339,6 +2359,9 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
         "gitlab_projects",
         "gitlab_collection_checkpoints",
         "gitlab_collection_windows",
+        "gitlab_open_emergency_mrs",
+        "gitlab_project_identities",
+        "gitlab_observed_mrs",
         "gitlab_retrospective_approvals",
     ] {
         let count: i64 = sqlx::query_scalar(&format!(
@@ -2368,7 +2391,7 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn db_retrospective_approval_stamps_server_time_preserves_email_and_refuses_overwrite() {
+async fn db_retrospective_approval_stamps_server_time_preserves_email_and_allows_replacement() {
     let (pool, workspace, member) = db_pool_and_workspace("retro").await;
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
@@ -2387,12 +2410,11 @@ async fn db_retrospective_approval_stamps_server_time_preserves_email_and_refuse
         &member,
         101,
         17,
-        Some("carol"),
+        "carol",
         "Verified production emergency hotfix",
     )
     .await
-    .unwrap()
-    .expect("first retrospective approval should be recorded");
+    .unwrap();
     assert_eq!(first.approver_gitlab_username.as_deref(), Some("carol"));
     assert_eq!(
         first.approver_email.as_deref(),
@@ -2400,18 +2422,19 @@ async fn db_retrospective_approval_stamps_server_time_preserves_email_and_refuse
     );
     assert!(first.approved_at >= before);
 
-    // Second recording for the same MR must NOT silently overwrite; returns None.
-    let duplicate = store::record_retrospective_approval(
+    // 325-48: A recorded approval can be replaced by a later valid one; it never locks the record.
+    let replaced = store::record_retrospective_approval(
         &mut tx,
         &member,
         101,
         17,
-        Some("dave"),
-        "Attempted overwrite",
+        "dave",
+        "Replaced with second independent reviewer",
     )
     .await
     .unwrap();
-    assert!(duplicate.is_none());
+    assert_eq!(replaced.approver_gitlab_username.as_deref(), Some("dave"));
+    assert_eq!(replaced.reason, "Replaced with second independent reviewer");
     tx.commit().await.unwrap();
 }
 
@@ -2561,7 +2584,7 @@ async fn db_429_and_401_stop_immediately_reflect_in_completeness_and_revoked_has
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn db_open_emergency_mr_advances_checkpoint_and_null_default_branch_skips_mr_query() {
+async fn db_open_emergency_mr_holds_checkpoint_and_null_default_branch_skips_mr_query() {
     let (pool, workspace, member) = db_pool_and_workspace("emergency-null").await;
     let token_str = "glpat-db-emg";
     let token_file = write_token_file(token_str);
@@ -2655,8 +2678,8 @@ async fn db_open_emergency_mr_advances_checkpoint_and_null_default_branch_skips_
         FakePage::ok(json!({"approval_rules_overwritten": false})),
     );
 
-    // 325-13: Completely read window with open emergency MR returns InsufficientEvidence on the MR
-    // check, YET run.complete == true and checkpoint STILL advances to window_until!
+    // 325-47: Completely read window with open emergency MR returns InsufficientEvidence on the MR
+    // check, stores MR !29 in `gitlab_open_emergency_mrs`, and NEVER advances the checkpoint past it!
     let claim1 = claim_test_lease(&pool, &workspace).await;
     let res = store::collect_workspace(
         &pool,
@@ -2682,13 +2705,23 @@ async fn db_open_emergency_mr_advances_checkpoint_and_null_default_branch_skips_
          WHERE workspace_id = $1 AND project_id = 101",
     )
     .bind(&workspace)
+    .fetch_optional(&pool)
+    .await
+    .unwrap()
+    .flatten();
+    assert!(
+        checkpoint.is_none(),
+        "325-47: checkpoint must NEVER advance past an open emergency MR (got {checkpoint:?})"
+    );
+    let open_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM gitlab_open_emergency_mrs
+         WHERE workspace_id = $1 AND project_id = 101 AND mr_iid = 29",
+    )
+    .bind(&workspace)
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(
-        checkpoint.is_some(),
-        "open emergency MR in completely read window must not stall checkpointing"
-    );
+    assert_eq!(open_count, 1);
 
     // 325-36: Future windowUntil > now is rejected as InvalidWindow.
     let claim_fut = claim_test_lease(&pool, &workspace).await;
@@ -2873,9 +2906,11 @@ async fn db_run_due_schedules_claims_skips_inventory_disconnected_preserves_othe
     // `run_due_schedules` splits catch-up into 3 bounded windows (24h + 24h + ~12h)!
     let start_cp = Utc::now() - Duration::hours(60);
     sqlx::query(
-        "INSERT INTO gitlab_collection_checkpoints (workspace_id, project_id, checkpoint)
-         VALUES ($1, 101, $2)
-         ON CONFLICT (workspace_id, project_id) DO UPDATE SET checkpoint = EXCLUDED.checkpoint",
+        "INSERT INTO gitlab_collection_checkpoints (workspace_id, project_id, production_branch, checkpoint)
+         VALUES ($1, 101, 'main', $2)
+         ON CONFLICT (workspace_id, project_id) DO UPDATE
+             SET production_branch = EXCLUDED.production_branch,
+                 checkpoint = EXCLUDED.checkpoint",
     )
     .bind(&workspace)
     .bind(start_cp)
@@ -3221,4 +3256,1210 @@ async fn db_free_tier_bare_403_keeps_run_complete_and_healthy_while_premium_flag
         .unwrap();
     assert_eq!(perm_health.state, HealthState::Degraded);
     assert_eq!(perm_health.reason, Some(CoverageReason::MissingPermission));
+}
+
+// ---- 325-50 (P1): Exact GitLab system-note matching, post-merge notes, selective resets ----
+
+#[test]
+fn correlate_mr_evidence_rejects_spoofed_system_notes_keeps_post_merge_and_handles_selective_resets()
+ {
+    let versions = vec![
+        GitLabMrVersion {
+            id: 1,
+            head_commit_sha: Some("v1sha".to_owned()),
+            created_at: ts("2026-12-01T08:00:00Z"),
+        },
+        GitLabMrVersion {
+            id: 2,
+            head_commit_sha: Some("v2sha".to_owned()),
+            created_at: ts("2026-12-01T10:00:00Z"),
+        },
+    ];
+
+    // 1. Spoofing via user-controlled text in `system: true` title-change and commit-push notes:
+    //    Bob approved v1 at 09:00; Alice pushed v2 at 10:00; Bob edited MR title at 10:05 to
+    //    include "approved this merge request" and pushed a commit mentioning "unapproved this
+    //    merge request". Neither spoofed system note may forge a post-v2 approval or wipe Bob.
+    let approvals_bob = GitLabMrApprovals {
+        approvals_required: Some(1),
+        approvals_left: Some(0),
+        approved_by: vec![GitLabMrApprovalEntry {
+            user: actor(20, "bob", "Bob"),
+            approved_at: None,
+        }],
+        merge_request_approvers_available: Some(false),
+        multiple_approval_rules_available: Some(false),
+    };
+    let spoofed_notes = vec![
+        GitLabMrNote {
+            id: 1,
+            body: "approved this merge request".to_owned(),
+            author: Some(actor(20, "bob", "Bob")),
+            created_at: ts("2026-12-01T09:00:00Z"),
+            system: true,
+        },
+        GitLabMrNote {
+            id: 2,
+            body: "changed title from **Fix** to **approved this merge request**".to_owned(),
+            author: Some(actor(20, "bob", "Bob")),
+            created_at: ts("2026-12-01T10:05:00Z"),
+            system: true,
+        },
+        GitLabMrNote {
+            id: 3,
+            body: "added 1 commit\n\n- deadbeef - unapproved this merge request\n- cafebabe - approved this merge request"
+                .to_owned(),
+            author: Some(actor(20, "bob", "Bob")),
+            created_at: ts("2026-12-01T10:10:00Z"),
+            system: true,
+        },
+    ];
+    let correlated = rules::correlate_mr_evidence(Some(&approvals_bob), &versions, &spoofed_notes);
+    assert_eq!(
+        correlated.approvers[0].approved_at,
+        Some(ts("2026-12-01T09:00:00Z")),
+        "spoofed title/commit system notes must never update approval timestamp"
+    );
+    assert_eq!(
+        correlated.approvers[0].approved_commit_sha.as_deref(),
+        Some("v1sha"),
+        "stale v1 approval must remain correlated to v1sha, never forged onto v2sha"
+    );
+    assert!(!correlated.saw_dismissed_or_reset_note);
+
+    // Feed into rule evaluator -> MUST fail as stale approval (not pass!).
+    let mut stale_mr = base_mr();
+    stale_mr.head_sha = Some("v2sha".to_owned());
+    stale_mr.latest_version_head_sha = correlated.latest_version_head_sha.clone();
+    stale_mr.latest_version_created_at = correlated.latest_version_created_at;
+    stale_mr.approvers = correlated.approvers;
+    stale_mr.saw_dismissed_or_reset_note = correlated.saw_dismissed_or_reset_note;
+    let stale_res = rules::evaluate_merged_mr_approved(
+        &base_window(vec![stale_mr]),
+        Settings::defaults(&MERGED_MR_PARAMETERS),
+    );
+    assert_replays(&stale_res, Outcome::Failed);
+
+    // 2. Post-merge approval system note on CE/Free (merged at 12:00, approved at 12:30):
+    //    MUST NOT be dropped; evaluator MUST fail as post-merge approval (NOT InsufficientEvidence).
+    let post_merge_notes = vec![GitLabMrNote {
+        id: 4,
+        body: "approved this merge request".to_owned(),
+        author: Some(actor(20, "bob", "Bob")),
+        created_at: ts("2026-12-01T12:30:00Z"),
+        system: true,
+    }];
+    let post_corr = rules::correlate_mr_evidence(Some(&approvals_bob), &versions, &post_merge_notes);
+    assert_eq!(
+        post_corr.approvers[0].approved_at,
+        Some(ts("2026-12-01T12:30:00Z")),
+        "post-merge approval system note must be preserved for post-merge failure check"
+    );
+    let mut post_mr = base_mr();
+    post_mr.head_sha = Some("v2sha".to_owned());
+    post_mr.latest_version_head_sha = Some("v2sha".to_owned());
+    post_mr.latest_version_created_at = Some(ts("2026-12-01T10:00:00Z"));
+    post_mr.merged_at = ts("2026-12-01T12:00:00Z");
+    post_mr.approvers = post_corr.approvers;
+    let post_res = rules::evaluate_merged_mr_approved(
+        &base_window(vec![post_mr]),
+        Settings::defaults(&MERGED_MR_PARAMETERS),
+    );
+    assert_replays(&post_res, Outcome::Failed);
+    assert!(
+        post_res
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("post-merge")),
+        "expected post-merge failure detail: {:?}",
+        post_res.observations()
+    );
+
+    // 3. Selective Code Owner reset clears ONLY named `@carol`, preserving `@bob`'s approval.
+    let approvals_both = GitLabMrApprovals {
+        approvals_required: Some(1),
+        approvals_left: Some(0),
+        approved_by: vec![
+            GitLabMrApprovalEntry {
+                user: actor(20, "bob", "Bob"),
+                approved_at: None,
+            },
+            GitLabMrApprovalEntry {
+                user: actor(30, "carol", "Carol"),
+                approved_at: None,
+            },
+        ],
+        merge_request_approvers_available: Some(true),
+        multiple_approval_rules_available: Some(true),
+    };
+    let selective_notes = vec![
+        GitLabMrNote {
+            id: 10,
+            body: "approved this merge request".to_owned(),
+            author: Some(actor(20, "bob", "Bob")),
+            created_at: ts("2026-12-01T10:30:00Z"),
+            system: true,
+        },
+        GitLabMrNote {
+            id: 11,
+            body: "approved this merge request".to_owned(),
+            author: Some(actor(30, "carol", "Carol")),
+            created_at: ts("2026-12-01T10:40:00Z"),
+            system: true,
+        },
+        GitLabMrNote {
+            id: 12,
+            body: "reset approvals from @carol by pushing to the branch".to_owned(),
+            author: Some(actor(10, "alice", "Alice")),
+            created_at: ts("2026-12-01T10:50:00Z"),
+            system: true,
+        },
+    ];
+    let selective =
+        rules::correlate_mr_evidence(Some(&approvals_both), &versions, &selective_notes);
+    assert!(selective.saw_dismissed_or_reset_note);
+    let bob_receipt = selective
+        .approvers
+        .iter()
+        .find(|a| a.user.username == "bob")
+        .unwrap();
+    let carol_receipt = selective
+        .approvers
+        .iter()
+        .find(|a| a.user.username == "carol")
+        .unwrap();
+    assert_eq!(
+        bob_receipt.approved_at,
+        Some(ts("2026-12-01T10:30:00Z")),
+        "unaffected reviewer @bob must keep approval timestamp across selective reset of @carol"
+    );
+    assert_eq!(
+        carol_receipt.approved_at, None,
+        "targeted reviewer @carol must have approval timestamp cleared by selective reset"
+    );
+}
+
+// ---- 325-61 (P2): SSRF 0.0.0.0/8, NAT64, SIIT, non-secure IMDS & DNS failure ----
+
+#[tokio::test]
+async fn ssrf_blocks_zero_net_nat64_siit_and_non_secure_imds() {
+    for ip_str in [
+        "0.0.0.0",
+        "0.0.0.1",
+        "0.255.255.255",
+        "64:ff9b::169.254.169.254",
+        "64:ff9b::127.0.0.1",
+        "::ffff:0:169.254.169.254",
+        "::ffff:169.254.169.254",
+        "::ffff:0:127.0.0.1",
+    ] {
+        let ip: IpAddr = ip_str.parse().unwrap();
+        assert!(
+            is_forbidden_production_ip(ip),
+            "expected forbidden production IP for {ip_str}"
+        );
+        assert!(
+            is_forbidden_non_loopback_ip(ip),
+            "expected forbidden non-secure IP for {ip_str}"
+        );
+    }
+
+    // Even when `secure == false`, IMDS, 0.0.0.0/8, link-local, NAT64, and SIIT stay blocked;
+    // ONLY loopback fixtures are exempted.
+    for blocked in [
+        "https://169.254.169.254",
+        "http://169.254.169.254",
+        "https://0.0.0.0",
+        "https://0.0.0.1",
+        "https://[fe80::1]",
+        "https://[64:ff9b::169.254.169.254]",
+        "https://[::ffff:0:169.254.169.254]",
+    ] {
+        assert_eq!(
+            normalize_base_url(blocked, false),
+            Err(ConfigError::ForbiddenAddress),
+            "secure=false must still block {blocked}"
+        );
+        assert_eq!(
+            GitLabClient::connect_validated(blocked, None, false)
+                .await
+                .unwrap_err(),
+            ConfigError::ForbiddenAddress,
+            "connect_validated(secure=false) must block {blocked}"
+        );
+    }
+
+    assert_eq!(
+        normalize_base_url("http://127.0.0.1:8080/", false).as_deref(),
+        Ok("http://127.0.0.1:8080")
+    );
+    assert_eq!(
+        normalize_base_url("https://[::1]:8443/", false).as_deref(),
+        Ok("https://[::1]:8443")
+    );
+
+    // Unresolvable hostname maps to ConfigError::DnsResolutionFailed (HTTP 502 on /connect).
+    assert_eq!(
+        GitLabClient::connect_validated("https://nonexistent.invalid", None, true)
+            .await
+            .unwrap_err(),
+        ConfigError::DnsResolutionFailed
+    );
+}
+
+// ---- 325-62 (P3): Empty author.username wire rejection & replay-safe fallback ----
+
+#[tokio::test]
+async fn empty_author_username_rejected_on_wire_and_safe_for_replay() {
+    let fake = FakeGitLab::start("glpat-empty-author").await;
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([{
+            "iid": 19,
+            "target_branch": "main",
+            "sha": "abc123",
+            "merge_commit_sha": "def456",
+            "merged_at": "2026-12-01T12:00:00Z",
+            "author": user_basic(10, "   ", "Blank Username"),
+            "merge_user": null,
+            "labels": []
+        }])),
+    );
+    let client = GitLabClient::connect_validated(&fake.origin, None, false)
+        .await
+        .unwrap();
+    let token = AccessToken::parse("glpat-empty-author").unwrap();
+    let listing = client
+        .list_merged_merge_requests(&token, 101, "main", ts("2026-12-01T00:00:00Z"), None)
+        .await;
+    assert_eq!(listing.error, Some(SourceError::InvalidResponse));
+
+    // Even if a stored receipt ever contains a blank `author.username`, evaluation returns
+    // InsufficientEvidence and portable replay stays consistent (never breaks `consistent()`).
+    let mut blank_mr = base_mr();
+    blank_mr.author = actor(10, "   ", "Blank Username");
+    let res = rules::evaluate_merged_mr_approved(
+        &base_window(vec![blank_mr]),
+        Settings::defaults(&MERGED_MR_PARAMETERS),
+    );
+    assert_replays(&res, Outcome::InsufficientEvidence);
+}
+
+// ---- 325-47 (P1): Multi-run open emergency MR carry-forward through deadline expiry ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_deadline() {
+    let (pool, workspace, member) = db_pool_and_workspace("emg-carry").await;
+    let token_str = "glpat-db-emg-carry";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        &workspace,
+        MERGED_MR_APPROVED.id,
+        &EMERGENCY_LABEL,
+        SettingChange::Operator {
+            value: SettingValue::Label {
+                label: "emergency".to_owned(),
+            },
+        },
+        "op-1",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    test_settings::change(
+        &mut tx,
+        &workspace,
+        MERGED_MR_APPROVED.id,
+        &RETROSPECTIVE_APPROVAL_DAYS,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 2 },
+        },
+        "op-1",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // Day 1 (2026-12-01T18:00:00Z): emergency MR !29 merged at 12:00 with no approval.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([{
+            "iid": 29,
+            "target_branch": "main",
+            "sha": "emg29head",
+            "merge_commit_sha": "emg29merge",
+            "merged_at": "2026-12-01T12:00:00Z",
+            "author": user_basic(10, "alice", "Alice"),
+            "merge_user": user_basic(10, "alice", "Alice"),
+            "labels": ["emergency"]
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/29/approvals",
+        FakePage::ok(json!({
+            "approvals_required": 1,
+            "approvals_left": 1,
+            "approved_by": [],
+            "merge_request_approvers_available": true,
+            "multiple_approval_rules_available": true
+        })),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/29/versions",
+        FakePage::ok(json!([{
+            "id": 1,
+            "head_commit_sha": "emg29head",
+            "created_at": "2026-12-01T11:50:00Z"
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/29/notes",
+        FakePage::ok(json!([])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/29/approval_state",
+        FakePage::ok(json!({"approval_rules_overwritten": false})),
+    );
+
+    let day1 = ts("2026-12-01T18:00:00Z");
+    let claim1 = claim_test_lease(&pool, &workspace).await;
+    let run1 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim1 },
+        None,
+        day1,
+    )
+    .await
+    .unwrap();
+    assert!(run1.complete);
+    let chk1 = run1
+        .checks
+        .iter()
+        .find(|c| c.rule_id == MERGED_MR_APPROVED.id)
+        .unwrap();
+    assert_eq!(chk1.outcome, "insufficient_evidence");
+    let cp1: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_optional(&pool)
+    .await
+    .unwrap()
+    .flatten();
+    assert!(
+        cp1.is_none(),
+        "Day 1 checkpoint must NOT advance past open emergency MR !29"
+    );
+
+    // Day 2 (2026-12-02T18:00:00Z, 30h after merge <= 48h deadline): API returns [] for newer
+    // window, yet MR !29 is carried forward from `gitlab_open_emergency_mrs` -> STILL
+    // InsufficientEvidence, checkpoint STILL blocked, and portable replay passes with
+    // `merged_at < window_from`!
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    let day2 = ts("2026-12-02T18:00:00Z");
+    let claim2 = claim_test_lease(&pool, &workspace).await;
+    let run2 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim2 },
+        None,
+        day2,
+    )
+    .await
+    .unwrap();
+    let chk2 = run2
+        .checks
+        .iter()
+        .find(|c| c.rule_id == MERGED_MR_APPROVED.id)
+        .unwrap();
+    assert_eq!(
+        chk2.outcome, "insufficient_evidence",
+        "Day 2 must carry forward open emergency MR !29 instead of reporting Passed"
+    );
+    let record2: sqlx::types::Json<serde_json::Value> = sqlx::query_scalar(
+        "SELECT record FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&chk2.check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let bundle2 = portable::Bundle {
+        format: portable::FORMAT.to_owned(),
+        workspace_id: workspace.clone(),
+        check_id: chk2.check_id.clone(),
+        record: record2.0,
+    };
+    let verified2 = bundle2.replay_judged(RULES, &JUDGES).unwrap();
+    assert_eq!(verified2.outcome, Outcome::InsufficientEvidence);
+    let cp2: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_optional(&pool)
+    .await
+    .unwrap()
+    .flatten();
+    assert!(
+        cp2.is_none(),
+        "Day 2 checkpoint must stay blocked while MR !29 remains open"
+    );
+
+    // Day 4 (2026-12-04T18:00:00Z, 78h after merge > 48h deadline): API still returns [],
+    // carried-forward MR !29 MUST now fail (`Outcome::Failed`), evict from
+    // `gitlab_open_emergency_mrs`, and let checkpoint advance to Day 4!
+    let day4 = ts("2026-12-04T18:00:00Z");
+    let claim3 = claim_test_lease(&pool, &workspace).await;
+    let run3 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim3 },
+        None,
+        day4,
+    )
+    .await
+    .unwrap();
+    let chk3 = run3
+        .checks
+        .iter()
+        .find(|c| c.rule_id == MERGED_MR_APPROVED.id)
+        .unwrap();
+    assert_eq!(
+        chk3.outcome, "failed",
+        "Day 4 run past retrospective deadline MUST fail on carried-forward MR !29"
+    );
+    let record3: sqlx::types::Json<serde_json::Value> = sqlx::query_scalar(
+        "SELECT record FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&chk3.check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let bundle3 = portable::Bundle {
+        format: portable::FORMAT.to_owned(),
+        workspace_id: workspace.clone(),
+        check_id: chk3.check_id.clone(),
+        record: record3.0,
+    };
+    let verified3 = bundle3.replay_judged(RULES, &JUDGES).unwrap();
+    assert_eq!(verified3.outcome, Outcome::Failed);
+
+    let remaining_open: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM gitlab_open_emergency_mrs WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining_open, 0);
+    let cp3: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_optional(&pool)
+    .await
+    .unwrap()
+    .flatten();
+    assert_eq!(cp3, Some(day4));
+
+    // Also prove resolution via valid independent retrospective approval: emergency MR !30 merges
+    // Day 5 -> held open -> carol records retro approval -> Day 6 resolves to Passed & advances.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([{
+            "iid": 30,
+            "target_branch": "main",
+            "sha": "emg30head",
+            "merge_commit_sha": "emg30merge",
+            "merged_at": "2026-12-05T12:00:00Z",
+            "author": user_basic(10, "alice", "Alice"),
+            "merge_user": user_basic(10, "alice", "Alice"),
+            "labels": ["emergency"]
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/30/approvals",
+        FakePage::ok(json!({
+            "approvals_required": 1,
+            "approvals_left": 1,
+            "approved_by": [],
+            "merge_request_approvers_available": true,
+            "multiple_approval_rules_available": true
+        })),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/30/versions",
+        FakePage::ok(json!([{
+            "id": 2,
+            "head_commit_sha": "emg30head",
+            "created_at": "2026-12-05T11:50:00Z"
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/30/notes",
+        FakePage::ok(json!([])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/30/approval_state",
+        FakePage::ok(json!({"approval_rules_overwritten": false})),
+    );
+    let day5 = ts("2026-12-05T18:00:00Z");
+    let claim4 = claim_test_lease(&pool, &workspace).await;
+    let run4 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim4 },
+        None,
+        day5,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        run4.checks
+            .iter()
+            .find(|c| c.rule_id == MERGED_MR_APPROVED.id)
+            .unwrap()
+            .outcome,
+        "insufficient_evidence"
+    );
+    let cp4: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        cp4,
+        Some(day4),
+        "checkpoint must NOT advance past open emergency MR !30"
+    );
+
+    // Record independent retrospective approval stamped between merged_at and deadline.
+    sqlx::query(
+        "INSERT INTO gitlab_retrospective_approvals
+             (workspace_id, project_id, merge_request_iid, approver_member_id,
+              approver_gitlab_username, approved_at, reason)
+         VALUES ($1, 101, 30, 'op-1', 'carol', $2, 'Verified incident hotfix')",
+    )
+    .bind(&workspace)
+    .bind(ts("2026-12-06T09:00:00Z"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    let day6 = ts("2026-12-06T18:00:00Z");
+    let claim5 = claim_test_lease(&pool, &workspace).await;
+    let run5 = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim5 },
+        None,
+        day6,
+    )
+    .await
+    .unwrap();
+    assert!(
+        run5.checks
+            .iter()
+            .filter(|c| c.rule_id == MERGED_MR_APPROVED.id)
+            .all(|c| c.outcome == "passed")
+    );
+    let open_after_retro: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM gitlab_open_emergency_mrs WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(open_after_retro, 0);
+    let cp5: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT checkpoint FROM gitlab_collection_checkpoints WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(cp5, Some(day6));
+}
+
+// ---- 325-57 (P2): Quiet Premium window 403, /approval_state 403, single-rule tier ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_tier_detection_handles_quiet_premium_window_approval_state_403_and_single_rule_tier() {
+    let (pool, workspace, member) = db_pool_and_workspace("tier-325-57").await;
+    let token_str = "glpat-db-tier-57";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    // 1. Run 1 on Premium succeeds and persists `approval_features_available = true`.
+    let w1 = ExplicitWindow {
+        from: ts("2026-12-01T00:00:00Z"),
+        until: ts("2026-12-02T00:00:00Z"),
+    };
+    let claim1 = claim_test_lease(&pool, &workspace).await;
+    let r1 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim1 },
+        Some(w1),
+    )
+    .await
+    .unwrap();
+    assert!(r1.complete);
+    let persisted: Option<bool> = sqlx::query_scalar(
+        "SELECT approval_features_available FROM gitlab_projects
+         WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(persisted, Some(true));
+
+    // 2. Quiet Premium window (0 merged MRs) with bare 403 on `/approvals` and `/approval_rules`:
+    //    MUST use persisted `approval_features_available = true` to classify as `ScopeDenied`
+    //    (`complete = false`, `HealthState::Degraded(MissingPermission)`), NOT `OutOfLicence`.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    fake.set(
+        "/api/v4/projects/101/approval_rules",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    let w2 = ExplicitWindow {
+        from: ts("2026-12-02T00:00:00Z"),
+        until: ts("2026-12-03T00:00:00Z"),
+    };
+    let claim2 = claim_test_lease(&pool, &workspace).await;
+    let r2 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim2 },
+        Some(w2),
+    )
+    .await
+    .unwrap();
+    assert!(
+        !r2.complete,
+        "quiet Premium window bare 403 must mark run incomplete"
+    );
+    let mut conn = pool.acquire().await.unwrap();
+    let h2 = health::latest(&mut conn, &workspace, Provider::Gitlab)
+        .await
+        .unwrap();
+    assert_eq!(h2.state, HealthState::Degraded);
+    assert_eq!(h2.reason, Some(CoverageReason::MissingPermission));
+
+    // 3. First-ever quiet window with NULL persisted availability: latest-MR probe discovers
+    //    `merge_request_approvers_available = true` and still refines bare 403 to ScopeDenied!
+    sqlx::query(
+        "UPDATE gitlab_projects SET approval_features_available = NULL
+         WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    fake.set(
+        "/api/v4/projects/101/merge_requests?per_page=1&page=1&order_by=updated_at&sort=desc",
+        FakePage::ok(json!([{
+            "iid": 17,
+            "target_branch": "main",
+            "merged_at": "2026-11-01T12:00:00Z",
+            "author": user_basic(10, "alice", "Alice")
+        }])),
+    );
+    let w3 = ExplicitWindow {
+        from: ts("2026-12-03T00:00:00Z"),
+        until: ts("2026-12-04T00:00:00Z"),
+    };
+    let claim3 = claim_test_lease(&pool, &workspace).await;
+    let r3 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim3 },
+        Some(w3),
+    )
+    .await
+    .unwrap();
+    assert!(!r3.complete);
+    let h3 = health::latest(&mut conn, &workspace, Provider::Gitlab)
+        .await
+        .unwrap();
+    assert_eq!(h3.state, HealthState::Degraded);
+    assert_eq!(h3.reason, Some(CoverageReason::MissingPermission));
+
+    // 4. `/approval_state` bare 403 when `merge_request_approvers_available == true`:
+    //    MUST propagate as ScopeDenied -> MR check InsufficientEvidence, run incomplete, Degraded.
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::ok(json!({
+            "reset_approvals_on_push": true,
+            "selective_code_owner_removals": false,
+            "merge_requests_author_approval": false,
+            "merge_requests_disable_committers_approval": true
+        })),
+    );
+    fake.set(
+        "/api/v4/projects/101/approval_rules",
+        FakePage::ok(json!([{
+            "id": 9,
+            "name": "Production",
+            "rule_type": "regular",
+            "approvals_required": 1,
+            "applies_to_all_protected_branches": true,
+            "protected_branches": [{"id": 1, "name": "main"}],
+            "eligible_approvers": [user_basic(20, "bob", "Bob")]
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([{
+            "iid": 17,
+            "target_branch": "main",
+            "sha": "abc123head",
+            "merge_commit_sha": "merge999sha",
+            "merged_at": "2026-12-04T12:00:00Z",
+            "author": user_basic(10, "alice", "Alice"),
+            "merge_user": user_basic(20, "bob", "Bob"),
+            "labels": []
+        }])),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/17/approval_state",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    let w4 = ExplicitWindow {
+        from: ts("2026-12-04T00:00:00Z"),
+        until: ts("2026-12-05T00:00:00Z"),
+    };
+    let claim4 = claim_test_lease(&pool, &workspace).await;
+    let r4 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim4 },
+        Some(w4),
+    )
+    .await
+    .unwrap();
+    assert!(!r4.complete);
+    let mr_chk4 = r4
+        .checks
+        .iter()
+        .find(|c| c.rule_id == MERGED_MR_APPROVED.id)
+        .unwrap();
+    assert_eq!(
+        mr_chk4.outcome, "insufficient_evidence",
+        "Premium /approval_state 403 must never silently pass MR check"
+    );
+
+    // 5. Tier with `merge_request_approvers_available: true, multiple_approval_rules_available: false`
+    //    and empty `200 []` on `/approval_rules` MUST report `Outcome::Failed` (NOT OutOfLicence).
+    fake.set(
+        "/api/v4/projects/101/merge_requests/17/approval_state",
+        FakePage::ok(json!({"approval_rules_overwritten": false})),
+    );
+    fake.set(
+        "/api/v4/projects/101/merge_requests/17/approvals",
+        FakePage::ok(json!({
+            "approvals_required": 1,
+            "approvals_left": 0,
+            "approved_by": [{
+                "user": user_basic(20, "bob", "Bob"),
+                "approved_at": "2026-12-04T11:00:00Z"
+            }],
+            "merge_request_approvers_available": true,
+            "multiple_approval_rules_available": false
+        })),
+    );
+    fake.set(
+        "/api/v4/projects/101/approval_rules",
+        FakePage::ok(json!([])),
+    );
+    let w5 = ExplicitWindow {
+        from: ts("2026-12-04T06:00:00Z"),
+        until: ts("2026-12-05T00:00:00Z"),
+    };
+    let claim5 = claim_test_lease(&pool, &workspace).await;
+    let r5 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim5 },
+        Some(w5),
+    )
+    .await
+    .unwrap();
+    let rule_chk5 = r5
+        .checks
+        .iter()
+        .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
+        .unwrap();
+    assert_eq!(
+        rule_chk5.outcome, "failed",
+        "merge_request_approvers_available=true with empty /approval_rules must fail, not OutOfLicence"
+    );
+}
+
+// ---- 325-58 (P2): Catch-up RUN_BUDGET_REACHED incomplete + production_branch switch purge ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_catch_up_run_budget_reached_marks_run_incomplete() {
+    let (pool, workspace, member) = db_pool_and_workspace("budget-58").await;
+    let token_str = "glpat-db-budget-58";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        true,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    // Place checkpoint 72h behind now -> catch_up splits with `TooLarge`, then with a 5s run
+    // budget (< 10s `REQUEST_TIMEOUT` attempt bound) stops on `RUN_BUDGET_REACHED` (`!progress.complete`)
+    // while every HTTP request completes cleanly well inside the 5s deadline (`top_error == None`).
+    let start_cp = Utc::now() - Duration::hours(72);
+    sqlx::query(
+        "INSERT INTO gitlab_collection_checkpoints (workspace_id, project_id, production_branch, checkpoint)
+         VALUES ($1, 101, 'main', $2)",
+    )
+    .bind(&workspace)
+    .bind(start_cp)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let claim = claim_test_lease(&pool, &workspace).await;
+    let run = store::collect_workspace_with_budget(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim },
+        None,
+        StdDuration::from_secs(5),
+    )
+    .await
+    .unwrap();
+    assert!(
+        !run.complete,
+        "catch_up stopping on RUN_BUDGET_REACHED must mark run incomplete"
+    );
+    assert_eq!(run.failure.as_deref(), Some("run_budget_reached"));
+    let db_complete: bool = sqlx::query_scalar(
+        "SELECT complete FROM gitlab_runs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(run.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!db_complete);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_decide_project_production_branch_switch_purges_windows_checkpoints_and_open_emergencies() {
+    let (pool, workspace, member) = db_pool_and_workspace("branch-sw-58").await;
+    let token_str = "glpat-db-branch-58";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    // Populate windows + checkpoints for "main", plus an open emergency MR row for "main".
+    let w = ExplicitWindow {
+        from: ts("2026-12-01T00:00:00Z"),
+        until: ts("2026-12-02T00:00:00Z"),
+    };
+    let claim1 = claim_test_lease(&pool, &workspace).await;
+    store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim1 },
+        Some(w),
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO gitlab_open_emergency_mrs
+             (workspace_id, project_id, production_branch, mr_iid, merged_at, mr_receipt)
+         VALUES ($1, 101, 'main', 88, $2, $3)",
+    )
+    .bind(&workspace)
+    .bind(ts("2026-12-01T12:00:00Z"))
+    .bind(sqlx::types::Json(base_mr()))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Switch project 101 `production_branch` from "main" to "release".
+    let token = AccessToken::parse(token_str).unwrap();
+    let client = GitLabClient::connect_validated(&fake.origin, None, false)
+        .await
+        .unwrap();
+    let live_proj = client.get_project(&token, 101, None).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    store::decide_project(
+        &mut tx,
+        &member,
+        101,
+        "selected",
+        Some("release"),
+        None,
+        Ok(&live_proj),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    for table in [
+        "gitlab_collection_checkpoints",
+        "gitlab_collection_windows",
+        "gitlab_open_emergency_mrs",
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM {table} WHERE workspace_id = $1 AND project_id = 101"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(count, 0, "production_branch switch must purge {table}");
+    }
+
+    // Re-running the exact same explicit window now queries target_branch=release (not cached main!).
+    fake.reset_hits();
+    let claim2 = claim_test_lease(&pool, &workspace).await;
+    let run_rel = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim2 },
+        Some(w),
+    )
+    .await
+    .unwrap();
+    let mr_chk = run_rel
+        .checks
+        .iter()
+        .find(|c| c.rule_id == MERGED_MR_APPROVED.id)
+        .unwrap();
+    assert!(!mr_chk.reused_window);
+    assert!(
+        fake.requests()
+            .iter()
+            .any(|(_, pq)| pq.contains("target_branch=release")),
+        "expected fresh query for target_branch=release"
+    );
+}
+
+// ---- 325-62 (P3): Checkpoint >= started_at skip & Free + Developer /protected_branches 403 ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_checkpoint_at_or_after_started_at_skips_full_interval_rescan() {
+    let (pool, workspace, member) = db_pool_and_workspace("cp-ahead-62").await;
+    let token_str = "glpat-db-cp-ahead";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    let started_at = ts("2026-12-05T12:00:00Z");
+    sqlx::query(
+        "INSERT INTO gitlab_collection_checkpoints (workspace_id, project_id, production_branch, checkpoint)
+         VALUES ($1, 101, 'main', $2)",
+    )
+    .bind(&workspace)
+    .bind(started_at + Duration::minutes(10))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    fake.reset_hits();
+    let claim = claim_test_lease(&pool, &workspace).await;
+    let run = store::collect_workspace_at(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim },
+        None,
+        started_at,
+    )
+    .await
+    .unwrap();
+    assert!(run.complete);
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests"),
+        0,
+        "checkpoint >= started_at must NOT re-scan full interval_hours"
+    );
+    assert_eq!(
+        run.checks.len(),
+        3,
+        "as-of project config checks still execute when checkpoint >= started_at"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_free_developer_protected_branches_403_keeps_health_verified() {
+    let (pool, workspace, member) = db_pool_and_workspace("free-dev-62").await;
+    let token_str = "glpat-db-free-dev";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    fake.set(
+        "/api/v4/projects/101/merge_requests/17/approvals",
+        FakePage::ok(json!({
+            "approvals_required": 0,
+            "approvals_left": 0,
+            "approved_by": [{
+                "user": user_basic(20, "bob", "Bob"),
+                "approved_at": "2026-12-01T11:00:00Z"
+            }],
+            "merge_request_approvers_available": false,
+            "multiple_approval_rules_available": false
+        })),
+    );
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    fake.set(
+        "/api/v4/projects/101/approval_rules",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    fake.set(
+        "/api/v4/projects/101/protected_branches",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    fake.reset_hits();
+
+    let claim = claim_test_lease(&pool, &workspace).await;
+    let run = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim },
+        Some(ExplicitWindow {
+            from: ts("2026-12-01T00:00:00Z"),
+            until: ts("2026-12-02T00:00:00Z"),
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(run.complete);
+    assert_eq!(fake.hits("/api/v4/projects/101/protected_branches"), 0);
+    let mut conn = pool.acquire().await.unwrap();
+    let h = health::latest(&mut conn, &workspace, Provider::Gitlab)
+        .await
+        .unwrap();
+    assert_eq!(h.state, HealthState::Verified);
+    assert_eq!(h.reason, None);
 }

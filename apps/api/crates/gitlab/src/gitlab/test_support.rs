@@ -84,6 +84,13 @@ struct Inner {
     force_status: Option<(StatusCode, Value)>,
     allowed_projects: Option<HashSet<i64>>,
     pages: HashMap<String, FakePage>,
+    pause_once: HashMap<
+        String,
+        (
+            tokio::sync::oneshot::Sender<()>,
+            tokio::sync::oneshot::Receiver<()>,
+        ),
+    >,
     hits: HashMap<String, usize>,
     requests: Vec<(String, String)>,
     seen_tokens: Vec<String>,
@@ -167,6 +174,25 @@ impl FakeGitLab {
         self.inner.lock().unwrap().allowed_projects = Some(project_ids.iter().copied().collect());
     }
 
+    /// Pauses the next request to `path` until the returned release sender fires, signaling the
+    /// returned entered receiver as soon as the request arrives at the fake server.
+    pub fn pause_once_on(
+        &self,
+        path: &str,
+    ) -> (
+        tokio::sync::oneshot::Receiver<()>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        self.inner
+            .lock()
+            .unwrap()
+            .pause_once
+            .insert(path.to_owned(), (entered_tx, release_rx));
+        (entered_rx, release_tx)
+    }
+
     /// Forces every request to return `status` and `body` (e.g., 401 expired or 429 rate limited).
     pub fn force_response(&self, status: StatusCode, body: Value) {
         self.inner.lock().unwrap().force_status = Some((status, body));
@@ -246,6 +272,18 @@ fn validate_gitlab_query(path: &str, query: Option<&str>) -> Result<(), &'static
         return check_pagination(&params);
     }
     if path.ends_with("/merge_requests") {
+        // Allow either the windowed merged-MR listing OR the single-item latest-MR feature probe
+        // (`per_page=1&page=1&order_by=updated_at&sort=desc`).
+        let is_latest_probe = params.get("per_page").map(String::as_str) == Some("1")
+            && params.get("page").map(String::as_str) == Some("1")
+            && params.get("order_by").map(String::as_str) == Some("updated_at")
+            && params.get("sort").map(String::as_str) == Some("desc")
+            && !params.contains_key("state")
+            && !params.contains_key("target_branch")
+            && !params.contains_key("updated_after");
+        if is_latest_probe {
+            return check_pagination(&params);
+        }
         if params.get("state").map(String::as_str) != Some("merged") {
             return Err("merge_requests listing must pass state=merged");
         }
@@ -277,6 +315,7 @@ fn validate_gitlab_query(path: &str, query: Option<&str>) -> Result<(), &'static
     if path.ends_with("/versions")
         || path.ends_with("/protected_branches")
         || path.ends_with("/approval_rules")
+        || path.ends_with("/members/all")
     {
         return check_pagination(&params);
     }
@@ -289,11 +328,20 @@ async fn handle_fake_request(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    let mut inner = state.lock().unwrap();
     let path_and_query = uri
         .path_and_query()
         .map_or_else(|| uri.path().to_owned(), |pq| pq.as_str().to_owned());
     let path = uri.path().to_owned();
+    let pause = {
+        let mut inner = state.lock().unwrap();
+        inner.pause_once.remove(&path)
+    };
+    if let Some((entered_tx, release_rx)) = pause {
+        let _ = entered_tx.send(());
+        let _ = release_rx.await;
+    }
+
+    let mut inner = state.lock().unwrap();
     *inner.hits.entry(path.clone()).or_insert(0) += 1;
     inner
         .requests
@@ -605,6 +653,15 @@ async fn serve_tls_http(
                 "archived": false,
                 "visibility": "private"
             })
+            .to_string(),
+        )
+    } else if path_only == "/api/v4/projects/101/members/all" {
+        (
+            200,
+            json!([
+                user_basic(10, "alice", "Alice"),
+                user_basic(20, "bob", "Bob"),
+            ])
             .to_string(),
         )
     } else {

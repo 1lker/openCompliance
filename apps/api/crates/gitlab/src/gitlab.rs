@@ -31,15 +31,15 @@ use crate::{
 };
 
 /// Deployment environment setting naming the workspace allowed to connect GitLab.
-pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITLAB_WORKSPACE";
+pub(crate) const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITLAB_WORKSPACE";
 /// Deployment environment setting naming the server-side regular file holding the GitLab `read_api`
 /// access token.
-pub const TOKEN_FILE_SETTING: &str = "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE";
+pub(crate) const TOKEN_FILE_SETTING: &str = "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE";
 /// Every GitLab deployment setting, as Setup check and startup validation inspect them.
-pub const SETTINGS: [&str; 2] = [WORKSPACE_SETTING, TOKEN_FILE_SETTING];
+pub(crate) const SETTINGS: [&str; 2] = [WORKSPACE_SETTING, TOKEN_FILE_SETTING];
 
 /// The key that seals GitLab access tokens at rest. Its bytes never leave this value.
-pub struct TokenSeal(LessSafeKey);
+pub(crate) struct TokenSeal(LessSafeKey);
 
 impl fmt::Debug for TokenSeal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -56,7 +56,7 @@ fn aad(workspace: &str, base_url: &str) -> Vec<u8> {
 }
 
 impl TokenSeal {
-    pub fn new(secret: &EncryptionSecret) -> Self {
+    pub(crate) fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::GitlabToken))
     }
 
@@ -86,7 +86,7 @@ impl TokenSeal {
 
 /// Deterministic test-only seal key.
 #[cfg(any(test, feature = "test-support"))]
-pub fn fixture_seal() -> Arc<TokenSeal> {
+pub(crate) fn fixture_seal() -> Arc<TokenSeal> {
     let secret = EncryptionSecret::from_bytes(&[0x5a; 32]);
     Arc::new(TokenSeal::new(&secret))
 }
@@ -127,12 +127,12 @@ impl Config {
     }
 
     /// Server key that seals the workspace's GitLab token at rest.
-    pub fn seal(&self) -> &TokenSeal {
+    pub(crate) fn seal(&self) -> &TokenSeal {
         &self.seal
     }
 
     /// Whether the deployment enforces production HTTPS and non-loopback/non-link-local targets.
-    pub fn secure(&self) -> bool {
+    pub(crate) fn secure(&self) -> bool {
         self.secure
     }
 
@@ -234,9 +234,15 @@ impl Config {
         Self::fixture_with_options(workspace, token_file, fixture_seal(), false)
     }
 
+    /// Test fixture configuration with production `secure = true` HTTPS/SSRF policy.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_secure(workspace: impl Into<String>, token_file: PathBuf) -> Arc<Self> {
+        Self::fixture_with_options(workspace, token_file, fixture_seal(), true)
+    }
+
     /// Test fixture configuration with explicit `seal` and `secure` deployment policy.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_options(
+    pub(crate) fn fixture_with_options(
         workspace: impl Into<String>,
         token_file: PathBuf,
         seal: Arc<TokenSeal>,

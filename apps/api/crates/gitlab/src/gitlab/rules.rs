@@ -37,9 +37,9 @@ const WORST_CASE_WORKSPACE_ID: &str =
 
 /// Exact message required on GitLab Free / CE when approval rules or project approval settings
 /// are unavailable on the instance plan.
-pub const PLAN_UNAVAILABLE_DETAIL: &str = "approval rules not available on this plan";
+pub(crate) const PLAN_UNAVAILABLE_DETAIL: &str = "approval rules not available on this plan";
 
-pub const MERGED_MR_APPROVED: RuleIdentity = RuleIdentity {
+pub(crate) const MERGED_MR_APPROVED: RuleIdentity = RuleIdentity {
     id: "gitlab-merged-mr-approved",
     version: "gitlab-merged-mr-approved@1",
     provider: Provider::Gitlab,
@@ -50,7 +50,7 @@ pub const MERGED_MR_APPROVED: RuleIdentity = RuleIdentity {
     statement: "Every merge request merged to the production branch in the collection window must be approved by someone other than its author on the merged head commit, or follow the recorded emergency retrospective-approval path.",
 };
 
-pub const APPROVAL_RULE_ON_PRODUCTION_BRANCH: RuleIdentity = RuleIdentity {
+pub(crate) const APPROVAL_RULE_ON_PRODUCTION_BRANCH: RuleIdentity = RuleIdentity {
     id: "gitlab-approval-rule-on-production-branch",
     version: "gitlab-approval-rule-on-production-branch@1",
     provider: Provider::Gitlab,
@@ -61,7 +61,7 @@ pub const APPROVAL_RULE_ON_PRODUCTION_BRANCH: RuleIdentity = RuleIdentity {
     statement: "The production branch must have at least one GitLab approval rule requiring independent approval within the configured required_approvals range before merging.",
 };
 
-pub const AUTHOR_AND_COMMITTERS_CANNOT_APPROVE: RuleIdentity = RuleIdentity {
+pub(crate) const AUTHOR_AND_COMMITTERS_CANNOT_APPROVE: RuleIdentity = RuleIdentity {
     id: "gitlab-author-and-committers-cannot-approve",
     version: "gitlab-author-and-committers-cannot-approve@1",
     provider: Provider::Gitlab,
@@ -72,7 +72,7 @@ pub const AUTHOR_AND_COMMITTERS_CANNOT_APPROVE: RuleIdentity = RuleIdentity {
     statement: "Project merge request approval settings must prevent both merge request authors and committers from approving their own changes.",
 };
 
-pub const APPROVALS_RESET_ON_PUSH: RuleIdentity = RuleIdentity {
+pub(crate) const APPROVALS_RESET_ON_PUSH: RuleIdentity = RuleIdentity {
     id: "gitlab-approvals-reset-on-push",
     version: "gitlab-approvals-reset-on-push@1",
     provider: Provider::Gitlab,
@@ -143,7 +143,7 @@ pub const CATALOG: [CatalogRule; 4] = [
 
 /// GitLab merge request label marking an emergency change eligible for retrospective approval.
 /// Organisation-specific, so it starts unset (no invented default).
-pub const EMERGENCY_LABEL: Parameter = Parameter {
+pub(crate) const EMERGENCY_LABEL: Parameter = Parameter {
     key: "emergency_label",
     label: "Emergency change label",
     description: "GitLab merge request label marking an emergency change eligible for retrospective approval.",
@@ -156,7 +156,7 @@ pub const EMERGENCY_LABEL: Parameter = Parameter {
 
 /// Whole days after merge in which an emergency merge request must receive independent
 /// retrospective approval. No published source states a universal value, so it starts unset.
-pub const RETROSPECTIVE_APPROVAL_DAYS: Parameter = Parameter {
+pub(crate) const RETROSPECTIVE_APPROVAL_DAYS: Parameter = Parameter {
     key: "retrospective_approval_days",
     label: "Retrospective approval window",
     description: "Whole days after merge in which an emergency merge request must receive independent retrospective approval.",
@@ -171,7 +171,7 @@ pub const RETROSPECTIVE_APPROVAL_DAYS: Parameter = Parameter {
 /// documented `approvals_required` bound at
 /// `https://docs.gitlab.com/api/merge_request_approvals/#create-project-level-rule`).
 /// Starts unset with no default.
-pub const REQUIRED_APPROVALS_RANGE: Parameter = Parameter {
+pub(crate) const REQUIRED_APPROVALS_RANGE: Parameter = Parameter {
     key: "required_approvals",
     label: "Required approvals",
     description: "Minimum and maximum required approvals on the production branch (1 to 100 per GitLab's approval rule limit); must be set before this check can pass.",
@@ -182,8 +182,9 @@ pub const REQUIRED_APPROVALS_RANGE: Parameter = Parameter {
     ignore_case: false,
 };
 
-pub const MERGED_MR_PARAMETERS: [Parameter; 2] = [EMERGENCY_LABEL, RETROSPECTIVE_APPROVAL_DAYS];
-pub const APPROVAL_RULE_PARAMETERS: [Parameter; 1] = [REQUIRED_APPROVALS_RANGE];
+pub(crate) const MERGED_MR_PARAMETERS: [Parameter; 2] =
+    [EMERGENCY_LABEL, RETROSPECTIVE_APPROVAL_DAYS];
+pub(crate) const APPROVAL_RULE_PARAMETERS: [Parameter; 1] = [REQUIRED_APPROVALS_RANGE];
 
 pub const PARAMETERS: [RuleParameters; 2] = [
     RuleParameters {
@@ -377,17 +378,14 @@ pub(crate) fn branch_pattern_matches(pattern: &str, branch: &str) -> bool {
 }
 
 /// One active approver recorded on a GitLab merge request receipt.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = GitlabMrApprovalReceipt)]
-pub struct MrApprovalReceipt {
-    pub user: GitLabActor,
-    #[schema(required = true)]
-    pub approved_at: Option<DateTime<Utc>>,
+pub(crate) struct MrApprovalReceipt {
+    pub(crate) user: GitLabActor,
+    pub(crate) approved_at: Option<DateTime<Utc>>,
     /// Diff version head commit SHA active at `approved_at`, correlated from server-side
     /// `GET /projects/:id/merge_requests/:iid/versions`.
-    #[schema(required = true)]
-    pub approved_commit_sha: Option<String>,
+    pub(crate) approved_commit_sha: Option<String>,
 }
 
 /// Retrospective approval recorded in Open Compliance for an emergency-labeled merge request.
@@ -445,21 +443,91 @@ pub(crate) struct CorrelatedMrTiming {
     pub(crate) saw_dismissed_or_reset_note: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ApprovalSystemNote {
+    Approved,
+    Unapproved,
+    ResetAll,
+    ResetUsers(Vec<String>),
+}
+
+/// Parses GitLab's exact approval system-note formats (`SystemNotes::MergeRequestsService` in
+/// `https://docs.gitlab.com/api/notes/#list-all-merge-request-notes`):
+/// - `"approved this merge request"`
+/// - `"unapproved this merge request"`
+/// - `"reset approvals from @user[, @user2, and @user3] by pushing to the branch"` (clears ONLY
+///   the named `@username`s on selective Code Owner resets, or all approvers when no `@username`
+///   is named, e.g. `"reset approvals from this merge request by pushing to the branch"`)
+/// - `"reset approvals"` / `"reset all approvals"` / `"reset [all] approvals by pushing to the branch"`
+///
+/// Rejects multi-line notes and never uses substring `.contains(...)` so user-controlled text in
+/// `system: true` commit push or MR title-change notes cannot spoof approval/unapproval/reset events.
+fn parse_approval_system_note(body: &str) -> Option<ApprovalSystemNote> {
+    let trimmed = body.trim();
+    if trimmed.is_empty() || trimmed.contains('\n') || trimmed.contains('\r') {
+        return None;
+    }
+    if trimmed.eq_ignore_ascii_case("approved this merge request") {
+        return Some(ApprovalSystemNote::Approved);
+    }
+    if trimmed.eq_ignore_ascii_case("unapproved this merge request") {
+        return Some(ApprovalSystemNote::Unapproved);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("reset approvals from ") {
+        let users_segment = rest
+            .strip_suffix(" by pushing to the branch")
+            .unwrap_or(rest)
+            .trim();
+        let targeted: Vec<String> = users_segment
+            .split_whitespace()
+            .filter_map(|token| {
+                let raw = token
+                    .trim_matches(|ch: char| matches!(ch, ',' | ';' | ':' | '(' | ')'))
+                    .strip_prefix('@')?
+                    .trim_end_matches('.');
+                (!raw.is_empty()
+                    && raw.len() <= 255
+                    && raw
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')))
+                .then(|| raw.to_owned())
+            })
+            .collect();
+        return if targeted.is_empty() {
+            Some(ApprovalSystemNote::ResetAll)
+        } else {
+            Some(ApprovalSystemNote::ResetUsers(targeted))
+        };
+    }
+    if matches!(
+        lower.as_str(),
+        "reset approvals"
+            | "reset all approvals"
+            | "reset approvals by pushing to the branch"
+            | "reset all approvals by pushing to the branch"
+    ) {
+        return Some(ApprovalSystemNote::ResetAll);
+    }
+    None
+}
+
 /// Correlates active `/approvals` entries with server-side `/versions` push records
 /// (`https://docs.gitlab.com/api/merge_requests/#get-mr-diff-versions`) and `/notes` system
 /// activity notes (`https://docs.gitlab.com/api/notes/#list-all-merge-request-notes`):
 /// - Picks the latest diff version by `(created_at, id)` for `latest_version_head_sha` and
 ///   server-side push timestamp `latest_version_created_at` (never client-forged `committed_date`).
-/// - Uses `entry.approved_at` from `/approvals`, falling back to server-side
+/// - Uses `entry.approved_at` from `/approvals`, falling back to exact server-side
 ///   `"approved this merge request"` system notes when GitLab omits `approved_at` (e.g. CE/Free),
-///   respecting subsequent `"unapproved this merge request"` and `"reset approvals"` system notes.
+///   preserving post-merge approval timestamps so post-merge approvals fail as
+///   `FailedPostMergeApproval`, and respecting exact `"unapproved this merge request"` and
+///   full/selective `"reset approvals ..."` system notes.
 /// - Records `approved_commit_sha` as the `head_commit_sha` of the latest diff version created at
 ///   or before `approved_at`.
 pub(crate) fn correlate_mr_evidence(
     approvals: Option<&GitLabMrApprovals>,
     versions: &[GitLabMrVersion],
     notes: &[GitLabMrNote],
-    merged_at: DateTime<Utc>,
 ) -> CorrelatedMrTiming {
     let mut sorted_versions: Vec<&GitLabMrVersion> = versions.iter().collect();
     sorted_versions.sort_by_key(|v| (v.created_at, v.id));
@@ -472,22 +540,34 @@ pub(crate) fn correlate_mr_evidence(
     sorted_notes.sort_by_key(|n| (n.created_at, n.id));
 
     let mut saw_dismissed_or_reset_note = false;
-    let mut note_approved_at: BTreeMap<u64, DateTime<Utc>> = BTreeMap::new();
+    // Keyed by GitLab user ID -> `(lowercased_username, approval_note_created_at)`.
+    let mut note_approved_at: BTreeMap<u64, (String, DateTime<Utc>)> = BTreeMap::new();
     for note in sorted_notes {
-        let lower = note.body.to_ascii_lowercase();
-        if lower.contains("unapproved this merge request") {
-            saw_dismissed_or_reset_note = true;
-            if let Some(author) = &note.author {
-                note_approved_at.remove(&author.id);
+        match parse_approval_system_note(&note.body) {
+            Some(ApprovalSystemNote::Unapproved) => {
+                saw_dismissed_or_reset_note = true;
+                if let Some(author) = &note.author {
+                    note_approved_at.remove(&author.id);
+                }
             }
-        } else if lower.contains("reset approvals") {
-            saw_dismissed_or_reset_note = true;
-            note_approved_at.clear();
-        } else if lower.contains("approved this merge request")
-            && let Some(author) = &note.author
-            && note.created_at <= merged_at
-        {
-            note_approved_at.insert(author.id, note.created_at);
+            Some(ApprovalSystemNote::ResetAll) => {
+                saw_dismissed_or_reset_note = true;
+                note_approved_at.clear();
+            }
+            Some(ApprovalSystemNote::ResetUsers(targets)) => {
+                saw_dismissed_or_reset_note = true;
+                note_approved_at
+                    .retain(|_, (username_lower, _)| !targets.iter().any(|t| t == username_lower));
+            }
+            Some(ApprovalSystemNote::Approved) => {
+                if let Some(author) = &note.author {
+                    note_approved_at.insert(
+                        author.id,
+                        (author.username.trim().to_ascii_lowercase(), note.created_at),
+                    );
+                }
+            }
+            None => {}
         }
     }
 
@@ -498,7 +578,7 @@ pub(crate) fn correlate_mr_evidence(
             .map(|entry| {
                 let approved_at = entry
                     .approved_at
-                    .or_else(|| note_approved_at.get(&entry.user.id).copied());
+                    .or_else(|| note_approved_at.get(&entry.user.id).map(|(_, ts)| *ts));
                 let approved_commit_sha = approved_at.and_then(|app_at| {
                     sorted_versions
                         .iter()
@@ -781,10 +861,11 @@ impl MergedMrJudged {
         let mut seen_iids = BTreeSet::new();
         let mut bucket_listed: BTreeMap<u8, u32> = BTreeMap::new();
         for mr in &self.merge_requests {
+            // Permit carried-forward open emergency MRs (`merged_at < window_from`, 325-47) while
+            // still rejecting future MRs (`merged_at >= window_until`).
             if mr.mr_iid <= 0
                 || !seen_iids.insert(mr.mr_iid)
                 || mr.author.trim().is_empty()
-                || mr.merged_at < self.window_from
                 || mr.merged_at >= self.window_until
             {
                 return false;
@@ -949,6 +1030,17 @@ fn evaluate_single_mr(
             bucket: MrBucket::InsufficientSubError,
             detail: format!(
                 "MR !{}: approval state could not be read ({error})",
+                mr.mr_iid
+            ),
+            approvers: Vec::new(),
+            approved_commit_sha: None,
+        });
+    }
+    if mr.author.username.trim().is_empty() {
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientSubError,
+            detail: format!(
+                "MR !{}: GitLab did not return an author username",
                 mr.mr_iid
             ),
             approvers: Vec::new(),
@@ -1145,18 +1237,34 @@ fn evaluate_single_mr(
                     });
                 }
                 RetroIndependence::Unverifiable => {
-                    return Some(EvaluatedMr {
-                        bucket: MrBucket::InsufficientEmergencyUnverifiedApprover,
-                        detail: format!(
-                            "MR !{} (emergency label '{emergency_label}', merged {}) has a retrospective approval by member '{}' without a GitLab provider username, so approver independence from author '{}' cannot be verified",
-                            mr.mr_iid,
-                            mr.merged_at.to_rfc3339(),
-                            retro.approver_member_id,
-                            mr.author.username,
-                        ),
-                        approvers: all_approver_names,
-                        approved_commit_sha: latest_approved_sha,
-                    });
+                    return if observed_at <= deadline {
+                        Some(EvaluatedMr {
+                            bucket: MrBucket::InsufficientEmergencyUnverifiedApprover,
+                            detail: format!(
+                                "MR !{} (emergency label '{emergency_label}', merged {}) has a retrospective approval by member '{}' without a verifiable GitLab username, so approver independence from author '{}' cannot be verified; awaits valid independent retrospective approval until {}",
+                                mr.mr_iid,
+                                mr.merged_at.to_rfc3339(),
+                                retro.approver_member_id,
+                                mr.author.username,
+                                deadline.to_rfc3339(),
+                            ),
+                            approvers: all_approver_names,
+                            approved_commit_sha: latest_approved_sha,
+                        })
+                    } else {
+                        Some(EvaluatedMr {
+                            bucket: MrBucket::FailedEmergencyPastDeadline,
+                            detail: format!(
+                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} without a verifiable independent retrospective approval (member '{}' had no verifiable GitLab username)",
+                                mr.mr_iid,
+                                mr.merged_at.to_rfc3339(),
+                                deadline.to_rfc3339(),
+                                retro.approver_member_id,
+                            ),
+                            approvers: all_approver_names,
+                            approved_commit_sha: latest_approved_sha,
+                        })
+                    };
                 }
                 RetroIndependence::SelfApproved => {
                     return if observed_at <= deadline {
@@ -1437,9 +1545,14 @@ pub(crate) fn evaluate_merged_mr_approved(
                 approved_commit_sha: None,
             });
         let _ = judged.increment(evaluated_mr.bucket);
+        let compact_author = if mr.author.username.trim().is_empty() {
+            format!("user-{}", mr.author.id)
+        } else {
+            mr.author.username.trim().to_owned()
+        };
         let compact = CompactMrReceipt {
             mr_iid: mr.mr_iid,
-            author: mr.author.username.clone(),
+            author: compact_author,
             approvers: evaluated_mr.approvers,
             approved_commit_sha: evaluated_mr.approved_commit_sha,
             head_sha: mr.head_sha.clone(),

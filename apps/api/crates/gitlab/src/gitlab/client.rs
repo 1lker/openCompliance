@@ -17,29 +17,28 @@ use reqwest::{
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::{Host, Url};
-use utoipa::ToSchema;
 
 use crate::{evidence_store::MAX_OBJECT_BYTES, oidc_provider::REQUEST_TIMEOUT, secret_file};
 
 /// Default SaaS GitLab base URL (`https://docs.gitlab.com/api/rest/`).
-pub const DEFAULT_BASE_URL: &str = "https://gitlab.com";
+pub(crate) const DEFAULT_BASE_URL: &str = "https://gitlab.com";
 
 /// Least-privilege read-only GitLab access token scope
 /// (`https://docs.gitlab.com/security/tokens/access_token_scopes/`).
-pub const REQUIRED_SCOPE: &str = "read_api";
+pub(crate) const REQUIRED_SCOPE: &str = "read_api";
 
 /// Maximum items per REST offset-paginated page
 /// (`https://docs.gitlab.com/api/rest/#offset-based-pagination` — default 20, max 100).
-pub const MAX_PER_PAGE: usize = 100;
+pub(crate) const MAX_PER_PAGE: usize = 100;
 
 /// Maximum `approvals_required` value accepted by GitLab project approval rules
 /// (`https://docs.gitlab.com/api/merge_request_approvals/#create-project-level-rule` — 0 to 100).
-pub const MAX_APPROVALS_REQUIRED: u16 = 100;
+pub(crate) const MAX_APPROVALS_REQUIRED: u16 = 100;
 
 /// Maximum documented GitLab personal/project/group access token lifetime in days: 365 days by
 /// default, up to 400 days on Self-Managed GitLab 17.6+ with `buffered_token_expiration_limit`
 /// (`https://docs.gitlab.com/administration/settings/account_and_limit_settings/#maximum-allowable-lifetime-for-access-tokens`).
-pub const MAX_TOKEN_EXPIRY_WARNING_DAYS: i32 = 400;
+pub(crate) const MAX_TOKEN_EXPIRY_WARNING_DAYS: i32 = 400;
 
 /// Maximum response body size buffered from one GitLab REST call, matching the repository's shared
 /// object/body cap (`evidence_store::MAX_OBJECT_BYTES`, 8 MiB, same as `github_transport.rs`).
@@ -97,9 +96,10 @@ impl AccessToken {
 
 /// Why a GitLab client configuration was refused before any network request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConfigError {
+pub(crate) enum ConfigError {
     InvalidBaseUrl,
     ForbiddenAddress,
+    DnsResolutionFailed,
     InvalidCaCertificate,
     ClientBuild,
 }
@@ -111,6 +111,7 @@ impl fmt::Display for ConfigError {
             Self::ForbiddenAddress => {
                 "GitLab base URL resolves to a loopback, unspecified, or link-local address"
             }
+            Self::DnsResolutionFailed => "GitLab hostname could not be resolved",
             Self::InvalidCaCertificate => "private CA certificate must be valid PEM X.509 data",
             Self::ClientBuild => "GitLab HTTP client could not be constructed",
         })
@@ -120,10 +121,9 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 /// Why a GitLab REST API call did not return a complete, usable answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[schema(as = GitlabSourceError)]
-pub enum SourceError {
+pub(crate) enum SourceError {
     /// HTTP 401 or inactive/revoked token: token expired, revoked or refused.
     Authentication,
     /// HTTP 403 or token scope/role check failed: missing `read_api`, disallowed write scopes,
@@ -165,10 +165,12 @@ impl fmt::Display for SourceError {
 impl std::error::Error for SourceError {}
 
 /// Returns `true` when `ip` is forbidden as a self-managed GitLab target in production (`secure`):
-/// loopback (`127.0.0.0/8`, `::1`), unspecified (`0.0.0.0`, `::`), link-local / cloud metadata
-/// (`169.254.0.0/16`, `fe80::/10`), broadcast, multicast, or IPv4-mapped/compatible IPv6 targeting
-/// one of those ranges. Private RFC 1918 (`10/8`, `172.16/12`, `192.168/16`) and IPv6 ULA
-/// (`fc00::/7`) addresses stay allowed because self-managed GitLab often runs on private networks.
+/// loopback (`127.0.0.0/8`, `::1`), "this network" / unspecified (`0.0.0.0/8`, `::`), link-local /
+/// cloud metadata (`169.254.0.0/16`, `fe80::/10`), broadcast, multicast, NAT64 well-known prefix
+/// (`64:ff9b::/96`), SIIT IPv4-translated (`::ffff:0:0:0/96`), IPv4-mapped (`::ffff:0:0/96`), or
+/// deprecated IPv4-compatible IPv6 targeting a forbidden IPv4 range. Private RFC 1918 (`10/8`,
+/// `172.16/12`, `192.168/16`) and IPv6 ULA (`fc00::/7`) addresses stay allowed because self-managed
+/// GitLab often runs on private networks.
 pub(crate) fn is_forbidden_production_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_forbidden_ipv4(v4),
@@ -176,9 +178,20 @@ pub(crate) fn is_forbidden_production_ip(ip: IpAddr) -> bool {
     }
 }
 
+/// Returns `true` when `ip` is forbidden even in non-secure local/dev deployments (`secure == false`):
+/// only loopback (`127.0.0.0/8`, `::1`) is exempted for local test fixtures; link-local / IMDS,
+/// `0.0.0.0/8`, unspecified `::`, broadcast, multicast, NAT64, and SIIT/IPv4-mapped ranges stay
+/// blocked.
+pub(crate) fn is_forbidden_non_loopback_ip(ip: IpAddr) -> bool {
+    if ip.is_loopback() {
+        return false;
+    }
+    is_forbidden_production_ip(ip)
+}
+
 fn is_forbidden_ipv4(ip: Ipv4Addr) -> bool {
-    ip.is_loopback()
-        || ip.is_unspecified()
+    ip.octets()[0] == 0
+        || ip.is_loopback()
         || ip.is_link_local()
         || ip.is_broadcast()
         || ip.is_multicast()
@@ -188,14 +201,20 @@ fn is_forbidden_ipv6(ip: Ipv6Addr) -> bool {
     if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
         return true;
     }
+    let segments = ip.segments();
     // fe80::/10 unicast link-local.
-    if (ip.segments()[0] & 0xffc0) == 0xfe80 {
+    if (segments[0] & 0xffc0) == 0xfe80 {
         return true;
     }
-    // Check IPv4-mapped (`::ffff:a.b.c.d`) and deprecated IPv4-compatible (`::a.b.c.d`) addresses.
-    if let Some(mapped) = ip.to_ipv4_mapped() {
-        return is_forbidden_ipv4(mapped);
+    // RFC 6052 NAT64 well-known prefix `64:ff9b::/96`.
+    if segments[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
+        return true;
     }
+    // RFC 2765 / RFC 6052 SIIT IPv4-translated `::ffff:0:0:0/96` and IPv4-mapped `::ffff:0:0/96`.
+    if segments[..6] == [0, 0, 0, 0, 0xffff, 0] || segments[..6] == [0, 0, 0, 0, 0, 0xffff] {
+        return true;
+    }
+    // Deprecated IPv4-compatible (`::a.b.c.d`) addresses.
     if let Some(compat) = ip.to_ipv4()
         && !ip.is_unspecified()
         && !ip.is_loopback()
@@ -207,13 +226,22 @@ fn is_forbidden_ipv6(ip: Ipv6Addr) -> bool {
 
 /// Validates every resolved socket address for a production self-managed GitLab target.
 pub(crate) fn validate_resolved_ips(addrs: &[SocketAddr]) -> Result<(), ConfigError> {
+    validate_resolved_ips_for_mode(addrs, true)
+}
+
+pub(crate) fn validate_resolved_ips_for_mode(
+    addrs: &[SocketAddr],
+    secure: bool,
+) -> Result<(), ConfigError> {
     if addrs.is_empty() {
-        return Err(ConfigError::InvalidBaseUrl);
+        return Err(ConfigError::DnsResolutionFailed);
     }
-    if addrs
-        .iter()
-        .any(|addr| is_forbidden_production_ip(addr.ip()))
-    {
+    let forbidden = if secure {
+        is_forbidden_production_ip
+    } else {
+        is_forbidden_non_loopback_ip
+    };
+    if addrs.iter().any(|addr| forbidden(addr.ip())) {
         return Err(ConfigError::ForbiddenAddress);
     }
     Ok(())
@@ -341,6 +369,30 @@ pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, Conf
         if !scheme_ok {
             return Err(ConfigError::InvalidBaseUrl);
         }
+        // Even when `secure == false`, only loopback is exempted; IMDS/link-local, unspecified /
+        // `0.0.0.0/8`, NAT64, and SIIT addresses remain forbidden.
+        match host {
+            Host::Domain(domain) => {
+                if domain.is_empty() {
+                    return Err(ConfigError::InvalidBaseUrl);
+                }
+                if let Ok(ip) = domain.parse::<IpAddr>()
+                    && is_forbidden_non_loopback_ip(ip)
+                {
+                    return Err(ConfigError::ForbiddenAddress);
+                }
+            }
+            Host::Ipv4(ip) => {
+                if is_forbidden_non_loopback_ip(IpAddr::V4(ip)) {
+                    return Err(ConfigError::ForbiddenAddress);
+                }
+            }
+            Host::Ipv6(ip) => {
+                if is_forbidden_non_loopback_ip(IpAddr::V6(ip)) {
+                    return Err(ConfigError::ForbiddenAddress);
+                }
+            }
+        }
     }
 
     let normalized = parsed.as_str().trim_end_matches('/').to_owned();
@@ -459,15 +511,17 @@ impl GitLabClient {
             .https_only(secure)
             .user_agent("open-compliance-gitlab/1");
 
-        if secure && let Some(Host::Domain(domain)) = parsed.host() {
+        if let Some(Host::Domain(domain)) = parsed.host()
+            && (secure || !is_loopback_domain(domain))
+        {
             let port = parsed.port_or_known_default().unwrap_or(443);
             let addrs: Vec<SocketAddr> =
                 tokio::time::timeout(REQUEST_TIMEOUT, tokio::net::lookup_host((domain, port)))
                     .await
-                    .map_err(|_| ConfigError::InvalidBaseUrl)?
-                    .map_err(|_| ConfigError::InvalidBaseUrl)?
+                    .map_err(|_| ConfigError::DnsResolutionFailed)?
+                    .map_err(|_| ConfigError::DnsResolutionFailed)?
                     .collect();
-            validate_resolved_ips(&addrs)?;
+            validate_resolved_ips_for_mode(&addrs, secure)?;
             // Pin the exact validated addresses so DNS rebinding cannot redirect the connection.
             builder = builder.resolve_to_addrs(domain, &addrs);
         }
@@ -581,6 +635,66 @@ impl GitLabClient {
             .get_json(token, url, EndpointKind::Project, deadline)
             .await?;
         Ok(GitLabProject::from(raw))
+    }
+
+    /// Lists all direct, inherited, and invited members of a project viewable by the token
+    /// (`GET /api/v4/projects/:id/members/all`,
+    /// `https://docs.gitlab.com/api/members/#list-all-members-of-a-group-or-project-including-inherited-and-invited-members`).
+    /// Used to verify retrospective approver identities against identities the connector read for
+    /// that project.
+    pub(crate) async fn list_project_members(
+        &self,
+        token: &AccessToken,
+        project_id: i64,
+        deadline: Option<Instant>,
+    ) -> Listing<GitLabActor> {
+        if project_id <= 0 {
+            return Listing {
+                items: Vec::new(),
+                error: Some(SourceError::ProjectUnreachable),
+            };
+        }
+        let id = project_id.to_string();
+        let raw: Listing<RawUserBasic> = self
+            .get_paginated(
+                token,
+                &["projects", &id, "members", "all"],
+                &[],
+                EndpointKind::Project,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: raw.items.into_iter().map(GitLabActor::from).collect(),
+            error: raw.error,
+        }
+    }
+
+    /// Reads the IID of the most recently updated merge request in any state on `project_id`
+    /// (`GET /api/v4/projects/:id/merge_requests?per_page=1&page=1&order_by=updated_at&sort=desc`,
+    /// `https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests`). Used to probe
+    /// `merge_request_approvers_available` when a window has 0 merged MRs and project tier
+    /// availability is not yet known.
+    pub(crate) async fn latest_merge_request_iid(
+        &self,
+        token: &AccessToken,
+        project_id: i64,
+        deadline: Option<Instant>,
+    ) -> Result<Option<i64>, SourceError> {
+        if project_id <= 0 {
+            return Err(SourceError::ProjectUnreachable);
+        }
+        let id = project_id.to_string();
+        let mut url = self.api_url(&["projects", &id, "merge_requests"])?;
+        url.query_pairs_mut()
+            .append_pair("per_page", "1")
+            .append_pair("page", "1")
+            .append_pair("order_by", "updated_at")
+            .append_pair("sort", "desc");
+        let raw: Vec<RawMrIidOnly> = self
+            .get_json(token, url, EndpointKind::Project, deadline)
+            .await?;
+        Ok(raw.into_iter().map(|mr| mr.iid).find(|&iid| iid > 0))
     }
 
     /// Lists merge requests merged into `target_branch` updated at or after `window_from`
@@ -1253,14 +1367,13 @@ impl TokenMetadata {
 /// Strict receipt/domain representation of a GitLab user actor (author, approver, or merger).
 /// Never deserialized directly from GitLab HTTP JSON; live wire responses decode through
 /// [`RawUserBasic`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = GitlabActor)]
-pub struct GitLabActor {
-    pub id: u64,
-    pub username: String,
+pub(crate) struct GitLabActor {
+    pub(crate) id: u64,
+    pub(crate) username: String,
     #[serde(default)]
-    pub name: String,
+    pub(crate) name: String,
 }
 
 /// Project summary decoded from GitLab REST v4 (`https://docs.gitlab.com/api/projects/`).
@@ -1346,7 +1459,7 @@ pub(crate) struct GitLabProtectedBranchRef {
     pub(crate) name: String,
 }
 
-/// Approval rule normalized for evidence (stores eligible approver IDs only).
+/// Approval rule normalized for evidence (stores eligible approver IDs and any observed actors).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GitLabApprovalRule {
     pub(crate) id: i64,
@@ -1356,6 +1469,7 @@ pub(crate) struct GitLabApprovalRule {
     pub(crate) applies_to_all_protected_branches: bool,
     pub(crate) protected_branches: Vec<GitLabProtectedBranchRef>,
     pub(crate) eligible_approver_ids: Vec<u64>,
+    pub(crate) eligible_approvers: Vec<GitLabActor>,
 }
 
 /// Protected branch entry decoded from `GET /projects/:id/protected_branches`
@@ -1386,15 +1500,34 @@ where
     Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(true))
 }
 
+fn non_empty_trimmed_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = String::deserialize(deserializer)?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(serde::de::Error::custom("empty GitLab username"));
+    }
+    Ok(trimmed.to_owned())
+}
+
 /// Tolerant wire DTO for GitLab `UserBasic` (`https://docs.gitlab.com/api/merge_requests/`,
 /// `https://docs.gitlab.com/api/merge_request_approvals/`). Ignores vendor fields such as
-/// `state`, `locked`, `avatar_url`, `web_url`, and `public_email`.
+/// `state`, `locked`, `avatar_url`, `web_url`, and `public_email`, and refuses blank usernames so
+/// malformed upstream payloads cannot break portable replay consistency.
 #[derive(Deserialize)]
 struct RawUserBasic {
     id: u64,
+    #[serde(deserialize_with = "non_empty_trimmed_string")]
     username: String,
     #[serde(default, deserialize_with = "null_as_default")]
     name: String,
+}
+
+#[derive(Deserialize)]
+struct RawMrIidOnly {
+    iid: i64,
 }
 
 impl From<RawUserBasic> for GitLabActor {
@@ -1595,8 +1728,12 @@ struct RawProtectedBranchRef {
 }
 
 #[derive(Deserialize)]
-struct IdOnly {
+struct RawApproverRef {
     id: u64,
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -1613,15 +1750,27 @@ struct RawApprovalRule {
     #[serde(default, deserialize_with = "null_as_default")]
     protected_branches: Vec<RawProtectedBranchRef>,
     #[serde(default, deserialize_with = "null_as_default")]
-    eligible_approvers: Vec<IdOnly>,
+    eligible_approvers: Vec<RawApproverRef>,
 }
 
 impl From<RawApprovalRule> for GitLabApprovalRule {
     fn from(raw: RawApprovalRule) -> Self {
         let mut eligible_approver_ids: Vec<u64> =
-            raw.eligible_approvers.into_iter().map(|u| u.id).collect();
+            raw.eligible_approvers.iter().map(|u| u.id).collect();
         eligible_approver_ids.sort_unstable();
         eligible_approver_ids.dedup();
+        let eligible_approvers: Vec<GitLabActor> = raw
+            .eligible_approvers
+            .into_iter()
+            .filter_map(|u| {
+                let username = u.username.as_deref().map(str::trim).filter(|s| !s.is_empty())?;
+                Some(GitLabActor {
+                    id: u.id,
+                    username: username.to_owned(),
+                    name: u.name,
+                })
+            })
+            .collect();
         Self {
             id: raw.id,
             name: raw.name,
@@ -1634,6 +1783,7 @@ impl From<RawApprovalRule> for GitLabApprovalRule {
                 .map(|pb| GitLabProtectedBranchRef { name: pb.name })
                 .collect(),
             eligible_approver_ids,
+            eligible_approvers,
         }
     }
 }

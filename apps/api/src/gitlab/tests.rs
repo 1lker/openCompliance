@@ -123,6 +123,16 @@ async fn setup_full_fake_gitlab(token_str: &str) -> FakeGitLab {
         })),
     );
     fake.set(
+        "/api/v4/projects/101/members/all",
+        FakePage::ok(json!([
+            user_basic(10, "alice", "Alice Author"),
+            user_basic(20, "bob", "Bob Reviewer"),
+            user_basic(30, "carol", "Carol Reviewer"),
+            user_basic(40, "dave", "Dave Reviewer"),
+            user_basic(50, "elena", "Elena Operator")
+        ])),
+    );
+    fake.set(
         "/api/v4/projects/101/protected_branches",
         FakePage::ok(json!([{"id": 1, "name": "main", "allow_force_push": false}])),
     );
@@ -683,7 +693,9 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     assert_eq!(retro_ok["approverGitlabUsername"], "elena");
     assert_eq!(retro_ok["approverEmail"], "elena@northwind.example");
 
-    let (status, retro_dup) = post_json(
+    // 325-48: Unknown project identity refused with 400 naming it; valid later approver replaces
+    // the recorded retrospective approval (never locks the record with 409).
+    let (status, retro_unknown) = post_json(
         &app,
         "/api/connectors/gitlab/retrospective-approvals",
         &op,
@@ -691,14 +703,31 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
             "projectId": 101,
             "mergeRequestIid": 17,
             "approverGitlabUsername": "other",
-            "reason": "Overwrite attempt"
+            "reason": "Unknown identity"
         }),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{retro_dup}");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{retro_unknown}");
+    assert_eq!(retro_unknown["error"], "invalid_retrospective_approver");
+    assert_eq!(retro_unknown["approverGitlabUsername"], "other");
+
+    let (status, retro_replaced) = post_json(
+        &app,
+        "/api/connectors/gitlab/retrospective-approvals",
+        &op,
+        json!({
+            "projectId": 101,
+            "mergeRequestIid": 17,
+            "approverGitlabUsername": "dave",
+            "reason": "Replaced by second independent reviewer"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{retro_replaced}");
+    assert_eq!(retro_replaced["approverGitlabUsername"], "dave");
     assert_eq!(
-        retro_dup["error"],
-        "retrospective_approval_already_recorded"
+        retro_replaced["reason"],
+        "Replaced by second independent reviewer"
     );
 
     // 325-5: POST /connect to a DIFFERENT baseUrl while connected -> 409 naming both targets.
@@ -811,4 +840,533 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{missing_tok}");
     assert_eq!(missing_tok["error"], "gitlab_token_file_unreadable");
+}
+
+// ---- 325-48 (P1): Retrospective approval requires known non-author GitLab identity & replaces ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn gitlab_router_retrospective_approvals_require_known_non_author_identity_and_allow_replacement()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let token = "glpat-router-retro-48";
+    let token_file = write_token_file(token);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let app = router(&pool, false, Some(config));
+    let op = sign_in(&pool, &app, &workspace, "op-retro", Role::Operator).await;
+    let fake = setup_full_fake_gitlab(token).await;
+
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/gitlab/connect",
+        &op,
+        json!({"baseUrl": fake.origin, "scheduleEnabled": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/gitlab/projects/101",
+        &op,
+        json!({"decision": "selected", "productionBranch": "main"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Run once so MR !17 (authored by "alice") is observed and recorded in `gitlab_observed_mrs`.
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/gitlab/runs",
+        &op,
+        json!({
+            "windowFrom": "2026-12-01T00:00:00Z",
+            "windowUntil": "2026-12-02T00:00:00Z"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Omitted, null, blank, malformed, and unknown project identities -> 400 naming ID, storing nothing.
+    for (body, expected_error, expected_named) in [
+        (
+            json!({"projectId": 101, "mergeRequestIid": 17, "reason": "Missing approver"}),
+            "invalid_retrospective_approver",
+            "",
+        ),
+        (
+            json!({"projectId": 101, "mergeRequestIid": 17, "approverGitlabUsername": null, "reason": "Null approver"}),
+            "invalid_retrospective_approver",
+            "",
+        ),
+        (
+            json!({"projectId": 101, "mergeRequestIid": 17, "approverGitlabUsername": "   ", "reason": "Blank approver"}),
+            "invalid_retrospective_approver",
+            "",
+        ),
+        (
+            json!({"projectId": 101, "mergeRequestIid": 17, "approverGitlabUsername": "-bad..user", "reason": "Malformed approver"}),
+            "invalid_retrospective_approver",
+            "-bad..user",
+        ),
+        (
+            json!({"projectId": 101, "mergeRequestIid": 17, "approverGitlabUsername": "stranger-99", "reason": "Unknown identity"}),
+            "invalid_retrospective_approver",
+            "stranger-99",
+        ),
+        (
+            json!({"projectId": 101, "mergeRequestIid": 17, "approverGitlabUsername": "alice", "reason": "Self approval"}),
+            "self_approval_not_allowed",
+            "alice",
+        ),
+        (
+            json!({"projectId": 101, "mergeRequestIid": 17, "approverGitlabUsername": "Alice", "reason": "Case-folded self approval"}),
+            "self_approval_not_allowed",
+            "Alice",
+        ),
+    ] {
+        let (status, err) = post_json(
+            &app,
+            "/api/connectors/gitlab/retrospective-approvals",
+            &op,
+            body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+        assert_eq!(err["error"], expected_error, "{err}");
+        assert_eq!(err["approverGitlabUsername"], expected_named, "{err}");
+        assert!(
+            err["message"]
+                .as_str()
+                .is_some_and(|m| m.contains(expected_named)),
+            "expected message to name rejected approver '{expected_named}': {err}"
+        );
+    }
+
+    let stored_after_refusals: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM gitlab_retrospective_approvals WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored_after_refusals, 0,
+        "refused retrospective approvals must store nothing"
+    );
+
+    // Valid known non-author identity succeeds and can later be replaced by another valid one.
+    let (status, first) = post_json(
+        &app,
+        "/api/connectors/gitlab/retrospective-approvals",
+        &op,
+        json!({
+            "projectId": 101,
+            "mergeRequestIid": 17,
+            "approverGitlabUsername": "elena",
+            "reason": "Initial independent review"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["approverGitlabUsername"], "elena");
+
+    let (status, second) = post_json(
+        &app,
+        "/api/connectors/gitlab/retrospective-approvals",
+        &op,
+        json!({
+            "projectId": 101,
+            "mergeRequestIid": 17,
+            "approverGitlabUsername": "dave",
+            "reason": "Updated independent review"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["approverGitlabUsername"], "dave");
+
+    let row_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM gitlab_retrospective_approvals WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row_count, 1);
+}
+
+// ---- 325-56 (P2): Concurrent canonical lock order (connector_inventory before gitlab_connections) ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn gitlab_concurrent_inventory_and_provider_disconnect_and_connect_never_deadlock() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let token = "glpat-router-lock-56";
+    let token_file = write_token_file(token);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let app = router(&pool, false, Some(config));
+    let op = sign_in(&pool, &app, &workspace, "op-lock", Role::Operator).await;
+    let fake = setup_full_fake_gitlab(token).await;
+
+    for round in 0..8 {
+        let (status, body) = post_json(
+            &app,
+            "/api/connectors/gitlab/connect",
+            &op,
+            json!({"baseUrl": fake.origin, "scheduleEnabled": false}),
+        )
+        .await;
+        assert!(
+            matches!(status, StatusCode::OK | StatusCode::CONFLICT),
+            "round {round} setup connect: {status} {body}"
+        );
+
+        let (inv_disc, gl_disc, gl_conn, gl_proj) = tokio::join!(
+            send_raw(
+                &app,
+                Method::POST,
+                "/api/connectors/inventory/gitlab/disconnect",
+                Some(&op),
+                None,
+            ),
+            send_raw(
+                &app,
+                Method::POST,
+                "/api/connectors/gitlab/disconnect",
+                Some(&op),
+                None,
+            ),
+            post_json(
+                &app,
+                "/api/connectors/gitlab/connect",
+                &op,
+                json!({"baseUrl": fake.origin, "scheduleEnabled": false}),
+            ),
+            post_json(
+                &app,
+                "/api/connectors/gitlab/projects/101",
+                &op,
+                json!({"decision": "selected", "productionBranch": "main"}),
+            ),
+        );
+
+        for (label, status) in [
+            ("inventory/disconnect", inv_disc.0),
+            ("gitlab/disconnect", gl_disc.0),
+            ("gitlab/connect", gl_conn.0),
+            ("gitlab/projects/101", gl_proj.0),
+        ] {
+            assert!(
+                !status.is_server_error(),
+                "round {round} {label} returned server error {status} (possible PostgreSQL deadlock)"
+            );
+        }
+    }
+
+    // Deterministic canonical lock-order proof (325-56): hold `connector_inventory` `FOR UPDATE`
+    // in `tx_hold`, start `POST /api/connectors/gitlab/disconnect`, wait until it blocks on
+    // `tx_hold`, and prove `gitlab_connections` is STILL unlocked via `FOR UPDATE NOWAIT`.
+    // Inverting lock order (`gitlab_connections` before `connector_inventory`) fails with 55P03.
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/gitlab/connect",
+        &op,
+        json!({"baseUrl": fake.origin, "scheduleEnabled": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut tx_hold = pool.begin().await.unwrap();
+    let hold_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_hold)
+        .await
+        .unwrap();
+    sqlx::query(
+        "SELECT 1 FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = 'gitlab'
+         FOR UPDATE",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx_hold)
+    .await
+    .unwrap();
+
+    let app_disc = app.clone();
+    let op_disc = op.clone();
+    let disc_task = tokio::spawn(async move {
+        send_raw(
+            &app_disc,
+            Method::POST,
+            "/api/connectors/gitlab/disconnect",
+            Some(&op_disc),
+            None,
+        )
+        .await
+    });
+
+    let mut saw_blocked = false;
+    for _ in 0..80 {
+        let blocked: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pg_stat_activity
+             WHERE $1 = ANY(pg_blocking_pids(pid))",
+        )
+        .bind(hold_pid)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if blocked > 0 {
+            saw_blocked = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(
+        saw_blocked,
+        "gitlab/disconnect must wait on connector_inventory lock"
+    );
+
+    let mut tx_probe = pool.begin().await.unwrap();
+    let probe_res = sqlx::query(
+        "SELECT 1 FROM gitlab_connections
+         WHERE workspace_id = $1
+         FOR UPDATE NOWAIT",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx_probe)
+    .await;
+    tx_probe.rollback().await.unwrap();
+    tx_hold.rollback().await.unwrap();
+    let (disc_status, _) = disc_task.await.unwrap();
+    assert!(
+        probe_res.is_ok(),
+        "325-56: gitlab/disconnect MUST NOT lock gitlab_connections before connector_inventory: {probe_res:?}"
+    );
+    assert_eq!(disc_status, StatusCode::OK);
+}
+
+// ---- 325-61 (P2): DNS resolution failure -> 502 & non-secure IMDS blocked -> 400 ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn gitlab_connect_maps_dns_failure_to_502_and_blocks_imds_when_non_secure() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let token_file = write_token_file("glpat-router-ssrf-61");
+
+    // Non-secure config still refuses IMDS and 0.0.0.0/8 with 400 gitlab_base_url_forbidden.
+    let non_secure_cfg = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let non_secure_app = router(&pool, false, Some(non_secure_cfg));
+    let op = sign_in(&pool, &non_secure_app, &workspace, "op-ssrf", Role::Operator).await;
+
+    for blocked in ["https://169.254.169.254", "https://0.0.0.1"] {
+        let (status, body) = post_json(
+            &non_secure_app,
+            "/api/connectors/gitlab/connect",
+            &op,
+            json!({"baseUrl": blocked, "scheduleEnabled": false}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{blocked}: {body}");
+        assert_eq!(body["error"], "gitlab_base_url_forbidden", "{body}");
+    }
+
+    // Production secure config maps DNS resolution failure to HTTP 502 gitlab_unavailable (NOT 400).
+    let secure_cfg = Config::fixture_secure(&workspace, token_file.path().to_path_buf());
+    let secure_app = router(&pool, false, Some(secure_cfg));
+    let (status, dns_err) = post_json(
+        &secure_app,
+        "/api/connectors/gitlab/connect",
+        &op,
+        json!({"baseUrl": "https://nonexistent.invalid", "scheduleEnabled": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{dns_err}");
+    assert_eq!(dns_err["error"], "gitlab_unavailable", "{dns_err}");
+}
+
+// ---- 325-60 (P2), 325-62 (P3), 325-63 (P3): Manual lease release, mid-probe fence bump, concurrent disconnect ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and_decide_project_survives_fence_bump()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let token = "glpat-router-lease-60";
+    let token_file = write_token_file(token);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let app = router(&pool, false, Some(config));
+    let op = sign_in(&pool, &app, &workspace, "op-lease", Role::Operator).await;
+    let fake = setup_full_fake_gitlab(token).await;
+
+    let (status, _) = post_json(
+        &app,
+        "/api/connectors/gitlab/connect",
+        &op,
+        json!({"baseUrl": fake.origin, "scheduleEnabled": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 1. 325-62: `decide_project` MUST succeed even when a concurrent run bumps `claim_fence`
+    //    while the live GitLab project probe is in flight.
+    let (entered_probe, release_probe) = fake.pause_once_on("/api/v4/projects/101");
+    let app_probe = app.clone();
+    let op_probe = op.clone();
+    let decide_task = tokio::spawn(async move {
+        post_json(
+            &app_probe,
+            "/api/connectors/gitlab/projects/101",
+            &op_probe,
+            json!({"decision": "selected", "productionBranch": "main"}),
+        )
+        .await
+    });
+    entered_probe.await.unwrap();
+    sqlx::query("UPDATE gitlab_connections SET claim_fence = claim_fence + 1 WHERE workspace_id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let _ = release_probe.send(());
+    let (decide_status, decide_body) = decide_task.await.unwrap();
+    assert_eq!(
+        decide_status,
+        StatusCode::OK,
+        "decide_project must survive mid-probe claim_fence bump: {decide_body}"
+    );
+
+    // 2. 325-60: Manual `POST /runs` MUST release its claimed `lease_until` on mid-flight error
+    //    (here, member demotion during HTTP triggers `RunError::Refused` without touching
+    //    `gitlab_connections`), so an immediate follow-up run succeeds instead of 409 for 180s.
+    let (entered_run1, release_run1) = fake.pause_once_on("/api/v4/projects/101");
+    let app_run1 = app.clone();
+    let op_run1 = op.clone();
+    let run1_task = tokio::spawn(async move {
+        post_json(
+            &app_run1,
+            "/api/connectors/gitlab/runs",
+            &op_run1,
+            json!({
+                "windowFrom": "2026-12-01T00:00:00Z",
+                "windowUntil": "2026-12-02T00:00:00Z"
+            }),
+        )
+        .await
+    });
+    entered_run1.await.unwrap();
+    let held_during_run: bool = sqlx::query_scalar(
+        "SELECT lease_until IS NOT NULL FROM gitlab_connections WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(held_during_run, "manual run must hold lease while in-flight");
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'reviewer'
+         WHERE workspace_id = $1 AND member_id = 'op-lease'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let _ = release_run1.send(());
+    let (run1_status, run1_body) = run1_task.await.unwrap();
+    assert_eq!(run1_status, StatusCode::FORBIDDEN, "{run1_body}");
+    let lease_after_err: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT lease_until FROM gitlab_connections WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        lease_after_err.is_none(),
+        "325-60: manual lease MUST be released immediately on mid-flight error"
+    );
+
+    // Restore operator role and verify an immediate follow-up run succeeds (no 180s lock-out).
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'operator'
+         WHERE workspace_id = $1 AND member_id = 'op-lease'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, followup) = post_json(
+        &app,
+        "/api/connectors/gitlab/runs",
+        &op,
+        json!({
+            "windowFrom": "2026-12-01T00:00:00Z",
+            "windowUntil": "2026-12-02T00:00:00Z"
+        }),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "follow-up manual run must not hit 409 gitlab_run_in_progress: {followup}"
+    );
+    let checks_before_disc: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM checks WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    // 3. 325-63: Concurrent central inventory disconnect during an in-flight manual run aborts
+    //    the commit with 409 connector_disconnected, leaves lease_until NULL, and writes 0 checks.
+    let (entered_run2, release_run2) = fake.pause_once_on("/api/v4/projects/101");
+    let app_run2 = app.clone();
+    let op_run2 = op.clone();
+    let run2_task = tokio::spawn(async move {
+        post_json(
+            &app_run2,
+            "/api/connectors/gitlab/runs",
+            &op_run2,
+            json!({
+                "windowFrom": "2026-11-30T00:00:00Z",
+                "windowUntil": "2026-12-01T00:00:00Z"
+            }),
+        )
+        .await
+    });
+    entered_run2.await.unwrap();
+    let (disc_status, _) = send_raw(
+        &app,
+        Method::POST,
+        "/api/connectors/inventory/gitlab/disconnect",
+        Some(&op),
+        None,
+    )
+    .await;
+    assert_eq!(disc_status, StatusCode::OK);
+    let _ = release_run2.send(());
+    let (run2_status, run2_body) = run2_task.await.unwrap();
+    assert_eq!(run2_status, StatusCode::CONFLICT, "{run2_body}");
+    assert_eq!(run2_body["error"], "connector_disconnected", "{run2_body}");
+
+    let lease_after_disc: Option<chrono::DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT lease_until FROM gitlab_connections WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(lease_after_disc.is_none());
+    let checks_after_disc: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM checks WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        checks_after_disc, checks_before_disc,
+        "in-flight run aborted by concurrent disconnect must commit 0 post-disconnect checks"
+    );
 }
