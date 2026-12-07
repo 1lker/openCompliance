@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -13,12 +14,14 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
+import { useIsNarrow } from "../my-work/useIsNarrow";
 import { withRequestTimeout } from "../requestTimeout";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   DECISION_CATEGORY_LABELS,
+  GOVERNANCE_MAX_SELECTIONS,
   GOVERNANCE_TEXT_MAX,
   GOVERNANCE_TITLE_MAX,
   MANAGEMENT_REVIEW_INPUTS,
@@ -132,6 +135,7 @@ export function ManagementReviewFormDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const narrow = useIsNarrow();
   const initialReview = existing?.review;
   const initialStateRef = useRef({
     title: initialReview?.title ?? "",
@@ -227,10 +231,29 @@ export function ManagementReviewFormDrawer({
     }))
     .filter((entry) => entry.name.length > 0);
 
+  const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
+  const attendeesTooMany = attendees.length > GOVERNANCE_MAX_SELECTIONS;
+  const decisionsTooMany = decisions.length > GOVERNANCE_MAX_SELECTIONS;
+  const linkedAuditsError = internalAuditIds.length > GOVERNANCE_MAX_SELECTIONS
+    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer internal audits.`
+    : null;
+  const linkedNonconformitiesError = nonconformityIds.length > GOVERNANCE_MAX_SELECTIONS
+    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer corrective actions.`
+    : null;
+
   const missing = (() => {
     if (!title.trim()) return "Enter a management review title.";
-    if (title.trim().length > GOVERNANCE_TITLE_MAX) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
+    if (titleTooLong) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
     if (!ISO_DATE.test(reviewDate)) return "Choose the meeting date.";
+    if (attendeesTooMany) return `Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`;
+    for (const entry of attendees) {
+      if (entry.name.trim().length > GOVERNANCE_TITLE_MAX) {
+        return `Keep each attendee name within ${GOVERNANCE_TITLE_MAX} characters.`;
+      }
+      if (entry.roleTitle.trim().length > GOVERNANCE_TITLE_MAX) {
+        return `Keep each attendee role within ${GOVERNANCE_TITLE_MAX} characters.`;
+      }
+    }
     for (const entry of validAttendees) {
       if (!entry.roleTitle) return `Enter a role title for ${entry.name}.`;
     }
@@ -242,6 +265,9 @@ export function ManagementReviewFormDrawer({
         return "Inputs marked not applicable require a reason.";
       }
     }
+    if (linkedAuditsError) return linkedAuditsError;
+    if (linkedNonconformitiesError) return linkedNonconformitiesError;
+    if (decisionsTooMany) return `Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`;
     for (const decision of decisions) {
       if (!decision.summary.trim()) return "Enter a summary for each recorded decision, or remove empty rows.";
     }
@@ -333,6 +359,7 @@ export function ManagementReviewFormDrawer({
         label="Review title"
         value={title}
         onChange={setTitle}
+        status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
         width="100%"
       />
@@ -368,39 +395,56 @@ export function ManagementReviewFormDrawer({
         <Text type="supporting" color="secondary">
           Suggested roles: {SUGGESTED_ATTENDEE_ROLES.join(" · ")}.
         </Text>
-        {attendees.map((attendee, index) => (
-          <VStack key={index} gap={2}>
-            <Grid columns={{ minWidth: 200 }} gap={2}>
-              <TextInput
-                label={`Attendee ${index + 1} name`}
-                value={attendee.name}
-                onChange={(name) => updateAttendee(index, { name })}
-                isOptional
-                isDisabled={busy}
-                width="100%"
-              />
-              <TextInput
-                label={`Attendee ${index + 1} role`}
-                value={attendee.roleTitle}
-                onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
-                isOptional
-                isDisabled={busy}
-                width="100%"
-              />
-            </Grid>
-            {attendees.length > 1 && (
-              <HStack justify="end">
-                <Button
-                  label="Remove"
-                  variant="ghost"
-                  size="sm"
+        {attendeesTooMany && (
+          <Banner
+            status="error"
+            role="alert"
+            title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`}
+          />
+        )}
+        {attendees.map((attendee, index) => {
+          const nameTooLong = attendee.name.trim().length > GOVERNANCE_TITLE_MAX;
+          const roleTooLong = attendee.roleTitle.trim().length > GOVERNANCE_TITLE_MAX;
+          return (
+            <VStack key={index} gap={2}>
+              <Grid columns={narrow ? 1 : 2} gap={2}>
+                <TextInput
+                  label={`Attendee ${index + 1} name`}
+                  value={attendee.name}
+                  onChange={(name) => updateAttendee(index, { name })}
+                  status={nameTooLong
+                    ? { type: "error", message: `Keep each attendee name within ${GOVERNANCE_TITLE_MAX} characters.` }
+                    : undefined}
+                  isOptional
                   isDisabled={busy}
-                  onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
+                  width="100%"
                 />
-              </HStack>
-            )}
-          </VStack>
-        ))}
+                <TextInput
+                  label={`Attendee ${index + 1} role`}
+                  value={attendee.roleTitle}
+                  onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
+                  status={roleTooLong
+                    ? { type: "error", message: `Keep each attendee role within ${GOVERNANCE_TITLE_MAX} characters.` }
+                    : undefined}
+                  isOptional
+                  isDisabled={busy}
+                  width="100%"
+                />
+              </Grid>
+              {attendees.length > 1 && (
+                <HStack justify="end">
+                  <Button
+                    label="Remove"
+                    variant="ghost"
+                    size="sm"
+                    isDisabled={busy}
+                    onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
+                  />
+                </HStack>
+              )}
+            </VStack>
+          );
+        })}
       </VStack>
 
       <Divider />
@@ -467,6 +511,7 @@ export function ManagementReviewFormDrawer({
           options={auditOptions}
           value={internalAuditIds}
           onChange={setInternalAuditIds}
+          status={linkedAuditsError ? { type: "error", message: linkedAuditsError } : undefined}
           isOptional
           isLoading={loadingLinks}
           isDisabled={busy}
@@ -478,6 +523,7 @@ export function ManagementReviewFormDrawer({
           options={nonconformityOptions}
           value={nonconformityIds}
           onChange={setNonconformityIds}
+          status={linkedNonconformitiesError ? { type: "error", message: linkedNonconformitiesError } : undefined}
           isOptional
           isLoading={loadingLinks}
           isDisabled={busy}
@@ -500,6 +546,13 @@ export function ManagementReviewFormDrawer({
         <Text type="supporting" color="secondary">
           Record continual improvement decisions, changes to scope, policies or SoA, and resource allocations. Follow-up actions with owners and due dates can be added on the review page.
         </Text>
+        {decisionsTooMany && (
+          <Banner
+            status="error"
+            role="alert"
+            title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
+          />
+        )}
         {decisions.map((decision, index) => (
           <VStack key={index} gap={2}>
             <Selector
@@ -568,13 +621,16 @@ export function AddReviewActionDrawer({
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
+  const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const missing = !title.trim()
     ? "Enter an action title."
-    : !ownerMemberId
-      ? "Choose an owner."
-      : !ISO_DATE.test(dueOn)
-        ? "Choose a due date."
-        : null;
+    : titleTooLong
+      ? `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.`
+      : !ownerMemberId
+        ? "Choose an owner."
+        : !ISO_DATE.test(dueOn)
+          ? "Choose a due date."
+          : null;
 
   const isDirty = title !== ""
     || description !== ""
@@ -632,6 +688,7 @@ export function AddReviewActionDrawer({
         label="Action title"
         value={title}
         onChange={setTitle}
+        status={titleTooLong ? { type: "error", message: `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
         width="100%"
       />

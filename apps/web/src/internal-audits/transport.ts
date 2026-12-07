@@ -81,6 +81,12 @@ function nullableNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
 }
 
+function decodeRevisionCursor(value: unknown): string | null {
+  if (typeof value === "string" && value.length > 0) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
+  return null;
+}
+
 function decodePerson(value: unknown): PersonRecord | null {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") return null;
   return {
@@ -722,19 +728,22 @@ export async function readInternalAudit(
 export async function listInternalAuditRevisions(
   access: WorkspaceAccess,
   id: string,
+  before?: string | null,
   signal?: AbortSignal,
 ): Promise<InternalAuditRevisionsPage> {
+  const query = new URLSearchParams();
+  if (before) query.set("before", before);
+  const base = `${AUDITS_PATH}/${encodeURIComponent(id)}/revisions`;
+  const path = query.size ? `${base}?${query}` : base;
   const payload = requireAccess(
-    await requestJson(`${AUDITS_PATH}/${encodeURIComponent(id)}/revisions`, { method: "GET", signal }),
+    await requestJson(path, { method: "GET", signal }),
     access,
   );
   if (!Array.isArray(payload.revisions)) throw new GovernanceScopeError("Invalid internal audit revisions");
   return {
     access,
     revisions: payload.revisions.map(decodeInternalAudit),
-    nextBefore: typeof payload.nextBefore === "string"
-      ? Number(payload.nextBefore) || null
-      : nullableNumber(payload.nextBefore),
+    nextBefore: decodeRevisionCursor(payload.nextBefore),
   };
 }
 
@@ -868,19 +877,22 @@ export async function readManagementReview(
 export async function listManagementReviewRevisions(
   access: WorkspaceAccess,
   id: string,
+  before?: string | null,
   signal?: AbortSignal,
 ): Promise<ManagementReviewRevisionsPage> {
+  const query = new URLSearchParams();
+  if (before) query.set("before", before);
+  const base = `${REVIEWS_PATH}/${encodeURIComponent(id)}/revisions`;
+  const path = query.size ? `${base}?${query}` : base;
   const payload = requireAccess(
-    await requestJson(`${REVIEWS_PATH}/${encodeURIComponent(id)}/revisions`, { method: "GET", signal }),
+    await requestJson(path, { method: "GET", signal }),
     access,
   );
   if (!Array.isArray(payload.revisions)) throw new GovernanceScopeError("Invalid management review revisions");
   return {
     access,
     revisions: payload.revisions.map(decodeManagementReview),
-    nextBefore: typeof payload.nextBefore === "string"
-      ? Number(payload.nextBefore) || null
-      : nullableNumber(payload.nextBefore),
+    nextBefore: decodeRevisionCursor(payload.nextBefore),
   };
 }
 
@@ -1091,19 +1103,22 @@ export async function readNonconformity(
 export async function listNonconformityRevisions(
   access: WorkspaceAccess,
   id: string,
+  before?: string | null,
   signal?: AbortSignal,
 ): Promise<NonconformityRevisionsPage> {
+  const query = new URLSearchParams();
+  if (before) query.set("before", before);
+  const base = `${NONCONFORMITIES_PATH}/${encodeURIComponent(id)}/revisions`;
+  const path = query.size ? `${base}?${query}` : base;
   const payload = requireAccess(
-    await requestJson(`${NONCONFORMITIES_PATH}/${encodeURIComponent(id)}/revisions`, { method: "GET", signal }),
+    await requestJson(path, { method: "GET", signal }),
     access,
   );
   if (!Array.isArray(payload.revisions)) throw new GovernanceScopeError("Invalid nonconformity revisions");
   return {
     access,
     revisions: payload.revisions.map(decodeNonconformity),
-    nextBefore: typeof payload.nextBefore === "string"
-      ? Number(payload.nextBefore) || null
-      : nullableNumber(payload.nextBefore),
+    nextBefore: decodeRevisionCursor(payload.nextBefore),
   };
 }
 

@@ -17,7 +17,7 @@ export const INTERNAL_AUDITS_DESCRIPTION =
 export const GOVERNANCE_TITLE_MAX = 160;
 export const GOVERNANCE_TEXT_MAX = 2000;
 export const GOVERNANCE_CLAUSE_REF_MAX = 64;
-export const GOVERNANCE_MAX_SELECTIONS = 50;
+export { MAX_ENGAGEMENT_SELECTIONS as GOVERNANCE_MAX_SELECTIONS } from "../audit-engagements/types";
 
 export const AUDIT_STATUS_LABELS: Record<InternalAuditStatus, string> = {
   planned: "Planned",

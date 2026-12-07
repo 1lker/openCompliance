@@ -92,17 +92,20 @@ export default function ExceptionToNonconformityDrawer({
     }
   }
 
+  const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const missing = !title.trim()
     ? "Enter a title."
-    : !description.trim()
-      ? "Describe the nonconformity."
-      : !ownerMemberId
-        ? "Choose an owner."
-        : !ISO_DATE.test(dueOn)
-          ? "Choose a due date."
-          : needsDueReason && !dueReason.trim()
-            ? "Enter a reason when overriding the default due date."
-            : null;
+    : titleTooLong
+      ? `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`
+      : !description.trim()
+        ? "Describe the nonconformity."
+        : !ownerMemberId
+          ? "Choose an owner."
+          : !ISO_DATE.test(dueOn)
+            ? "Choose a due date."
+            : needsDueReason && !dueReason.trim()
+              ? "Enter a reason when overriding the default due date."
+              : null;
 
   const isDirty = title !== initial.title
     || description !== initial.description
@@ -186,6 +189,7 @@ export default function ExceptionToNonconformityDrawer({
         label="Title"
         value={title}
         onChange={setTitle}
+        status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
         width="100%"
       />

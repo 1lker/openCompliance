@@ -164,6 +164,7 @@ export default function InternalAuditsView({
     setDrawer(null);
     queryClient.setQueryData(governanceKeys.auditDetail(access, detail.audit.id), detail);
     void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
     void queryClient.invalidateQueries({ queryKey: governanceKeys.auditRevisions(access, detail.audit.id), exact: true });
     void queryClient.invalidateQueries({ queryKey: governanceKeys.cadence(access), exact: true });
     invalidateReadiness();
@@ -184,19 +185,20 @@ export default function InternalAuditsView({
     setDrawer(null);
     queryClient.setQueryData(governanceKeys.nonconformityDetail(access, detail.nonconformity.id), detail);
     void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+    void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
     void queryClient.invalidateQueries({
       queryKey: governanceKeys.nonconformityRevisions(access, detail.nonconformity.id),
       exact: true,
     });
-    if (detail.nonconformity.internalAuditId) {
+    if (detail.internalAuditSource?.auditId) {
       void queryClient.invalidateQueries({
-        queryKey: governanceKeys.auditDetail(access, detail.nonconformity.internalAuditId),
+        queryKey: governanceKeys.auditDetail(access, detail.internalAuditSource.auditId),
         exact: true,
       });
     }
-    if (detail.nonconformity.auditEngagementId) {
+    if (detail.engagementSource?.engagementId) {
       void queryClient.invalidateQueries({
-        queryKey: governanceKeys.engagementNonconformities(access, detail.nonconformity.auditEngagementId),
+        queryKey: governanceKeys.engagementNonconformities(access, detail.engagementSource.engagementId),
         exact: true,
       });
     }
@@ -267,6 +269,7 @@ export default function InternalAuditsView({
               setDrawer(null);
               queryClient.setQueryData(governanceKeys.auditDetail(access, id), updated);
               void queryClient.invalidateQueries({ queryKey: governanceKeys.auditLists(access) });
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
               void queryClient.invalidateQueries({ queryKey: governanceKeys.auditRevisions(access, id), exact: true });
               invalidateReadiness();
               toast.done("Audit finding recorded.");
@@ -305,6 +308,7 @@ export default function InternalAuditsView({
               setDrawer(null);
               queryClient.setQueryData(governanceKeys.reviewDetail(access, id), updated);
               void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
+              void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
               invalidateReadiness();
               toast.done("Review action added.");
             }}

@@ -6,9 +6,6 @@ import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
 import { withRequestTimeout } from "../requestTimeout";
 import {
-  listInternalAuditRevisions,
-  listManagementReviewRevisions,
-  listNonconformityRevisions,
   readGovernanceCadence,
   readInternalAudit,
   readManagementReview,
@@ -73,26 +70,10 @@ export function internalAuditDetailQuery(access: WorkspaceAccess, id: string, pi
   });
 }
 
-export function internalAuditRevisionsQuery(access: WorkspaceAccess, id: string, enabled: boolean) {
-  return queryOptions({
-    queryKey: governanceKeys.auditRevisions(access, id),
-    queryFn: ({ signal }) => listInternalAuditRevisions(access, id, withRequestTimeout(signal)),
-    enabled,
-  });
-}
-
 export function managementReviewDetailQuery(access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) {
   return queryOptions({
     queryKey: governanceKeys.reviewDetail(access, id, pinned),
     queryFn: ({ signal }) => readManagementReview(access, id, withRequestTimeout(signal), pinned),
-  });
-}
-
-export function managementReviewRevisionsQuery(access: WorkspaceAccess, id: string, enabled: boolean) {
-  return queryOptions({
-    queryKey: governanceKeys.reviewRevisions(access, id),
-    queryFn: ({ signal }) => listManagementReviewRevisions(access, id, withRequestTimeout(signal)),
-    enabled,
   });
 }
 
@@ -103,18 +84,10 @@ export function nonconformityDetailQuery(access: WorkspaceAccess, id: string, pi
   });
 }
 
-export function nonconformityRevisionsQuery(access: WorkspaceAccess, id: string, enabled: boolean) {
-  return queryOptions({
-    queryKey: governanceKeys.nonconformityRevisions(access, id),
-    queryFn: ({ signal }) => listNonconformityRevisions(access, id, withRequestTimeout(signal)),
-    enabled,
-  });
-}
-
 export type GovernancePageResult<T> = {
   items: T[];
   nextBefore: string | null;
-  total: number;
+  total?: number | null;
 };
 
 type ListMeta = {
@@ -163,16 +136,20 @@ export function useGovernancePagedList<T extends { id: string }>({
   const read = useCallback(
     async (before: string | null, signal: AbortSignal): Promise<ScopePage<T>> => {
       const page = await readPage(before, signal);
+      const effectiveNextBefore = page.items.length > 0 ? page.nextBefore : null;
       const current = readCachedMeta(keyHash);
-      const nextPageSize = page.nextBefore !== null && page.items.length > 0
-        ? (current.pageSize ?? page.items.length)
-        : current.pageSize;
+      const nextPageSize = effectiveNextBefore !== null
+        ? (before === null ? page.items.length : (current.pageSize ?? page.items.length))
+        : (before === null ? null : current.pageSize);
+      const pageTotal = typeof page.total === "number" && Number.isSafeInteger(page.total) && page.total >= 0
+        ? page.total
+        : null;
       listMetaByKey.set(keyHash, {
-        total: before === null ? page.total : (current.total ?? page.total),
+        total: before === null ? pageTotal : (current.total ?? pageTotal),
         pageSize: nextPageSize,
       });
       setMetaVersion((version) => version + 1);
-      return { items: page.items, nextBefore: page.nextBefore };
+      return { items: page.items, nextBefore: effectiveNextBefore };
     },
     [keyHash, readPage],
   );
@@ -212,7 +189,11 @@ export function useGovernancePagedList<T extends { id: string }>({
     && (needsMoreForSearch || needsMoreForPage);
   const totalCount = isSearching
     ? matchingItems.length
-    : (meta.total ?? loadedItems.length);
+    : records.page === undefined
+      ? (meta.total ?? 0)
+      : nextBefore !== null
+        ? Math.max(meta.total ?? 0, loadedItems.length + 1)
+        : loadedItems.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
   return {
@@ -228,6 +209,56 @@ export function useGovernancePagedList<T extends { id: string }>({
     isSearching,
     isDraining,
     retry: () => loadRef.current(records.page ? nextBefore : null),
+  };
+}
+
+type RevisionRow<T extends { revision: number }> = {
+  id: string;
+  record: T;
+};
+
+const matchAllRevisions = () => true;
+
+/**
+ * Cursor-paged revision history built on `useGovernancePagedList`.
+ * Keys each revision row by its revision number so `usePagedRecordsQuery`'s descending BigInt
+ * merge preserves and orders every revision of the same record across pages.
+ */
+export function useGovernanceRevisionHistory<T extends { revision: number }>({
+  queryKey,
+  readRevisions,
+  totalCount,
+  pageNumber,
+  onAccessChange,
+}: {
+  queryKey: QueryKey;
+  readRevisions: (before: string | null, signal: AbortSignal) => Promise<{ revisions: T[]; nextBefore: string | null }>;
+  totalCount?: number;
+  pageNumber: number;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const totalCountRef = useRef(totalCount);
+  totalCountRef.current = totalCount;
+  const readPage = useCallback(
+    (before: string | null, signal: AbortSignal): Promise<GovernancePageResult<RevisionRow<T>>> =>
+      readRevisions(before, signal).then((page) => ({
+        items: page.revisions.map((record) => ({ id: String(record.revision), record })),
+        nextBefore: page.nextBefore,
+        total: totalCountRef.current ?? null,
+      })),
+    [readRevisions],
+  );
+  const list = useGovernancePagedList<RevisionRow<T>>({
+    queryKey,
+    readPage,
+    pageNumber,
+    searchTerm: "",
+    matches: matchAllRevisions,
+    onAccessChange,
+  });
+  return {
+    ...list,
+    revisions: list.items.map((row) => row.record),
   };
 }
 

@@ -18,10 +18,12 @@ import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
+import { personName } from "../ui/personName";
 import {
   AUDIT_STATUS_LABELS,
   FINDING_GRADE_LABELS,
   GOVERNANCE_CLAUSE_REF_MAX,
+  GOVERNANCE_MAX_SELECTIONS,
   GOVERNANCE_TEXT_MAX,
   GOVERNANCE_TITLE_MAX,
   todayUtcDate,
@@ -207,18 +209,39 @@ export function InternalAuditFormDrawer({
     if (memberId) {
       const person = knownPeople.find((entry) => entry.id === memberId);
       if (person && auditorName.trim() === "") {
-        setAuditorName(person.displayName);
+        setAuditorName(personName(person));
       }
     }
   }
 
+  const parsedFrameworkCodes = useMemo(() => parseFrameworkCodes(frameworkCodesText), [frameworkCodesText]);
+  const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
+  const frameworkCodesError = parsedFrameworkCodes.length > GOVERNANCE_MAX_SELECTIONS
+    ? `Enter ${GOVERNANCE_MAX_SELECTIONS} or fewer framework references.`
+    : parsedFrameworkCodes.some((code) => code.length > GOVERNANCE_CLAUSE_REF_MAX)
+      ? `Keep each framework reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.`
+      : null;
+  const auditedControlsError = auditedControlIds.length > GOVERNANCE_MAX_SELECTIONS
+    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer audited controls.`
+    : null;
+  const scopeEntriesError = scopeEntryIds.length > GOVERNANCE_MAX_SELECTIONS
+    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer program scope entries.`
+    : null;
+  const auditorNameTooLong = auditorName.trim().length > GOVERNANCE_TITLE_MAX;
+  const auditorAffiliationTooLong = auditorAffiliation.trim().length > GOVERNANCE_TITLE_MAX;
+
   const missing = (() => {
     if (!title.trim()) return "Enter an audit title.";
-    if (title.trim().length > GOVERNANCE_TITLE_MAX) return `Keep the audit title within ${GOVERNANCE_TITLE_MAX} characters.`;
+    if (titleTooLong) return `Keep the audit title within ${GOVERNANCE_TITLE_MAX} characters.`;
     if (!scope.trim()) return "Describe the audit scope.";
     if (!criteria.trim()) return "Describe the audit criteria.";
+    if (frameworkCodesError) return frameworkCodesError;
+    if (auditedControlsError) return auditedControlsError;
+    if (scopeEntriesError) return scopeEntriesError;
     if (!ISO_DATE.test(plannedDate)) return "Choose the planned date.";
     if (!auditorName.trim()) return "Enter the auditor's name.";
+    if (auditorNameTooLong) return `Keep the auditor's name within ${GOVERNANCE_TITLE_MAX} characters.`;
+    if (auditorAffiliationTooLong) return `Keep the auditor affiliation within ${GOVERNANCE_TITLE_MAX} characters.`;
     if (!independenceNote.trim()) return "Enter the independence note.";
     if (hasConflict && !conflictReason.trim()) {
       return "Acknowledge the auditor independence conflict with a reason.";
@@ -261,7 +284,7 @@ export function InternalAuditFormDrawer({
       title: title.trim(),
       scope: scope.trim(),
       criteria: criteria.trim(),
-      frameworkCodes: parseFrameworkCodes(frameworkCodesText),
+      frameworkCodes: parsedFrameworkCodes,
       scopeEntryIds,
       plannedDate,
       status,
@@ -332,6 +355,7 @@ export function InternalAuditFormDrawer({
         label="Audit title"
         value={title}
         onChange={setTitle}
+        status={titleTooLong ? { type: "error", message: `Keep the audit title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
         width="100%"
       />
@@ -375,6 +399,7 @@ export function InternalAuditFormDrawer({
         description="Comma-separated codes, for example iso-iec-27001:2022, aicpa-soc2-security:2017."
         value={frameworkCodesText}
         onChange={setFrameworkCodesText}
+        status={frameworkCodesError ? { type: "error", message: frameworkCodesError } : undefined}
         isOptional
         isDisabled={busy}
         width="100%"
@@ -389,6 +414,7 @@ export function InternalAuditFormDrawer({
           setAuditedControlIds(next);
           setServerConflicts([]);
         }}
+        status={auditedControlsError ? { type: "error", message: auditedControlsError } : undefined}
         isOptional
         isLoading={loadingOptions}
         isDisabled={busy}
@@ -400,6 +426,7 @@ export function InternalAuditFormDrawer({
         options={scopeOptions}
         value={scopeEntryIds}
         onChange={setScopeEntryIds}
+        status={scopeEntriesError ? { type: "error", message: scopeEntriesError } : undefined}
         isOptional
         isLoading={loadingOptions}
         isDisabled={busy}
@@ -425,6 +452,7 @@ export function InternalAuditFormDrawer({
           description="Full name of the internal or external auditor."
           value={auditorName}
           onChange={setAuditorName}
+          status={auditorNameTooLong ? { type: "error", message: `Keep the auditor's name within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
           isDisabled={busy}
           width="100%"
         />
@@ -433,6 +461,7 @@ export function InternalAuditFormDrawer({
           description="Team or external firm."
           value={auditorAffiliation}
           onChange={setAuditorAffiliation}
+          status={auditorAffiliationTooLong ? { type: "error", message: `Keep the auditor affiliation within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
           isOptional
           isDisabled={busy}
           width="100%"
@@ -552,11 +581,13 @@ export function RecordFindingDrawer({
     ...audit.auditedControls.map((control) => ({ value: control.id, label: control.title })),
   ];
 
+  const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
+  const clauseRefTooLong = clauseRef.trim().length > GOVERNANCE_CLAUSE_REF_MAX;
   const missing = !title.trim()
     ? "Enter a finding title."
-    : title.trim().length > GOVERNANCE_TITLE_MAX
+    : titleTooLong
       ? `Keep the finding title within ${GOVERNANCE_TITLE_MAX} characters.`
-      : clauseRef.trim().length > GOVERNANCE_CLAUSE_REF_MAX
+      : clauseRefTooLong
         ? `Keep the clause reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.`
         : !description.trim()
           ? "Describe the finding."
@@ -606,7 +637,7 @@ export function RecordFindingDrawer({
   return (
     <FormDrawer
       title="Record audit finding"
-      subtitle={`Recorded on revision ${audit.audit.revision} of ${audit.audit.title}`}
+      subtitle={`Records revision ${audit.audit.revision + 1} of ${audit.audit.title}`}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -637,6 +668,7 @@ export function RecordFindingDrawer({
         label="Finding title"
         value={title}
         onChange={setTitle}
+        status={titleTooLong ? { type: "error", message: `Keep the finding title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
         width="100%"
       />
@@ -664,6 +696,7 @@ export function RecordFindingDrawer({
         description="Optional identifier, for example 9.2 or A.5.35."
         value={clauseRef}
         onChange={setClauseRef}
+        status={clauseRefTooLong ? { type: "error", message: `Keep the clause reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.` } : undefined}
         isOptional
         isDisabled={busy}
         width="100%"

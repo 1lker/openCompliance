@@ -921,6 +921,7 @@ export function EngagementDetailSheet({
               exact: true,
             });
             void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
             void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
             void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
             toast.done("Nonconformity raised", { href: nonconformityHref(created.nonconformity.id) });

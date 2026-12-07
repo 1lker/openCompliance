@@ -8,12 +8,13 @@ import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch } from "../audit-engagements/helpers";
 import { useIsNarrow } from "../my-work/useIsNarrow";
@@ -30,7 +31,7 @@ import { Region } from "../ui/Region";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { NONCONFORMITY_SOURCE_LABELS, SEVERITY_LABELS } from "./constants";
-import { nonconformityDetailQuery, nonconformityRevisionsQuery } from "./queries";
+import { governanceKeys, nonconformityDetailQuery, useGovernanceRevisionHistory } from "./queries";
 import {
   governanceHref,
   internalAuditHref,
@@ -39,7 +40,8 @@ import {
   type NonconformityRecordTab,
 } from "./route";
 import { EffectivenessOutcomeText, NonconformityStatusText } from "./StatusBadges";
-import type { NonconformityDetail, PinnedGovernanceRead } from "./types";
+import { listNonconformityRevisions } from "./transport";
+import type { Nonconformity, NonconformityDetail, PinnedGovernanceRead } from "./types";
 
 const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "history"];
 
@@ -53,6 +55,97 @@ function ProseBlock({ label, children }: { label: string; children: ReactNode })
       <Text type="label" color="secondary">{label}</Text>
       {children}
     </VStack>
+  );
+}
+
+function NonconformityHistory({
+  access,
+  nc,
+  revisionCount,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  nc: Nonconformity;
+  revisionCount: number;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const queryKey = useMemo(() => governanceKeys.nonconformityRevisions(access, nc.id), [access, nc.id]);
+  const readRevisions = useCallback(
+    (before: string | null, signal: AbortSignal) => listNonconformityRevisions(access, nc.id, before, signal),
+    [access, nc.id],
+  );
+  const revisions = useGovernanceRevisionHistory({
+    queryKey,
+    readRevisions,
+    totalCount: revisionCount,
+    pageNumber: page,
+    onAccessChange,
+  });
+
+  return (
+    <Region title="Revision history" meta={`${revisionCount}`}>
+      {revisions.status === "unavailable" ? (
+        <Banner status="warning" role="alert" title="Revision history is not available" />
+      ) : (
+        <VStack gap={3}>
+          {revisions.status === "error" && (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load revision history"
+              description={revisions.loaded ? "Showing loaded revisions." : undefined}
+              endContent={<Button label="Retry" variant="secondary" onClick={revisions.retry} />}
+            />
+          )}
+          {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
+            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading revision history">
+              {[0, 1].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
+            </VStack>
+          ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
+            <>
+              <List aria-label="Corrective action revisions" hasDividers edge="flush">
+                {(revisions.revisions.length > 0 ? revisions.revisions : [nc]).map((rev) => (
+                  <ListItem
+                    key={rev.revision}
+                    label={(
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Text type="label">Revision {rev.revision}</Text>
+                        <NonconformityStatusText status={rev.status} />
+                      </HStack>
+                    )}
+                    description={(
+                      <Text type="supporting" color="secondary" className="oc-facts-line">
+                        <Fact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</Fact>
+                        <Fact><DateText value={rev.revisedAt} withTime /></Fact>
+                        <Fact>Due <DateText value={rev.dueOn} /></Fact>
+                      </Text>
+                    )}
+                  />
+                ))}
+              </List>
+              {revisions.totalPages > 1 && (
+                <Pagination
+                  label="Corrective action revision pages"
+                  page={page}
+                  totalPages={revisions.totalPages}
+                  isDisabled={revisions.busy}
+                  onChange={setPage}
+                />
+              )}
+            </>
+          ) : revisions.loaded && page > 1 && revisions.totalCount > 0 ? (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No revisions on this page"
+              description="The revision history changed since this page was read."
+              actions={<Button label="Go to first page" variant="secondary" onClick={() => setPage(1)} />}
+            />
+          ) : null}
+        </VStack>
+      )}
+    </Region>
   );
 }
 
@@ -86,15 +179,15 @@ export default function NonconformityRecord({
 }) {
   const narrow = useIsNarrow();
   const tab = resolveTab(rawTab);
-  const isPinned = Boolean(pinned?.revision !== undefined || pinned?.engagementId);
+  const pinnedEngagementId = pinned?.engagementId;
+  const isPinned = Boolean(pinned?.revision !== undefined || pinnedEngagementId);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const detailQuery = useQuery(nonconformityDetailQuery(access, nonconformityId, pinned));
-  const revisionsQuery = useQuery(nonconformityRevisionsQuery(access, nonconformityId, tab === "history"));
 
   useEffect(() => {
-    const err = detailQuery.error ?? revisionsQuery.error;
+    const err = detailQuery.error;
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, revisionsQuery.error, onAccessChange]);
+  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
@@ -314,7 +407,13 @@ export default function NonconformityRecord({
                         <MetadataListItem label="Internal audit">
                           <VStack gap={1}>
                             {canReadProgramRecords ? (
-                              <Link href={internalAuditHref(detail.internalAuditSource.auditId, "findings")} hasUnderline>
+                              <Link
+                                href={internalAuditHref(
+                                  detail.internalAuditSource.auditId,
+                                  pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
+                                )}
+                                hasUnderline
+                              >
                                 IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
                               </Link>
                             ) : (
@@ -365,7 +464,13 @@ export default function NonconformityRecord({
                       {detail.managementReviewSource && (
                         <MetadataListItem label="Management review">
                           {canReadProgramRecords ? (
-                            <Link href={managementReviewHref(detail.managementReviewSource.reviewId)} hasUnderline>
+                            <Link
+                              href={managementReviewHref(
+                                detail.managementReviewSource.reviewId,
+                                pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
+                              )}
+                              hasUnderline
+                            >
                               MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
                             </Link>
                           ) : (
@@ -441,41 +546,13 @@ export default function NonconformityRecord({
           )}
 
           {tab === "history" && (
-            <Region title="Revision history" meta={`${detail.revisionCount}`}>
-              {revisionsQuery.isLoading ? (
-                <VStack gap={2} role="status" aria-busy="true" aria-label="Loading revision history">
-                  {[0, 1].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-                </VStack>
-              ) : revisionsQuery.isError ? (
-                <Banner
-                  status="error"
-                  role="alert"
-                  title="Could not load revision history"
-                  endContent={<Button label="Retry" variant="secondary" onClick={() => void revisionsQuery.refetch()} />}
-                />
-              ) : (
-                <List aria-label="Corrective action revisions" hasDividers edge="flush">
-                  {(revisionsQuery.data?.revisions ?? [nc]).map((rev) => (
-                    <ListItem
-                      key={rev.revision}
-                      label={(
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <Text type="label">Revision {rev.revision}</Text>
-                          <NonconformityStatusText status={rev.status} />
-                        </HStack>
-                      )}
-                      description={(
-                        <Text type="supporting" color="secondary" className="oc-facts-line">
-                          <Fact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</Fact>
-                          <Fact><DateText value={rev.revisedAt} withTime /></Fact>
-                          <Fact>Due <DateText value={rev.dueOn} /></Fact>
-                        </Text>
-                      )}
-                    />
-                  ))}
-                </List>
-              )}
-            </Region>
+            <NonconformityHistory
+              key={nc.id}
+              access={access}
+              nc={nc}
+              revisionCount={detail.revisionCount}
+              onAccessChange={onAccessChange}
+            />
           )}
       </VStack>
     </Layout>

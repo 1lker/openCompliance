@@ -8,12 +8,13 @@ import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Pagination } from "@astryxdesign/core/Pagination";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { withRequestTimeout } from "../requestTimeout";
@@ -35,7 +36,7 @@ import {
   MANDATORY_REVIEW_OUTPUTS,
   SEVERITY_LABELS,
 } from "./constants";
-import { managementReviewDetailQuery, managementReviewRevisionsQuery } from "./queries";
+import { governanceKeys, managementReviewDetailQuery, useGovernanceRevisionHistory } from "./queries";
 import {
   governanceHref,
   internalAuditHref,
@@ -50,9 +51,10 @@ import {
   ReviewInputStatusText,
   ReviewStatusText,
 } from "./StatusBadges";
-import { completeManagementReview, completeManagementReviewAction } from "./transport";
+import { completeManagementReview, completeManagementReviewAction, listManagementReviewRevisions } from "./transport";
 import {
   GovernanceApiError,
+  type ManagementReview,
   type ManagementReviewDetail,
   type ManagementReviewInputKey,
   type PinnedGovernanceRead,
@@ -62,6 +64,97 @@ const TABS: readonly ReviewRecordTab[] = ["inputs", "decisions", "history"];
 
 function resolveTab(raw: string | null): ReviewRecordTab {
   return TABS.includes(raw as ReviewRecordTab) ? (raw as ReviewRecordTab) : "inputs";
+}
+
+function ManagementReviewHistory({
+  access,
+  review,
+  revisionCount,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  review: ManagementReview;
+  revisionCount: number;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const queryKey = useMemo(() => governanceKeys.reviewRevisions(access, review.id), [access, review.id]);
+  const readRevisions = useCallback(
+    (before: string | null, signal: AbortSignal) => listManagementReviewRevisions(access, review.id, before, signal),
+    [access, review.id],
+  );
+  const revisions = useGovernanceRevisionHistory({
+    queryKey,
+    readRevisions,
+    totalCount: revisionCount,
+    pageNumber: page,
+    onAccessChange,
+  });
+
+  return (
+    <Region title="Revision history" meta={`${revisionCount}`}>
+      {revisions.status === "unavailable" ? (
+        <Banner status="warning" role="alert" title="Revision history is not available" />
+      ) : (
+        <VStack gap={3}>
+          {revisions.status === "error" && (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load revision history"
+              description={revisions.loaded ? "Showing loaded revisions." : undefined}
+              endContent={<Button label="Retry" variant="secondary" onClick={revisions.retry} />}
+            />
+          )}
+          {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
+            <VStack gap={2} role="status" aria-busy="true" aria-label="Loading revision history">
+              {[0, 1].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
+            </VStack>
+          ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
+            <>
+              <List aria-label="Management review revisions" hasDividers edge="flush">
+                {(revisions.revisions.length > 0 ? revisions.revisions : [review]).map((rev) => (
+                  <ListItem
+                    key={rev.revision}
+                    label={(
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Text type="label">Revision {rev.revision}</Text>
+                        <ReviewStatusText status={rev.status} />
+                      </HStack>
+                    )}
+                    description={(
+                      <Text type="supporting" color="secondary" className="oc-facts-line">
+                        <Fact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</Fact>
+                        <Fact><DateText value={rev.revisedAt} withTime /></Fact>
+                        <Fact>{rev.addressedCount + rev.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length} inputs covered</Fact>
+                      </Text>
+                    )}
+                  />
+                ))}
+              </List>
+              {revisions.totalPages > 1 && (
+                <Pagination
+                  label="Management review revision pages"
+                  page={page}
+                  totalPages={revisions.totalPages}
+                  isDisabled={revisions.busy}
+                  onChange={setPage}
+                />
+              )}
+            </>
+          ) : revisions.loaded && page > 1 && revisions.totalCount > 0 ? (
+            <EmptyState
+              isCompact
+              headingLevel={3}
+              title="No revisions on this page"
+              description="The revision history changed since this page was read."
+              actions={<Button label="Go to first page" variant="secondary" onClick={() => setPage(1)} />}
+            />
+          ) : null}
+        </VStack>
+      )}
+    </Region>
+  );
 }
 
 /**
@@ -96,7 +189,8 @@ export default function ManagementReviewRecord({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const tab = resolveTab(rawTab);
-  const isPinned = Boolean(pinned?.revision !== undefined || pinned?.engagementId);
+  const pinnedEngagementId = pinned?.engagementId;
+  const isPinned = Boolean(pinned?.revision !== undefined || pinnedEngagementId);
   const canMutate = operator && !isPinned;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [completing, setCompleting] = useState(false);
@@ -107,12 +201,11 @@ export default function ManagementReviewRecord({
   useEffect(() => () => mutationControllerRef.current?.abort(), []);
 
   const detailQuery = useQuery(managementReviewDetailQuery(access, reviewId, pinned));
-  const revisionsQuery = useQuery(managementReviewRevisionsQuery(access, reviewId, tab === "history"));
 
   useEffect(() => {
-    const err = detailQuery.error ?? revisionsQuery.error;
+    const err = detailQuery.error;
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onAccessChange(err);
-  }, [detailQuery.error, revisionsQuery.error, onAccessChange]);
+  }, [detailQuery.error, onAccessChange]);
 
   const detail = detailQuery.data;
   const review = detail?.review;
@@ -458,7 +551,9 @@ export default function ManagementReviewRecord({
                         key={audit.id}
                         label={(
                           <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Link href={internalAuditHref(audit.id)}>{audit.title}</Link>
+                            <Link href={internalAuditHref(audit.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
+                              {audit.title}
+                            </Link>
                             <AuditStatusText status={audit.status} />
                           </HStack>
                         )}
@@ -490,7 +585,9 @@ export default function ManagementReviewRecord({
                         key={nc.id}
                         label={(
                           <HStack gap={2} vAlign="center" wrap="wrap">
-                            <Link href={nonconformityHref(nc.id)}>{nc.title}</Link>
+                            <Link href={nonconformityHref(nc.id, pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined)}>
+                              {nc.title}
+                            </Link>
                             <NonconformityStatusText status={nc.status} />
                           </HStack>
                         )}
@@ -637,41 +734,13 @@ export default function ManagementReviewRecord({
           )}
 
           {tab === "history" && (
-            <Region title="Revision history" meta={`${detail.revisionCount}`}>
-              {revisionsQuery.isLoading ? (
-                <VStack gap={2} role="status" aria-busy="true" aria-label="Loading revision history">
-                  {[0, 1].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-                </VStack>
-              ) : revisionsQuery.isError ? (
-                <Banner
-                  status="error"
-                  role="alert"
-                  title="Could not load revision history"
-                  endContent={<Button label="Retry" variant="secondary" onClick={() => void revisionsQuery.refetch()} />}
-                />
-              ) : (
-                <List aria-label="Management review revisions" hasDividers edge="flush">
-                  {(revisionsQuery.data?.revisions ?? [review]).map((rev) => (
-                    <ListItem
-                      key={rev.revision}
-                      label={(
-                        <HStack gap={2} vAlign="center" wrap="wrap">
-                          <Text type="label">Revision {rev.revision}</Text>
-                          <ReviewStatusText status={rev.status} />
-                        </HStack>
-                      )}
-                      description={(
-                        <Text type="supporting" color="secondary" className="oc-facts-line">
-                          <Fact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</Fact>
-                          <Fact><DateText value={rev.revisedAt} withTime /></Fact>
-                          <Fact>{rev.addressedCount + rev.notApplicableCount} of {MANAGEMENT_REVIEW_INPUTS.length} inputs covered</Fact>
-                        </Text>
-                      )}
-                    />
-                  ))}
-                </List>
-              )}
-            </Region>
+            <ManagementReviewHistory
+              key={review.id}
+              access={access}
+              review={review}
+              revisionCount={detail.revisionCount}
+              onAccessChange={onAccessChange}
+            />
           )}
       </VStack>
     </Layout>

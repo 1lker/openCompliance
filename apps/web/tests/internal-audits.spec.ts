@@ -10,9 +10,17 @@ const secondOperator: WorkspaceAccess = { workspaceId: "northwind", memberId: "l
 const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" };
 const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "daniel-okafor", role: "tester" };
 
-const priya = { id: "priya-shah", displayName: "Priya Shah", active: true };
-const lena = { id: "lena-fischer", displayName: "Lena Fischer", active: true };
-const marco = { id: "marco-ruiz", displayName: "Marco Ruiz", active: true };
+type OperatorPerson = { id: string; displayName: string; active: boolean };
+type ReviewerPerson = { id: string; displayName: string };
+type MockPerson = OperatorPerson | ReviewerPerson;
+
+const priya: OperatorPerson = { id: "priya-shah", displayName: "Priya Shah", active: true };
+const lena: OperatorPerson = { id: "lena-fischer", displayName: "Lena Fischer", active: true };
+const marco: OperatorPerson = { id: "marco-ruiz", displayName: "Marco Ruiz", active: true };
+
+function asReviewerPerson(person: MockPerson): ReviewerPerson {
+  return { id: person.id, displayName: person.displayName };
+}
 
 interface MockCadenceResponse {
   access: WorkspaceAccess;
@@ -42,56 +50,84 @@ function unsetCadence(access: WorkspaceAccess): MockCadenceResponse {
   };
 }
 
-interface MockAuditDetail {
+interface MockAuditFinding {
+  id: string;
+  auditId: string;
+  auditRevision: number;
+  grade: string;
+  title: string;
+  description: string;
+  controlId: string | null;
+  controlTitle: string | null;
+  clauseRef: string | null;
+  recordedByMemberId: string;
+  recordedBy: MockPerson;
+  recordedAt: string;
+  nonconformityIds: string[];
+}
+
+interface MockAuditCore {
   id: string;
   revision: number;
-  revisionCount: number;
   title: string;
   scope: string;
   criteria: string;
   frameworkCodes: string[];
   plannedDate: string;
   status: string;
-  overdue: boolean;
   auditorMemberId: string | null;
-  auditor: typeof priya | null;
+  auditor: MockPerson | null;
   auditorName: string;
   auditorAffiliation: string | null;
   independenceNote: string;
   independenceConflictControlIds: string[];
   independenceConflictReason: string | null;
-  independenceAcknowledgedBy: typeof priya | null;
+  independenceAcknowledgedBy: MockPerson | null;
   independenceAcknowledgedAt: string | null;
   testingGuardrails: string | null;
   auditDate: string | null;
   areasCovered: string | null;
   evidenceReviewed: string | null;
   summary: string | null;
-  completedBy: typeof priya | null;
+  completedBy: MockPerson | null;
   completedAt: string | null;
-  revisedByMemberId: string;
-  revisedBy: typeof priya;
+  revisedBy: MockPerson;
   revisedAt: string;
+}
+
+interface MockAuditSummary extends MockAuditCore {
+  overdue: boolean;
+  revisedByMemberId: string;
   createdByMemberId: string;
   createdAt: string;
   findingsCount: number;
-  auditedControls: Array<{ id: string; title: string; ownerMemberId: string; owner: typeof priya; independenceConflict: boolean }>;
-  scopeEntries: Array<{ id: string; name: string }>;
-  findings: Array<Record<string, unknown>>;
 }
 
-function sampleAuditDetail(overrides: Partial<MockAuditDetail> = {}): MockAuditDetail {
+interface MockAuditDetail extends MockAuditCore {
+  overdue: boolean;
+  revisedByMemberId: string;
+  createdByMemberId: string;
+  createdAt: string;
+  revisionCount: number;
+  auditedControls: Array<{ id: string; title: string; ownerMemberId: string; owner: MockPerson; independenceConflict: boolean }>;
+  scopeEntries: Array<{ id: string; name: string }>;
+  findings: MockAuditFinding[];
+}
+
+interface MockSelectedAudit extends MockAuditCore {
+  findings: MockAuditFinding[];
+}
+
+function sampleAuditCore(): MockAuditCore {
   return {
     id: "11",
     revision: 1,
-    revisionCount: 1,
     title: "Q4 access control internal audit",
     scope: "Production identity and privileged access workflows",
     criteria: "ISO/IEC 27001:2022 Annex A.5 and internal access policy",
     frameworkCodes: ["iso-iec-27001:2022"],
     plannedDate: "2026-12-20",
     status: "in_progress",
-    overdue: false,
     auditorMemberId: lena.id,
     auditor: lena,
     auditorName: lena.displayName,
@@ -108,12 +144,31 @@ function sampleAuditDetail(overrides: Partial<MockAuditDetail> = {}): MockAuditD
     summary: null,
     completedBy: null,
     completedAt: null,
-    revisedByMemberId: priya.id,
     revisedBy: priya,
     revisedAt: "2026-12-01T10:00:00Z",
+  };
+}
+
+function sampleAuditSummary(overrides: Partial<MockAuditSummary> = {}): MockAuditSummary {
+  return {
+    ...sampleAuditCore(),
+    overdue: false,
+    revisedByMemberId: priya.id,
     createdByMemberId: priya.id,
     createdAt: "2026-12-01T10:00:00Z",
     findingsCount: 0,
+    ...overrides,
+  };
+}
+
+function sampleAuditDetail(overrides: Partial<MockAuditDetail> = {}): MockAuditDetail {
+  return {
+    ...sampleAuditCore(),
+    overdue: false,
+    revisedByMemberId: priya.id,
+    createdByMemberId: priya.id,
+    createdAt: "2026-12-01T10:00:00Z",
+    revisionCount: 1,
     auditedControls: [
       { id: "12", title: "Quarterly access review", ownerMemberId: priya.id, owner: priya, independenceConflict: false },
     ],
@@ -123,6 +178,33 @@ function sampleAuditDetail(overrides: Partial<MockAuditDetail> = {}): MockAuditD
   };
 }
 
+function sampleSelectedAudit(overrides: Partial<MockSelectedAudit> = {}): MockSelectedAudit {
+  return {
+    ...sampleAuditCore(),
+    findings: [],
+    ...overrides,
+  };
+}
+
+function toAuditSummary(detail: MockAuditDetail): MockAuditSummary {
+  const { revisionCount: _revisionCount, auditedControls: _auditedControls, scopeEntries: _scopeEntries, findings, ...rest } = detail;
+  return { ...rest, findingsCount: findings.length };
+}
+
+function toSelectedAudit(detail: MockAuditDetail): MockSelectedAudit {
+  const {
+    overdue: _overdue,
+    revisedByMemberId: _revisedByMemberId,
+    createdByMemberId: _createdByMemberId,
+    createdAt: _createdAt,
+    revisionCount: _revisionCount,
+    auditedControls: _auditedControls,
+    scopeEntries: _scopeEntries,
+    ...rest
+  } = detail;
+  return rest;
+}
+
 interface MockReviewInput {
   key: string;
   status: string;
@@ -130,33 +212,69 @@ interface MockReviewInput {
   notApplicableReason: string | null;
 }
 
-interface MockReviewDetail {
+interface MockReviewAction {
+  id: string;
+  reviewId: string;
+  title: string;
+  description: string | null;
+  ownerMemberId: string;
+  owner: MockPerson;
+  dueOn: string;
+  overdue: boolean;
+  status: string;
+  completedBy: MockPerson | null;
+  completedAt: string | null;
+  createdByMemberId: string;
+  createdBy: MockPerson;
+  createdAt: string;
+}
+
+interface MockReviewCore {
   id: string;
   revision: number;
-  revisionCount: number;
   title: string;
   reviewDate: string;
   status: string;
-  overdue: boolean;
   attendees: Array<{ memberId: string | null; name: string; roleTitle: string }>;
   inputs: MockReviewInput[];
+  decisions: Array<{ category: string; summary: string }>;
+  summary: string | null;
+  completedBy: MockPerson | null;
+  completedAt: string | null;
+  revisedBy: MockPerson;
+  revisedAt: string;
+}
+
+interface MockReviewSummary extends MockReviewCore {
+  overdue: boolean;
   addressedCount: number;
   notApplicableCount: number;
   pendingCount: number;
-  decisions: Array<{ category: string; summary: string }>;
-  summary: string | null;
-  completedBy: typeof priya | null;
-  completedAt: string | null;
   revisedByMemberId: string;
-  revisedBy: typeof priya;
-  revisedAt: string;
   createdByMemberId: string;
   createdAt: string;
   actionsCount: number;
   openActionsCount: number;
-  actions: Array<Record<string, unknown>>;
-  linkedAudits: Array<Record<string, unknown>>;
-  linkedNonconformities: Array<Record<string, unknown>>;
+}
+
+interface MockReviewDetail extends MockReviewCore {
+  overdue: boolean;
+  addressedCount: number;
+  notApplicableCount: number;
+  pendingCount: number;
+  revisedByMemberId: string;
+  createdByMemberId: string;
+  createdAt: string;
+  revisionCount: number;
+  actions: MockReviewAction[];
+  linkedAudits: Array<{ id: string; title: string; status: string; plannedDate: string; auditDate: string | null }>;
+  linkedNonconformities: Array<{ id: string; title: string; status: string; severity: string; dueOn: string }>;
+}
+
+interface MockSelectedReview extends MockReviewCore {
+  actions: MockReviewAction[];
+  linkedAudits: Array<{ id: string; title: string; status: string; plannedDate: string; auditDate: string | null }>;
+  linkedNonconformities: Array<{ id: string; title: string; status: string; severity: string; dueOn: string }>;
 }
 
 function buildReviewInputs(pendingKeys: readonly string[] = []): MockReviewInput[] {
@@ -168,27 +286,18 @@ function buildReviewInputs(pendingKeys: readonly string[] = []): MockReviewInput
   );
 }
 
-function sampleReviewDetail(pendingKeys: readonly string[] = [], overrides: Partial<MockReviewDetail> = {}): MockReviewDetail {
-  const inputs = buildReviewInputs(pendingKeys);
-  const addressedCount = inputs.filter((item) => item.status === "addressed").length;
-  const notApplicableCount = inputs.filter((item) => item.status === "not_applicable").length;
-  const pendingCount = inputs.filter((item) => item.status === "pending").length;
+function sampleReviewCore(pendingKeys: readonly string[] = []): MockReviewCore {
   return {
     id: "21",
     revision: 1,
-    revisionCount: 1,
     title: "Q4 ISMS management review",
     reviewDate: "2026-12-15",
     status: "draft",
-    overdue: false,
     attendees: [
       { memberId: priya.id, name: priya.displayName, roleTitle: "Head of Security" },
       { memberId: null, name: "Samira Patel", roleTitle: "VP Engineering" },
     ],
-    inputs,
-    addressedCount,
-    notApplicableCount,
-    pendingCount,
+    inputs: buildReviewInputs(pendingKeys),
     decisions: [
       { category: "continual_improvement", summary: "Automate quarterly privilege attestation exports." },
       { category: "isms_changes", summary: "Extend ISMS scope to include EU analytics cluster." },
@@ -197,13 +306,46 @@ function sampleReviewDetail(pendingKeys: readonly string[] = [], overrides: Part
     summary: "Executive leadership reviewed program performance and upcoming audit readiness.",
     completedBy: null,
     completedAt: null,
-    revisedByMemberId: priya.id,
     revisedBy: priya,
     revisedAt: "2026-12-05T14:00:00Z",
+  };
+}
+
+function sampleReviewSummary(pendingKeys: readonly string[] = [], overrides: Partial<MockReviewSummary> = {}): MockReviewSummary {
+  const core = sampleReviewCore(pendingKeys);
+  const addressedCount = core.inputs.filter((item) => item.status === "addressed").length;
+  const notApplicableCount = core.inputs.filter((item) => item.status === "not_applicable").length;
+  const pendingCount = core.inputs.filter((item) => item.status === "pending").length;
+  return {
+    ...core,
+    overdue: false,
+    addressedCount,
+    notApplicableCount,
+    pendingCount,
+    revisedByMemberId: priya.id,
     createdByMemberId: priya.id,
     createdAt: "2026-12-05T14:00:00Z",
     actionsCount: 0,
     openActionsCount: 0,
+    ...overrides,
+  };
+}
+
+function sampleReviewDetail(pendingKeys: readonly string[] = [], overrides: Partial<MockReviewDetail> = {}): MockReviewDetail {
+  const core = sampleReviewCore(pendingKeys);
+  const addressedCount = core.inputs.filter((item) => item.status === "addressed").length;
+  const notApplicableCount = core.inputs.filter((item) => item.status === "not_applicable").length;
+  const pendingCount = core.inputs.filter((item) => item.status === "pending").length;
+  return {
+    ...core,
+    overdue: false,
+    addressedCount,
+    notApplicableCount,
+    pendingCount,
+    revisedByMemberId: priya.id,
+    createdByMemberId: priya.id,
+    createdAt: "2026-12-05T14:00:00Z",
+    revisionCount: 1,
     actions: [],
     linkedAudits: [],
     linkedNonconformities: [],
@@ -211,11 +353,56 @@ function sampleReviewDetail(pendingKeys: readonly string[] = [], overrides: Part
   };
 }
 
-interface MockNonconformityDetail {
+function sampleSelectedReview(pendingKeys: readonly string[] = [], overrides: Partial<MockSelectedReview> = {}): MockSelectedReview {
+  return {
+    ...sampleReviewCore(pendingKeys),
+    actions: [],
+    linkedAudits: [],
+    linkedNonconformities: [],
+    ...overrides,
+  };
+}
+
+function toReviewSummary(detail: MockReviewDetail): MockReviewSummary {
+  const { revisionCount: _revisionCount, actions, linkedAudits: _linkedAudits, linkedNonconformities: _linkedNonconformities, ...rest } = detail;
+  return {
+    ...rest,
+    actionsCount: actions.length,
+    openActionsCount: actions.filter((action) => action.status === "open").length,
+  };
+}
+
+interface MockEngagementSource {
+  engagementId: string;
+  engagementTitle: string;
+  feedbackId: string;
+  selection:
+    | { kind: "check"; checkId: string; evidenceRevisionDigest: string }
+    | { kind: "report"; findingId: string; reportId: string }
+    | null;
+  auditor: MockPerson;
+  recordedAt: string;
+  rationale: string | null;
+}
+
+interface MockEffectivenessReview {
+  id: string;
+  nonconformityId: string;
+  nonconformityRevision: number;
+  reviewedOwnerMemberId: string;
+  reviewedOwner: MockPerson;
+  reviewerMemberId: string;
+  reviewer: MockPerson;
+  reviewedOn: string;
+  outcome: string;
+  notes: string;
+  evidenceDocument: { documentId: string; version: number } | null;
+  recordedAt: string;
+}
+
+interface MockNonconformityCore {
   id: string;
   revision: number;
-  revisionCount: number;
-  remediationTaskId: string | null;
   sourceKind: string;
   discoveredOn: string;
   title: string;
@@ -225,39 +412,59 @@ interface MockNonconformityDetail {
   correctiveAction: string | null;
   severity: string;
   ownerMemberId: string;
-  owner: typeof priya;
-  defaultDueOn: string;
+  owner: MockPerson;
   dueOn: string;
   dueReason: string | null;
-  overdue: boolean;
   status: string;
   controlId: string | null;
   controlTitle: string | null;
+  revisedBy: MockPerson;
+  revisedAt: string;
+}
+
+interface MockNonconformitySummary extends MockNonconformityCore {
+  remediationTaskId: string | null;
+  defaultDueOn: string;
+  overdue: boolean;
   internalAuditId: string | null;
   internalAuditFindingId: string | null;
   auditEngagementId: string | null;
   auditFeedbackId: string | null;
   checkId: string | null;
   managementReviewId: string | null;
-  internalAuditSource: { auditId: string; auditTitle: string; findingId: string | null; findingTitle: string | null } | null;
-  engagementSource: Record<string, unknown> | null;
-  checkSource: Record<string, unknown> | null;
-  managementReviewSource: Record<string, unknown> | null;
   revisedByMemberId: string;
-  revisedBy: typeof priya;
-  revisedAt: string;
   createdByMemberId: string;
   createdAt: string;
   effectivenessReviewsCount: number;
-  effectivenessReviews: Array<Record<string, unknown>>;
 }
 
-function sampleNonconformityDetail(overrides: Partial<MockNonconformityDetail> = {}): MockNonconformityDetail {
+interface MockNonconformityDetail extends MockNonconformityCore {
+  remediationTaskId: string | null;
+  defaultDueOn: string;
+  overdue: boolean;
+  revisionCount: number;
+  internalAuditSource: { auditId: string; auditTitle: string; findingId: string | null; findingTitle: string | null } | null;
+  engagementSource: MockEngagementSource | null;
+  checkSource: { checkId: string; title: string } | null;
+  managementReviewSource: { reviewId: string; reviewDate: string; title: string } | null;
+  revisedByMemberId: string;
+  createdByMemberId: string;
+  createdAt: string;
+  effectivenessReviews: MockEffectivenessReview[];
+}
+
+interface MockSelectedNonconformity extends MockNonconformityCore {
+  internalAuditSource: { auditId: string; auditTitle: string; findingId: string | null; findingTitle: string | null } | null;
+  engagementSource: MockEngagementSource | null;
+  checkSource: { checkId: string; title: string } | null;
+  managementReviewSource: { reviewId: string; reviewDate: string; title: string } | null;
+  effectivenessReviews: MockEffectivenessReview[];
+}
+
+function sampleNonconformityCore(): MockNonconformityCore {
   return {
     id: "31",
     revision: 1,
-    revisionCount: 1,
-    remediationTaskId: "501",
     sourceKind: "internal_audit",
     discoveredOn: "2026-12-01",
     title: "Stale admin sessions not revoked within SLA",
@@ -268,31 +475,86 @@ function sampleNonconformityDetail(overrides: Partial<MockNonconformityDetail> =
     severity: "high",
     ownerMemberId: priya.id,
     owner: priya,
-    defaultDueOn: "2026-12-31",
     dueOn: "2026-12-31",
     dueReason: null,
-    overdue: false,
     status: "action_completed",
     controlId: "12",
     controlTitle: "Quarterly access review",
+    revisedBy: priya,
+    revisedAt: "2026-12-03T11:00:00Z",
+  };
+}
+
+function sampleNonconformitySummary(overrides: Partial<MockNonconformitySummary> = {}): MockNonconformitySummary {
+  return {
+    ...sampleNonconformityCore(),
+    remediationTaskId: "501",
+    defaultDueOn: "2026-12-31",
+    overdue: false,
     internalAuditId: "11",
     internalAuditFindingId: null,
     auditEngagementId: null,
     auditFeedbackId: null,
     checkId: null,
     managementReviewId: null,
+    revisedByMemberId: priya.id,
+    createdByMemberId: priya.id,
+    createdAt: "2026-12-01T11:00:00Z",
+    effectivenessReviewsCount: 0,
+    ...overrides,
+  };
+}
+
+function sampleNonconformityDetail(overrides: Partial<MockNonconformityDetail> = {}): MockNonconformityDetail {
+  return {
+    ...sampleNonconformityCore(),
+    remediationTaskId: "501",
+    defaultDueOn: "2026-12-31",
+    overdue: false,
+    revisionCount: 1,
     internalAuditSource: { auditId: "11", auditTitle: "Q4 access control internal audit", findingId: null, findingTitle: null },
     engagementSource: null,
     checkSource: null,
     managementReviewSource: null,
     revisedByMemberId: priya.id,
-    revisedBy: priya,
-    revisedAt: "2026-12-03T11:00:00Z",
     createdByMemberId: priya.id,
     createdAt: "2026-12-01T11:00:00Z",
-    effectivenessReviewsCount: 0,
     effectivenessReviews: [],
     ...overrides,
+  };
+}
+
+function sampleSelectedNonconformity(overrides: Partial<MockSelectedNonconformity> = {}): MockSelectedNonconformity {
+  return {
+    ...sampleNonconformityCore(),
+    internalAuditSource: { auditId: "11", auditTitle: "Q4 access control internal audit", findingId: null, findingTitle: null },
+    engagementSource: null,
+    checkSource: null,
+    managementReviewSource: null,
+    effectivenessReviews: [],
+    ...overrides,
+  };
+}
+
+function toNonconformitySummary(detail: MockNonconformityDetail): MockNonconformitySummary {
+  const {
+    revisionCount: _revisionCount,
+    internalAuditSource,
+    engagementSource,
+    checkSource,
+    managementReviewSource,
+    effectivenessReviews,
+    ...rest
+  } = detail;
+  return {
+    ...rest,
+    internalAuditId: internalAuditSource?.auditId ?? null,
+    internalAuditFindingId: internalAuditSource?.findingId ?? null,
+    auditEngagementId: engagementSource?.engagementId ?? null,
+    auditFeedbackId: engagementSource?.feedbackId ?? null,
+    checkId: checkSource?.checkId ?? null,
+    managementReviewId: managementReviewSource?.reviewId ?? null,
+    effectivenessReviewsCount: effectivenessReviews.length,
   };
 }
 
@@ -426,25 +688,28 @@ test("internal audit warns when the chosen auditor owns an audited control and r
       audits.unshift(created);
       return route.fulfill({ status: 201, json: { access: operator, audit: created } });
     }
-    return route.fulfill({ json: { access: operator, audits, total: audits.length, nextBefore: null } });
+    return route.fulfill({ json: { access: operator, audits: audits.map(toAuditSummary), total: audits.length, nextBefore: null } });
   });
   await page.route("**/api/internal-audits/19", (route) =>
     route.fulfill({ json: { access: operator, audit: audits[0] } }));
   await page.route("**/api/internal-audits/19/findings", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
+    const current = audits[0]!;
+    const nextRevision = current.revision + 1;
     const updated: MockAuditDetail = {
-      ...audits[0]!,
-      findingsCount: 1,
+      ...current,
+      revision: nextRevision,
+      revisionCount: current.revisionCount + 1,
       findings: [{
         id: "70",
         auditId: "19",
-        auditRevision: 1,
-        grade: body.grade,
-        title: body.title,
-        description: body.description,
-        controlId: body.controlId ?? null,
-        controlTitle: body.controlId ? "Quarterly access review" : null,
-        clauseRef: body.clauseRef ?? null,
+        auditRevision: nextRevision,
+        grade: String(body.grade),
+        title: String(body.title),
+        description: String(body.description),
+        controlId: typeof body.controlId === "string" ? body.controlId : null,
+        controlTitle: typeof body.controlId === "string" ? "Quarterly access review" : null,
+        clauseRef: typeof body.clauseRef === "string" ? body.clauseRef : null,
         recordedByMemberId: priya.id,
         recordedBy: priya,
         recordedAt: "2026-12-06T12:15:00Z",
@@ -522,7 +787,7 @@ test("management review blocks completion until all 8 required inputs are addres
   const completeAttempts: number[] = [];
 
   await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, reviews: [currentReview], total: 1, nextBefore: null } }));
+    route.fulfill({ json: { access: operator, reviews: [toReviewSummary(currentReview)], total: 1, nextBefore: null } }));
   await page.route("**/api/management-reviews/21", (route) =>
     route.fulfill({ json: { access: operator, review: currentReview } }));
   await page.route("**/api/management-reviews/21/revisions", (route) => {
@@ -554,11 +819,13 @@ test("management review blocks completion until all 8 required inputs are addres
     }
     currentReview = {
       ...currentReview,
+      revision: currentReview.revision + 1,
+      revisionCount: currentReview.revisionCount + 1,
       status: "completed",
       completedBy: priya,
       completedAt: "2026-12-06T15:00:00Z",
     };
-    return route.fulfill({ json: { access: operator, review: currentReview } });
+    return route.fulfill({ status: 201, json: { access: operator, review: currentReview } });
   });
 
   await page.goto("/internal-audits?review=21");
@@ -621,14 +888,16 @@ test("corrective action refuses same-person effectiveness review and closes once
   await page.route("**/api/nonconformities/31/effectiveness-reviews", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     reviewWrites.push(body);
+    const nextRevision = nc.revision + 1;
     nc = {
       ...nc,
+      revision: nextRevision,
+      revisionCount: nc.revisionCount + 1,
       status: "closed",
-      effectivenessReviewsCount: 1,
       effectivenessReviews: [{
         id: "90",
         nonconformityId: nc.id,
-        nonconformityRevision: nc.revision,
+        nonconformityRevision: nextRevision,
         reviewedOwnerMemberId: priya.id,
         reviewedOwner: priya,
         reviewerMemberId: lena.id,
@@ -688,7 +957,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
     engagementId: engagement.id,
     kind: "disposition",
     disposition: "exception_noted",
-    selection: { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest },
+    selection: { kind: "check" as const, checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest },
     authorMemberId: marco.id,
     authorRole: "reviewer",
     author: marco,
@@ -701,8 +970,8 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   let raisedNc: MockNonconformityDetail | null = null;
   let pinnedGovernance = false;
   const auditItem = sampleAuditDetail();
-  const reviewItem = sampleReviewDetail();
-  const ncItem = sampleNonconformityDetail();
+  const reviewItem = sampleReviewSummary();
+  const ncItem = sampleNonconformitySummary();
 
   await page.route("**/api/audit-engagements", (route) =>
     route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
@@ -712,9 +981,9 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
       engagement,
       selections: [selection],
       ...(pinnedGovernance ? {
-        internalAudits: [auditItem],
-        managementReviews: [reviewItem],
-        nonconformities: [ncItem],
+        internalAudits: [toSelectedAudit(auditItem)],
+        managementReviews: [sampleSelectedReview()],
+        nonconformities: [sampleSelectedNonconformity()],
       } : {}),
     },
   }));
@@ -745,14 +1014,19 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, audits: [auditItem], total: 1, nextBefore: null } }));
+    route.fulfill({ json: { access: operator, audits: [toAuditSummary(auditItem)], total: 1, nextBefore: null } }));
   await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, reviews: [reviewItem], total: 1, nextBefore: null } }));
   await page.route(/\/api\/nonconformities(?:\?|$)/, (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("auditEngagementId") === engagement.id) {
       return route.fulfill({
-        json: { access: operator, nonconformities: raisedNc ? [raisedNc] : [], total: raisedNc ? 1 : 0, nextBefore: null },
+        json: {
+          access: operator,
+          nonconformities: raisedNc ? [toNonconformitySummary(raisedNc)] : [],
+          total: raisedNc ? 1 : 0,
+          nextBefore: null,
+        },
       });
     }
     return route.fulfill({ json: { access: operator, nonconformities: [ncItem], total: 1, nextBefore: null } });
@@ -769,8 +1043,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
       description: String(body.description),
       ownerMemberId: lena.id,
       owner: lena,
-      auditEngagementId: engagement.id,
-      auditFeedbackId: exceptionEvent.id,
+      internalAuditSource: null,
       engagementSource: {
         engagementId: engagement.id,
         engagementTitle: engagement.title,
@@ -848,11 +1121,19 @@ test("reviewers inspect selected governance records read-only without requesting
   let cadenceCalled = false;
   await page.route("**/api/governance/cadence", (route) => {
     cadenceCalled = true;
-    return route.fulfill({ status: 403, json: { error: "forbidden" } });
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
-  const sharedAudit = sampleAuditDetail();
+  const reviewerPriya = asReviewerPerson(priya);
+  const reviewerLena = asReviewerPerson(lena);
+  const sharedAudit = sampleAuditDetail({
+    auditor: reviewerLena,
+    revisedBy: reviewerPriya,
+    auditedControls: [
+      { id: "12", title: "Quarterly access review", ownerMemberId: priya.id, owner: reviewerPriya, independenceConflict: false },
+    ],
+  });
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: reviewer, audits: [sharedAudit], total: 1, nextBefore: null } }));
+    route.fulfill({ json: { access: reviewer, audits: [toAuditSummary(sharedAudit)], total: 1, nextBefore: null } }));
   await page.route("**/api/internal-audits/11", (route) =>
     route.fulfill({ json: { access: reviewer, audit: sharedAudit } }));
 
@@ -870,7 +1151,7 @@ test("reviewers inspect selected governance records read-only without requesting
   await page.unroute(/\/api\/internal-audits(?:\?|$)/);
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) => {
     testerReadAudit = true;
-    return route.fulfill({ status: 403, json: { error: "forbidden" } });
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
   });
 
   await page.goto("/internal-audits");
@@ -896,7 +1177,7 @@ test("overdue management reviews and corrective actions appear in Overview and M
   await page.route("**/api/framework-packs*", (route) =>
     route.fulfill({ json: { access: operator, packs: [] } }));
   await page.route("**/api/workspace/setup-checklist*", (route) =>
-    route.fulfill({ json: { access: operator, stages: [] } }));
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", complete: false, stages: [] } }));
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
     json: { access: operator, scope: "mine", asOf: "2026-12-06", totalOverdue: 0, requests: [], nextAfter: null },
   }));
@@ -1038,7 +1319,7 @@ test("converts a prior-day auditor exception using the exception date default an
     engagementId: engagement.id,
     kind: "disposition",
     disposition: "exception_noted",
-    selection: { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest },
+    selection: { kind: "check" as const, checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest },
     authorMemberId: marco.id,
     authorRole: "reviewer",
     author: marco,
@@ -1081,7 +1362,7 @@ test("converts a prior-day auditor exception using the exception date default an
     route.fulfill({
       json: {
         access: operator,
-        nonconformities: raisedNc ? [raisedNc] : [],
+        nonconformities: raisedNc ? [toNonconformitySummary(raisedNc)] : [],
         total: raisedNc ? 1 : 0,
         nextBefore: null,
       },
@@ -1107,8 +1388,7 @@ test("converts a prior-day auditor exception using the exception date default an
       description: String(body.description ?? ""),
       ownerMemberId: lena.id,
       owner: lena,
-      auditEngagementId: engagement.id,
-      auditFeedbackId: exceptionEvent.id,
+      internalAuditSource: null,
       engagementSource: {
         engagementId: engagement.id,
         engagementTitle: engagement.title,
@@ -1169,8 +1449,8 @@ test("converts a prior-day auditor exception using the exception date default an
       dueOn: nextDueOn,
       dueReason: nextDueReason || null,
     };
-    revisionAttempts.push({ status: 200, body });
-    return route.fulfill({ status: 200, json: { access: operator, nonconformity: editableNc } });
+    revisionAttempts.push({ status: 201, body });
+    return route.fulfill({ status: 201, json: { access: operator, nonconformity: editableNc } });
   });
 
   await page.goto("/internal-audits?nonconformity=301");
@@ -1187,7 +1467,7 @@ test("converts a prior-day auditor exception using the exception date default an
 
   await expect(editDrawer).toHaveCount(0);
   expect(revisionAttempts).toEqual([expect.objectContaining({
-    status: 200,
+    status: 201,
     body: expect.objectContaining({
       dueOn: "2026-12-24",
       dueReason: "Waiting for scheduled maintenance window",
@@ -1201,7 +1481,7 @@ test("pages through three register pages, searches past page one, and loads ever
 
   const allAudits = Array.from({ length: 65 }, (_, index) => {
     const id = String(65 - index);
-    return sampleAuditDetail({ id, title: `Synthetic audit ${id}` });
+    return sampleAuditSummary({ id, title: `Synthetic audit ${id}` });
   });
 
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) => {
@@ -1288,7 +1568,6 @@ test("fails closed on mismatched person payloads or unknown enum values and rend
   const multiLinkedAudit = sampleAuditDetail({
     id: "1",
     title: "Multi-action internal audit",
-    findingsCount: 1,
     findings: [{
       id: "70",
       auditId: "1",
@@ -1328,8 +1607,6 @@ test("fails closed on mismatched person payloads or unknown enum values and rend
   const unknownActionStatusReview = sampleReviewDetail([], {
     id: "2",
     title: "Review with unknown action status",
-    actionsCount: 1,
-    openActionsCount: 1,
     actions: [{
       id: "901",
       reviewId: "2",
@@ -1408,7 +1685,6 @@ test("governance drawers use FormDrawer with accurate clean and dirty close guar
 
   const auditWithFinding = sampleAuditDetail({
     id: "11",
-    findingsCount: 1,
     findings: [{
       id: "70",
       auditId: "11",
@@ -1428,7 +1704,7 @@ test("governance drawers use FormDrawer with accurate clean and dirty close guar
   const draftReview = sampleReviewDetail();
 
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: operator, audits: [auditWithFinding], total: 1, nextBefore: null } }));
+    route.fulfill({ json: { access: operator, audits: [toAuditSummary(auditWithFinding)], total: 1, nextBefore: null } }));
   await page.route("**/api/internal-audits/11", (route) =>
     route.fulfill({ json: { access: operator, audit: auditWithFinding } }));
   await page.route("**/api/management-reviews/21", (route) =>
@@ -1505,27 +1781,34 @@ test("pinned governance records display frozen revision details inline and open 
     createdBy: priya,
   };
 
-  const pinnedAudit = sampleAuditDetail({
+  const pinnedFinding: MockAuditFinding = {
+    id: "71",
+    auditId: "11",
+    auditRevision: 1,
+    grade: "observation",
+    title: "Frozen rev 1 finding",
+    description: "Break-glass alerts needed weekly digest.",
+    controlId: null,
+    controlTitle: null,
+    clauseRef: "9.2",
+    recordedByMemberId: priya.id,
+    recordedBy: priya,
+    recordedAt: "2026-10-01T09:00:00Z",
+    nonconformityIds: [],
+  };
+  const pinnedAuditSelected = sampleSelectedAudit({
     id: "11",
     revision: 1,
     title: "Frozen rev 1 internal audit",
     scope: "Frozen rev 1 identity scope",
-    findingsCount: 1,
-    findings: [{
-      id: "71",
-      auditId: "11",
-      auditRevision: 1,
-      grade: "observation",
-      title: "Frozen rev 1 finding",
-      description: "Break-glass alerts needed weekly digest.",
-      controlId: null,
-      controlTitle: null,
-      clauseRef: "9.2",
-      recordedByMemberId: priya.id,
-      recordedBy: priya,
-      recordedAt: "2026-10-01T09:00:00Z",
-      nonconformityIds: [],
-    }],
+    findings: [pinnedFinding],
+  });
+  const pinnedAuditDetail = sampleAuditDetail({
+    id: "11",
+    revision: 1,
+    title: "Frozen rev 1 internal audit",
+    scope: "Frozen rev 1 identity scope",
+    findings: [pinnedFinding],
   });
   const liveAuditRev2 = sampleAuditDetail({
     id: "11",
@@ -1534,12 +1817,10 @@ test("pinned governance records display frozen revision details inline and open 
     title: "Live rev 2 internal audit",
     scope: "Live rev 2 expanded scope",
   });
-  const pinnedReview = sampleReviewDetail([], {
+  const pinnedReview = sampleSelectedReview([], {
     id: "21",
     revision: 1,
     title: "Frozen rev 1 management review",
-    actionsCount: 1,
-    openActionsCount: 1,
     actions: [{
       id: "91",
       reviewId: "21",
@@ -1557,7 +1838,7 @@ test("pinned governance records display frozen revision details inline and open 
       createdAt: "2026-10-02T09:00:00Z",
     }],
   });
-  const pinnedNc = sampleNonconformityDetail({
+  const pinnedNc = sampleSelectedNonconformity({
     id: "31",
     revision: 1,
     title: "Frozen rev 1 corrective action",
@@ -1572,7 +1853,7 @@ test("pinned governance records display frozen revision details inline and open 
         access: operator,
         engagement,
         selections: [],
-        internalAudits: [pinnedAudit],
+        internalAudits: [pinnedAuditSelected],
         managementReviews: [pinnedReview],
         nonconformities: [pinnedNc],
       },
@@ -1583,7 +1864,7 @@ test("pinned governance records display frozen revision details inline and open 
     const url = new URL(route.request().url());
     requestedAuditUrls.push(url.search);
     if (url.searchParams.get("revision") === "1" && url.searchParams.get("engagementId") === "eng-pin") {
-      return route.fulfill({ json: { access: operator, audit: pinnedAudit } });
+      return route.fulfill({ json: { access: operator, audit: pinnedAuditDetail } });
     }
     return route.fulfill({ json: { access: operator, audit: liveAuditRev2 } });
   });
@@ -1609,7 +1890,7 @@ test("completing a management review invalidates the My work queue cache", async
   await mockBaseWorkspace(page, operator);
   await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
   await page.route("**/api/workspace/setup-checklist*", (route) =>
-    route.fulfill({ json: { access: operator, asOf: "2026-12-06", complete: false, stages: [] } }));
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", complete: false, stages: [] } }));
 
   let currentReview = sampleReviewDetail();
   let myWorkReads = 0;
@@ -1653,11 +1934,13 @@ test("completing a management review invalidates the My work queue cache", async
   await page.route("**/api/management-reviews/21/complete", (route) => {
     currentReview = {
       ...currentReview,
+      revision: currentReview.revision + 1,
+      revisionCount: currentReview.revisionCount + 1,
       status: "completed",
       completedBy: priya,
       completedAt: "2026-12-06T15:00:00Z",
     };
-    return route.fulfill({ json: { access: operator, review: currentReview } });
+    return route.fulfill({ status: 201, json: { access: operator, review: currentReview } });
   });
 
   await page.goto("/my-work");
@@ -1698,7 +1981,7 @@ test("contributors edit their assigned corrective actions without requesting pro
     await page.unroute(pattern);
     await page.route(pattern, (route) => {
       forbiddenHits.push(new URL(route.request().url()).pathname);
-      return route.fulfill({ status: 403, json: { error: "forbidden" } });
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     });
   }
 
@@ -1721,7 +2004,7 @@ test("contributors edit their assigned corrective actions without requesting pro
       revisionCount: assignedNc.revisionCount + 1,
       correctiveAction: typeof body.correctiveAction === "string" ? body.correctiveAction : assignedNc.correctiveAction,
     };
-    return route.fulfill({ status: 200, json: { access: contributor, nonconformity: assignedNc } });
+    return route.fulfill({ status: 201, json: { access: contributor, nonconformity: assignedNc } });
   });
 
   await page.goto("/internal-audits?nonconformity=31");
@@ -1740,4 +2023,182 @@ test("contributors edit their assigned corrective actions without requesting pro
     correctiveAction: "Automated contractor revocation deployed and verified in staging.",
   })]);
   expect(forbiddenHits).toEqual([]);
+});
+
+test("pages through revision history past thirty revisions using numbered pagination", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+
+  const allRevisions: MockAuditSummary[] = Array.from({ length: 65 }, (_, index) => {
+    const rev = 65 - index;
+    return sampleAuditSummary({
+      id: "11",
+      revision: rev,
+      summary: `Audit revision summary ${rev}`,
+    });
+  });
+  const detail = sampleAuditDetail({
+    id: "11",
+    revision: 65,
+    revisionCount: 65,
+    summary: "Audit revision summary 65",
+  });
+  const revisionCursors: Array<string | null> = [];
+
+  await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audit: detail } }));
+  await page.route(/\/api\/internal-audits\/11\/revisions(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    revisionCursors.push(before);
+    const remaining = before
+      ? allRevisions.filter((item) => item.revision < Number(before))
+      : allRevisions;
+    const slice = remaining.slice(0, 30);
+    const last = slice.at(-1);
+    const nextBefore = remaining.length > 30 && last ? String(last.revision) : null;
+    return route.fulfill({ json: { access: operator, revisions: slice, nextBefore } });
+  });
+
+  await page.goto("/internal-audits?audit=11&tab=history");
+  const revisionList = page.getByRole("list", { name: "Internal audit revisions" });
+  await expect(revisionList.getByText("Revision 65", { exact: true })).toBeVisible();
+  await expect(revisionList.getByText("Revision 36", { exact: true })).toBeVisible();
+  await expect(revisionList.getByText("Revision 35", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /load more/i })).toHaveCount(0);
+
+  const pager = page.getByRole("navigation", { name: "Internal audit revision pages" });
+  const nextPage = pager.getByRole("button", { name: /next/i }).or(pager.getByRole("link", { name: /next/i }));
+  const previousPage = pager.getByRole("button", { name: /previous/i }).or(pager.getByRole("link", { name: /previous/i }));
+  const currentPage = pager.locator('[aria-current="page"]');
+  await expect(currentPage).toHaveText("1");
+
+  await nextPage.click();
+  await expect(revisionList.getByText("Revision 35", { exact: true })).toBeVisible();
+  await expect(revisionList.getByText("Revision 6", { exact: true })).toBeVisible();
+  await expect(revisionList.getByText("Revision 65", { exact: true })).toHaveCount(0);
+  await expect(currentPage).toHaveText("2");
+
+  await nextPage.click();
+  await expect(revisionList.getByText("Revision 5", { exact: true })).toBeVisible();
+  await expect(revisionList.getByText("Revision 1", { exact: true })).toBeVisible();
+  await expect(revisionList.getByText("Revision 35", { exact: true })).toHaveCount(0);
+  await expect(currentPage).toHaveText("3");
+
+  await previousPage.click();
+  await expect(revisionList.getByText("Revision 35", { exact: true })).toBeVisible();
+  await expect(currentPage).toHaveText("2");
+  expect(revisionCursors).toEqual([null, "36", "6"]);
+});
+
+test("raising and updating a nonconformity linked to an internal audit invalidates cached audit detail", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [], nextBefore: null } }));
+
+  const finding: MockAuditFinding = {
+    id: "70",
+    auditId: "11",
+    auditRevision: 1,
+    grade: "major_nonconformity",
+    title: "Unreviewed break-glass key",
+    description: "Break-glass key lacked quarterly sign-off.",
+    controlId: "12",
+    controlTitle: "Quarterly access review",
+    clauseRef: "A.5.18",
+    recordedByMemberId: priya.id,
+    recordedBy: priya,
+    recordedAt: "2026-12-02T09:00:00Z",
+    nonconformityIds: [],
+  };
+  let currentAudit = sampleAuditDetail({
+    id: "11",
+    title: "Q4 access control internal audit",
+    findings: [finding],
+  });
+  let currentNc: MockNonconformityDetail | null = null;
+  let auditDetailReads = 0;
+
+  await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) => {
+    auditDetailReads += 1;
+    return route.fulfill({ json: { access: operator, audit: currentAudit } });
+  });
+  await page.route(/\/api\/nonconformities(?:\?|$)/, (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      currentNc = sampleNonconformityDetail({
+        id: "45",
+        sourceKind: "internal_audit",
+        title: String(body.title),
+        description: String(body.description),
+        ownerMemberId: lena.id,
+        owner: lena,
+        status: "open",
+        internalAuditSource: {
+          auditId: currentAudit.id,
+          auditTitle: currentAudit.title,
+          findingId: finding.id,
+          findingTitle: finding.title,
+        },
+      });
+      currentAudit = {
+        ...currentAudit,
+        findings: [{ ...finding, nonconformityIds: [currentNc.id] }],
+      };
+      return route.fulfill({ status: 201, json: { access: operator, nonconformity: currentNc } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        nonconformities: currentNc ? [toNonconformitySummary(currentNc)] : [],
+        total: currentNc ? 1 : 0,
+        nextBefore: null,
+      },
+    });
+  });
+  await page.route("**/api/nonconformities/45", (route) =>
+    route.fulfill({ json: { access: operator, nonconformity: currentNc } }));
+  await page.route("**/api/nonconformities/45/revisions", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    currentNc = {
+      ...currentNc!,
+      revision: currentNc!.revision + 1,
+      revisionCount: currentNc!.revisionCount + 1,
+      correctiveAction: typeof body.correctiveAction === "string" ? body.correctiveAction : currentNc!.correctiveAction,
+    };
+    currentAudit = {
+      ...currentAudit,
+      title: "Q4 access control internal audit — refreshed",
+    };
+    return route.fulfill({ status: 201, json: { access: operator, nonconformity: currentNc } });
+  });
+
+  // Raise a linked nonconformity directly from the mounted audit record; detail payload has NO flat internalAuditId.
+  await page.goto("/internal-audits?audit=11&tab=findings");
+  await expect(page.getByRole("button", { name: "Raise nonconformity" })).toBeVisible();
+  expect(auditDetailReads).toBe(1);
+
+  await page.getByRole("button", { name: "Raise nonconformity" }).click();
+  const createDrawer = page.getByRole("dialog", { name: "Record nonconformity" });
+  await createDrawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: /^Lena Fischer/ }).click();
+  await createDrawer.getByRole("button", { name: "Record nonconformity", exact: true }).click();
+
+  await expect(createDrawer).toHaveCount(0);
+  expect(currentNc).not.toBeNull();
+  expect("internalAuditId" in currentNc!).toBe(false);
+  const viewActionLink = page.getByRole("link", { name: "View corrective action" });
+  await expect(viewActionLink).toHaveAttribute("href", "/internal-audits?nonconformity=45");
+  expect(auditDetailReads).toBe(2);
+
+  // Navigate to the linked nonconformity, update it, and return to verify audit detail refreshes again.
+  await viewActionLink.click();
+  await expect(page.getByRole("heading", { level: 1, name: finding.title })).toBeVisible();
+  await page.getByRole("button", { name: "Edit details" }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit nonconformity and corrective action" });
+  await editDrawer.getByLabel("Corrective action plan").fill("Enforced automated quarterly break-glass key attestation.");
+  await editDrawer.getByRole("button", { name: "Save revision", exact: true }).click();
+  await expect(editDrawer).toHaveCount(0);
+
+  await page.getByRole("link", { name: /IA-11/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Q4 access control internal audit — refreshed" })).toBeVisible();
+  expect(auditDetailReads).toBeGreaterThanOrEqual(3);
 });

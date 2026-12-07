@@ -129,7 +129,7 @@ export type InternalAuditDetail = {
 export type InternalAuditRevisionsPage = {
   access: WorkspaceAccess;
   revisions: InternalAudit[];
-  nextBefore: number | null;
+  nextBefore: string | null;
 };
 
 export type SaveInternalAuditInput = {
@@ -284,7 +284,7 @@ export type ManagementReviewDetail = {
 export type ManagementReviewRevisionsPage = {
   access: WorkspaceAccess;
   revisions: ManagementReview[];
-  nextBefore: number | null;
+  nextBefore: string | null;
 };
 
 export type SaveManagementReviewInput = {
@@ -422,7 +422,7 @@ export type NonconformityDetail = {
 export type NonconformityRevisionsPage = {
   access: WorkspaceAccess;
   revisions: Nonconformity[];
-  nextBefore: number | null;
+  nextBefore: string | null;
 };
 
 export type CreateNonconformityInput = {

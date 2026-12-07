@@ -194,9 +194,10 @@ export function NonconformityFormDrawer({
     return [...map.values()];
   }, [controlsQuery.items, nc?.controlId, nc?.controlTitle]);
 
+  const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const missing = (() => {
     if (!title.trim()) return "Enter a title.";
-    if (title.trim().length > GOVERNANCE_TITLE_MAX) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
+    if (titleTooLong) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
     if (!description.trim()) return "Describe the nonconformity.";
     if (!ownerMemberId) return "Choose an owner.";
     if (!ISO_DATE.test(dueOn)) return "Choose a due date.";
@@ -341,6 +342,7 @@ export function NonconformityFormDrawer({
         label="Title"
         value={title}
         onChange={setTitle}
+        status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
         isDisabled={busy}
         width="100%"
       />
@@ -578,7 +580,7 @@ export function EffectivenessReviewDrawer({
   return (
     <FormDrawer
       title="Record effectiveness review"
-      subtitle={`NC-${nc.id} · ${nc.title}`}
+      subtitle={`Records revision ${nc.revision + 1} of NC-${nc.id} · ${nc.title}`}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -626,7 +628,7 @@ export function EffectivenessReviewDrawer({
       />
       <VStack gap={1}>
         <Text type="supporting" color="secondary">
-          Recorded with your name, review date, and the current corrective action revision (revision {nc.revision}).
+          Records a new corrective action revision (revision {nc.revision + 1}) with your name and review date.
         </Text>
       </VStack>
     </FormDrawer>
