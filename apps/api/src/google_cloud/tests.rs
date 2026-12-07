@@ -74,27 +74,39 @@ impl Recorded {
     fn sent(&self) -> Vec<Request> {
         self.requests.lock().unwrap().clone()
     }
+
+    fn response_for(
+        &self,
+        method: &str,
+        url: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, SourceError> {
+        match method {
+            "POST" => body
+                .and_then(|json| json["resourceNames"].as_array())
+                .and_then(|names| names.first())
+                .and_then(Value::as_str)
+                .and_then(|resource| {
+                    self.post_by_resource
+                        .get(&(url.to_owned(), resource.to_owned()))
+                })
+                .or_else(|| self.responses.get(url))
+                .cloned()
+                .unwrap_or(Err(SourceError::NotFound)),
+            _ => self
+                .responses
+                .get(url)
+                .cloned()
+                .unwrap_or(Err(SourceError::NotFound)),
+        }
+    }
 }
 
 impl Fetch for Recorded {
     async fn fetch(&self, request: Request) -> Result<Value, SourceError> {
         let response = match &request {
-            Request::Read { url, body, .. } => body["resourceNames"]
-                .as_array()
-                .and_then(|names| names.first())
-                .and_then(Value::as_str)
-                .and_then(|resource| {
-                    self.post_by_resource
-                        .get(&(url.clone(), resource.to_owned()))
-                })
-                .or_else(|| self.responses.get(url))
-                .cloned()
-                .unwrap_or(Err(SourceError::NotFound)),
-            Request::Get { url, .. } => self
-                .responses
-                .get(url)
-                .cloned()
-                .unwrap_or(Err(SourceError::NotFound)),
+            Request::Read { url, body, .. } => self.response_for("POST", url, Some(body)),
+            Request::Get { url, .. } => self.response_for("GET", url, None),
         };
         self.requests.lock().unwrap().push(request);
         response
@@ -3653,20 +3665,714 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
     }
 }
 
+/// A local TLS stand-in for Google's OAuth2 token endpoint and all allowlisted Google Cloud REST
+/// API hosts, served under their real hostnames to a client that trusts its test authority.
+mod fake_google {
+    use std::{
+        io,
+        net::SocketAddr,
+        path::Path,
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicBool, Ordering},
+        },
+    };
+
+    use base64::Engine;
+    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
+    use rustls::{
+        ServerConfig,
+        crypto::ring,
+        pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
+    };
+    use serde_json::{Value, json};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+        task::JoinHandle,
+    };
+    use tokio_rustls::TlsAcceptor;
+    use tracing_subscriber::fmt::MakeWriter;
+
+    use super::{PROJECT, Recorded, SourceError};
+
+    pub(super) const READ_ONLY_BEARER: &str = "ya29.sentinel-gcp-readonly-token-7f4e2a91";
+    pub(super) const PLATFORM_BEARER: &str = "ya29.sentinel-gcp-platform-token-3c8b1d54";
+    pub(super) const SENTINEL_CLIENT_EMAIL: &str =
+        "sentinel-sa-9f3c7e@northwind-prod-421.iam.gserviceaccount.com";
+    pub(super) const SENTINEL_PRIVATE_KEY_ID: &str = "sentinel-key-id-8b2d4a";
+    pub(super) const SENTINEL_OAUTH_ERROR: &str = "sentinel-oauth-error-secret-x9k2";
+    pub(super) const SENTINEL_API_ERROR: &str = "sentinel-api-error-secret-m4p7";
+    pub(super) const KEY_FILE_NAME: &str = "sentinel-gcp-sa-key-9f3c7e.json";
+    pub(super) const VERIFY_KEY_FILE_NAME: &str = "sentinel-gcp-verify-key-5a1d9c.json";
+    pub(super) const BAD_KEY_FILE_NAME: &str = "sentinel-gcp-bad-key-2e6f1b.json";
+
+    const HOSTS: [&str; 19] = [
+        "oauth2.googleapis.com",
+        "iamcredentials.googleapis.com",
+        "cloudresourcemanager.googleapis.com",
+        "iam.googleapis.com",
+        "storage.googleapis.com",
+        "compute.googleapis.com",
+        "sqladmin.googleapis.com",
+        "backupdr.googleapis.com",
+        "osconfig.googleapis.com",
+        "serviceusage.googleapis.com",
+        "websecurityscanner.googleapis.com",
+        "securitycenter.googleapis.com",
+        "logging.googleapis.com",
+        "cloudfunctions.googleapis.com",
+        "run.googleapis.com",
+        "cloudkms.googleapis.com",
+        "bigquery.googleapis.com",
+        "appengine.googleapis.com",
+        "container.googleapis.com",
+    ];
+
+    #[derive(Clone, Debug)]
+    pub(super) struct CapturedRequest {
+        pub(super) method: String,
+        pub(super) host: String,
+        pub(super) path: String,
+        pub(super) authorization: Option<String>,
+        pub(super) body: String,
+    }
+
+    pub(super) struct FakeGoogle {
+        address: SocketAddr,
+        authority: Vec<u8>,
+        refuse_tokens: Arc<AtomicBool>,
+        pub(super) requests: Arc<Mutex<Vec<CapturedRequest>>>,
+        task: JoinHandle<()>,
+    }
+
+    impl Drop for FakeGoogle {
+        fn drop(&mut self) {
+            self.task.abort();
+        }
+    }
+
+    impl FakeGoogle {
+        pub(super) fn set_refuse_tokens(&self, refuse: bool) {
+            self.refuse_tokens.store(refuse, Ordering::SeqCst);
+        }
+
+        pub(super) fn client(&self) -> reqwest::Client {
+            let mut builder = reqwest::Client::builder()
+                .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
+                .redirect(reqwest::redirect::Policy::none())
+                .add_root_certificate(reqwest::Certificate::from_der(&self.authority).unwrap());
+            for host in HOSTS {
+                builder = builder.resolve(host, self.address);
+            }
+            builder.build().unwrap()
+        }
+
+        pub(super) fn assertions(&self) -> Vec<String> {
+            self.requests
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|req| {
+                    req.host == "oauth2.googleapis.com"
+                        && req.method == "POST"
+                        && req.path == "/token"
+                })
+                .filter_map(|req| extract_assertion(&req.body))
+                .collect()
+        }
+    }
+
+    pub(super) fn extract_assertion(form_body: &str) -> Option<String> {
+        url::form_urlencoded::parse(form_body.as_bytes())
+            .find_map(|(k, v)| (k == "assertion").then(|| v.into_owned()))
+    }
+
+    fn answer(recorded: &Recorded, refuse_tokens: bool, req: &CapturedRequest) -> (u16, String) {
+        if req.host == "oauth2.googleapis.com" && req.method == "POST" && req.path == "/token" {
+            if refuse_tokens {
+                return (
+                    401,
+                    json!({
+                        "error": "invalid_grant",
+                        "error_description": SENTINEL_OAUTH_ERROR
+                    })
+                    .to_string(),
+                );
+            }
+            let assertion = extract_assertion(&req.body)
+                .expect("token request must carry a signed JWT assertion");
+            let header = jsonwebtoken::decode_header(&assertion).unwrap();
+            assert_eq!(header.alg, jsonwebtoken::Algorithm::RS256);
+            let payload = assertion.split('.').nth(1).unwrap();
+            let claims: Value = serde_json::from_slice(
+                &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(payload)
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(claims["iss"], SENTINEL_CLIENT_EMAIL);
+            assert_eq!(claims["aud"], "https://oauth2.googleapis.com/token");
+            let scope = claims["scope"].as_str().unwrap_or_default();
+            let token = if scope.contains("cloud-platform.read-only") {
+                READ_ONLY_BEARER
+            } else {
+                PLATFORM_BEARER
+            };
+            return (
+                200,
+                json!({
+                    "access_token": token,
+                    "token_type": "Bearer",
+                    "expires_in": 3600
+                })
+                .to_string(),
+            );
+        }
+        let full_url = format!("https://{}{}", req.host, req.path);
+        let body_json = if req.body.is_empty() {
+            None
+        } else {
+            serde_json::from_str::<Value>(&req.body).ok()
+        };
+        match recorded.response_for(&req.method, &full_url, body_json.as_ref()) {
+            Ok(value) => (200, value.to_string()),
+            Err(SourceError::Unauthenticated) => (
+                401,
+                json!({
+                    "error": {
+                        "code": 401,
+                        "status": "UNAUTHENTICATED",
+                        "message": format!("token rejected: {SENTINEL_API_ERROR}")
+                    }
+                })
+                .to_string(),
+            ),
+            Err(SourceError::PermissionDenied) => (
+                403,
+                json!({
+                    "error": {
+                        "code": 403,
+                        "status": "PERMISSION_DENIED",
+                        "message": format!("denied: {SENTINEL_API_ERROR}")
+                    }
+                })
+                .to_string(),
+            ),
+            Err(SourceError::ApiDisabled) => (
+                403,
+                json!({
+                    "error": {
+                        "code": 403,
+                        "details": [{ "reason": "SERVICE_DISABLED" }]
+                    }
+                })
+                .to_string(),
+            ),
+            Err(SourceError::NotFound) => (
+                404,
+                json!({ "error": { "code": 404, "status": "NOT_FOUND" } }).to_string(),
+            ),
+            Err(SourceError::RateLimited) => (
+                429,
+                json!({ "error": { "code": 429, "status": "RESOURCE_EXHAUSTED" } }).to_string(),
+            ),
+            Err(_) => (
+                500,
+                json!({
+                    "error": {
+                        "code": 500,
+                        "status": "INTERNAL",
+                        "message": format!("internal: {SENTINEL_API_ERROR}")
+                    }
+                })
+                .to_string(),
+            ),
+        }
+    }
+
+    async fn read_http_request<S: AsyncReadExt + Unpin>(
+        stream: &mut S,
+    ) -> io::Result<Option<CapturedRequest>> {
+        let mut received = Vec::new();
+        let mut buffer = [0u8; 4096];
+        let head_end = loop {
+            let read = stream.read(&mut buffer).await?;
+            if read == 0 {
+                return Ok(None);
+            }
+            received.extend_from_slice(&buffer[..read]);
+            if let Some(end) = received.windows(4).position(|window| window == b"\r\n\r\n") {
+                break end + 4;
+            }
+        };
+        let head = String::from_utf8_lossy(&received[..head_end]).into_owned();
+        let length = head
+            .lines()
+            .find_map(|line| {
+                let (name, value) = line.split_once(':')?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.trim().parse::<usize>().ok())?
+            })
+            .unwrap_or(0);
+        while received.len() < head_end + length {
+            let read = stream.read(&mut buffer).await?;
+            if read == 0 {
+                break;
+            }
+            received.extend_from_slice(&buffer[..read]);
+        }
+        let mut line = head.lines().next().unwrap_or_default().split(' ');
+        let method = line.next().unwrap_or_default().to_owned();
+        let path = line.next().unwrap_or_default().to_owned();
+        let host = head
+            .lines()
+            .find_map(|entry| {
+                let (name, value) = entry.split_once(':')?;
+                name.eq_ignore_ascii_case("host").then(|| {
+                    let trimmed = value.trim();
+                    trimmed.strip_suffix(":443").unwrap_or(trimmed).to_owned()
+                })
+            })
+            .unwrap_or_default();
+        let authorization = head.lines().find_map(|entry| {
+            let (name, value) = entry.split_once(':')?;
+            name.eq_ignore_ascii_case("authorization")
+                .then(|| value.trim().to_owned())
+        });
+        let body_end = received.len().min(head_end + length);
+        let body = String::from_utf8_lossy(&received[head_end..body_end]).into_owned();
+        Ok(Some(CapturedRequest {
+            method,
+            host,
+            path,
+            authorization,
+            body,
+        }))
+    }
+
+    pub(super) async fn start(recorded: Recorded) -> FakeGoogle {
+        let mut params = CertificateParams::new(Vec::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params
+            .distinguished_name
+            .push(DnType::CommonName, "Google Cloud test authority");
+        let authority_key = KeyPair::generate().unwrap();
+        let authority = params.self_signed(&authority_key).unwrap();
+        let key = KeyPair::generate().unwrap();
+        let leaf = CertificateParams::new(HOSTS.map(str::to_owned).to_vec())
+            .unwrap()
+            .signed_by(&key, &authority, &authority_key)
+            .unwrap();
+        let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![leaf.der().clone()],
+                PrivateKeyDer::from(PrivatePkcs8KeyDer::from(key.serialize_der())),
+            )
+            .unwrap();
+        let acceptor = TlsAcceptor::from(Arc::new(config));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let recorded = Arc::new(recorded);
+        let refuse_tokens = Arc::new(AtomicBool::new(false));
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let (seen, refuse_flag) = (requests.clone(), refuse_tokens.clone());
+        let task = tokio::spawn(async move {
+            while let Ok((tcp, _)) = listener.accept().await {
+                let (acceptor, recorded, seen, refuse_flag) = (
+                    acceptor.clone(),
+                    recorded.clone(),
+                    seen.clone(),
+                    refuse_flag.clone(),
+                );
+                tokio::spawn(async move {
+                    if let Ok(mut stream) = acceptor.accept(tcp).await
+                        && let Ok(Some(req)) = read_http_request(&mut stream).await
+                    {
+                        seen.lock().unwrap().push(req.clone());
+                        let (status, body) =
+                            answer(&recorded, refuse_flag.load(Ordering::SeqCst), &req);
+                        let response = format!(
+                            "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = stream.write_all(response.as_bytes()).await;
+                        let _ = stream.shutdown().await;
+                    }
+                });
+            }
+        });
+        FakeGoogle {
+            address,
+            authority: authority.der().to_vec(),
+            refuse_tokens,
+            requests,
+            task,
+        }
+    }
+
+    /// Plain-HTTP local token endpoint that refuses every token exchange with HTTP 401 and
+    /// records the request body, used to drive `routes::verify` without contacting any external
+    /// host.
+    pub(super) struct RefusingTokenServer {
+        pub(super) url: String,
+        pub(super) requests: Arc<Mutex<Vec<String>>>,
+        task: JoinHandle<()>,
+    }
+
+    impl Drop for RefusingTokenServer {
+        fn drop(&mut self) {
+            self.task.abort();
+        }
+    }
+
+    pub(super) async fn start_refusing_token_server() -> RefusingTokenServer {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let seen = requests.clone();
+        let task = tokio::spawn(async move {
+            while let Ok((mut tcp, _)) = listener.accept().await {
+                let seen = seen.clone();
+                tokio::spawn(async move {
+                    if let Ok(Some(req)) = read_http_request(&mut tcp).await {
+                        seen.lock().unwrap().push(req.body);
+                        let reply = json!({
+                            "error": "invalid_grant",
+                            "error_description": SENTINEL_OAUTH_ERROR
+                        })
+                        .to_string();
+                        let response = format!(
+                            "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                            reply.len()
+                        );
+                        let _ = tcp.write_all(response.as_bytes()).await;
+                        let _ = tcp.shutdown().await;
+                    }
+                });
+            }
+        });
+        RefusingTokenServer {
+            url: format!("http://{addr}/token"),
+            requests,
+            task,
+        }
+    }
+
+    pub(super) fn rsa_private_key_pem() -> String {
+        let output = std::process::Command::new("openssl")
+            .args([
+                "genpkey",
+                "-algorithm",
+                "RSA",
+                "-pkeyopt",
+                "rsa_keygen_bits:2048",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "openssl genpkey failed");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    pub(super) fn write_service_account_key(
+        path: &Path,
+        private_key_pem: &str,
+        token_uri: Option<&str>,
+    ) {
+        let mut payload = json!({
+            "type": "service_account",
+            "project_id": PROJECT,
+            "private_key_id": SENTINEL_PRIVATE_KEY_ID,
+            "private_key": private_key_pem,
+            "client_email": SENTINEL_CLIENT_EMAIL,
+        });
+        if let Some(uri) = token_uri {
+            payload["token_uri"] = Value::String(uri.to_owned());
+        }
+        std::fs::write(path, serde_json::to_string_pretty(&payload).unwrap()).unwrap();
+    }
+
+    pub(super) fn pem_body_lines(pem: &str) -> Vec<String> {
+        let lines: Vec<String> = pem
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.len() >= 16 && !line.starts_with("-----"))
+            .map(str::to_owned)
+            .collect();
+        assert!(lines.len() > 10, "expected full RSA PEM key lines");
+        lines
+    }
+
+    /// Log lines written while an instrumented future runs.
+    #[derive(Clone, Default)]
+    pub(super) struct Sink(pub(super) Arc<Mutex<Vec<u8>>>);
+
+    pub(super) struct SinkWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for SinkWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for Sink {
+        type Writer = SinkWriter;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            SinkWriter(self.0.clone())
+        }
+    }
+}
+
 #[tokio::test]
 async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
-    let source = compliant();
-    let pass_results = run(&source, &full_parameters()).await;
-    let unread_results = rules::unread(&project(), SourceError::Unauthenticated, now(), now());
-    let (verify_projects, _) = verify_with(&source, &Scope::Projects(vec![PROJECT.into()])).await;
+    use tracing::instrument::WithSubscriber;
 
-    // Outbound requests never embed credentials in URLs and always use HTTPS.
-    for request in source.sent() {
-        let parsed = url::Url::parse(request.url()).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let pem = fake_google::rsa_private_key_pem();
+    let key_file = directory.path().join(fake_google::KEY_FILE_NAME);
+    fake_google::write_service_account_key(&key_file, &pem, None);
+    let key_file_str = key_file.to_string_lossy().into_owned();
+
+    let bad_key_file = directory.path().join(fake_google::BAD_KEY_FILE_NAME);
+    std::fs::write(
+        &bad_key_file,
+        format!(
+            "{{\"client_email\":\"{}\",\"private_key\":\"not-a-valid-pem-{}\"}}",
+            fake_google::SENTINEL_CLIENT_EMAIL,
+            fake_google::SENTINEL_PRIVATE_KEY_ID,
+        ),
+    )
+    .unwrap();
+    let bad_key_file_str = bad_key_file.to_string_lossy().into_owned();
+    let missing_key_file = directory.path().join("sentinel-missing-gcp-key-7d4a1e.json");
+    let missing_key_file_str = missing_key_file.to_string_lossy().into_owned();
+
+    let fake = fake_google::start(compliant()).await;
+    let client = fake.client();
+
+    let mut error_recorded = Recorded::default();
+    error_recorded.set(url("project"), Err(SourceError::Unauthenticated));
+    error_recorded.set(url("policy"), Err(SourceError::PermissionDenied));
+    let error_fake = fake_google::start(error_recorded).await;
+    let error_client = error_fake.client();
+
+    let sink = fake_google::Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+
+    let (
+        verify_projects,
+        pass_results,
+        unread_results,
+        unauth_err,
+        denied_err,
+        refused_err,
+        bad_key_err,
+        missing_key_err,
+        config_err,
+    ) = async {
+        tracing::debug!("google_cloud_secret_capture_probe");
+
+        let tokens = super::auth::tokens(
+            &client,
+            &super::auth::Credentials::KeyFile(key_file.clone()),
+        )
+        .await
+        .unwrap();
+        let google = super::source::Google::new(client.clone(), tokens);
+        let (verify_projects, _) =
+            verify_with(&google, &Scope::Projects(vec![PROJECT.into()])).await;
+        let snapshot = collect::snapshot(
+            &google,
+            project(),
+            &mut AncestorPolicies::default(),
+            &full_parameters(),
+            now(),
+        )
+        .await;
+        let pass_results = rules::results(&snapshot, &full_parameters(), now(), now());
+
+        // An unallowlisted host must be refused without sending any token.
+        assert_eq!(
+            google
+                .fetch(Request::Get {
+                    url: "https://evil.example/v1/projects/p".into(),
+                    scope: TokenScope::ReadOnly,
+                })
+                .await,
+            Err(SourceError::Unavailable)
+        );
+
+        // API 401/403 error paths carrying provider error text must not leak secrets.
+        let err_tokens = super::auth::tokens(
+            &error_client,
+            &super::auth::Credentials::KeyFile(key_file.clone()),
+        )
+        .await
+        .unwrap();
+        let err_google = super::source::Google::new(error_client.clone(), err_tokens);
+        let unauth_err = err_google
+            .fetch(Request::Get {
+                url: url("project"),
+                scope: TokenScope::ReadOnly,
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(unauth_err, SourceError::Unauthenticated);
+        let denied_err = err_google
+            .fetch(Request::Read {
+                url: url("policy"),
+                body: json!({}),
+                scope: TokenScope::ReadOnly,
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(denied_err, SourceError::PermissionDenied);
+        let unread_results = rules::unread(&project(), unauth_err, now(), now());
+
+        // Token-exchange refusal and unreadable key file paths must not leak secrets.
+        fake.set_refuse_tokens(true);
+        let refused_err = super::auth::tokens(
+            &client,
+            &super::auth::Credentials::KeyFile(key_file.clone()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(refused_err, super::auth::AuthError::Refused);
+        let bad_key_err = super::auth::tokens(
+            &client,
+            &super::auth::Credentials::KeyFile(bad_key_file.clone()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(bad_key_err, super::auth::AuthError::Unreadable);
+        let missing_key_err = super::auth::tokens(
+            &client,
+            &super::auth::Credentials::KeyFile(missing_key_file.clone()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(missing_key_err, super::auth::AuthError::Unreadable);
+
+        // Config refusals do not echo credential file paths.
+        let config_err = configure(
+            &[
+                ("WORKSPACE", "northwind"),
+                ("PROJECTS", PROJECT),
+                ("SERVICE_ACCOUNT", ACCOUNT),
+                ("CREDENTIALS_FILE", &key_file_str),
+            ],
+            true,
+            false,
+        )
+        .unwrap_err()
+        .to_string();
+
+        (
+            verify_projects,
+            pass_results,
+            unread_results,
+            unauth_err,
+            denied_err,
+            refused_err,
+            bad_key_err,
+            missing_key_err,
+            config_err,
+        )
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    assert_eq!(pass_results.len(), RULES.len());
+    assert!(
+        pass_results
+            .iter()
+            .all(|result| result.outcome() == Outcome::Passed),
+        "all rules should pass over real TLS Google source"
+    );
+
+    // Confirm real credential-bearing requests actually carried the sentinel bearer tokens and
+    // signed JWT assertions over HTTPS, and never embedded credentials in URLs.
+    let captured = fake.requests.lock().unwrap().clone();
+    assert!(
+        captured.iter().any(|req| {
+            req.authorization.as_deref()
+                == Some(&format!("Bearer {}", fake_google::READ_ONLY_BEARER))
+        }),
+        "expected Google::fetch to send the read-only sentinel bearer token"
+    );
+    assert!(
+        captured.iter().any(|req| {
+            req.authorization.as_deref()
+                == Some(&format!("Bearer {}", fake_google::PLATFORM_BEARER))
+        }),
+        "expected Google::fetch to send the platform sentinel bearer token"
+    );
+    assert!(captured.iter().all(|req| req.host != "evil.example"));
+    for req in &captured {
+        let parsed = url::Url::parse(&format!("https://{}{}", req.host, req.path)).unwrap();
         assert_eq!(parsed.scheme(), "https");
         assert!(parsed.username().is_empty());
         assert!(parsed.password().is_none());
     }
+
+    let mut assertions = fake.assertions();
+    assertions.extend(error_fake.assertions());
+    assert!(
+        assertions.len() >= 4,
+        "expected signed RS256 JWT assertions on the wire"
+    );
+
+    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        logs.contains("google_cloud_secret_capture_probe"),
+        "tracing subscriber must capture events from the credential-bearing paths"
+    );
+
+    let pem_lines = fake_google::pem_body_lines(&pem);
+    let mut exact_sentinels: Vec<&str> = vec![
+        &key_file_str,
+        fake_google::KEY_FILE_NAME,
+        &bad_key_file_str,
+        fake_google::BAD_KEY_FILE_NAME,
+        &missing_key_file_str,
+        "PRIVATE KEY",
+        "BEGIN PRIVATE KEY",
+        "BEGIN RSA PRIVATE KEY",
+        fake_google::READ_ONLY_BEARER,
+        fake_google::PLATFORM_BEARER,
+        "ya29.",
+        "Bearer ",
+        fake_google::SENTINEL_PRIVATE_KEY_ID,
+        fake_google::SENTINEL_OAUTH_ERROR,
+        fake_google::SENTINEL_API_ERROR,
+    ];
+    for line in &pem_lines {
+        exact_sentinels.push(line.as_str());
+    }
+    for assertion in &assertions {
+        exact_sentinels.push(assertion.as_str());
+    }
+
+    let assert_no_sentinels = |label: &str, text: &str| {
+        for sentinel in &exact_sentinels {
+            assert!(
+                !text.contains(sentinel),
+                "{label} leaked credential sentinel ({sentinel})"
+            );
+        }
+    };
 
     let forbidden = [
         "private_key",
@@ -3680,7 +4386,8 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
         "authorization",
         "google_application_credentials",
     ];
-    let assert_clean = |label: &str, json_text: &str| {
+    let assert_clean_payload = |label: &str, json_text: &str| {
+        assert_no_sentinels(label, json_text);
         let lower = json_text.to_ascii_lowercase();
         for needle in forbidden {
             assert!(
@@ -3690,37 +4397,29 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
         }
     };
 
-    assert_clean(
+    assert_no_sentinels("captured tracing logs", &logs);
+    assert_no_sentinels("config error", &config_err);
+    assert_no_sentinels("auth refused error", &format!("{refused_err:?}"));
+    assert_no_sentinels("auth unreadable key error", &format!("{bad_key_err:?}"));
+    assert_no_sentinels("auth missing key error", &format!("{missing_key_err:?}"));
+    assert_no_sentinels("source unauthenticated error", &format!("{unauth_err:?}"));
+    assert_no_sentinels("source permission error", &format!("{denied_err:?}"));
+
+    assert_clean_payload(
         "verify_with response",
         &serde_json::to_string(&verify_projects).unwrap(),
     );
     for result in pass_results.iter().chain(unread_results.iter()) {
-        assert_clean(
+        assert_clean_payload(
             result.collection().rule.id,
             &serde_json::to_string(result).unwrap(),
         );
         let bundle = crate::connector_contract::portable::export("northwind", result).unwrap();
-        assert_clean(
+        assert_clean_payload(
             result.collection().rule.id,
             &serde_json::to_string(&bundle).unwrap(),
         );
     }
-
-    // Config refusals do not echo credential file paths.
-    let secret_path = "/run/secrets/super-secret-gcp-key.json";
-    let err = configure(
-        &[
-            ("WORKSPACE", "northwind"),
-            ("PROJECTS", PROJECT),
-            ("SERVICE_ACCOUNT", ACCOUNT),
-            ("CREDENTIALS_FILE", secret_path),
-        ],
-        true,
-        false,
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(!err.contains(secret_path));
 }
 
 #[test]
@@ -5169,6 +5868,269 @@ mod routes {
             .unwrap();
             assert_eq!(replayed.check_id, check_id);
             assert_eq!(replayed.outcome, crate::connector_contract::Outcome::Passed);
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn no_key_file_private_key_assertion_or_token_reaches_a_log_response_or_receipt() {
+        use tracing::instrument::WithSubscriber;
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+
+        let directory = tempfile::tempdir().unwrap();
+        let pem = super::fake_google::rsa_private_key_pem();
+        let key_file = directory.path().join(super::fake_google::KEY_FILE_NAME);
+        super::fake_google::write_service_account_key(&key_file, &pem, None);
+        let key_file_str = key_file.to_string_lossy().into_owned();
+
+        let fake = super::fake_google::start(compliant_now()).await;
+        let client = fake.client();
+        let config = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::KeyFile(key_file.clone()),
+            parameters: full_parameters(),
+        });
+
+        let sink = super::fake_google::Sink::default();
+        let make_subscriber = || {
+            tracing_subscriber::fmt()
+                .with_writer(sink.clone())
+                .with_max_level(tracing::Level::TRACE)
+                .finish()
+        };
+
+        // Pass 1: full scheduled execution through auth::tokens -> Google::fetch -> Postgres.
+        let mut tx = pool.begin().await.unwrap();
+        let run_id_ok = schedule::claim_requested(&mut tx, &config, "priya")
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        schedule::execute_logged(&pool, &config, &client, run_id_ok)
+            .with_subscriber(make_subscriber())
+            .await;
+
+        let view_ok = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::GET,
+            "/connectors/google-cloud",
+            read(
+                State(state.clone()),
+                Some(Extension(config.clone())),
+                operator.clone(),
+            ),
+        )
+        .await
+        .ok()
+        .unwrap()
+        .0;
+        let view_ok_value = serde_json::to_value(&view_ok).unwrap();
+        assert_eq!(view_ok_value["health"], "verified", "{view_ok_value}");
+        assert_eq!(view_ok_value["lastRun"]["complete"], true);
+        let view_ok_json = serde_json::to_string(&view_ok_value).unwrap();
+
+        let mut exported_receipts = Vec::new();
+        for rule_id in [
+            crate::google_cloud::rules::AUDIT_LOGS_DATA_ACCESS.id,
+            crate::google_cloud::rules::IAM_SA_NO_ADMIN_ROLES.id,
+            crate::google_cloud::rules::FW_NO_PUBLIC_ALL_PORTS.id,
+            crate::google_cloud::rules::RUN_NO_PUBLIC_INVOKER.id,
+            crate::google_cloud::rules::FUNCTIONS_NO_PUBLIC_INVOKER.id,
+            crate::google_cloud::rules::SQL_AUTOMATED_BACKUPS.id,
+            crate::google_cloud::rules::KMS_KEY_NOT_PUBLIC.id,
+            crate::google_cloud::rules::BQ_DATASET_NOT_PUBLIC.id,
+        ] {
+            let check_id: String = sqlx::query_scalar(
+                "SELECT check_id FROM connector_check_records
+                 WHERE workspace_id = $1 AND provider = 'google_cloud' AND rule_id = $2
+                 ORDER BY check_id LIMIT 1",
+            )
+            .bind(&workspace)
+            .bind(rule_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let payload: crate::checks::export::ExportRequest =
+                serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+            let exported = crate::route_guard_app::serving(
+                &state.access,
+                axum::http::Method::POST,
+                "/checks/{id}/connector-record",
+                crate::connector_record::export(
+                    State(state.clone()),
+                    axum::extract::Path(check_id),
+                    operator.clone(),
+                    Ok(Json(payload)),
+                ),
+            )
+            .await
+            .map_err(|(status, _)| status)
+            .unwrap();
+            assert_eq!(exported.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            exported_receipts.push((rule_id, String::from_utf8_lossy(&bytes).into_owned()));
+        }
+
+        // Pass 2: refused OAuth2 token exchange records unread checks and revokes health.
+        fake.set_refuse_tokens(true);
+        let mut tx = pool.begin().await.unwrap();
+        let run_id_refused = schedule::claim_requested(&mut tx, &config, "priya")
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        schedule::execute_logged(&pool, &config, &client, run_id_refused)
+            .with_subscriber(make_subscriber())
+            .await;
+
+        let view_refused = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::GET,
+            "/connectors/google-cloud",
+            read(
+                State(state.clone()),
+                Some(Extension(config.clone())),
+                operator.clone(),
+            ),
+        )
+        .await
+        .ok()
+        .unwrap()
+        .0;
+        let view_refused_value = serde_json::to_value(&view_refused).unwrap();
+        assert_eq!(view_refused_value["health"], "revoked");
+        let view_refused_json = serde_json::to_string(&view_refused_value).unwrap();
+
+        // Pass 3: real `routes::verify` handler against a local refusing token_uri.
+        let refusing_token = super::fake_google::start_refusing_token_server().await;
+        let verify_key_file = directory
+            .path()
+            .join(super::fake_google::VERIFY_KEY_FILE_NAME);
+        super::fake_google::write_service_account_key(
+            &verify_key_file,
+            &pem,
+            Some(&refusing_token.url),
+        );
+        let verify_key_str = verify_key_file.to_string_lossy().into_owned();
+        let verify_config = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::KeyFile(verify_key_file),
+            parameters: full_parameters(),
+        });
+        let verify_resp = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/verify",
+            verify(
+                State(state.clone()),
+                Some(Extension(verify_config)),
+                operator.clone(),
+            ),
+        )
+        .with_subscriber(make_subscriber())
+        .await
+        .ok()
+        .unwrap()
+        .0;
+        let verify_value = serde_json::to_value(&verify_resp).unwrap();
+        assert_eq!(verify_value["credential"], "refused");
+        assert_eq!(verify_value["health"], "revoked");
+        let verify_json = serde_json::to_string(&verify_value).unwrap();
+
+        let verify_requests = refusing_token.requests.lock().unwrap().clone();
+        assert_eq!(verify_requests.len(), 1);
+        let verify_assertion = super::fake_google::extract_assertion(&verify_requests[0])
+            .expect("verify token request must include signed JWT assertion");
+
+        let stored: Vec<serde_json::Value> = sqlx::query_scalar(
+            "SELECT to_jsonb(record) FROM connector_check_records record WHERE workspace_id = $1
+             UNION ALL SELECT to_jsonb(item) FROM checks item WHERE workspace_id = $1
+             UNION ALL SELECT to_jsonb(run) FROM google_cloud_runs run WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert!(stored.len() >= crate::google_cloud::rules::RULES.len());
+        let stored_json = serde_json::to_string(&stored).unwrap();
+
+        let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+        assert!(!logs.is_empty(), "expected schedule::execute_logged to emit tracing events");
+
+        let captured = fake.requests.lock().unwrap().clone();
+        assert!(captured.iter().any(|req| {
+            req.authorization.as_deref()
+                == Some(&format!("Bearer {}", super::fake_google::READ_ONLY_BEARER))
+        }));
+        assert!(captured.iter().any(|req| {
+            req.authorization.as_deref()
+                == Some(&format!("Bearer {}", super::fake_google::PLATFORM_BEARER))
+        }));
+        let assertions = fake.assertions();
+        assert!(assertions.len() >= 2);
+
+        let pem_lines = super::fake_google::pem_body_lines(&pem);
+        let mut leaks: Vec<&str> = vec![
+            &key_file_str,
+            super::fake_google::KEY_FILE_NAME,
+            &verify_key_str,
+            super::fake_google::VERIFY_KEY_FILE_NAME,
+            "PRIVATE KEY",
+            "BEGIN PRIVATE KEY",
+            "BEGIN RSA PRIVATE KEY",
+            super::fake_google::READ_ONLY_BEARER,
+            super::fake_google::PLATFORM_BEARER,
+            "ya29.",
+            "Bearer ",
+            super::fake_google::SENTINEL_PRIVATE_KEY_ID,
+            super::fake_google::SENTINEL_OAUTH_ERROR,
+            verify_assertion.as_str(),
+        ];
+        for line in &pem_lines {
+            leaks.push(line.as_str());
+        }
+        for assertion in &assertions {
+            leaks.push(assertion.as_str());
+        }
+
+        for leaked in leaks {
+            assert!(!logs.contains(leaked), "a log line leaked {leaked}");
+            assert!(
+                !view_ok_json.contains(leaked),
+                "connection view (ok) leaked {leaked}"
+            );
+            assert!(
+                !view_refused_json.contains(leaked),
+                "connection view (refused) leaked {leaked}"
+            );
+            assert!(
+                !verify_json.contains(leaked),
+                "verify response leaked {leaked}"
+            );
+            assert!(
+                !stored_json.contains(leaked),
+                "stored database row leaked {leaked}"
+            );
+            for (rule_id, receipt) in &exported_receipts {
+                assert!(
+                    !receipt.contains(leaked),
+                    "exported receipt for {rule_id} leaked {leaked}"
+                );
+            }
         }
     }
 }

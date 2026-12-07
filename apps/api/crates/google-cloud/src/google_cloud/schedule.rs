@@ -199,7 +199,7 @@ pub async fn save(
     .map(|_| ())
 }
 
-pub(crate) async fn execute_logged(
+pub async fn execute_logged(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,

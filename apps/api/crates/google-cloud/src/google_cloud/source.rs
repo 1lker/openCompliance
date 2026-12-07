@@ -260,13 +260,13 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
     }
 }
 
-pub(crate) struct Google {
+pub struct Google {
     client: reqwest::Client,
     tokens: Tokens,
 }
 
 impl Google {
-    pub(crate) fn new(client: reqwest::Client, tokens: Tokens) -> Self {
+    pub fn new(client: reqwest::Client, tokens: Tokens) -> Self {
         Self { client, tokens }
     }
 }
