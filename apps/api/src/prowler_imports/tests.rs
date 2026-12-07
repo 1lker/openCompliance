@@ -1405,24 +1405,47 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    // Scan T1 with a muted failing finding.
-    let mut muted_t1 = FindingSpec::new(
+    // Scan T1 with two muted failing findings: one will have a rejected exception and one an approved exception.
+    let approved_arn = format!("arn:aws:ec2:eu-west-1:{ACCOUNT_A}:volume/vol-approved");
+    let rejected_arn = format!("arn:aws:ec2:eu-west-1:{ACCOUNT_A}:volume/vol-rejected");
+
+    let mut muted_t1_approved = FindingSpec::new(
         ACCOUNT_A,
-        "ec2_ebs_default_encryption",
+        "ec2_ebs_volume_encryption",
         "ec2",
         "eu-west-1",
         now - TimeDelta::hours(2),
     );
-    muted_t1.muted = true;
-    muted_t1.status_code = "FAIL";
-    let (status, scan1) =
-        upload_report(&f.app, &f.operator, None, encode_findings(&[muted_t1])).await;
+    muted_t1_approved.resource_uid = approved_arn.clone();
+    muted_t1_approved.finding_uid = "prowler-muted-approved-t1".to_owned();
+    muted_t1_approved.muted = true;
+    muted_t1_approved.status_code = "FAIL";
+
+    let mut muted_t1_rejected = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_volume_encryption",
+        "ec2",
+        "eu-west-1",
+        now - TimeDelta::hours(2),
+    );
+    muted_t1_rejected.resource_uid = rejected_arn.clone();
+    muted_t1_rejected.finding_uid = "prowler-muted-rejected-t1".to_owned();
+    muted_t1_rejected.muted = true;
+    muted_t1_rejected.status_code = "FAIL";
+
+    let (status, scan1) = upload_report(
+        &f.app,
+        &f.operator,
+        None,
+        encode_findings(&[muted_t1_approved, muted_t1_rejected]),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{scan1}");
-    assert_eq!(scan1["import"]["failedCount"], 1);
-    assert_eq!(scan1["import"]["mutedCount"], 1);
+    assert_eq!(scan1["import"]["failedCount"], 2);
+    assert_eq!(scan1["import"]["mutedCount"], 2);
     let scan1_id = scan1["import"]["id"].as_str().unwrap().to_owned();
 
-    let read_first_finding = |scan_id: String| {
+    let read_finding_by_resource = |scan_id: String, resource: String| {
         let app = f.app.clone();
         let cookie = f.operator.clone();
         async move {
@@ -1435,28 +1458,36 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
             )
             .await;
             assert_eq!(status, StatusCode::OK, "{page}");
-            page["findings"][0].clone()
+            page["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["resourceId"] == resource)
+                .cloned()
+                .unwrap_or_else(|| panic!("missing finding for {resource}: {page}"))
         }
     };
 
-    let f1 = read_first_finding(scan1_id.clone()).await;
-    let check1 = f1["checkId"].as_str().unwrap().to_owned();
-    assert_eq!(f1["reportedVerdict"], "fail");
-    assert_eq!(f1["scannerSuppressed"], true);
+    let f1_app = read_finding_by_resource(scan1_id.clone(), approved_arn.clone()).await;
+    let f1_rej = read_finding_by_resource(scan1_id.clone(), rejected_arn.clone()).await;
+    let check_approved = f1_app["checkId"].as_str().unwrap().to_owned();
+    let check_rejected = f1_rej["checkId"].as_str().unwrap().to_owned();
+    assert_eq!(f1_app["reportedVerdict"], "fail");
+    assert_eq!(f1_app["scannerSuppressed"], true);
     assert!(
-        f1["suppressionNote"]
+        f1_app["suppressionNote"]
             .as_str()
             .is_some_and(|note| !note.is_empty())
     );
-    assert_eq!(f1["exceptionActive"], false);
-    assert_eq!(f1["effectiveVerdict"], "failed");
-    assert_eq!(f1["countsAsFailure"], true);
+    assert_eq!(f1_app["exceptionActive"], false);
+    assert_eq!(f1_app["effectiveVerdict"], "failed");
+    assert_eq!(f1_app["countsAsFailure"], true);
 
     // Verify IAN-82 check detail shows failed status + both `finding` and `scanner-suppression` observations.
     let (status, check_detail) = send_json(
         &f.app,
         Method::GET,
-        &format!("/api/checks/{check1}"),
+        &format!("/api/checks/{check_approved}"),
         &f.operator,
         None,
     )
@@ -1470,37 +1501,51 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
         .map(|obs| obs["id"].as_str().unwrap())
         .collect();
     assert!(
-        obs_ids.contains(format!("{check1}:finding").as_str()),
+        obs_ids.contains(format!("{check_approved}:finding").as_str()),
         "{obs_ids:?}"
     );
     assert!(
-        obs_ids.contains(format!("{check1}:scanner-suppression").as_str()),
+        obs_ids.contains(format!("{check_approved}:scanner-suppression").as_str()),
         "{obs_ids:?}"
     );
 
-    // Read review digest to propose IAN-101 exceptions.
-    let (status, review) = send_json(
+    // Read review digests for both muted checks.
+    let (_, rev_rej) = send_json(
         &f.app,
         Method::GET,
-        &format!("/api/checks/{check1}/review"),
+        &format!("/api/checks/{check_rejected}/review"),
         &f.operator,
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{review}");
-    let digest = review["evidenceRevisionDigest"].as_str().unwrap().to_owned();
+    let digest_rej = rev_rej["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, rev_app) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("/api/checks/{check_approved}/review"),
+        &f.operator,
+        None,
+    )
+    .await;
+    let digest_app = rev_app["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Pending exception MUST NOT stop muted finding from counting as failure.
-    let (status, proposed_1) = send_json(
+    let (status, proposed_rej) = send_json(
         &f.app,
         Method::POST,
-        &format!("/api/checks/{check1}/exceptions"),
+        &format!("/api/checks/{check_rejected}/exceptions"),
         &f.operator,
         Some(json!({
             "workspaceId": f.workspace,
             "memberId": "operator",
             "requestId": "exc-reject-1",
-            "evidenceRevisionDigest": digest,
+            "evidenceRevisionDigest": digest_rej,
             "ownerMemberId": "operator",
             "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
             "reason": "Temporary exception pending review.",
@@ -1508,25 +1553,25 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{proposed_1}");
-    let exc1_id = proposed_1["exception"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(status, StatusCode::CREATED, "{proposed_rej}");
+    let exc_rej_id = proposed_rej["exception"]["id"].as_str().unwrap().to_owned();
 
-    let f1_pending = read_first_finding(scan1_id.clone()).await;
-    assert_eq!(f1_pending["exceptionActive"], false);
-    assert_eq!(f1_pending["effectiveVerdict"], "failed");
-    assert_eq!(f1_pending["countsAsFailure"], true);
+    let pending_view = read_finding_by_resource(scan1_id.clone(), rejected_arn.clone()).await;
+    assert_eq!(pending_view["exceptionActive"], false);
+    assert_eq!(pending_view["effectiveVerdict"], "failed");
+    assert_eq!(pending_view["countsAsFailure"], true);
 
     // Rejected exception MUST NOT stop muted finding from counting as failure.
     let (status, rejected) = send_json(
         &f.app,
         Method::POST,
-        &format!("/api/checks/{check1}/exceptions/{exc1_id}/decision"),
+        &format!("/api/checks/{check_rejected}/exceptions/{exc_rej_id}/decision"),
         &approver,
         Some(json!({
             "workspaceId": f.workspace,
             "memberId": "approver",
             "requestId": "dec-reject-1",
-            "evidenceRevisionDigest": digest,
+            "evidenceRevisionDigest": digest_rej,
             "decision": "rejected",
             "reason": "Missing compensating control details.",
             "singleOperator": false,
@@ -1534,22 +1579,22 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{rejected}");
-    let f1_rejected = read_first_finding(scan1_id.clone()).await;
-    assert_eq!(f1_rejected["exceptionActive"], false);
-    assert_eq!(f1_rejected["effectiveVerdict"], "failed");
-    assert_eq!(f1_rejected["countsAsFailure"], true);
+    let rejected_view = read_finding_by_resource(scan1_id.clone(), rejected_arn.clone()).await;
+    assert_eq!(rejected_view["exceptionActive"], false);
+    assert_eq!(rejected_view["effectiveVerdict"], "failed");
+    assert_eq!(rejected_view["countsAsFailure"], true);
 
-    // Approved unexpired exception stops muted finding from counting as failure.
-    let (status, proposed_2) = send_json(
+    // Approved unexpired exception on check_approved stops muted finding from counting as failure.
+    let (status, proposed_app) = send_json(
         &f.app,
         Method::POST,
-        &format!("/api/checks/{check1}/exceptions"),
+        &format!("/api/checks/{check_approved}/exceptions"),
         &f.operator,
         Some(json!({
             "workspaceId": f.workspace,
             "memberId": "operator",
             "requestId": "exc-approve-2",
-            "evidenceRevisionDigest": digest,
+            "evidenceRevisionDigest": digest_app,
             "ownerMemberId": "operator",
             "reasonCode": "RESIDUAL_RISK_WITHIN_APPETITE",
             "reason": "Volume encryption enforced via KMS policy during migration.",
@@ -1557,18 +1602,18 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED, "{proposed_2}");
-    let exc2_id = proposed_2["exception"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(status, StatusCode::CREATED, "{proposed_app}");
+    let exc_app_id = proposed_app["exception"]["id"].as_str().unwrap().to_owned();
     let (status, approved) = send_json(
         &f.app,
         Method::POST,
-        &format!("/api/checks/{check1}/exceptions/{exc2_id}/decision"),
+        &format!("/api/checks/{check_approved}/exceptions/{exc_app_id}/decision"),
         &approver,
         Some(json!({
             "workspaceId": f.workspace,
             "memberId": "approver",
             "requestId": "dec-approve-2",
-            "evidenceRevisionDigest": digest,
+            "evidenceRevisionDigest": digest_app,
             "decision": "approved",
             "reason": "Approved for migration window.",
             "singleOperator": false,
@@ -1577,46 +1622,74 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
     .await;
     assert_eq!(status, StatusCode::OK, "{approved}");
 
-    let f1_approved = read_first_finding(scan1_id.clone()).await;
-    assert_eq!(f1_approved["exceptionActive"], true);
-    assert_eq!(f1_approved["effectiveVerdict"], "excepted");
-    assert_eq!(f1_approved["countsAsFailure"], false);
+    let approved_view = read_finding_by_resource(scan1_id.clone(), approved_arn.clone()).await;
+    assert_eq!(approved_view["exceptionActive"], true);
+    assert_eq!(approved_view["effectiveVerdict"], "excepted");
+    assert_eq!(approved_view["countsAsFailure"], false);
 
-    // Newer scan T2 with the SAME recurring muted failure is automatically covered via check_exception_coverage!
-    let mut muted_t2 = FindingSpec::new(
+    // Newer scan T2 repeating BOTH muted failures:
+    // - vol-approved is automatically covered via check_exception_coverage
+    // - vol-rejected (whose exception was rejected) still counts as failure!
+    let mut muted_t2_approved = FindingSpec::new(
         ACCOUNT_A,
-        "ec2_ebs_default_encryption",
+        "ec2_ebs_volume_encryption",
         "ec2",
         "eu-west-1",
         now - TimeDelta::minutes(15),
     );
-    muted_t2.muted = true;
-    muted_t2.status_code = "FAIL";
-    let (status, scan2) =
-        upload_report(&f.app, &f.operator, None, encode_findings(&[muted_t2])).await;
+    muted_t2_approved.resource_uid = approved_arn.clone();
+    muted_t2_approved.finding_uid = "prowler-muted-approved-t2".to_owned();
+    muted_t2_approved.muted = true;
+    muted_t2_approved.status_code = "FAIL";
+
+    let mut muted_t2_rejected = FindingSpec::new(
+        ACCOUNT_A,
+        "ec2_ebs_volume_encryption",
+        "ec2",
+        "eu-west-1",
+        now - TimeDelta::minutes(15),
+    );
+    muted_t2_rejected.resource_uid = rejected_arn.clone();
+    muted_t2_rejected.finding_uid = "prowler-muted-rejected-t2".to_owned();
+    muted_t2_rejected.muted = true;
+    muted_t2_rejected.status_code = "FAIL";
+
+    let (status, scan2) = upload_report(
+        &f.app,
+        &f.operator,
+        None,
+        encode_findings(&[muted_t2_approved, muted_t2_rejected]),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{scan2}");
     let scan2_id = scan2["import"]["id"].as_str().unwrap().to_owned();
-    let f2_covered = read_first_finding(scan2_id.clone()).await;
-    assert_ne!(f2_covered["checkId"], f1_approved["checkId"]);
+
+    let f2_covered = read_finding_by_resource(scan2_id.clone(), approved_arn.clone()).await;
+    assert_ne!(f2_covered["checkId"], approved_view["checkId"]);
     assert_eq!(f2_covered["scannerSuppressed"], true);
     assert_eq!(f2_covered["exceptionActive"], true);
     assert_eq!(f2_covered["effectiveVerdict"], "excepted");
     assert_eq!(f2_covered["countsAsFailure"], false);
 
-    // Once the approved exception expires, BOTH T1 and T2 revert to counting as failure!
+    let f2_still_failed = read_finding_by_resource(scan2_id.clone(), rejected_arn.clone()).await;
+    assert_eq!(f2_still_failed["exceptionActive"], false);
+    assert_eq!(f2_still_failed["effectiveVerdict"], "failed");
+    assert_eq!(f2_still_failed["countsAsFailure"], true);
+
+    // Once the approved exception expires, BOTH T1 and T2 vol-approved findings revert to counting as failure!
     sqlx::query(
         "UPDATE check_exception_proposals
          SET expires_at = statement_timestamp() - interval '1 hour'
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&f.workspace)
-    .bind(exc2_id.parse::<i64>().unwrap())
+    .bind(exc_app_id.parse::<i64>().unwrap())
     .execute(&f.pool)
     .await
     .unwrap();
 
     for id in [scan1_id, scan2_id] {
-        let expired = read_first_finding(id).await;
+        let expired = read_finding_by_resource(id, approved_arn.clone()).await;
         assert_eq!(expired["exceptionActive"], false);
         assert_eq!(expired["effectiveVerdict"], "failed");
         assert_eq!(expired["countsAsFailure"], true);
