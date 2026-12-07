@@ -7327,6 +7327,7 @@ export interface components {
          * @enum {string}
          */
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
+        AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
@@ -7382,7 +7383,7 @@ export interface components {
         };
         AzureDevopsOrganizationConflictError: {
             connectedOrganization: string;
-            error: string;
+            error: components["schemas"]["ErrorCode"];
             message: string;
             requestedOrganization: string;
         };
@@ -7411,6 +7412,8 @@ export interface components {
             /** Format: date-time */
             retrospectiveDeadline?: string | null;
             reviewers: components["schemas"]["AzureDevopsPrReviewerReceipt"][];
+            reviewersPresent?: boolean;
+            status?: string | null;
             targetRefName?: string | null;
             verdict: components["schemas"]["AzureDevopsPrVerdict"];
         };
@@ -7467,18 +7470,30 @@ export interface components {
             approvedAt: string;
             approverAdoId?: string | null;
             approverMemberId: string;
+            /**
+             * @description Canonical Azure DevOps identity GUID resolved from `azure_devops_identities` when the
+             *     operator supplied a known org email/UPN, so offline replay proves independence even when
+             *     the pull request creator lacks `uniqueName`.
+             */
+            approverResolvedId?: string | null;
             reason: string;
         };
+        AzureDevopsRetrospectiveApprovalBadRequest: components["schemas"]["AzureDevopsRetrospectiveApproverError"] | components["schemas"]["ApiError"];
         AzureDevopsRetrospectiveApprovalRequest: {
             /**
-             * @description Azure DevOps identity GUID or email/UPN of the approver used to verify independence from
-             *     the pull request creator.
+             * @description Required Azure DevOps identity GUID or email/UPN of an identity read by the connector for
+             *     this organisation, distinct from the pull request author.
              */
-            approverAdoId?: string | null;
+            approverAdoId: string;
             /** Format: int64 */
             pullRequestId: number;
             reason: string;
             repositoryId: string;
+        };
+        AzureDevopsRetrospectiveApproverError: {
+            approverId: string;
+            error: components["schemas"]["ErrorCode"];
+            message: string;
         };
         AzureDevopsRun: {
             checks: components["schemas"]["AzureDevopsRunCheck"][];
@@ -7614,6 +7629,8 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Possible HTTP 409 response bodies returned by `POST /api/connectors/bitbucket/connect`. */
+        BitbucketConnectConflict: components["schemas"]["ApiError"] | components["schemas"]["BitbucketWorkspaceConflict"];
         /**
          * @description Request to connect a Bitbucket Cloud workspace. The scoped read-only API token is read
          *     exclusively from `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` on the server and is never accepted in
@@ -7771,6 +7788,11 @@ export interface components {
             repositoryUuid: string;
             slug: string;
         };
+        /**
+         * @description Possible HTTP 400 response bodies returned by
+         *     `POST /api/connectors/bitbucket/retrospective-approvals`.
+         */
+        BitbucketRetrospectiveApprovalBadRequest: components["schemas"]["ApiError"] | components["schemas"]["BitbucketRetrospectiveApproverError"];
         /** @description A retrospective approval recorded in Open Compliance for an emergency pull request. */
         BitbucketRetrospectiveApprovalRecord: {
             /** Format: date-time */
@@ -7783,20 +7805,26 @@ export interface components {
             repositoryUuid: string;
         };
         /**
-         * @description Request to record an independent retrospective approval for an emergency pull request.
-         *     `approvedAt` is always stamped server-side from database time and is never accepted from
-         *     clients.
+         * @description Request to record or replace an independent retrospective approval for an emergency pull
+         *     request. `approvedAt` is always stamped server-side from database time and is never accepted
+         *     from clients.
          */
         BitbucketRetrospectiveApprovalRequest: {
             /**
-             * @description Bitbucket user UUID of the retrospective approver (checked against PR author UUID; when
-             *     omitted, evaluation fails closed to `insufficient_evidence`).
+             * @description Required Bitbucket braced user UUID (`{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`) of an
+             *     identity read for this Bitbucket workspace who is not the author of the pull request.
              */
-            approverBitbucketUuid?: string | null;
+            approverBitbucketUuid: string;
             /** Format: int64 */
             pullRequestId: number;
             reason: string;
             repositoryUuid: string;
+        };
+        /** @description Bad-request response naming the rejected Bitbucket retrospective approver ID (325-48). */
+        BitbucketRetrospectiveApproverError: {
+            approverBitbucketUuid: string;
+            error: components["schemas"]["ErrorCode"];
+            message: string;
         };
         /**
          * @description Top-level failure category recorded on `bitbucket_runs`.
@@ -7836,6 +7864,16 @@ export interface components {
             ruleId: string;
             targetId: string;
             targetName: string;
+        };
+        /**
+         * @description Conflict response returned when an operator attempts to connect a different Bitbucket Cloud
+         *     workspace while another workspace is still actively connected.
+         */
+        BitbucketWorkspaceConflict: {
+            currentWorkspace: string;
+            error: components["schemas"]["ErrorCode"];
+            message: string;
+            requestedWorkspace: string;
         };
         BreachAssessment: {
             /** Format: int64 */
@@ -10934,7 +10972,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_run_in_progress" | "backfill_scope_changed" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "csv_has_invalid_rows" | "decision_reasoning_required" | "delay_reason_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "invalid_access_window" | "invalid_backfill_run" | "invalid_collection_window" | "invalid_control_list" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_google_consent" | "invalid_minimum_approver_count" | "invalid_observation" | "invalid_pack" | "invalid_pause_date" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_state_transition" | "invalid_test_setting" | "invalid_timestamp_order" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_required_columns" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_scope_mismatch" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "text_required" | "tier_required" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_prowler_report" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vulnerability_already_open" | "vulnerability_not_open";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "decision_reasoning_required" | "delay_reason_required" | "different_organization_connected" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "invalid_access_window" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_minimum_approver_count" | "invalid_observation" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_state_transition" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_window" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_permission" | "missing_required_columns" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_scope_mismatch" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "tenant_and_client_required" | "text_required" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_prowler_report" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -11928,6 +11966,8 @@ export interface components {
             access: components["schemas"]["Member"];
             githubWindowSample: components["schemas"]["GitHubWindowSample"];
         };
+        /** @description OpenAPI union for `409 Conflict` responses from `POST /api/connectors/gitlab/connect`. */
+        GitlabConnectConflictError: components["schemas"]["GitlabTargetConflictError"] | components["schemas"]["ApiError"];
         /**
          * @description Request body for `POST /api/connectors/gitlab/connect`. The GitLab access token is read solely
          *     from the operator-managed `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE` on the server; unknown fields
@@ -12030,6 +12070,11 @@ export interface components {
             reusedWindow: boolean;
             ruleId: string;
         };
+        /**
+         * @description OpenAPI union for `400 Bad Request` responses from
+         *     `POST /api/connectors/gitlab/retrospective-approvals`.
+         */
+        GitlabRetrospectiveApprovalBadRequest: components["schemas"]["GitlabRetrospectiveApproverError"] | components["schemas"]["ApiError"];
         /** @description Retrospective approval recorded in Open Compliance for an emergency-labeled merge request. */
         GitlabRetrospectiveApprovalReceipt: {
             /** Format: date-time */
@@ -12042,14 +12087,26 @@ export interface components {
         /**
          * @description Request body for `POST /api/connectors/gitlab/retrospective-approvals`.
          *     `approvedAt` is stamped server-side from database UTC time and cannot be supplied by callers.
+         *     `approverGitlabUsername` is required, must be a well-formed GitLab username read by the
+         *     connector for that project, and must not be the merge request author (325-48).
          */
         GitlabRetrospectiveApprovalRequest: {
-            approverGitlabUsername?: string | null;
+            approverGitlabUsername: string;
             /** Format: int64 */
             mergeRequestIid: number;
             /** Format: int64 */
             projectId: number;
             reason: string;
+        };
+        /**
+         * @description Returned with HTTP `400 Bad Request` when `POST /api/connectors/gitlab/retrospective-approvals`
+         *     rejects an omitted, malformed, unknown-project-identity, or self-approving GitLab username,
+         *     naming the rejected approver identifier.
+         */
+        GitlabRetrospectiveApproverError: {
+            approverGitlabUsername: string;
+            error: components["schemas"]["ErrorCode"];
+            message: string;
         };
         /** @description Optional request body for `POST /api/connectors/gitlab/runs`. */
         GitlabRunRequest: {
@@ -12085,6 +12142,16 @@ export interface components {
             intervalHours?: number | null;
             /** Format: int32 */
             tokenExpiryWarningDays?: number | null;
+        };
+        /**
+         * @description Returned with HTTP `409 Conflict` when attempting to connect a different GitLab `baseUrl`
+         *     while already connected, naming both the active and requested targets.
+         */
+        GitlabTargetConflictError: {
+            currentBaseUrl: string;
+            error: components["schemas"]["ErrorCode"];
+            message: string;
+            requestedBaseUrl: string;
         };
         /**
          * @description Health warning surfaced when the GitLab access token approaches or passes expiry, or will
@@ -25208,13 +25275,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connector not configured, different organisation connected, or Azure DevOps permission missing; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Connector not configured, different organisation connected, credential unreadable, or Azure DevOps permission missing; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AzureDevopsOrganizationConflictError"];
+                    "application/json": components["schemas"]["AzureDevopsConnectConflictError"];
                 };
             };
             /** @description Azure DevOps rate limited the verification request */
@@ -25336,8 +25403,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Repository not found in this workspace */
+            /** @description Connection or repository not found in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Connector is disconnected */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25360,7 +25436,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Retrospective approval recorded with server timestamp for an emergency pull request */
+            /** @description Retrospective approval recorded (or replaced by a later valid one) with server timestamp */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -25369,13 +25445,13 @@ export interface operations {
                     "application/json": components["schemas"]["AzureDevopsRetrospectiveApproval"];
                 };
             };
-            /** @description Invalid pull request ID, reason, or unknown field */
+            /** @description Invalid pull request ID, reason, unknown field, or rejected provider approver ID (names the ID) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["AzureDevopsRetrospectiveApprovalBadRequest"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -25405,7 +25481,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Connector is disconnected or retrospective approval was already recorded */
+            /** @description Connector is disconnected */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25824,7 +25900,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["BitbucketConnectConflict"];
                 };
             };
             /** @description Bitbucket Cloud rate limited, unavailable, or initial repository discovery failed or truncated */
@@ -25934,7 +26010,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Target repository, Bitbucket workspace, or evidence document/version not found in this workspace */
+            /** @description No active Bitbucket Cloud connection or target repository, Bitbucket workspace, or evidence document/version not found in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -25997,7 +26073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Repository not found in this workspace */
+            /** @description No active Bitbucket Cloud connection or repository not found in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26021,7 +26097,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded immutable retrospective approval stamped with server time */
+            /** @description Recorded or replaced retrospective approval stamped with server time */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26030,13 +26106,13 @@ export interface operations {
                     "application/json": components["schemas"]["BitbucketRetrospectiveApprovalRecord"];
                 };
             };
-            /** @description Invalid repository UUID, pull request ID, approver UUID, reason, or unknown field (such as approvedAt) */
+            /** @description Invalid repository UUID, pull request ID, reason, unknown field (such as approvedAt), or missing/malformed/unknown/author approverBitbucketUuid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["BitbucketRetrospectiveApprovalBadRequest"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -26059,15 +26135,6 @@ export interface operations {
             };
             /** @description No active Bitbucket Cloud connection or repository not found in this workspace */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description A retrospective approval was already recorded for this pull request */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27423,21 +27490,27 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Unavailable in the public demo */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -27468,42 +27541,54 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Connector not configured, token file unreadable, already connected to a different GitLab base URL, disconnected mid-flight, or GitLab refused token/scope; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["GitlabConnectConflictError"];
+                };
             };
             /** @description GitLab rate limited requests */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
-            /** @description GitLab unreachable, project listing failed, or TLS verification failed */
+            /** @description GitLab unreachable, DNS lookup failed/timed out, project listing failed, or TLS verification failed */
             502: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -27530,21 +27615,27 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description GitLab is not connected */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -27578,35 +27669,45 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description GitLab is not connected */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description GitLab not configured, disconnected, or token unreadable; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -27623,7 +27724,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Server-stamped retrospective approval recorded for emergency merge request */
+            /** @description Server-stamped retrospective approval recorded or replaced for emergency merge request */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27632,40 +27733,50 @@ export interface operations {
                     "application/json": components["schemas"]["GitlabRetrospectiveApprovalReceipt"];
                 };
             };
-            /** @description Invalid project ID, merge request IID, GitLab username, reason, or disallowed approvedAt field */
+            /** @description Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["GitlabRetrospectiveApprovalBadRequest"];
+                };
             };
             /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description GitLab is not connected */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
-            /** @description Connector disconnected or retrospective approval already recorded */
+            /** @description Connector disconnected */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -27696,35 +27807,45 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description GitLab is not connected */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description GitLab not configured, connector disconnected, or run already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -27755,35 +27876,45 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description GitLab is not connected */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description Connector is disconnected in Connector Inventory */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -28642,6 +28773,15 @@ export interface operations {
             };
             /** @description No such connector in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Azure DevOps, Bitbucket Cloud and GitLab wipe stored credentials on disconnect and must be reconnected on their own provider screen */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

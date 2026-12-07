@@ -7785,11 +7785,11 @@
             }
           },
           "409": {
-            "description": "Connector not configured, different organisation connected, or Azure DevOps permission missing; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Connector not configured, different organisation connected, credential unreadable, or Azure DevOps permission missing; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AzureDevopsOrganizationConflictError"
+                  "$ref": "#/components/schemas/AzureDevopsConnectConflictError"
                 }
               }
             }
@@ -7938,7 +7938,17 @@
             }
           },
           "404": {
-            "description": "Repository not found in this workspace",
+            "description": "Connection or repository not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Connector is disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -7969,7 +7979,7 @@
         },
         "responses": {
           "201": {
-            "description": "Retrospective approval recorded with server timestamp for an emergency pull request",
+            "description": "Retrospective approval recorded (or replaced by a later valid one) with server timestamp",
             "content": {
               "application/json": {
                 "schema": {
@@ -7979,11 +7989,11 @@
             }
           },
           "400": {
-            "description": "Invalid pull request ID, reason, or unknown field",
+            "description": "Invalid pull request ID, reason, unknown field, or rejected provider approver ID (names the ID)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AzureDevopsRetrospectiveApprovalBadRequest"
                 }
               }
             }
@@ -8019,7 +8029,7 @@
             }
           },
           "409": {
-            "description": "Connector is disconnected or retrospective approval was already recorded",
+            "description": "Connector is disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -8490,7 +8500,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/BitbucketConnectConflict"
                 }
               }
             }
@@ -8618,7 +8628,7 @@
             }
           },
           "404": {
-            "description": "Target repository, Bitbucket workspace, or evidence document/version not found in this workspace",
+            "description": "No active Bitbucket Cloud connection or target repository, Bitbucket workspace, or evidence document/version not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -8700,7 +8710,7 @@
             }
           },
           "404": {
-            "description": "Repository not found in this workspace",
+            "description": "No active Bitbucket Cloud connection or repository not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -8731,7 +8741,7 @@
         },
         "responses": {
           "200": {
-            "description": "Recorded immutable retrospective approval stamped with server time",
+            "description": "Recorded or replaced retrospective approval stamped with server time",
             "content": {
               "application/json": {
                 "schema": {
@@ -8741,11 +8751,11 @@
             }
           },
           "400": {
-            "description": "Invalid repository UUID, pull request ID, approver UUID, reason, or unknown field (such as approvedAt)",
+            "description": "Invalid repository UUID, pull request ID, reason, unknown field (such as approvedAt), or missing/malformed/unknown/author approverBitbucketUuid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/BitbucketRetrospectiveApprovalBadRequest"
                 }
               }
             }
@@ -8772,16 +8782,6 @@
           },
           "404": {
             "description": "No active Bitbucket Cloud connection or repository not found in this workspace",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A retrospective approval was already recorded for this pull request",
             "content": {
               "application/json": {
                 "schema": {
@@ -10320,13 +10320,34 @@
             }
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Operator access required; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unavailable in the public demo"
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10360,22 +10381,64 @@
             }
           },
           "400": {
-            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field"
+            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Operator access required; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Connector not configured, token file unreadable, already connected to a different GitLab base URL, disconnected mid-flight, or GitLab refused token/scope; or collection is paused until an administrator confirms this restored installation (collection_paused)"
+            "description": "Connector not configured, token file unreadable, already connected to a different GitLab base URL, disconnected mid-flight, or GitLab refused token/scope; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabConnectConflictError"
+                }
+              }
+            }
           },
           "429": {
-            "description": "GitLab rate limited requests"
+            "description": "GitLab rate limited requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "502": {
-            "description": "GitLab unreachable, project listing failed, or TLS verification failed"
+            "description": "GitLab unreachable, DNS lookup failed/timed out, project listing failed, or TLS verification failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10399,13 +10462,34 @@
             }
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Operator access required; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "GitLab is not connected"
+            "description": "GitLab is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10451,19 +10535,54 @@
             }
           },
           "400": {
-            "description": "Invalid project ID or decision"
+            "description": "Invalid project ID or decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Operator access required; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "GitLab is not connected"
+            "description": "GitLab is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "GitLab not configured, disconnected, or token unreadable; or collection is paused until an administrator confirms this restored installation (collection_paused)"
+            "description": "GitLab not configured, disconnected, or token unreadable; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10487,7 +10606,7 @@
         },
         "responses": {
           "200": {
-            "description": "Server-stamped retrospective approval recorded for emergency merge request",
+            "description": "Server-stamped retrospective approval recorded or replaced for emergency merge request",
             "content": {
               "application/json": {
                 "schema": {
@@ -10497,19 +10616,54 @@
             }
           },
           "400": {
-            "description": "Invalid project ID, merge request IID, GitLab username, reason, or disallowed approvedAt field"
+            "description": "Invalid project ID, merge request IID, reason, disallowed approvedAt field, or omitted/malformed/unknown/self-approving GitLab username",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitlabRetrospectiveApprovalBadRequest"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Operator access required; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "GitLab is not connected"
+            "description": "GitLab is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Connector disconnected or retrospective approval already recorded"
+            "description": "Connector disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10543,19 +10697,54 @@
             }
           },
           "400": {
-            "description": "Invalid collection window (including future windowUntil)"
+            "description": "Invalid collection window (including future windowUntil)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Operator access required; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "GitLab is not connected"
+            "description": "GitLab is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "GitLab not configured, connector disconnected, or run already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused)"
+            "description": "GitLab not configured, connector disconnected, or run already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10589,19 +10778,54 @@
             }
           },
           "400": {
-            "description": "Invalid schedule interval or expiry warning days"
+            "description": "Invalid schedule interval or expiry warning days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Sign-in required; or a current session is required"
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Operator access required; or the route does not admit the member's role"
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
-            "description": "GitLab is not connected"
+            "description": "GitLab is not connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Connector is disconnected in Connector Inventory"
+            "description": "Connector is disconnected in Connector Inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -11518,6 +11742,16 @@
           },
           "404": {
             "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Azure DevOps, Bitbucket Cloud and GitLab wipe stored credentials on disconnect and must be reconnected on their own provider screen",
             "content": {
               "application/json": {
                 "schema": {
@@ -46418,6 +46652,16 @@
           "delegated_token"
         ]
       },
+      "AzureDevopsConnectConflictError": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AzureDevopsOrganizationConflictError"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ]
+      },
       "AzureDevopsConnectRequest": {
         "type": "object",
         "required": [
@@ -46660,7 +46904,7 @@
             "type": "string"
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/ErrorCode"
           },
           "message": {
             "type": "string"
@@ -46791,6 +47035,15 @@
             "items": {
               "$ref": "#/components/schemas/AzureDevopsPrReviewerReceipt"
             }
+          },
+          "reviewersPresent": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "targetRefName": {
             "type": [
@@ -47032,25 +47285,40 @@
           "approverMemberId": {
             "type": "string"
           },
+          "approverResolvedId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical Azure DevOps identity GUID resolved from `azure_devops_identities` when the\noperator supplied a known org email/UPN, so offline replay proves independence even when\nthe pull request creator lacks `uniqueName`."
+          },
           "reason": {
             "type": "string"
           }
         }
+      },
+      "AzureDevopsRetrospectiveApprovalBadRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AzureDevopsRetrospectiveApproverError"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ]
       },
       "AzureDevopsRetrospectiveApprovalRequest": {
         "type": "object",
         "required": [
           "repositoryId",
           "pullRequestId",
+          "approverAdoId",
           "reason"
         ],
         "properties": {
           "approverAdoId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Azure DevOps identity GUID or email/UPN of the approver used to verify independence from\nthe pull request creator."
+            "type": "string",
+            "description": "Required Azure DevOps identity GUID or email/UPN of an identity read by the connector for\nthis organisation, distinct from the pull request author."
           },
           "pullRequestId": {
             "type": "integer",
@@ -47064,6 +47332,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "AzureDevopsRetrospectiveApproverError": {
+        "type": "object",
+        "required": [
+          "error",
+          "approverId",
+          "message"
+        ],
+        "properties": {
+          "approverId": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "AzureDevopsRun": {
         "type": "object",
@@ -47519,6 +47806,17 @@
             "type": "string"
           }
         }
+      },
+      "BitbucketConnectConflict": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ApiError"
+          },
+          {
+            "$ref": "#/components/schemas/BitbucketWorkspaceConflict"
+          }
+        ],
+        "description": "Possible HTTP 409 response bodies returned by `POST /api/connectors/bitbucket/connect`."
       },
       "BitbucketConnectRequest": {
         "type": "object",
@@ -48045,6 +48343,17 @@
           }
         }
       },
+      "BitbucketRetrospectiveApprovalBadRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ApiError"
+          },
+          {
+            "$ref": "#/components/schemas/BitbucketRetrospectiveApproverError"
+          }
+        ],
+        "description": "Possible HTTP 400 response bodies returned by\n`POST /api/connectors/bitbucket/retrospective-approvals`."
+      },
       "BitbucketRetrospectiveApprovalRecord": {
         "type": "object",
         "description": "A retrospective approval recorded in Open Compliance for an emergency pull request.",
@@ -48086,19 +48395,17 @@
       },
       "BitbucketRetrospectiveApprovalRequest": {
         "type": "object",
-        "description": "Request to record an independent retrospective approval for an emergency pull request.\n`approvedAt` is always stamped server-side from database time and is never accepted from\nclients.",
+        "description": "Request to record or replace an independent retrospective approval for an emergency pull\nrequest. `approvedAt` is always stamped server-side from database time and is never accepted\nfrom clients.",
         "required": [
           "repositoryUuid",
           "pullRequestId",
+          "approverBitbucketUuid",
           "reason"
         ],
         "properties": {
           "approverBitbucketUuid": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Bitbucket user UUID of the retrospective approver (checked against PR author UUID; when\nomitted, evaluation fails closed to `insufficient_evidence`)."
+            "type": "string",
+            "description": "Required Bitbucket braced user UUID (`{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`) of an\nidentity read for this Bitbucket workspace who is not the author of the pull request."
           },
           "pullRequestId": {
             "type": "integer",
@@ -48112,6 +48419,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "BitbucketRetrospectiveApproverError": {
+        "type": "object",
+        "description": "Bad-request response naming the rejected Bitbucket retrospective approver ID (325-48).",
+        "required": [
+          "error",
+          "approverBitbucketUuid",
+          "message"
+        ],
+        "properties": {
+          "approverBitbucketUuid": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "BitbucketRunFailure": {
         "type": "string",
@@ -48241,6 +48568,30 @@
             "type": "string"
           },
           "targetName": {
+            "type": "string"
+          }
+        }
+      },
+      "BitbucketWorkspaceConflict": {
+        "type": "object",
+        "description": "Conflict response returned when an operator attempts to connect a different Bitbucket Cloud\nworkspace while another workspace is still actively connected.",
+        "required": [
+          "error",
+          "currentWorkspace",
+          "requestedWorkspace",
+          "message"
+        ],
+        "properties": {
+          "currentWorkspace": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestedWorkspace": {
             "type": "string"
           }
         }
@@ -59357,8 +59708,23 @@
           "aws_region_missing",
           "aws_regions_unreadable",
           "aws_run_in_progress",
+          "azure_devops_not_configured",
+          "azure_devops_rate_limited",
+          "azure_devops_run_in_progress",
+          "azure_devops_unavailable",
           "azure_run_in_progress",
           "backfill_scope_changed",
+          "bitbucket_not_configured",
+          "bitbucket_rate_limited",
+          "bitbucket_run_in_progress",
+          "bitbucket_run_unavailable",
+          "bitbucket_scope_denied",
+          "bitbucket_seal_failed",
+          "bitbucket_token_refused",
+          "bitbucket_token_unreadable",
+          "bitbucket_unavailable",
+          "bitbucket_workspace_already_connected",
+          "bitbucket_workspace_not_found",
           "breach_assessment_exists",
           "breach_decision_required",
           "breach_not_applicable",
@@ -59383,9 +59749,13 @@
           "control_excluded",
           "control_unchanged",
           "corrective_action_required",
+          "credential_refused",
+          "credential_unreadable",
           "csv_has_invalid_rows",
+          "custom_endpoint_not_allowed",
           "decision_reasoning_required",
           "delay_reason_required",
+          "different_organization_connected",
           "disposition_not_exception_noted",
           "document_access_denied",
           "document_already_published",
@@ -59423,6 +59793,7 @@
           "emergency_approval_required",
           "emergency_type_permanent",
           "empty_csv",
+          "encryption_secret_required",
           "engagement_closed",
           "engagement_completed",
           "engagement_not_completed",
@@ -59471,6 +59842,19 @@
           "github_window_incomplete",
           "github_window_outside_engagement_period",
           "github_window_sample_already_pinned",
+          "gitlab_base_url_forbidden",
+          "gitlab_plan_unavailable",
+          "gitlab_project_unreachable",
+          "gitlab_rate_limited",
+          "gitlab_run_failed",
+          "gitlab_run_in_progress",
+          "gitlab_scope_denied",
+          "gitlab_target_conflict",
+          "gitlab_token_file_unreadable",
+          "gitlab_token_refused",
+          "gitlab_token_scope_must_be_read_api_only",
+          "gitlab_token_unreadable",
+          "gitlab_unavailable",
           "google_check_unavailable",
           "google_cloud_run_in_progress",
           "google_exchange_failed",
@@ -59495,9 +59879,14 @@
           "independent_approver_required",
           "internal_audit_completed",
           "invalid_access_window",
+          "invalid_auditing_policy_confirmed",
+          "invalid_azure_devops_request",
           "invalid_backfill_run",
+          "invalid_bitbucket_request",
+          "invalid_client_id",
           "invalid_collection_window",
           "invalid_control_list",
+          "invalid_credential_secret",
           "invalid_csv",
           "invalid_csv_rows",
           "invalid_cursor",
@@ -59507,18 +59896,26 @@
           "invalid_deadline_days",
           "invalid_domain",
           "invalid_due_date",
+          "invalid_endpoint_url",
           "invalid_evidence_targets",
           "invalid_expiry",
           "invalid_expiry_date",
+          "invalid_expiry_warning_days",
           "invalid_extension_months",
           "invalid_found_date",
           "invalid_github_population",
           "invalid_github_window_sample",
+          "invalid_gitlab_connection",
+          "invalid_gitlab_project",
+          "invalid_gitlab_project_decision",
+          "invalid_gitlab_schedule",
           "invalid_google_consent",
           "invalid_minimum_approver_count",
           "invalid_observation",
+          "invalid_organization",
           "invalid_pack",
           "invalid_pause_date",
+          "invalid_production_branch",
           "invalid_prowler_report",
           "invalid_pull_request",
           "invalid_reason",
@@ -59530,6 +59927,9 @@
           "invalid_result",
           "invalid_resume_date",
           "invalid_retest_proof",
+          "invalid_retrospective_approval",
+          "invalid_retrospective_approval_reason",
+          "invalid_retrospective_approver",
           "invalid_review_date",
           "invalid_run_id",
           "invalid_schedule_cursor",
@@ -59539,13 +59939,16 @@
           "invalid_slack_schedule",
           "invalid_source_reference",
           "invalid_state_transition",
+          "invalid_tenant_id",
           "invalid_test_setting",
           "invalid_timestamp_order",
+          "invalid_window",
           "last_operator",
           "lead_reviewer_required",
           "library_changed",
           "link_already_ended",
           "malformed_csv",
+          "managed_identity_config_is_operator_only",
           "management_review_attendees_required",
           "management_review_completed",
           "management_review_inputs_incomplete",
@@ -59554,6 +59957,7 @@
           "metrics_token_required",
           "metrics_unavailable",
           "migration_failed",
+          "missing_permission",
           "missing_required_columns",
           "no_access_window",
           "no_domain_listed",
@@ -59569,6 +59973,8 @@
           "origin_not_allowed",
           "original_report_already_recorded",
           "original_report_required",
+          "out_of_scope_reason_required",
+          "out_of_scope_reason_too_long",
           "pack_edition_exists",
           "pack_inactive",
           "pause_interval_overlaps",
@@ -59642,6 +60048,7 @@
           "scope_entry_in_scope",
           "scope_entry_not_in_scope",
           "scope_not_granted",
+          "seal_failed",
           "second_person_required",
           "secret_directory_not_configured",
           "secret_reference_refused",
@@ -59679,8 +60086,10 @@
           "statement_too_many_framework_citations",
           "statement_too_many_receipt_links",
           "storage_unavailable",
+          "tenant_and_client_required",
           "text_required",
           "tier_required",
+          "token_seal_failed",
           "token_unavailable",
           "too_many_controls",
           "transfer_safeguard_requires_transfers",
@@ -62934,6 +63343,17 @@
           }
         }
       },
+      "GitlabConnectConflictError": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/GitlabTargetConflictError"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ],
+        "description": "OpenAPI union for `409 Conflict` responses from `POST /api/connectors/gitlab/connect`."
+      },
       "GitlabConnectRequest": {
         "type": "object",
         "description": "Request body for `POST /api/connectors/gitlab/connect`. The GitLab access token is read solely\nfrom the operator-managed `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE` on the server; unknown fields\n(including any raw `token`) are refused.",
@@ -63293,6 +63713,17 @@
           }
         }
       },
+      "GitlabRetrospectiveApprovalBadRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/GitlabRetrospectiveApproverError"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ],
+        "description": "OpenAPI union for `400 Bad Request` responses from\n`POST /api/connectors/gitlab/retrospective-approvals`."
+      },
       "GitlabRetrospectiveApprovalReceipt": {
         "type": "object",
         "description": "Retrospective approval recorded in Open Compliance for an emergency-labeled merge request.",
@@ -63331,18 +63762,16 @@
       },
       "GitlabRetrospectiveApprovalRequest": {
         "type": "object",
-        "description": "Request body for `POST /api/connectors/gitlab/retrospective-approvals`.\n`approvedAt` is stamped server-side from database UTC time and cannot be supplied by callers.",
+        "description": "Request body for `POST /api/connectors/gitlab/retrospective-approvals`.\n`approvedAt` is stamped server-side from database UTC time and cannot be supplied by callers.\n`approverGitlabUsername` is required, must be a well-formed GitLab username read by the\nconnector for that project, and must not be the merge request author (325-48).",
         "required": [
           "projectId",
           "mergeRequestIid",
+          "approverGitlabUsername",
           "reason"
         ],
         "properties": {
           "approverGitlabUsername": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "mergeRequestIid": {
             "type": "integer",
@@ -63357,6 +63786,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "GitlabRetrospectiveApproverError": {
+        "type": "object",
+        "description": "Returned with HTTP `400 Bad Request` when `POST /api/connectors/gitlab/retrospective-approvals`\nrejects an omitted, malformed, unknown-project-identity, or self-approving GitLab username,\nnaming the rejected approver identifier.",
+        "required": [
+          "error",
+          "approverGitlabUsername",
+          "message"
+        ],
+        "properties": {
+          "approverGitlabUsername": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "GitlabRunRequest": {
         "type": "object",
@@ -63472,6 +63921,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "GitlabTargetConflictError": {
+        "type": "object",
+        "description": "Returned with HTTP `409 Conflict` when attempting to connect a different GitLab `baseUrl`\nwhile already connected, naming both the active and requested targets.",
+        "required": [
+          "error",
+          "currentBaseUrl",
+          "requestedBaseUrl",
+          "message"
+        ],
+        "properties": {
+          "currentBaseUrl": {
+            "type": "string"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestedBaseUrl": {
+            "type": "string"
+          }
+        }
       },
       "GitlabTokenExpiryWarning": {
         "type": "object",
