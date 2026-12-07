@@ -41,13 +41,13 @@ pub struct ProwlerImportErrorBody {
 
 /// HTTP failure carrying a status code and a [`ProwlerImportErrorBody`].
 #[derive(Debug)]
-pub struct ProwlerImportFailure(pub StatusCode, pub ProwlerImportErrorBody);
+pub struct ProwlerImportFailure(pub StatusCode, pub Box<ProwlerImportErrorBody>);
 
 impl ProwlerImportFailure {
     pub fn simple(status: StatusCode, error: &'static str) -> Self {
         Self(
             status,
-            ProwlerImportErrorBody {
+            Box::new(ProwlerImportErrorBody {
                 error,
                 max_bytes: None,
                 report_version: None,
@@ -57,14 +57,14 @@ impl ProwlerImportFailure {
                 report_account_id: None,
                 expected_account_id: None,
                 detail: None,
-            },
+            }),
         )
     }
 
     pub fn oversized(max_bytes: usize) -> Self {
         Self(
             StatusCode::PAYLOAD_TOO_LARGE,
-            ProwlerImportErrorBody {
+            Box::new(ProwlerImportErrorBody {
                 error: "prowler_report_too_large",
                 max_bytes: Some(max_bytes),
                 report_version: None,
@@ -74,14 +74,14 @@ impl ProwlerImportFailure {
                 report_account_id: None,
                 expected_account_id: None,
                 detail: None,
-            },
+            }),
         )
     }
 
     pub fn account_mismatch(report_account_id: String, expected_account_id: String) -> Self {
         Self(
             StatusCode::UNPROCESSABLE_ENTITY,
-            ProwlerImportErrorBody {
+            Box::new(ProwlerImportErrorBody {
                 error: "prowler_account_mismatch",
                 max_bytes: None,
                 report_version: None,
@@ -91,7 +91,7 @@ impl ProwlerImportFailure {
                 report_account_id: Some(report_account_id),
                 expected_account_id: Some(expected_account_id),
                 detail: None,
-            },
+            }),
         )
     }
 
@@ -111,7 +111,7 @@ impl ProwlerImportFailure {
                 supported_versions,
             } => Self(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                ProwlerImportErrorBody {
+                Box::new(ProwlerImportErrorBody {
                     error: "unsupported_prowler_version",
                     max_bytes: None,
                     report_version: Some(report_version),
@@ -121,11 +121,11 @@ impl ProwlerImportFailure {
                     report_account_id: None,
                     expected_account_id: None,
                     detail: None,
-                },
+                }),
             ),
             ParseError::UnsupportedProvider { report_provider } => Self(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                ProwlerImportErrorBody {
+                Box::new(ProwlerImportErrorBody {
                     error: "unsupported_prowler_provider",
                     max_bytes: None,
                     report_version: None,
@@ -135,7 +135,7 @@ impl ProwlerImportFailure {
                     report_account_id: None,
                     expected_account_id: None,
                     detail: None,
-                },
+                }),
             ),
             ParseError::AccountMismatch {
                 report_account,
@@ -143,7 +143,7 @@ impl ProwlerImportFailure {
             } => Self::account_mismatch(report_account, expected_account),
             ParseError::SchemaMismatch { detail } => Self(
                 StatusCode::BAD_REQUEST,
-                ProwlerImportErrorBody {
+                Box::new(ProwlerImportErrorBody {
                     error: "prowler_schema_mismatch",
                     max_bytes: None,
                     report_version: None,
@@ -153,7 +153,7 @@ impl ProwlerImportFailure {
                     report_account_id: None,
                     expected_account_id: None,
                     detail: Some(detail),
-                },
+                }),
             ),
         }
     }
@@ -167,7 +167,7 @@ impl From<ApiFailure> for ProwlerImportFailure {
 
 impl IntoResponse for ProwlerImportFailure {
     fn into_response(self) -> Response {
-        (self.0, Json(self.1)).into_response()
+        (self.0, Json(*self.1)).into_response()
     }
 }
 
