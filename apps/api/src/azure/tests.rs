@@ -1594,10 +1594,11 @@ mod token_origin {
         net::TcpListener,
     };
 
-    use super::SUBSCRIPTION;
+    use super::{OWNER_USER, SUBSCRIPTION};
     use crate::azure::{
+        auth::AuthError,
         collect, schedule,
-        source::{Arm, Fetch, RESOURCE_MANAGER, SourceError, list_all},
+        source::{Arm, Fetch, GRAPH, RESOURCE_MANAGER, SourceError, list_all},
     };
 
     /// A local listener that counts connections, keeps what each request sent and answers
@@ -1697,6 +1698,93 @@ mod token_origin {
             0,
             "the redirect was not followed"
         );
+    }
+
+    #[tokio::test]
+    async fn graph_token_never_reaches_arm_or_other_non_graph_hosts() {
+        let reply = concat!(
+            "HTTP/1.1 200 OK\r\n",
+            "Content-Type: application/json\r\n",
+            "Content-Length: 10\r\n",
+            "Connection: close\r\n\r\n",
+            "{\"id\":\"1\"}"
+        )
+        .to_owned();
+        let (port, count, seen) = listener(Some(reply)).await;
+        let arm = Arm::with_graph(
+            schedule::client().unwrap(),
+            "local-arm-token".into(),
+            Ok("local-graph-token".into()),
+        );
+        let refused_arm = Arm::with_graph(
+            schedule::client().unwrap(),
+            "local-arm-token".into(),
+            Err(AuthError::Refused),
+        );
+
+        let local_and_non_graph_urls = [
+            format!("http://127.0.0.1:{port}/v1.0/users/{OWNER_USER}"),
+            format!("https://graph.microsoft.com@127.0.0.1:{port}/v1.0/users/{OWNER_USER}"),
+            format!("https://127.0.0.1:{port}/{GRAPH}/users/{OWNER_USER}"),
+            format!(
+                "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}?api-version={}",
+                collect::SUBSCRIPTIONS_API
+            ),
+            format!("https://graph.microsoft.com.example.invalid/v1.0/users/{OWNER_USER}"),
+            format!("https://graph.microsoft.com/beta/users/{OWNER_USER}"),
+            GRAPH.to_owned(),
+        ];
+        for url in &local_and_non_graph_urls {
+            assert_eq!(
+                arm.get_graph(url.clone()).await,
+                Err(SourceError::Unavailable),
+                "Arm::get_graph must reject non-Graph URL {url}"
+            );
+            // Host isolation runs before inspecting the Graph token error, so even a refused
+            // Graph token still answers Unavailable (never PermissionDenied) for non-Graph URLs.
+            assert_eq!(
+                refused_arm.get_graph(url.clone()).await,
+                Err(SourceError::Unavailable),
+                "host isolation must run before token lookup for {url}"
+            );
+        }
+
+        // Conversely, the ARM bearer token never leaves for Microsoft Graph URLs.
+        assert_eq!(
+            arm.get(collect::graph_user_url(OWNER_USER)).await,
+            Err(SourceError::Unavailable)
+        );
+
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            0,
+            "no Graph request left the process for a non-Graph host"
+        );
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn arm_with_graph_maps_auth_errors_to_source_errors() {
+        let url = collect::graph_user_url(OWNER_USER);
+        for (auth_error, expected) in [
+            (AuthError::Unavailable, SourceError::Unavailable),
+            (AuthError::Unreadable, SourceError::CredentialExpired),
+            (AuthError::Refused, SourceError::PermissionDenied),
+        ] {
+            let arm = Arm::with_graph(
+                schedule::client().unwrap(),
+                "local-arm-token".into(),
+                Err(auth_error),
+            );
+            assert_eq!(
+                arm.get_graph(url.clone()).await,
+                Err(expected),
+                "unexpected mapping for {auth_error:?}"
+            );
+        }
+        let default_arm = Arm::new(schedule::client().unwrap(), "local-arm-token".into());
+        assert_eq!(default_arm.get_graph(url).await, Err(SourceError::PermissionDenied));
     }
 }
 
@@ -3816,8 +3904,8 @@ mod routes {
             )
             .await;
             assert_eq!(replayed.outcome, Outcome::Passed);
-            assert!(receipt.contains(BACKUP_ADMIN));
-            assert!(receipt.contains(BACKUP_GROUP_ID));
+            assert!(receipt.contains("approved-backup-admins-summary"));
+            assert!(receipt.to_ascii_lowercase().contains("group member"));
         }
 
         // (b) Entra connected: unapproved member inside backup group fails and replays as Failed.

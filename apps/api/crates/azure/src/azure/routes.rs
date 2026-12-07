@@ -626,7 +626,7 @@ pub async fn verify(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<Verification>, ApiFailure> {
-    verify_reading(&state, config, &headers, read_azure).await
+    verify_reading_inner(&state, config, &headers, read_azure).await
 }
 
 /// What Verify connection read: whether the credential was accepted, and each subscription.
@@ -657,7 +657,17 @@ async fn read_azure(config: &Config) -> Result<Reading, ApiFailure> {
 
 /// Verify connection with the given reads of Azure, which run only while the connector is
 /// connected, and records the health they show.
+#[cfg(any(test, feature = "test-support"))]
 pub async fn verify_reading(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    read: impl AsyncFnOnce(&Config) -> Result<Reading, ApiFailure>,
+) -> Result<Json<Verification>, ApiFailure> {
+    verify_reading_inner(state, config, headers, read).await
+}
+
+async fn verify_reading_inner(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
@@ -749,7 +759,7 @@ pub async fn run_now(
     entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<RunStarted>), ApiFailure> {
-    run_now_with(
+    run_now_inner(
         &state,
         config,
         entra_groups,
@@ -765,7 +775,27 @@ pub async fn run_now(
 
 /// Performs the `Run now` authorization, connection and claim checks, then invokes `spawn` to
 /// execute the claimed run. Tests use this to drive the real route flow with a recorded [`Fetch`].
+#[cfg(any(test, feature = "test-support"))]
 pub async fn run_now_with<F>(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,
+    headers: &HeaderMap,
+    spawn: F,
+) -> Result<(StatusCode, Json<RunStarted>), ApiFailure>
+where
+    F: FnOnce(
+        sqlx::PgPool,
+        Arc<Config>,
+        reqwest::Client,
+        schedule::Claim,
+        Option<Arc<dyn GroupDirectory>>,
+    ),
+{
+    run_now_inner(state, config, entra_groups, headers, spawn).await
+}
+
+async fn run_now_inner<F>(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     entra_groups: Option<Extension<Arc<dyn GroupDirectory>>>,

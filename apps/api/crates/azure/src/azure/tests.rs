@@ -16,7 +16,9 @@ use serde_json::{Value, json};
 
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity, portable,
+    },
 };
 
 use super::{
@@ -814,7 +816,7 @@ async fn evaluate_all(
     as_of: DateTime<Utc>,
 ) -> Vec<CheckResult> {
     let snap = collect::snapshot(mock, SUBSCRIPTION, TENANT, params, as_of).await;
-    rules::results(&snap, params, as_of, as_of)
+    rules::results("northwind", &snap, params, as_of, as_of)
 }
 
 async fn evaluate_all_with_groups(
@@ -825,7 +827,7 @@ async fn evaluate_all_with_groups(
 ) -> Vec<CheckResult> {
     let snap =
         collect::snapshot_with_groups(fetch, SUBSCRIPTION, TENANT, params, now, groups).await;
-    rules::results(&snap, params, now, now)
+    rules::results("northwind", &snap, params, now, now)
 }
 
 fn find_rule(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
@@ -7057,16 +7059,8 @@ async fn ian_219_rbac_no_guest_owners_passes_for_members_on_resource_group_and_r
         guest
             .observations()
             .iter()
-            .any(|obs| obs.detail.contains(USER_1) && obs.detail.contains(&rg_scope)),
-        "expected Member Owner RG scope in observations; got: {:?}",
-        guest.observations()
-    );
-    assert!(
-        guest
-            .observations()
-            .iter()
-            .any(|obs| obs.detail.contains(USER_4) && obs.detail.contains(&res_scope)),
-        "expected Member Owner resource scope in observations; got: {:?}",
+            .any(|obs| obs.key == "member-owners-summary" && obs.detail.contains('4')),
+        "expected summarized passing Member Owner count (4) in observations; got: {:?}",
         guest.observations()
     );
 
@@ -7326,7 +7320,7 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
         standard_role_definitions(),
     );
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [
                 role_assignment("rdr-1", USER_1, "User", READER_ROLE_GUID, &sub_scope, created),
@@ -7378,7 +7372,7 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
         standard_role_definitions(),
     );
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [
                 role_assignment("rdr-disabled", USER_2, "User", READER_ROLE_GUID, &sub_scope, created)
@@ -7413,7 +7407,7 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
     // Missing Graph consent (403) -> InsufficientEvidence + MissingPermission naming User.Read.All.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [role_assignment("rdr-1", USER_1, "User", READER_ROLE_GUID, &sub_scope, created)]
         })),
@@ -7455,7 +7449,7 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
     ] {
         let mut mock = compliant_mock(now);
         mock.set(
-            collect::subscription_role_assignments_url(SUBSCRIPTION),
+            collect::subscription_all_role_assignments_url(SUBSCRIPTION),
             Ok(json!({
                 "value": [role_assignment("rdr-1", USER_1, "User", READER_ROLE_GUID, &sub_scope, created)]
             })),
@@ -7482,7 +7476,7 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
     // Missing accountEnabled in Graph response -> InsufficientEvidence.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [role_assignment("rdr-1", USER_1, "User", READER_ROLE_GUID, &sub_scope, created)]
         })),
@@ -7515,7 +7509,7 @@ async fn ian_219_rbac_no_disabled_accounts_pass_fail_partial_and_error_modes() {
         standard_role_definitions(),
     );
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [
                 role_assignment("rdr-disabled", USER_1, "User", READER_ROLE_GUID, &sub_scope, created),
@@ -8186,18 +8180,16 @@ async fn ian_445_backup_vault_rbac_group_resolution_pass_and_fail_cases() {
     assert_unique_observation_keys(rbac);
     assert_eq!(dir.calls(), 1);
     assert!(
-        rbac.observations()
-            .iter()
-            .any(|obs| obs.detail.contains(USER_1) && obs.detail.contains(GROUP_1))
-            && rbac
-                .observations()
-                .iter()
-                .any(|obs| obs.detail.contains(SP_1) && obs.detail.contains(GROUP_1)),
-        "expected approved User and ServicePrincipal member observations; got: {:?}",
+        rbac.observations().iter().any(|obs| {
+            obs.key == "approved-backup-admins-summary"
+                && obs.detail.contains('4')
+                && obs.detail.contains('2')
+        }),
+        "expected summarized approved group member count (4 across 2 group assignments); got: {:?}",
         rbac.observations()
     );
 
-    // 2. Empty group (0 members) -> Passed.
+    // 2. Empty group (0 members) -> Passed with an empty-group observation label (not Approved).
     let mock = vault_group_mock(now, RSV_ID, "Group", BACKUP_OPERATOR_ROLE_GUID);
     let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
     dir.set_group(GROUP_1, GroupMembers::resolved(Vec::new()));
@@ -8215,6 +8207,15 @@ async fn ian_445_backup_vault_rbac_group_resolution_pass_and_fail_cases() {
     assert_eq!(rbac.outcome(), Outcome::Passed);
     assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
     assert_unique_observation_keys(rbac);
+    assert!(
+        rbac.observations().iter().any(|obs| {
+            obs.detail.contains(GROUP_1)
+                && obs.label.to_ascii_lowercase().contains("empty")
+                && !obs.label.to_ascii_lowercase().contains("approved")
+        }),
+        "expected empty-group observation label (not Approved); got: {:?}",
+        rbac.observations()
+    );
 
     // 3. Unapproved User on RSV (Backup Operator) -> Failed naming member and group.
     let mock = vault_group_mock(now, RSV_ID, "Group", BACKUP_OPERATOR_ROLE_GUID);
@@ -8504,13 +8505,10 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
         rbac.observations()
     );
 
-    // 5. GroupContext::Disconnected -> InsufficientEvidence naming Entra ID disconnected
-    //    and never invoking MockGroupDirectory::resolve_groups.
-    let unused_dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    // 5. GroupContext::Disconnected -> InsufficientEvidence naming Entra ID disconnected.
     let res = evaluate_all_with_groups(&mock, &params, now, GroupContext::Disconnected).await;
     let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
-    assert_eq!(unused_dir.calls(), 0);
     assert!(
         rbac.observations().iter().any(|obs| {
             obs.detail.contains("Entra ID")
@@ -8596,7 +8594,8 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
         rbac.observations()
     );
 
-    // 9. approved_backup_admin_principals unset (None) even when Entra IS connected -> stays InsufficientEvidence.
+    // 9. approved_backup_admin_principals unset (None) even when Entra IS connected -> skips
+    //    Entra resolution and stays InsufficientEvidence with Complete coverage.
     let unset_params = Parameters::default();
     let res = evaluate_all_with_groups(
         &mock,
@@ -8609,7 +8608,9 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
     )
     .await;
     let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(connected_dir.calls(), 0);
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
     assert!(
         rbac.observations()
             .iter()
@@ -8700,4 +8701,654 @@ async fn ian_219_unknown_and_foreign_principal_types_never_false_pass_rbac_graph
     // ForeignGroup is a known non-user group for disabled-user account checking.
     let disabled = find_rule(&res, rules::RBAC_NO_DISABLED_ACCOUNTS);
     assert_eq!(disabled.outcome(), Outcome::Passed);
+}
+
+#[tokio::test]
+async fn b219c_312_2_unset_approved_backup_admins_skips_entra_and_keeps_complete_coverage() {
+    let now = fixed_now();
+    let mock = vault_group_mock(now, RSV_ID, "Group", BACKUP_OPERATOR_ROLE_GUID);
+    let mut failing_dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    failing_dir.set_group(
+        GROUP_1,
+        GroupMembers::failed(GroupResolutionError::ReadFailed(
+            SourceError::PermissionDenied,
+        )),
+    );
+
+    let unset_params = Parameters::default();
+    let res = evaluate_all_with_groups(
+        &mock,
+        &unset_params,
+        now,
+        GroupContext::Connected {
+            directory: &failing_dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    assert_eq!(
+        failing_dir.calls(),
+        0,
+        "Entra group directory must never be invoked when approved_backup_admin_principals is unset"
+    );
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
+    assert!(rbac.collection().coverage.reasons().is_empty());
+    assert_eq!(rules::first_gap(&res), None);
+
+    // Even if a Snapshot already carries an Entra read failure, the rule omits Entra gaps while
+    // approved_backup_admin_principals is unset.
+    let snap = collect::snapshot_with_groups(
+        &mock,
+        SUBSCRIPTION,
+        TENANT,
+        &configured_params(),
+        now,
+        GroupContext::Connected {
+            directory: &failing_dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    assert!(
+        snap.entra_group_members
+            .get(GROUP_1)
+            .and_then(|g| g.error)
+            .is_some()
+    );
+    let direct_res = rules::results("northwind", &snap, &unset_params, now, now);
+    let direct_rbac = find_rule(&direct_res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(direct_rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        direct_rbac.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    assert!(direct_rbac.collection().coverage.reasons().is_empty());
+}
+
+#[tokio::test]
+async fn b219c_312_3_backup_vault_rbac_portable_fits_for_every_row_kind() {
+    let now = fixed_now();
+    const COUNT: usize = 300;
+    let guid = |i: usize| format!("{i:08x}-1111-4111-8111-111111111111");
+
+    let single_rsv_mock = |assignments: Value| {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.DataProtection/backupVaults",
+            collect::DATA_PROTECTION_API,
+            json!([]),
+        );
+        mock.set(
+            collect::vault_role_assignments_url(RSV_ID),
+            Ok(json!({ "value": assignments })),
+        );
+        mock
+    };
+
+    // (a) 300 passing approved group members -> summarized in one row, fits portable::MAX_BYTES.
+    let all_approved_ids: Vec<String> = (0..COUNT).map(guid).collect();
+    let approved_members: Vec<GroupMember> = all_approved_ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| GroupMember {
+            id: id.clone(),
+            kind: GroupMemberKind::User,
+            display_name: Some(format!("Approved Backup Admin User {i:03}")),
+        })
+        .collect();
+    let mock = single_rsv_mock(json!([{
+        "name": "vault-group-role",
+        "properties": {
+            "principalId": GROUP_1,
+            "principalType": "Group",
+            "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+            "scope": RSV_ID
+        }
+    }]));
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(GROUP_1, GroupMembers::resolved(approved_members));
+    let approved_params = Parameters {
+        approved_backup_admin_principals: Some(all_approved_ids),
+        ..configured_params()
+    };
+    let res = evaluate_all_with_groups(
+        &mock,
+        &approved_params,
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::Passed);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
+    assert!(portable::fits("northwind", rbac));
+    assert_eq!(rbac.observations().len(), 1);
+    assert_eq!(rbac.observations()[0].key, "approved-backup-admins-summary");
+    assert!(rbac.observations()[0].detail.contains(&COUNT.to_string()));
+
+    // (b) 300 privileged groups failing with tenant/token-wide 403 / 401 / 429 -> recorded ONCE.
+    let many_group_assignments: Value = (0..COUNT)
+        .map(|i| {
+            json!({
+                "name": format!("group-assign-{i:03}"),
+                "properties": {
+                    "principalId": guid(i),
+                    "principalType": "Group",
+                    "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+                    "scope": RSV_ID
+                }
+            })
+        })
+        .collect();
+    for (err, expected_reason) in [
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (
+            SourceError::CredentialExpired,
+            CoverageReason::SourceUnavailable,
+        ),
+        (SourceError::RateLimited, CoverageReason::RateLimit),
+    ] {
+        let mock = single_rsv_mock(many_group_assignments.clone());
+        let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+        for i in 0..COUNT {
+            dir.set_group(
+                &guid(i),
+                GroupMembers::failed(GroupResolutionError::ReadFailed(err)),
+            );
+        }
+        let res = evaluate_all_with_groups(
+            &mock,
+            &configured_params(),
+            now,
+            GroupContext::Connected {
+                directory: &dir,
+                workspace: "northwind",
+            },
+        )
+        .await;
+        let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+        assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(rbac.collection().coverage.reasons(), [expected_reason]);
+        assert!(portable::fits("northwind", rbac));
+        assert_eq!(
+            rbac.observations().len(),
+            1,
+            "tenant/token-wide Entra failure {err:?} must be recorded once, not per group"
+        );
+        assert!(
+            rbac.observations()[0]
+                .detail
+                .contains(&(COUNT - 1).to_string())
+        );
+    }
+
+    // (c) 300 unapproved failing group members -> trimmed to largest fitting prefix + omitted count.
+    let unapproved_members: Vec<GroupMember> = (0..COUNT)
+        .map(|i| GroupMember {
+            id: guid(i),
+            kind: GroupMemberKind::User,
+            display_name: Some(format!("Unapproved Backup Principal {i:03}")),
+        })
+        .collect();
+    let mock = single_rsv_mock(json!([{
+        "name": "vault-group-role",
+        "properties": {
+            "principalId": GROUP_1,
+            "principalType": "Group",
+            "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+            "scope": RSV_ID
+        }
+    }]));
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(GROUP_1, GroupMembers::resolved(unapproved_members));
+    let res = evaluate_all_with_groups(
+        &mock,
+        &configured_params(),
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::Failed);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
+    assert!(portable::fits("northwind", rbac));
+    assert_unique_observation_keys(rbac);
+    assert_eq!(
+        portable::export("northwind", rbac)
+            .unwrap()
+            .replay(rules::RULES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+    let kept_failing = rbac
+        .observations()
+        .iter()
+        .filter(|obs| obs.label == "Unapproved backup access")
+        .count();
+    assert!(
+        kept_failing > 0 && kept_failing < COUNT,
+        "expected trimmed failing prefix, got {kept_failing} of {COUNT}"
+    );
+    let notice = rbac
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "observations-not-listed")
+        .expect("expected omitted-rows notice");
+    assert!(
+        notice.detail.contains(&(COUNT - kept_failing).to_string()),
+        "omitted notice should report {} left out; got: {}",
+        COUNT - kept_failing,
+        notice.detail
+    );
+
+    // (d1) 300 undecided Other members -> trimmed to largest fitting prefix + omitted count.
+    let other_members: Vec<GroupMember> = (0..COUNT)
+        .map(|i| GroupMember {
+            id: guid(i),
+            kind: GroupMemberKind::Other,
+            display_name: Some(format!("Unknown Directory Object {i:03}")),
+        })
+        .collect();
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(GROUP_1, GroupMembers::resolved(other_members));
+    let res = evaluate_all_with_groups(
+        &mock,
+        &configured_params(),
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert!(portable::fits("northwind", rbac));
+    assert_unique_observation_keys(rbac);
+    let kept_other = rbac
+        .observations()
+        .iter()
+        .filter(|obs| obs.key != "observations-not-listed")
+        .count();
+    assert!(kept_other > 0 && kept_other < COUNT);
+    let notice = rbac
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "observations-not-listed")
+        .expect("expected omitted-rows notice for Other members");
+    assert!(notice.detail.contains(&(COUNT - kept_other).to_string()));
+
+    // (d2) 300 per-object 404 NotFound groups -> trimmed to largest fitting prefix + omitted count.
+    let mock = single_rsv_mock(many_group_assignments.clone());
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    for i in 0..COUNT {
+        dir.set_group(
+            &guid(i),
+            GroupMembers::failed(GroupResolutionError::ReadFailed(SourceError::NotFound)),
+        );
+    }
+    let res = evaluate_all_with_groups(
+        &mock,
+        &configured_params(),
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        rbac.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+    assert!(portable::fits("northwind", rbac));
+    assert_unique_observation_keys(rbac);
+    let kept_404 = rbac
+        .observations()
+        .iter()
+        .filter(|obs| obs.key != "observations-not-listed")
+        .count();
+    assert!(kept_404 > 0 && kept_404 < COUNT);
+    let notice = rbac
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "observations-not-listed")
+        .expect("expected omitted-rows notice for 404 groups");
+    assert!(notice.detail.contains(&(COUNT - kept_404).to_string()));
+
+    // (e) 300 empty resolved groups -> trimmed to largest fitting prefix + omitted count.
+    let mock = single_rsv_mock(many_group_assignments);
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    for i in 0..COUNT {
+        dir.set_group(&guid(i), GroupMembers::resolved(Vec::new()));
+    }
+    let res = evaluate_all_with_groups(
+        &mock,
+        &configured_params(),
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::Passed);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
+    assert!(portable::fits("northwind", rbac));
+    assert_unique_observation_keys(rbac);
+    let kept_empty = rbac
+        .observations()
+        .iter()
+        .filter(|obs| obs.label.to_ascii_lowercase().contains("empty"))
+        .count();
+    assert!(kept_empty > 0 && kept_empty < COUNT);
+    let notice = rbac
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "observations-not-listed")
+        .expect("expected omitted-rows notice for empty groups");
+    assert!(notice.detail.contains(&(COUNT - kept_empty).to_string()));
+}
+
+#[tokio::test]
+async fn b219c_312_6_backup_vault_rbac_mixed_direct_and_group_coverage_partial_vs_unknown() {
+    let now = fixed_now();
+    let params = configured_params();
+
+    let single_rsv_mock = |assignments: Value| {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.DataProtection/backupVaults",
+            collect::DATA_PROTECTION_API,
+            json!([]),
+        );
+        mock.set(
+            collect::vault_role_assignments_url(RSV_ID),
+            Ok(json!({ "value": assignments })),
+        );
+        mock
+    };
+
+    for (err, expected_reason) in [
+        (
+            SourceError::PermissionDenied,
+            CoverageReason::MissingPermission,
+        ),
+        (SourceError::NotFound, CoverageReason::SourceUnavailable),
+    ] {
+        // (a) Direct unapproved User + failing Group (0 members) -> Failed + Partial.
+        let mock = single_rsv_mock(json!([
+            {
+                "name": "direct-unapproved",
+                "properties": {
+                    "principalId": UNAPPROVED_PRINCIPAL,
+                    "principalType": "User",
+                    "roleDefinitionId": role_def_id(OWNER_ROLE_GUID),
+                    "scope": RSV_ID
+                }
+            },
+            {
+                "name": "group-failing",
+                "properties": {
+                    "principalId": GROUP_1,
+                    "principalType": "Group",
+                    "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+                    "scope": RSV_ID
+                }
+            }
+        ]));
+        let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+        dir.set_group(
+            GROUP_1,
+            GroupMembers::failed(GroupResolutionError::ReadFailed(err)),
+        );
+        let res = evaluate_all_with_groups(
+            &mock,
+            &params,
+            now,
+            GroupContext::Connected {
+                directory: &dir,
+                workspace: "northwind",
+            },
+        )
+        .await;
+        let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+        assert_eq!(rbac.outcome(), Outcome::Failed, "{err:?}");
+        assert_eq!(
+            rbac.collection().coverage.state(),
+            CoverageState::Partial,
+            "{err:?} with direct unapproved assignment must be Partial, not Unknown"
+        );
+        assert_eq!(rbac.collection().coverage.reasons(), [expected_reason]);
+
+        // (b) Direct approved User + failing Group (0 members) -> InsufficientEvidence + Partial.
+        let mock = single_rsv_mock(json!([
+            {
+                "name": "direct-approved",
+                "properties": {
+                    "principalId": ADMIN_PRINCIPAL,
+                    "principalType": "User",
+                    "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+                    "scope": RSV_ID
+                }
+            },
+            {
+                "name": "group-failing",
+                "properties": {
+                    "principalId": GROUP_1,
+                    "principalType": "Group",
+                    "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+                    "scope": RSV_ID
+                }
+            }
+        ]));
+        let res = evaluate_all_with_groups(
+            &mock,
+            &params,
+            now,
+            GroupContext::Connected {
+                directory: &dir,
+                workspace: "northwind",
+            },
+        )
+        .await;
+        let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+        assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence, "{err:?}");
+        assert_eq!(
+            rbac.collection().coverage.state(),
+            CoverageState::Partial,
+            "{err:?} with direct approved assignment must be Partial, not Unknown"
+        );
+        assert_eq!(rbac.collection().coverage.reasons(), [expected_reason]);
+    }
+
+    // (c) Only a failing Group (nothing observed anywhere in the subscription) -> Unknown.
+    let mock = single_rsv_mock(json!([{
+        "name": "group-only-failing",
+        "properties": {
+            "principalId": GROUP_1,
+            "principalType": "Group",
+            "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+            "scope": RSV_ID
+        }
+    }]));
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(
+        GROUP_1,
+        GroupMembers::failed(GroupResolutionError::ReadFailed(
+            SourceError::PermissionDenied,
+        )),
+    );
+    let res = evaluate_all_with_groups(
+        &mock,
+        &params,
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(rbac.collection().coverage.state(), CoverageState::Unknown);
+}
+
+#[tokio::test]
+async fn b219c_312_10_vault_rbac_trims_principal_type_and_handles_empty_group_id() {
+    let now = fixed_now();
+    let params = configured_params();
+
+    // (a) Whitespace-padded principalType " Group " is trimmed and resolved via Entra ID.
+    let mock = vault_group_mock(now, RSV_ID, " Group ", BACKUP_OPERATOR_ROLE_GUID);
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(
+        GROUP_1,
+        GroupMembers::resolved(vec![GroupMember {
+            id: UNAPPROVED_PRINCIPAL.to_owned(),
+            kind: GroupMemberKind::User,
+            display_name: Some("Padded Group Member".to_owned()),
+        }]),
+    );
+    let res = evaluate_all_with_groups(
+        &mock,
+        &params,
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    assert_eq!(dir.calls(), 1);
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::Failed);
+    assert!(
+        rbac.observations()
+            .iter()
+            .any(|obs| obs.detail.contains(UNAPPROVED_PRINCIPAL) && obs.detail.contains(GROUP_1)),
+        "trimmed ' Group ' assignment must evaluate group members; got: {:?}",
+        rbac.observations()
+    );
+
+    // Approved member in " Group " passes (instead of failing by comparing GROUP_1 as a direct ID).
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(
+        GROUP_1,
+        GroupMembers::resolved(vec![GroupMember {
+            id: ADMIN_PRINCIPAL.to_owned(),
+            kind: GroupMemberKind::User,
+            display_name: Some("Approved Member".to_owned()),
+        }]),
+    );
+    let res = evaluate_all_with_groups(
+        &mock,
+        &params,
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    assert_eq!(
+        find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS).outcome(),
+        Outcome::Passed
+    );
+
+    // (b) Group assignment with empty principalId reports missing principalId, never Entra missing.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        collect::vault_role_assignments_url(RSV_ID),
+        Ok(json!({
+            "value": [{
+                "name": "group-missing-id",
+                "properties": {
+                    "principalId": "   ",
+                    "principalType": " Group ",
+                    "roleDefinitionId": role_def_id(BACKUP_OPERATOR_ROLE_GUID),
+                    "scope": RSV_ID
+                }
+            }]
+        })),
+    );
+    let connected_dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    let res = evaluate_all_with_groups(
+        &mock,
+        &params,
+        now,
+        GroupContext::Connected {
+            directory: &connected_dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    assert_eq!(connected_dir.calls(), 0);
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_unique_observation_keys(rbac);
+    assert!(
+        rbac.observations().iter().any(|obs| {
+            obs.detail.contains("principalId")
+                && !obs.detail.to_ascii_lowercase().contains("not connected")
+        }),
+        "empty Group principalId must report missing principalId without blaming Entra connection; got: {:?}",
+        rbac.observations()
+    );
+}
+
+#[tokio::test]
+async fn b219c_312_13_entra_unavailable_error_uses_entra_specific_wording() {
+    let now = fixed_now();
+    let mock = vault_group_mock(now, RSV_ID, "Group", BACKUP_OPERATOR_ROLE_GUID);
+    let mut dir = MockGroupDirectory::for_workspace("northwind", TENANT);
+    dir.set_group(
+        GROUP_1,
+        GroupMembers::failed(GroupResolutionError::ReadFailed(SourceError::Unavailable)),
+    );
+    let res = evaluate_all_with_groups(
+        &mock,
+        &configured_params(),
+        now,
+        GroupContext::Connected {
+            directory: &dir,
+            workspace: "northwind",
+        },
+    )
+    .await;
+    let rbac = find_rule(&res, essential_eight::BACKUP_VAULT_RBAC_CONTROLS);
+    assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        rbac.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+    assert!(
+        rbac.observations()
+            .iter()
+            .any(|obs| obs.detail.contains("Microsoft Entra ID") && obs.detail.contains(GROUP_1)),
+        "expected Microsoft Entra ID-specific error detail; got: {:?}",
+        rbac.observations()
+    );
+    for obs in rbac.observations() {
+        assert!(
+            !obs.detail.contains("Azure could not be reached"),
+            "Entra group error must not say 'Azure could not be reached'; got: {}",
+            obs.detail
+        );
+    }
 }

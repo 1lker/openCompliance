@@ -190,6 +190,28 @@ pub(crate) fn classify_token_error(
     }
 }
 
+#[cfg(test)]
+tokio::task_local! {
+    static TEST_TOKEN_ENDPOINT: String;
+    static TEST_AZURE_CLI: String;
+}
+
+fn effective_token_endpoint(tenant: &str) -> String {
+    #[cfg(test)]
+    if let Ok(endpoint) = TEST_TOKEN_ENDPOINT.try_with(Clone::clone) {
+        return endpoint;
+    }
+    token_endpoint(tenant)
+}
+
+fn effective_azure_cli() -> String {
+    #[cfg(test)]
+    if let Ok(program) = TEST_AZURE_CLI.try_with(Clone::clone) {
+        return program;
+    }
+    AZURE_CLI.to_owned()
+}
+
 async fn client_credentials(
     client: &reqwest::Client,
     tenant: &str,
@@ -199,7 +221,7 @@ async fn client_credentials(
         .extend_pairs(form)
         .finish();
     let response = client
-        .post(token_endpoint(tenant))
+        .post(effective_token_endpoint(tenant))
         .header(
             reqwest::header::CONTENT_TYPE,
             "application/x-www-form-urlencoded",
@@ -315,7 +337,10 @@ pub async fn token_for_scope(
             )
             .await
         }
-        Credentials::AzureCli => cli_token_for_scope(AZURE_CLI, tenant, scope).await,
+        Credentials::AzureCli => {
+            let program = effective_azure_cli();
+            cli_token_for_scope(&program, tenant, scope).await
+        }
     }
 }
 
@@ -335,4 +360,293 @@ pub async fn graph_token(
     credentials: &Credentials,
 ) -> Result<String, AuthError> {
     token_for_scope(client, tenant, credentials, GRAPH_SCOPE).await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        collections::HashMap,
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+        os::unix::fs::PermissionsExt,
+        path::PathBuf,
+        time::Duration,
+    };
+
+    use super::*;
+
+    const TEST_TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
+    const TEST_CLIENT_ID: &str = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(prefix: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "{prefix}-{}",
+                crate::access::random_token().unwrap()
+            ));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn spawn_token_server(
+        status_line: &'static str,
+        response_body: &str,
+    ) -> (String, std::thread::JoinHandle<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body_owned = response_body.to_owned();
+        let handle = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut reader = BufReader::new(stream);
+            let mut content_length = 0usize;
+            loop {
+                let mut line = String::new();
+                let n = reader.read_line(&mut line).unwrap();
+                if n == 0 || line == "\r\n" || line == "\n" {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.trim().eq_ignore_ascii_case("content-length")
+                {
+                    content_length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut request_body = vec![0u8; content_length];
+            if content_length > 0 {
+                reader.read_exact(&mut request_body).unwrap();
+            }
+            let mut stream = reader.into_inner();
+            let response = format!(
+                "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_owned}",
+                body_owned.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+            let _ = stream.flush();
+            String::from_utf8_lossy(&request_body).into_owned()
+        });
+        (format!("http://{addr}/oauth2/v2.0/token"), handle)
+    }
+
+    fn write_fake_cli(dir: &TempDir, name: &str, script: &str) -> PathBuf {
+        let path = dir.0.join(name);
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        path
+    }
+
+    fn parse_form(body: &str) -> HashMap<String, String> {
+        url::form_urlencoded::parse(body.as_bytes())
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn cli_token_for_scope_passes_graph_scope_and_maps_cli_errors() {
+        let dir = TempDir::new("open-compliance-azure-cli-scope");
+        let args_file = dir.0.join("args.txt");
+        let ok_cli = write_fake_cli(
+            &dir,
+            "az-ok",
+            &format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nprintf '{{\"accessToken\":\"cli-graph-tok\"}}'\n",
+                args_file.display()
+            ),
+        );
+
+        let token_val = cli_token_for_scope(ok_cli.to_str().unwrap(), TEST_TENANT, GRAPH_SCOPE)
+            .await
+            .unwrap();
+        assert_eq!(token_val, "cli-graph-tok");
+        let args: Vec<String> = std::fs::read_to_string(&args_file)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            args,
+            vec![
+                "account",
+                "get-access-token",
+                "--scope",
+                GRAPH_SCOPE,
+                "--tenant",
+                TEST_TENANT,
+                "--output",
+                "json"
+            ]
+        );
+
+        // `cli_token` continues requesting ARM_SCOPE.
+        let arm_val = cli_token(ok_cli.to_str().unwrap(), TEST_TENANT).await.unwrap();
+        assert_eq!(arm_val, "cli-graph-tok");
+        let arm_args: Vec<String> = std::fs::read_to_string(&args_file)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(arm_args[3], ARM_SCOPE);
+
+        let refused_cli = write_fake_cli(&dir, "az-refused", "#!/bin/sh\nexit 1\n");
+        assert_eq!(
+            cli_token_for_scope(refused_cli.to_str().unwrap(), TEST_TENANT, GRAPH_SCOPE).await,
+            Err(AuthError::Refused)
+        );
+
+        let bad_json_cli = write_fake_cli(&dir, "az-bad", "#!/bin/sh\nprintf 'not-json'\n");
+        assert_eq!(
+            cli_token_for_scope(bad_json_cli.to_str().unwrap(), TEST_TENANT, GRAPH_SCOPE).await,
+            Err(AuthError::Unavailable)
+        );
+
+        assert_eq!(
+            cli_token_for_scope(
+                dir.0.join("missing").to_str().unwrap(),
+                TEST_TENANT,
+                GRAPH_SCOPE
+            )
+            .await,
+            Err(AuthError::Unreadable)
+        );
+    }
+
+    #[tokio::test]
+    async fn graph_token_requests_graph_scope_for_secret_certificate_and_cli_and_maps_errors() {
+        let dir = TempDir::new("open-compliance-azure-graph-token");
+        let client = crate::azure::schedule::client().unwrap();
+
+        // 1. ClientSecret sends GRAPH_SCOPE for `graph_token` and ARM_SCOPE for `token`.
+        let secret_file = dir.0.join("secret");
+        std::fs::write(&secret_file, "fixture-client-secret\n").unwrap();
+        let secret_creds = Credentials::ClientSecret {
+            client_id: TEST_CLIENT_ID.to_owned(),
+            file: secret_file,
+        };
+
+        let (endpoint, server) =
+            spawn_token_server("200 OK", r#"{"access_token":"secret-graph-tok"}"#);
+        let got = TEST_TOKEN_ENDPOINT
+            .scope(endpoint, graph_token(&client, TEST_TENANT, &secret_creds))
+            .await
+            .unwrap();
+        assert_eq!(got, "secret-graph-tok");
+        let form = parse_form(&server.join().unwrap());
+        assert_eq!(form.get("grant_type").map(String::as_str), Some("client_credentials"));
+        assert_eq!(form.get("client_id").map(String::as_str), Some(TEST_CLIENT_ID));
+        assert_eq!(form.get("client_secret").map(String::as_str), Some("fixture-client-secret"));
+        assert_eq!(form.get("scope").map(String::as_str), Some(GRAPH_SCOPE));
+
+        let (arm_endpoint, arm_server) =
+            spawn_token_server("200 OK", r#"{"access_token":"secret-arm-tok"}"#);
+        let arm_got = TEST_TOKEN_ENDPOINT
+            .scope(arm_endpoint, token(&client, TEST_TENANT, &secret_creds))
+            .await
+            .unwrap();
+        assert_eq!(arm_got, "secret-arm-tok");
+        let arm_form = parse_form(&arm_server.join().unwrap());
+        assert_eq!(arm_form.get("scope").map(String::as_str), Some(ARM_SCOPE));
+
+        // Token endpoint error classification on `graph_token`.
+        for (status_line, body, expected) in [
+            ("400 Bad Request", r#"{"error":"invalid_client"}"#, AuthError::Refused),
+            ("401 Unauthorized", r#"{"error":"invalid_grant"}"#, AuthError::Refused),
+            (
+                "429 Too Many Requests",
+                r#"{"error":"temporarily_unavailable"}"#,
+                AuthError::Unavailable,
+            ),
+            ("503 Service Unavailable", r#"{"error":"server_error"}"#, AuthError::Unavailable),
+        ] {
+            let (err_endpoint, err_server) = spawn_token_server(status_line, body);
+            let err = TEST_TOKEN_ENDPOINT
+                .scope(err_endpoint, graph_token(&client, TEST_TENANT, &secret_creds))
+                .await;
+            let _ = err_server.join().unwrap();
+            assert_eq!(err, Err(expected), "status {status_line}");
+        }
+
+        // Unreadable secret file returns AuthError::Unreadable without network calls.
+        let missing_creds = Credentials::ClientSecret {
+            client_id: TEST_CLIENT_ID.to_owned(),
+            file: dir.0.join("does-not-exist"),
+        };
+        assert_eq!(
+            graph_token(&client, TEST_TENANT, &missing_creds).await,
+            Err(AuthError::Unreadable)
+        );
+
+        // 2. ClientCertificate signs a client assertion and sends GRAPH_SCOPE.
+        let key_path = dir.0.join("key.pem");
+        let cert_path = dir.0.join("cert.pem");
+        let generated = Command::new("openssl")
+            .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout"])
+            .arg(&key_path)
+            .arg("-out")
+            .arg(&cert_path)
+            .args(["-subj", "/CN=open-compliance-auth-test", "-days", "1"])
+            .output()
+            .unwrap();
+        assert!(generated.status.success());
+        let pem_path = dir.0.join("combined.pem");
+        let pem = std::fs::read_to_string(&key_path).unwrap()
+            + &std::fs::read_to_string(&cert_path).unwrap();
+        std::fs::write(&pem_path, pem).unwrap();
+        let cert_creds = Credentials::ClientCertificate {
+            client_id: TEST_CLIENT_ID.to_owned(),
+            file: pem_path,
+        };
+
+        let (cert_endpoint, cert_server) =
+            spawn_token_server("200 OK", r#"{"access_token":"cert-graph-tok"}"#);
+        let cert_got = TEST_TOKEN_ENDPOINT
+            .scope(cert_endpoint, graph_token(&client, TEST_TENANT, &cert_creds))
+            .await
+            .unwrap();
+        assert_eq!(cert_got, "cert-graph-tok");
+        let cert_form = parse_form(&cert_server.join().unwrap());
+        assert_eq!(cert_form.get("scope").map(String::as_str), Some(GRAPH_SCOPE));
+        assert_eq!(
+            cert_form.get("client_assertion_type").map(String::as_str),
+            Some(ASSERTION_TYPE)
+        );
+        assert!(
+            cert_form
+                .get("client_assertion")
+                .is_some_and(|jwt| jwt.split('.').count() == 3)
+        );
+
+        // 3. AzureCli sends GRAPH_SCOPE via `cli_token_for_scope`.
+        let cli_args_file = dir.0.join("cli-args.txt");
+        let fake_cli = write_fake_cli(
+            &dir,
+            "az-graph",
+            &format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nprintf '{{\"accessToken\":\"az-graph-tok\"}}'\n",
+                cli_args_file.display()
+            ),
+        );
+        let cli_got = TEST_AZURE_CLI
+            .scope(
+                fake_cli.to_str().unwrap().to_owned(),
+                graph_token(&client, TEST_TENANT, &Credentials::AzureCli),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cli_got, "az-graph-tok");
+        let cli_args: Vec<String> = std::fs::read_to_string(&cli_args_file)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(cli_args[3], GRAPH_SCOPE);
+    }
 }
