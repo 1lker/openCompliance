@@ -1,7 +1,7 @@
 //! End-to-end router tests for the Render connector through the real `crate::app` router,
 //! PostgreSQL, and `FakeRender`. No test calls Render.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{panic::AssertUnwindSafe, path::PathBuf, sync::Arc, time::Duration as StdDuration};
 
 use axum::{
     Extension, Router,
@@ -9,10 +9,12 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use futures_util::FutureExt;
 use open_compliance_connectors::hr_roster::{self, Person, Roster, Status as HrStatus};
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
+use url::Url;
 
 use super::{
     Config,
@@ -24,8 +26,9 @@ use super::{
     },
 };
 use crate::{
-    access::Role,
+    access::{self, Role},
     connector_contract::{Provider, portable},
+    installation_identity::{self, ConfirmableInstallationMode},
     test_catalog::tests::{app, database, get, sign_in},
 };
 
@@ -892,4 +895,901 @@ async fn render_verify_health_disconnect_races_concurrency_and_claim_due_schedul
         .find(|item| item["provider"] == "render")
         .unwrap();
     assert_eq!(render_item["collection"], "disconnected");
+}
+
+async fn wait_until_blocked_on(pool: &PgPool, holder_pid: i32) -> bool {
+    let deadline = tokio::time::Instant::now() + StdDuration::from_secs(5);
+    while tokio::time::Instant::now() < deadline {
+        let blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1
+                 FROM pg_stat_activity
+                 WHERE datname = current_database()
+                   AND pid <> $1
+                   AND $1 = ANY(pg_blocking_pids(pid))
+             )",
+        )
+        .bind(holder_pid)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if blocked {
+            return true;
+        }
+        tokio::time::sleep(StdDuration::from_millis(15)).await;
+    }
+    false
+}
+
+/// Disposable isolated database for tests mutating the singleton `installation_identity` row
+/// so parallel DB tests on the shared `_main` database are never paused.
+struct IsolatedDb {
+    pool: PgPool,
+    admin_url: String,
+    db_name: String,
+}
+
+impl IsolatedDb {
+    async fn create() -> Self {
+        let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+        let mut parsed = Url::parse(&base_url).unwrap();
+        parsed.set_path("/postgres");
+        let admin_url = parsed.to_string();
+
+        let suffix = &access::random_token().unwrap()[..16];
+        let db_name = format!("oc_render_pause_{suffix}");
+        let admin_pool = PgPool::connect(&admin_url).await.unwrap();
+        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
+            .execute(&admin_pool)
+            .await
+            .unwrap();
+        admin_pool.close().await;
+
+        let mut db_parsed = Url::parse(&base_url).unwrap();
+        db_parsed.set_path(&format!("/{db_name}"));
+        let pool = PgPoolOptions::new()
+            .max_connections(10)
+            .connect(db_parsed.as_str())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+
+        Self {
+            pool,
+            admin_url,
+            db_name,
+        }
+    }
+
+    async fn cleanup(self) {
+        self.pool.close().await;
+        if let Ok(admin_pool) = PgPool::connect(&self.admin_url).await {
+            let _ = sqlx::query(
+                "SELECT pg_terminate_backend(pid)
+                 FROM pg_stat_activity
+                 WHERE datname = $1 AND pid <> pg_backend_pid()",
+            )
+            .bind(&self.db_name)
+            .execute(&admin_pool)
+            .await;
+            let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{}""#, self.db_name))
+                .execute(&admin_pool)
+                .await;
+            admin_pool.close().await;
+        }
+    }
+}
+
+async fn with_isolated_db<F, Fut>(body: F)
+where
+    F: FnOnce(PgPool) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let db = IsolatedDb::create().await;
+    let pool = db.pool.clone();
+    let result = AssertUnwindSafe(body(pool)).catch_unwind().await;
+    db.cleanup().await;
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn render_scale_and_enterprise_without_org_audit_complete_cleanly_while_preserving_check_gap()
+{
+    let pool = database().await;
+    let fake = FakeRender::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let ws_file = write_secret_file(dir.path(), "render-ws", WORKSPACE_TOKEN);
+
+    for plan in ["scale", "enterprise"] {
+        let workspace = unique_workspace(&format!("ws-render-{plan}-no-org"));
+        let (router, _) =
+            router_with_render(&pool, &workspace, &fake, ws_file.clone(), None, None);
+        let operator = sign_in(&pool, &router, &workspace, "op-plan", Role::Operator).await;
+
+        let mut conn = pool.acquire().await.unwrap();
+        hr_roster::record(&mut conn, &workspace, Provider::Rippling, &seed_roster())
+            .await
+            .unwrap();
+        drop(conn);
+
+        let (c_status, c_body) = post(
+            &router,
+            "/api/connectors/render/connect",
+            Some(&operator),
+            json!({
+                "ownerId": OWNER_ID,
+                "plan": plan,
+                "parameters": compliant_parameters()
+            }),
+        )
+        .await;
+        assert_eq!(c_status, StatusCode::OK, "{plan}: {c_body}");
+
+        let (r_status, r_body) = post(
+            &router,
+            "/api/connectors/render/runs",
+            Some(&operator),
+            json!({}),
+        )
+        .await;
+        assert_eq!(r_status, StatusCode::OK, "{plan}: {r_body}");
+        assert_eq!(r_body["health"], "verified", "{plan}: {r_body}");
+        assert_eq!(r_body["latestRun"]["complete"], true, "{plan}: {r_body}");
+
+        let (check_status, reasons): (String, Vec<String>) = sqlx::query_as(
+            "SELECT c.status::text, r.coverage_reasons
+             FROM connector_check_records r
+             JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
+             WHERE r.workspace_id = $1 AND r.rule_id = 'render-org-audit-logs-active'
+             ORDER BY c.checked_at DESC, r.check_id DESC LIMIT 1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(check_status, "insufficient_evidence", "{plan}");
+        assert!(
+            reasons.iter().any(|r| r == "missing_permission"),
+            "{plan}: expected missing_permission on per-check record, got {reasons:?}"
+        );
+
+        let (inv_status, inv_body) = get(&router, "/api/connectors/inventory", &operator).await;
+        assert_eq!(inv_status, StatusCode::OK, "{plan}: {inv_body}");
+        let render_item = inv_body["connectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["provider"] == "render")
+            .unwrap();
+        assert!(
+            !render_item["lastCompleteRunAt"].is_null(),
+            "{plan}: lastCompleteRunAt should advance: {render_item}"
+        );
+        assert_eq!(render_item["lastRunCoverage"], "complete", "{plan}");
+    }
+
+    // Negative control: configured org audit key hitting 403 still marks the run incomplete.
+    let org_file = write_secret_file(dir.path(), "render-org", ORG_AUDIT_TOKEN);
+    let ws_denied = unique_workspace("ws-render-scale-org-403");
+    let fake_denied = FakeRender::start().await;
+    let (router_denied, _) = router_with_render(
+        &pool,
+        &ws_denied,
+        &fake_denied,
+        ws_file,
+        Some(ORG_ID.to_owned()),
+        Some(org_file),
+    );
+    let op_denied = sign_in(&pool, &router_denied, &ws_denied, "op-denied", Role::Operator).await;
+    let (c_status, c_body) = post(
+        &router_denied,
+        "/api/connectors/render/connect",
+        Some(&op_denied),
+        json!({
+            "ownerId": OWNER_ID,
+            "plan": "scale",
+            "parameters": compliant_parameters()
+        }),
+    )
+    .await;
+    assert_eq!(c_status, StatusCode::OK, "{c_body}");
+    fake_denied.set(
+        &format!("/v1/organizations/{ORG_ID}/audit-logs"),
+        vec![Page::forbidden_scope("org_audit_logs:read")],
+    );
+    let (r_status, r_body) = post(
+        &router_denied,
+        "/api/connectors/render/runs",
+        Some(&op_denied),
+        json!({}),
+    )
+    .await;
+    assert_eq!(r_status, StatusCode::OK, "{r_body}");
+    assert_eq!(r_body["health"], "degraded");
+    assert_eq!(r_body["latestRun"]["complete"], false);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn render_owner_lookup_503_403_and_404_classify_accurately_on_connect_verify_and_run() {
+    let pool = database().await;
+    let fake = FakeRender::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let ws_file = write_secret_file(dir.path(), "render-ws", WORKSPACE_TOKEN);
+    let workspace = unique_workspace("ws-render-owner-err");
+    let (router, _) = router_with_render(&pool, &workspace, &fake, ws_file, None, None);
+    let operator = sign_in(&pool, &router, &workspace, "op-owner-err", Role::Operator).await;
+
+    // Listing omits OWNER_ID so connect & verify must use fallback GET /v1/owners/{OWNER_ID}.
+    fake.set(
+        "/v1/owners",
+        vec![Page::ok(json!([{
+            "cursor": "cur-other",
+            "owner": { "id": "tea-other", "name": "Other Workspace", "type": "team" }
+        }]))],
+    );
+
+    // 1) Connect: 503 -> 502 render_unavailable, 403 -> 409 render_scope_missing,
+    //    404 -> 409 render_owner_not_found.
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({}))],
+    );
+    let (st_503, body_503) = post(
+        &router,
+        "/api/connectors/render/connect",
+        Some(&operator),
+        json!({ "ownerId": OWNER_ID }),
+    )
+    .await;
+    assert_eq!(st_503, StatusCode::BAD_GATEWAY, "{body_503}");
+    assert_eq!(body_503["error"], "render_unavailable");
+
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::forbidden_scope("workspaces:read")],
+    );
+    let (st_403, body_403) = post(
+        &router,
+        "/api/connectors/render/connect",
+        Some(&operator),
+        json!({ "ownerId": OWNER_ID }),
+    )
+    .await;
+    assert_eq!(st_403, StatusCode::CONFLICT, "{body_403}");
+    assert_eq!(body_403["error"], "render_scope_missing");
+
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::status(StatusCode::NOT_FOUND, json!({}))],
+    );
+    let (st_404, body_404) = post(
+        &router,
+        "/api/connectors/render/connect",
+        Some(&operator),
+        json!({ "ownerId": OWNER_ID }),
+    )
+    .await;
+    assert_eq!(st_404, StatusCode::CONFLICT, "{body_404}");
+    assert_eq!(body_404["error"], "render_owner_not_found");
+
+    // 2) Connect cleanly via fallback GET /v1/owners/{OWNER_ID}, then test verify 503 vs 404.
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::ok(json!({
+            "id": OWNER_ID,
+            "name": "Northwind Cloud",
+            "email": "ops@northwind.example",
+            "type": "team"
+        }))],
+    );
+    let (st_ok, body_ok) = post(
+        &router,
+        "/api/connectors/render/connect",
+        Some(&operator),
+        json!({ "ownerId": OWNER_ID, "plan": "scale" }),
+    )
+    .await;
+    assert_eq!(st_ok, StatusCode::OK, "{body_ok}");
+
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({}))],
+    );
+    let (v_503, v_503_body) = post(
+        &router,
+        "/api/connectors/render/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(v_503, StatusCode::BAD_GATEWAY, "{v_503_body}");
+    assert_eq!(v_503_body["error"], "render_unavailable");
+    let (h_state, h_reason): (String, Option<String>) = sqlx::query_as(
+        "SELECT state, reason FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'render'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(h_state, "degraded");
+    assert_eq!(h_reason.as_deref(), Some("source_unavailable"));
+
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::status(StatusCode::NOT_FOUND, json!({}))],
+    );
+    let (v_404, v_404_body) = post(
+        &router,
+        "/api/connectors/render/verify",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(v_404, StatusCode::CONFLICT, "{v_404_body}");
+    assert_eq!(v_404_body["error"], "render_owner_not_found");
+    let (h_state_404, h_reason_404): (String, Option<String>) = sqlx::query_as(
+        "SELECT state, reason FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'render'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(h_state_404, "degraded");
+    assert_eq!(h_reason_404.as_deref(), Some("missing_permission"));
+
+    // 3) Run when /v1/owners returns 503: records Unavailable without owner_not_found and without
+    //    calling fallback /v1/owners/{OWNER_ID}.
+    fake.set(
+        "/v1/owners",
+        vec![Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({}))],
+    );
+    fake.clear_called_paths();
+    let (r_503, r_503_body) = post(
+        &router,
+        "/api/connectors/render/runs",
+        Some(&operator),
+        json!({}),
+    )
+    .await;
+    assert_eq!(r_503, StatusCode::OK, "{r_503_body}");
+    assert_eq!(r_503_body["health"], "degraded");
+    assert_eq!(r_503_body["latestRun"]["complete"], false);
+    assert_eq!(r_503_body["latestRun"]["failure"], "unavailable");
+    assert_eq!(
+        r_503_body["latestRun"]["receipt"]["inputs"]["ownerNotFound"],
+        false
+    );
+    assert!(
+        !fake
+            .called_paths()
+            .iter()
+            .any(|p| p.starts_with(&format!("/v1/owners/{OWNER_ID}"))),
+        "run must skip fallback owner lookup when /v1/owners already failed with 0 items"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn render_write_transactions_follow_canonical_lock_order_without_deadlock() {
+    let pool = database().await;
+    let fake = FakeRender::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let ws_file = write_secret_file(dir.path(), "render-ws", WORKSPACE_TOKEN);
+    let workspace = unique_workspace("ws-render-lock-order");
+    let (router, _) = router_with_render(&pool, &workspace, &fake, ws_file, None, None);
+    let operator = sign_in(&pool, &router, &workspace, "op-lock", Role::Operator).await;
+
+    let (status, body) = post(
+        &router,
+        "/api/connectors/render/connect",
+        Some(&operator),
+        json!({ "ownerId": OWNER_ID, "plan": "scale", "parameters": compliant_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = post(
+        &router,
+        "/api/connectors/render/schedule",
+        Some(&operator),
+        json!({ "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // 1) Hold FOR SHARE on connector_inventory (verify/persist_run first lock) while /connect
+    //    runs. Canonical lock order blocks /connect on connector_inventory BEFORE
+    //    render_connections, so acquiring FOR UPDATE on render_connections here never deadlocks.
+    {
+        let mut tx_hold = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *tx_hold)
+            .await
+            .unwrap();
+        let _: Option<bool> = sqlx::query_scalar(
+            "SELECT disconnected_at IS NOT NULL FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = 'render' FOR SHARE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .unwrap();
+
+        let router_c = router.clone();
+        let op_c = operator.clone();
+        let connect_task = tokio::spawn(async move {
+            post(
+                &router_c,
+                "/api/connectors/render/connect",
+                Some(&op_c),
+                json!({
+                    "ownerId": OWNER_ID,
+                    "plan": "scale",
+                    "parameters": compliant_parameters()
+                }),
+            )
+            .await
+        });
+        assert!(
+            wait_until_blocked_on(&pool, holder_pid).await,
+            "/connect should block on connector_inventory lock"
+        );
+        let _: Option<i64> = sqlx::query_scalar(
+            "SELECT claim_fence FROM render_connections WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .expect(
+            "render_connections FOR UPDATE after connector_inventory FOR SHARE must not deadlock",
+        );
+        tx_hold.commit().await.unwrap();
+        let (st, resp) = connect_task.await.unwrap();
+        assert_eq!(st, StatusCode::OK, "{resp}");
+    }
+
+    // 2) Same lock-order check against POST /api/connectors/render/disconnect.
+    {
+        let mut tx_hold = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *tx_hold)
+            .await
+            .unwrap();
+        let _: Option<bool> = sqlx::query_scalar(
+            "SELECT disconnected_at IS NOT NULL FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = 'render' FOR SHARE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .unwrap();
+
+        let router_d = router.clone();
+        let op_d = operator.clone();
+        let disc_task = tokio::spawn(async move {
+            post(
+                &router_d,
+                "/api/connectors/render/disconnect",
+                Some(&op_d),
+                json!({}),
+            )
+            .await
+        });
+        assert!(
+            wait_until_blocked_on(&pool, holder_pid).await,
+            "/render/disconnect should block on connector_inventory lock"
+        );
+        let _: Option<i64> = sqlx::query_scalar(
+            "SELECT claim_fence FROM render_connections WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .expect("render_connections FOR UPDATE must not deadlock with /render/disconnect");
+        let _: Option<i64> = sqlx::query_scalar(
+            "SELECT claim_fence FROM render_check_schedules WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .expect("render_check_schedules FOR UPDATE must not deadlock with /render/disconnect");
+        tx_hold.commit().await.unwrap();
+        let (st, resp) = disc_task.await.unwrap();
+        assert_eq!(st, StatusCode::OK, "{resp}");
+    }
+
+    // 3) Reconnect + schedule, then run same check against
+    //    POST /api/connectors/inventory/render/disconnect.
+    let (status, _) = post(
+        &router,
+        "/api/connectors/render/connect",
+        Some(&operator),
+        json!({ "ownerId": OWNER_ID, "plan": "scale", "parameters": compliant_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(
+        &router,
+        "/api/connectors/render/schedule",
+        Some(&operator),
+        json!({ "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    {
+        let mut tx_hold = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *tx_hold)
+            .await
+            .unwrap();
+        let _: Option<bool> = sqlx::query_scalar(
+            "SELECT disconnected_at IS NOT NULL FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = 'render' FOR SHARE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .unwrap();
+
+        let router_d = router.clone();
+        let op_d = operator.clone();
+        let inv_disc_task = tokio::spawn(async move {
+            post(
+                &router_d,
+                "/api/connectors/inventory/render/disconnect",
+                Some(&op_d),
+                json!({}),
+            )
+            .await
+        });
+        assert!(
+            wait_until_blocked_on(&pool, holder_pid).await,
+            "/inventory/render/disconnect should block on connector_inventory lock"
+        );
+        let _: Option<i64> = sqlx::query_scalar(
+            "SELECT claim_fence FROM render_connections WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .expect("render_connections FOR UPDATE must not deadlock with inventory disconnect");
+        let _: Option<i64> = sqlx::query_scalar(
+            "SELECT claim_fence FROM render_check_schedules WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .expect("render_check_schedules FOR UPDATE must not deadlock with inventory disconnect");
+        tx_hold.commit().await.unwrap();
+        let (st, resp) = inv_disc_task.await.unwrap();
+        assert_eq!(st, StatusCode::OK, "{resp}");
+    }
+
+    // 4) Reconnect + schedule, pause /runs mid-flight, hold connector_inventory FOR SHARE and
+    //    render_connections FOR UPDATE, release /runs, then lock render_check_schedules FOR UPDATE:
+    //    proves persist_run locks render_connections BEFORE render_check_schedules.
+    let (status, _) = post(
+        &router,
+        "/api/connectors/render/connect",
+        Some(&operator),
+        json!({ "ownerId": OWNER_ID, "plan": "scale", "parameters": compliant_parameters() }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = post(
+        &router,
+        "/api/connectors/render/schedule",
+        Some(&operator),
+        json!({ "intervalHours": 24, "enabled": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    {
+        let (entered_run, release_run) = fake.pause_once_on("/v1/services");
+        let router_r = router.clone();
+        let op_r = operator.clone();
+        let run_task = tokio::spawn(async move {
+            post(
+                &router_r,
+                "/api/connectors/render/runs",
+                Some(&op_r),
+                json!({}),
+            )
+            .await
+        });
+        entered_run.notified().await;
+
+        let mut tx_hold = pool.begin().await.unwrap();
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *tx_hold)
+            .await
+            .unwrap();
+        let _: Option<bool> = sqlx::query_scalar(
+            "SELECT disconnected_at IS NOT NULL FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = 'render' FOR SHARE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .unwrap();
+        let _: Option<i64> = sqlx::query_scalar(
+            "SELECT claim_fence FROM render_connections WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .unwrap();
+
+        release_run.notify_one();
+        assert!(
+            wait_until_blocked_on(&pool, holder_pid).await,
+            "/runs persist tx should block on render_connections lock"
+        );
+        let _: Option<i64> = sqlx::query_scalar(
+            "SELECT claim_fence FROM render_check_schedules WHERE workspace_id = $1 FOR UPDATE",
+        )
+        .bind(&workspace)
+        .fetch_optional(&mut *tx_hold)
+        .await
+        .expect("render_check_schedules FOR UPDATE must not deadlock with /runs persist tx");
+        tx_hold.commit().await.unwrap();
+        let (st, resp) = run_task.await.unwrap();
+        assert_eq!(st, StatusCode::OK, "{resp}");
+    }
+
+    // 5) Real concurrent race between verify/run_now and disconnect completes cleanly with no 500.
+    let (entered_v, release_v) = fake.pause_once_on("/v1/owners");
+    let router_v = router.clone();
+    let op_v = operator.clone();
+    let verify_task = tokio::spawn(async move {
+        post(
+            &router_v,
+            "/api/connectors/render/verify",
+            Some(&op_v),
+            json!({}),
+        )
+        .await
+    });
+    entered_v.notified().await;
+    release_v.notify_one();
+    let ((v_st, v_body), (d_st, d_body)) = tokio::join!(
+        async { verify_task.await.unwrap() },
+        post(
+            &router,
+            "/api/connectors/inventory/render/disconnect",
+            Some(&operator),
+            json!({}),
+        )
+    );
+    assert_eq!(d_st, StatusCode::OK, "{d_body}");
+    assert!(
+        v_st == StatusCode::OK
+            || (v_st == StatusCode::CONFLICT && v_body["error"] == "connector_disconnected"),
+        "expected 200 or 409 connector_disconnected, got {v_st}: {v_body}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn render_mid_flight_connect_rejects_stale_verify_and_run_and_claim_due_honors_pause() {
+    with_isolated_db(|pool| async move {
+        let fake = FakeRender::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let ws_file = write_secret_file(dir.path(), "render-ws", WORKSPACE_TOKEN);
+        let workspace = unique_workspace("ws-render-fence-pause");
+        let (router, config) = router_with_render(&pool, &workspace, &fake, ws_file, None, None);
+        let operator = sign_in(&pool, &router, &workspace, "op-fence", Role::Operator).await;
+
+        let (status, body) = post(
+            &router,
+            "/api/connectors/render/connect",
+            Some(&operator),
+            json!({ "ownerId": OWNER_ID, "plan": "scale", "parameters": compliant_parameters() }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = post(
+            &router,
+            "/api/connectors/render/verify",
+            Some(&operator),
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["health"], "verified");
+
+        // 1) Mid-flight /connect during /verify advances claim_fence -> stale verify gets 409
+        //    render_connection_changed without overwriting the new connection's Configured health.
+        let (entered_v, release_v) = fake.pause_once_on("/v1/owners");
+        let router_v = router.clone();
+        let op_v = operator.clone();
+        let verify_task = tokio::spawn(async move {
+            post(
+                &router_v,
+                "/api/connectors/render/verify",
+                Some(&op_v),
+                json!({}),
+            )
+            .await
+        });
+        entered_v.notified().await;
+
+        let (reconn_st, reconn_body) = post(
+            &router,
+            "/api/connectors/render/connect",
+            Some(&operator),
+            json!({
+                "ownerId": OWNER_ID,
+                "plan": "enterprise",
+                "parameters": compliant_parameters()
+            }),
+        )
+        .await;
+        assert_eq!(reconn_st, StatusCode::OK, "{reconn_body}");
+
+        release_v.notify_one();
+        let (v_st, v_body) = verify_task.await.unwrap();
+        assert_eq!(v_st, StatusCode::CONFLICT, "{v_body}");
+        assert_eq!(v_body["error"], "render_connection_changed");
+
+        let (_, read_after_v) = get(&router, "/api/connectors/render", &operator).await;
+        assert_eq!(read_after_v["health"], "configured");
+
+        // 2) Mid-flight /connect during /runs advances claim_fence -> stale run gets 409
+        //    render_connection_changed, persists no run row, and releases its schedule lease.
+        let runs_before: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM render_runs WHERE workspace_id = $1")
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let (entered_r, release_r) = fake.pause_once_on("/v1/services");
+        let router_r = router.clone();
+        let op_r = operator.clone();
+        let run_task = tokio::spawn(async move {
+            post(
+                &router_r,
+                "/api/connectors/render/runs",
+                Some(&op_r),
+                json!({}),
+            )
+            .await
+        });
+        entered_r.notified().await;
+
+        let (reconn2_st, reconn2_body) = post(
+            &router,
+            "/api/connectors/render/connect",
+            Some(&operator),
+            json!({ "ownerId": OWNER_ID, "plan": "scale", "parameters": compliant_parameters() }),
+        )
+        .await;
+        assert_eq!(reconn2_st, StatusCode::OK, "{reconn2_body}");
+
+        release_r.notify_one();
+        let (r_st, r_body) = run_task.await.unwrap();
+        assert_eq!(r_st, StatusCode::CONFLICT, "{r_body}");
+        assert_eq!(r_body["error"], "render_connection_changed");
+
+        let runs_after: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM render_runs WHERE workspace_id = $1")
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(runs_after, runs_before);
+
+        // Lease was released cleanly so an immediate subsequent run succeeds.
+        let (next_r_st, next_r_body) = post(
+            &router,
+            "/api/connectors/render/runs",
+            Some(&operator),
+            json!({}),
+        )
+        .await;
+        assert_eq!(next_r_st, StatusCode::OK, "{next_r_body}");
+
+        // 3) Restored-installation pause (is_paused_held) prevents store::claim_due from claiming
+        //    or advancing next_due_at, and confirming production resumes scheduled collection.
+        let (s_st, s_body) = post(
+            &router,
+            "/api/connectors/render/schedule",
+            Some(&operator),
+            json!({ "intervalHours": 12, "enabled": true }),
+        )
+        .await;
+        assert_eq!(s_st, StatusCode::OK, "{s_body}");
+
+        let frozen_due = Utc::now() - Duration::hours(2);
+        sqlx::query("UPDATE render_check_schedules SET next_due_at = $2 WHERE workspace_id = $1")
+            .bind(&workspace)
+            .bind(frozen_due)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let mut tx = pool.begin().await.unwrap();
+        installation_identity::mark_restored(
+            &mut tx,
+            Utc::now() - Duration::hours(1),
+            Some(&"a".repeat(64)),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        fake.clear_called_paths();
+        assert_eq!(run_due_once(&pool, &config).await, Ok(None));
+        assert!(
+            fake.called_paths().is_empty(),
+            "paused claim_due must make zero upstream Render calls"
+        );
+        let (due_while_paused, lease_while_paused): (DateTime<Utc>, Option<DateTime<Utc>>) =
+            sqlx::query_as(
+                "SELECT next_due_at, lease_until
+                 FROM render_check_schedules
+                 WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(due_while_paused.timestamp(), frozen_due.timestamp());
+        assert!(lease_while_paused.is_none());
+
+        let (paused_st, paused_body) = post(
+            &router,
+            "/api/connectors/render/runs",
+            Some(&operator),
+            json!({}),
+        )
+        .await;
+        assert_eq!(paused_st, StatusCode::CONFLICT, "{paused_body}");
+        assert_eq!(paused_body["error"], "collection_paused");
+        assert!(fake.called_paths().is_empty());
+
+        // Confirm installation as production -> claim_due claims and runs the due schedule.
+        let mut tx = pool.begin().await.unwrap();
+        installation_identity::confirm(
+            &mut tx,
+            ConfirmableInstallationMode::Production,
+            "op-fence",
+            Some(ORIGIN),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let resumed_run_id = run_due_once(&pool, &config)
+            .await
+            .expect("scheduled run succeeds after production confirmation")
+            .expect("due schedule should be claimed once unpaused");
+        let (trigger,): (String,) = sqlx::query_as("SELECT trigger FROM render_runs WHERE id = $1")
+            .bind(resumed_run_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(trigger, "scheduled");
+        let (due_after_resume,): (DateTime<Utc>,) = sqlx::query_as(
+            "SELECT next_due_at
+             FROM render_check_schedules
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(due_after_resume > Utc::now());
+    })
+    .await;
 }

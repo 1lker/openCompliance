@@ -618,16 +618,23 @@ impl Render {
         .await
     }
 
+    /// Reads `GET /v1/owners/{ownerId}`. Returns `Ok(None)` on HTTP 404 (owner not found / not
+    /// visible to this API key), and `Err(SourceError::*)` on 401/403/429/5xx/timeouts/malformed
+    /// JSON so callers distinguish missing owners from transient upstream failures.
+    /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
     pub(crate) async fn owner(
         &self,
         token: &ApiKey,
         owner_id: &str,
         deadline: Instant,
-    ) -> Result<Owner, SourceError> {
-        let raw: RawOwner = self
-            .fetch_json(&["owners", owner_id], &[], token, false, deadline)
-            .await?;
-        Ok(raw.into())
+    ) -> Result<Option<Owner>, SourceError> {
+        let url = self.endpoint(&["owners", owner_id], &[])?;
+        let Some(bytes) = self.fetch_raw(url, token, false, true, deadline).await? else {
+            return Ok(None);
+        };
+        let raw: RawOwner =
+            serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
+        Ok(Some(raw.into()))
     }
 
     /// Unpaged endpoint: `GET /v1/owners/{ownerId}/members`.

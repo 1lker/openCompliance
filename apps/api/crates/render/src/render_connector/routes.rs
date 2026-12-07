@@ -302,7 +302,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Render connector is not enabled for this workspace", body = ApiError),
-        (status = 409, description = "Render refused the API key or required scope, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "Render refused the API key or required scope", body = ApiError),
         (status = 429, description = "Render API rate limit exceeded", body = ApiError),
         (status = 500, description = "Could not save Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
@@ -390,25 +390,36 @@ pub async fn connect(
 
     let call_deadline = deadline();
     let owners = config.render().owners(&token, call_deadline).await;
-    if let Some(error) = owners.error {
-        return Err(upstream_failure(error));
-    }
+    let owners_error = owners.error;
     let owner = match wanted_owner {
-        Some(wanted) => match owners.items.into_iter().find(|owner| owner.id == wanted) {
-            Some(owner) => owner,
-            None => match config.render().owner(&token, wanted, call_deadline).await {
-                Ok(owner) if owner.id == wanted => owner,
-                Err(error @ (SourceError::Authentication | SourceError::RateLimited)) => {
-                    return Err(upstream_failure(error));
+        Some(wanted) => {
+            if owners_error != Some(SourceError::Authentication)
+                && let Some(owner) = owners.items.into_iter().find(|owner| owner.id == wanted)
+            {
+                owner
+            } else if let Some(error) = owners_error {
+                return Err(upstream_failure(error));
+            } else {
+                match config.render().owner(&token, wanted, call_deadline).await {
+                    Ok(Some(owner)) if owner.id == wanted => owner,
+                    Ok(None) => {
+                        return Err(api_error(StatusCode::CONFLICT, "render_owner_not_found"));
+                    }
+                    Ok(Some(_)) => return Err(upstream_failure(SourceError::InvalidResponse)),
+                    Err(error) => return Err(upstream_failure(error)),
                 }
-                _ => return Err(api_error(StatusCode::CONFLICT, "render_owner_not_found")),
-            },
-        },
-        None => owners
-            .items
-            .into_iter()
-            .next()
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_owner_not_found"))?,
+            }
+        }
+        None => {
+            if let Some(error) = owners_error {
+                return Err(upstream_failure(error));
+            }
+            owners
+                .items
+                .into_iter()
+                .next()
+                .ok_or_else(|| api_error(StatusCode::CONFLICT, "render_owner_not_found"))?
+        }
     };
 
     if let (Some(oid), Some(org_tok)) = (org_id.as_deref(), org_audit_token.as_ref()) {
@@ -447,21 +458,6 @@ pub async fn connect(
     let plan = payload.plan.unwrap_or(Plan::Unknown);
 
     let mut tx = write_tx(&state, &headers, &member).await?;
-    store::upsert_connection(
-        &mut tx,
-        &member,
-        NewConnection {
-            target_id: &owner.id,
-            target_name: &owner.name,
-            plan,
-            sealed_token: &sealed_token,
-            org_id: org_id.as_deref(),
-            sealed_org_audit_token: sealed_org_token.as_deref(),
-            parameters: &parameters,
-        },
-    )
-    .await
-    .map_err(access::unavailable)?;
     let _ = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
@@ -486,6 +482,21 @@ pub async fn connect(
         Provider::Render,
         true,
         &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    store::upsert_connection(
+        &mut tx,
+        &member,
+        NewConnection {
+            target_id: &owner.id,
+            target_name: &owner.name,
+            plan,
+            sealed_token: &sealed_token,
+            org_id: org_id.as_deref(),
+            sealed_org_audit_token: sealed_org_token.as_deref(),
+            parameters: &parameters,
+        },
     )
     .await
     .map_err(access::unavailable)?;
@@ -542,6 +553,19 @@ async fn record_verify_failure(
     Ok(())
 }
 
+fn verify_failure_health(error: SourceError) -> HealthChange {
+    match error {
+        SourceError::Authentication => HealthChange {
+            state: HealthState::Revoked,
+            reason: None,
+        },
+        other => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(coverage_reason(other)),
+        },
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/connectors/render/verify",
@@ -551,7 +575,7 @@ async fn record_verify_failure(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Render connection for this workspace", body = ApiError),
-        (status = 409, description = "Render refused the stored API key, required scope, connector was disconnected, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "Render refused the stored API key or required scope, or the connector was disconnected", body = ApiError),
         (status = 429, description = "Render API rate limit exceeded", body = ApiError),
         (status = 500, description = "Could not verify Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
@@ -593,61 +617,32 @@ pub async fn verify(
 
     let call_deadline = deadline();
     let owners = config.render().owners(&token, call_deadline).await;
-    if let Some(error) = owners.error {
-        let change = match error {
-            SourceError::Authentication => HealthChange {
-                state: HealthState::Revoked,
-                reason: None,
-            },
-            other => HealthChange {
-                state: HealthState::Degraded,
-                reason: Some(coverage_reason(other)),
-            },
-        };
-        record_verify_failure(&state, &headers, &member, stored.claim_fence, change).await?;
-        return Err(upstream_failure(error));
-    }
-    let owner = match owners
-        .items
-        .into_iter()
-        .find(|owner| owner.id == stored.target_id)
+    let owners_error = owners.error;
+    let owner = if owners_error != Some(SourceError::Authentication)
+        && let Some(owner) = owners
+            .items
+            .into_iter()
+            .find(|owner| owner.id == stored.target_id)
     {
-        Some(owner) => owner,
-        None => match config
+        owner
+    } else if let Some(error) = owners_error {
+        record_verify_failure(
+            &state,
+            &headers,
+            &member,
+            stored.claim_fence,
+            verify_failure_health(error),
+        )
+        .await?;
+        return Err(upstream_failure(error));
+    } else {
+        match config
             .render()
             .owner(&token, &stored.target_id, call_deadline)
             .await
         {
-            Ok(owner) if owner.id == stored.target_id => owner,
-            Err(SourceError::Authentication) => {
-                record_verify_failure(
-                    &state,
-                    &headers,
-                    &member,
-                    stored.claim_fence,
-                    HealthChange {
-                        state: HealthState::Revoked,
-                        reason: None,
-                    },
-                )
-                .await?;
-                return Err(api_error(StatusCode::CONFLICT, "render_token_refused"));
-            }
-            Err(error @ SourceError::RateLimited) => {
-                record_verify_failure(
-                    &state,
-                    &headers,
-                    &member,
-                    stored.claim_fence,
-                    HealthChange {
-                        state: HealthState::Degraded,
-                        reason: Some(coverage_reason(error)),
-                    },
-                )
-                .await?;
-                return Err(upstream_failure(error));
-            }
-            _ => {
+            Ok(Some(owner)) if owner.id == stored.target_id => owner,
+            Ok(None) => {
                 record_verify_failure(
                     &state,
                     &headers,
@@ -661,7 +656,32 @@ pub async fn verify(
                 .await?;
                 return Err(api_error(StatusCode::CONFLICT, "render_owner_not_found"));
             }
-        },
+            Ok(Some(_)) => {
+                record_verify_failure(
+                    &state,
+                    &headers,
+                    &member,
+                    stored.claim_fence,
+                    HealthChange {
+                        state: HealthState::Degraded,
+                        reason: Some(CoverageReason::SourceUnavailable),
+                    },
+                )
+                .await?;
+                return Err(upstream_failure(SourceError::InvalidResponse));
+            }
+            Err(error) => {
+                record_verify_failure(
+                    &state,
+                    &headers,
+                    &member,
+                    stored.claim_fence,
+                    verify_failure_health(error),
+                )
+                .await?;
+                return Err(upstream_failure(error));
+            }
+        }
     };
 
     if let (Some(oid), Some(sealed_org)) = (
@@ -772,7 +792,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "No Render connection for this workspace", body = ApiError),
-        (status = 409, description = "A run is already in progress, connector is disconnected, connection changed during collection, or collection is paused (collection_paused)", body = ApiError),
+        (status = 409, description = "A run is already in progress, connector is disconnected, or connection changed during collection", body = ApiError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]
@@ -818,17 +838,17 @@ pub async fn run_now(
         {
             return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
         }
-        if !store::lock_claim(&mut tx, &claim)
-            .await
-            .map_err(access::unavailable)?
-        {
-            return Err(api_error(StatusCode::CONFLICT, "render_run_superseded"));
-        }
         if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
             .await
             .map_err(access::unavailable)?
         {
             return Err(api_error(StatusCode::CONFLICT, "render_connection_changed"));
+        }
+        if !store::lock_claim(&mut tx, &claim)
+            .await
+            .map_err(access::unavailable)?
+        {
+            return Err(api_error(StatusCode::CONFLICT, "render_run_superseded"));
         }
         persist_run(
             &mut tx,

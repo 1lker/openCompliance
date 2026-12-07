@@ -2769,3 +2769,333 @@ async fn path_segment_validation_endpoint_redaction_scope_status_and_rule_guards
         &[CoverageReason::OutOfLicence]
     );
 }
+
+#[test]
+fn is_expected_non_failure_gap_exempts_unconfigured_org_audit_on_scale_and_enterprise_only() {
+    for plan in [Plan::Scale, Plan::Enterprise] {
+        let mut inputs = compliant_inputs();
+        inputs.plan = plan;
+        inputs.org_id = None;
+        inputs.org_audit_token_configured = false;
+        inputs.org_audit_logs = None;
+        inputs.org_audit_logs_error = None;
+
+        let r5 = check_of(&inputs, "render-org-audit-logs-active");
+        assert_eq!(r5.outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            r5.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission]
+        );
+        assert!(
+            super::is_expected_non_failure_gap(&inputs, &r5),
+            "expected unconfigured org audit on {plan:?} to stay non-failure for run completeness"
+        );
+
+        // Actual permission error on configured org audit key must NOT be exempted.
+        let mut denied = compliant_inputs();
+        denied.plan = plan;
+        denied.org_id = Some(ORG_ID.to_owned());
+        denied.org_audit_token_configured = true;
+        denied.org_audit_logs = None;
+        denied.org_audit_logs_error = Some(SourceError::PermissionDenied);
+        let r5_denied = check_of(&denied, "render-org-audit-logs-active");
+        assert_eq!(
+            r5_denied.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission]
+        );
+        assert!(
+            !super::is_expected_non_failure_gap(&denied, &r5_denied),
+            "expected configured org audit 403 error on {plan:?} to mark run incomplete"
+        );
+
+        // Owner-not-found gap on Rule 5 must NOT be exempted.
+        let mut missing_owner = inputs.clone();
+        missing_owner.owner_not_found = true;
+        missing_owner.owner_error = Some(SourceError::PermissionDenied);
+        let r5_missing_owner = check_of(&missing_owner, "render-org-audit-logs-active");
+        assert_eq!(
+            r5_missing_owner.collection().coverage.reasons(),
+            &[CoverageReason::MissingPermission]
+        );
+        assert!(
+            !super::is_expected_non_failure_gap(&missing_owner, &r5_missing_owner),
+            "owner_not_found gap on Rule 5 must never be exempted"
+        );
+    }
+}
+
+#[tokio::test]
+async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and_ignores_trailing_pagination_gap()
+{
+    let fake = FakeRender::start().await;
+    let render = Render::new(fake.origin.clone())
+        .unwrap()
+        .with_backoff_unit(StdDuration::from_millis(1));
+    let ws_token = ApiKey::parse(WORKSPACE_TOKEN).unwrap();
+
+    // 1) Render::owner distinguishes HTTP 404 (Ok(None)) from 5xx/429/403/401/timeout errors.
+    fake.set(
+        "/v1/owners/tea-503",
+        vec![Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({}))],
+    );
+    fake.set(
+        "/v1/owners/tea-429",
+        vec![Page::status(StatusCode::TOO_MANY_REQUESTS, json!({})).header("retry-after", "60")],
+    );
+    fake.set(
+        "/v1/owners/tea-403",
+        vec![Page::forbidden_scope("workspaces:read")],
+    );
+    fake.set(
+        "/v1/owners/tea-401",
+        vec![Page::status(StatusCode::UNAUTHORIZED, json!({}))],
+    );
+    assert_eq!(render.owner(&ws_token, "tea-absent", deadline()).await, Ok(None));
+    assert_eq!(
+        render.owner(&ws_token, "tea-503", deadline()).await,
+        Err(SourceError::Unavailable)
+    );
+    assert_eq!(
+        render.owner(&ws_token, "tea-429", deadline()).await,
+        Err(SourceError::RateLimited)
+    );
+    assert_eq!(
+        render.owner(&ws_token, "tea-403", deadline()).await,
+        Err(SourceError::PermissionDenied)
+    );
+    assert_eq!(
+        render.owner(&ws_token, "tea-401", deadline()).await,
+        Err(SourceError::Authentication)
+    );
+    let found = render
+        .owner(&ws_token, OWNER_ID, deadline())
+        .await
+        .expect("existing owner should succeed")
+        .expect("existing owner should return Some");
+    assert_eq!(found.id, OWNER_ID);
+
+    fake.set(
+        "/v1/owners/tea-slow",
+        vec![Page::ok(json!({
+            "id": "tea-slow",
+            "name": "Slow Workspace",
+            "email": "slow@northwind.example",
+            "type": "team"
+        }))],
+    );
+    let (entered_slow, release_slow) = fake.pause_once_on("/v1/owners/tea-slow");
+    let slow_deadline = tokio::time::Instant::now() + StdDuration::from_millis(80);
+    let timeout_res = render.owner(&ws_token, "tea-slow", slow_deadline).await;
+    let _ = tokio::time::timeout(StdDuration::from_millis(100), entered_slow.notified()).await;
+    release_slow.notify_one();
+    assert_eq!(timeout_res, Err(SourceError::Unavailable));
+
+    // 2) When GET /v1/owners fails on page 1 with 503 and 0 items, observe_with_tokens skips the
+    //    redundant GET /v1/owners/{wanted} call and does NOT set owner_not_found.
+    fake.set(
+        "/v1/owners",
+        vec![Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({}))],
+    );
+    fake.clear_called_paths();
+    let list_503 = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        None,
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(!list_503.receipt.inputs.owner_not_found);
+    assert_eq!(
+        list_503.receipt.inputs.owner_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(list_503.failure, Some(Failure::Unavailable));
+    assert_eq!(list_503.health.state, HealthState::Degraded);
+    assert_eq!(
+        list_503.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    let called_on_503 = fake.called_paths();
+    assert!(
+        !called_on_503
+            .iter()
+            .any(|p| p.starts_with(&format!("/v1/owners/{OWNER_ID}"))),
+        "must skip fallback owner lookup after empty-listing error: {called_on_503:?}"
+    );
+    let results_503 = evaluate_all(
+        &list_503.receipt.inputs,
+        list_503.started_at,
+        list_503.finished_at,
+    );
+    assert_eq!(results_503.len(), 29);
+    for result in &results_503 {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert!(
+            !result
+                .observations()
+                .iter()
+                .any(|o| o.key == "owner-not-found"),
+            "503 outage must not emit owner-not-found on {}",
+            result.collection().rule.id
+        );
+    }
+
+    // 3) When GET /v1/owners succeeds without `wanted`, fallback 503/403 leave owner_not_found
+    //    false, whereas fallback 404 sets owner_not_found true.
+    fake.set(
+        "/v1/owners",
+        vec![Page::ok(json!([{
+            "cursor": "cur-other",
+            "owner": { "id": "tea-other", "name": "Other Workspace", "type": "team" }
+        }]))],
+    );
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({}))],
+    );
+    let fallback_503 = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        None,
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(!fallback_503.receipt.inputs.owner_not_found);
+    assert_eq!(
+        fallback_503.receipt.inputs.owner_error,
+        Some(SourceError::Unavailable)
+    );
+    assert_eq!(fallback_503.failure, Some(Failure::Unavailable));
+    assert_eq!(
+        fallback_503.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::forbidden_scope("workspaces:read")],
+    );
+    let fallback_403 = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        None,
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(!fallback_403.receipt.inputs.owner_not_found);
+    assert_eq!(
+        fallback_403.receipt.inputs.owner_error,
+        Some(SourceError::PermissionDenied)
+    );
+    assert_eq!(fallback_403.failure, Some(Failure::NoScope));
+
+    fake.set(
+        &format!("/v1/owners/{OWNER_ID}"),
+        vec![Page::status(StatusCode::NOT_FOUND, json!({}))],
+    );
+    let fallback_404 = observe_with_tokens(
+        &render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        None,
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert!(fallback_404.receipt.inputs.owner_not_found);
+    assert_eq!(
+        fallback_404.receipt.inputs.owner_error,
+        Some(SourceError::PermissionDenied)
+    );
+    assert_eq!(fallback_404.failure, Some(Failure::NoScope));
+    let results_404 = evaluate_all(
+        &fallback_404.receipt.inputs,
+        fallback_404.started_at,
+        fallback_404.finished_at,
+    );
+    assert!(results_404.iter().all(|result| {
+        result
+            .observations()
+            .iter()
+            .any(|o| o.key == "owner-not-found")
+            && result.collection().coverage.reasons() == &[CoverageReason::MissingPermission]
+    }));
+
+    // 4) When `wanted` IS found on page 1 of GET /v1/owners while page 2 hits PaginationGap,
+    //    inputs.owner_error stays None and owner-dependent rules still pass.
+    let paged_fake = FakeRender::start().await;
+    let paged_render = Render::new(paged_fake.origin.clone())
+        .unwrap()
+        .with_page_limit(1);
+    paged_fake.set(
+        "/v1/owners",
+        vec![
+            Page::ok(json!([{
+                "cursor": "cur-owner-p1",
+                "owner": {
+                    "id": OWNER_ID,
+                    "name": OWNER_NAME,
+                    "email": "ops@northwind.example",
+                    "type": "team",
+                    "ipAllowList": [{"cidrBlock": "203.0.113.10/32", "description": "VPN"}]
+                }
+            }])),
+            Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({})),
+        ],
+    );
+    let paged = observe_with_tokens(
+        &paged_render,
+        Some(OWNER_ID),
+        Plan::Scale,
+        &compliant_parameters(),
+        Some(sample_roster(true)),
+        Some(&ws_token),
+        None,
+        None,
+        deadline(),
+    )
+    .await;
+    assert_eq!(
+        paged.receipt.inputs.owner.as_ref().map(|o| o.id.as_str()),
+        Some(OWNER_ID)
+    );
+    assert_eq!(paged.receipt.inputs.owner_error, None);
+    assert!(!paged.receipt.inputs.owner_not_found);
+    assert_eq!(paged.failure, None);
+    assert_eq!(paged.health.state, HealthState::Verified);
+    let paged_results = evaluate_all(&paged.receipt.inputs, paged.started_at, paged.finished_at);
+    for rule_id in [
+        "render-admins-mfa",
+        "render-all-members-mfa",
+        "render-admin-count",
+        "render-web-services-ip-allowlist-restricted",
+    ] {
+        let check = paged_results
+            .iter()
+            .find(|r| r.collection().rule.id == rule_id)
+            .unwrap();
+        assert_eq!(
+            check.outcome(),
+            Outcome::Passed,
+            "rule {rule_id} should pass when wanted owner was found despite page 2 PaginationGap"
+        );
+    }
+}

@@ -607,18 +607,25 @@ pub(crate) async fn observe_with_tokens(
                 .find(|owner| owner.id == wanted)
                 .cloned()
             {
-                inputs.owner_error = owners_listing.error;
                 Some(found)
+            } else if owners_listing.items.is_empty()
+                && let Some(error) = owners_listing.error
+            {
+                inputs.owner_error = Some(error);
+                None
             } else {
                 match render.owner(token, wanted, deadline).await {
-                    Ok(owner) if owner.id == wanted => Some(owner),
-                    Ok(_) => {
+                    Ok(Some(owner)) if owner.id == wanted => Some(owner),
+                    Ok(None) => {
                         inputs.owner_not_found = true;
+                        inputs.owner_error = Some(SourceError::PermissionDenied);
+                        None
+                    }
+                    Ok(Some(_)) => {
                         inputs.owner_error = Some(SourceError::InvalidResponse);
                         None
                     }
                     Err(error) => {
-                        inputs.owner_not_found = true;
                         inputs.owner_error = Some(error);
                         None
                     }
@@ -986,22 +993,45 @@ fn is_expected_non_failure_gap(inputs: &Inputs, result: &CheckResult) -> bool {
     if cov.state() == CoverageState::Complete {
         return true;
     }
-    if cov.reasons().iter().all(|reason| {
-        matches!(
-            reason,
-            CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
-        )
-    }) {
+    if !cov.reasons().is_empty()
+        && cov.reasons().iter().all(|reason| {
+            matches!(
+                reason,
+                CoverageReason::OutOfLicence | CoverageReason::UnconfirmedRoster
+            )
+        })
+    {
         return true;
     }
-    if !cov
-        .reasons()
-        .iter()
-        .all(|reason| *reason == CoverageReason::SourceUnavailable)
+    let rule_id = result.collection().rule.id;
+    let org_audit_unconfigured = inputs
+        .org_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .is_none()
+        || !inputs.org_audit_token_configured;
+    if rule_id == rules::ORG_AUDIT_LOGS_ACTIVE.id
+        && !cov.reasons().is_empty()
+        && cov
+            .reasons()
+            .iter()
+            .all(|reason| *reason == CoverageReason::MissingPermission)
+        && org_audit_unconfigured
+        && inputs.org_audit_logs_error.is_none()
+        && !inputs.owner_not_found
+        && inputs.owner_error.is_none()
+    {
+        return true;
+    }
+    if cov.reasons().is_empty()
+        || !cov
+            .reasons()
+            .iter()
+            .all(|reason| *reason == CoverageReason::SourceUnavailable)
     {
         return false;
     }
-    let rule_id = result.collection().rule.id;
     let hr_roster_missing = inputs.hr_roster.as_ref().is_none_or(|r| !r.complete);
     if (rule_id == rules::LEAVERS_REMOVED.id || rule_id == rules::MEMBERS_LINKED_TO_PEOPLE.id)
         && hr_roster_missing
@@ -1120,11 +1150,11 @@ async fn run_scheduled_claim(
         {
             return Err(RunError::Disconnected);
         }
-        if !store::lock_claim(&mut tx, claim).await? {
-            return Err(RunError::Superseded);
-        }
         if !store::still_connected(&mut tx, &config.workspace, stored.claim_fence).await? {
             return Err(RunError::NotConnected);
+        }
+        if !store::lock_claim(&mut tx, claim).await? {
+            return Err(RunError::Superseded);
         }
         let id = persist_run(
             &mut tx,
@@ -1160,59 +1190,74 @@ pub(crate) async fn disconnect_inner(
     workspace: &str,
     member_id: &str,
 ) -> Result<bool, sqlx::Error> {
-    let stored = store::connection(connection, workspace, true).await?;
-    let existing =
-        connector_inventory::store::read(connection, workspace, Provider::Render).await?;
+    // Lock `connector_inventory` before `render_connections` and `render_check_schedules`
+    // whenever an inventory row exists so all write transactions share one lock order.
+    let existing_inventory =
+        connector_inventory::store::read(&mut *connection, workspace, Provider::Render).await?;
+    let mut locked_row = if let Some(existing) = existing_inventory {
+        Some(
+            connector_inventory::store::lock(
+                &mut *connection,
+                workspace,
+                Provider::Render,
+                &existing.resources,
+                member_id,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    let stored = store::connection(&mut *connection, workspace, true).await?;
+
+    if locked_row.is_none()
+        && let Some(row) = &stored
+    {
+        locked_row = Some(
+            connector_inventory::store::lock(
+                &mut *connection,
+                workspace,
+                Provider::Render,
+                std::slice::from_ref(&row.target_id),
+                member_id,
+            )
+            .await?,
+        );
+    }
+
     let had_connection = stored.is_some();
-    let had_inventory = existing.is_some();
+    let had_inventory = locked_row.is_some();
+    let mut was_connected_inventory = false;
+    if let Some(inv) = locked_row {
+        if let Some(row) = &stored {
+            connector_inventory::store::set_resources(
+                &mut *connection,
+                workspace,
+                Provider::Render,
+                std::slice::from_ref(&row.target_id),
+                member_id,
+            )
+            .await?;
+        }
+        was_connected_inventory = inv.disconnected_at.is_none();
+        if was_connected_inventory {
+            connector_inventory::store::set_connected(
+                &mut *connection,
+                workspace,
+                Provider::Render,
+                false,
+                member_id,
+            )
+            .await?;
+        }
+    }
     if had_connection {
-        store::disconnect(connection, workspace).await?;
+        store::disconnect(&mut *connection, workspace).await?;
     }
-    store::disable_schedule(connection, workspace).await?;
-    let mut recorded_disconnect = false;
-    if let Some(row) = stored {
-        let inv = connector_inventory::store::lock(
-            connection,
-            workspace,
-            Provider::Render,
-            std::slice::from_ref(&row.target_id),
-            member_id,
-        )
-        .await?;
-        if inv.disconnected_at.is_none() {
-            connector_inventory::store::set_connected(
-                connection,
-                workspace,
-                Provider::Render,
-                false,
-                member_id,
-            )
-            .await?;
-        }
-        recorded_disconnect = true;
-    } else if let Some(inv_existing) = existing {
-        let inv = connector_inventory::store::lock(
-            connection,
-            workspace,
-            Provider::Render,
-            &inv_existing.resources,
-            member_id,
-        )
-        .await?;
-        if inv.disconnected_at.is_none() {
-            connector_inventory::store::set_connected(
-                connection,
-                workspace,
-                Provider::Render,
-                false,
-                member_id,
-            )
-            .await?;
-            recorded_disconnect = true;
-        }
-    }
+    store::disable_schedule(&mut *connection, workspace).await?;
     health::record_change(
-        connection,
+        &mut *connection,
         workspace,
         Provider::Render,
         HealthChange {
@@ -1221,7 +1266,7 @@ pub(crate) async fn disconnect_inner(
         },
     )
     .await?;
-    if recorded_disconnect {
+    if had_connection || was_connected_inventory {
         access::event(connection, workspace, member_id, EVENT_DISCONNECTED, None).await?;
     }
     Ok(had_connection || had_inventory)
