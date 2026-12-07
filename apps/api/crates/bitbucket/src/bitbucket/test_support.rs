@@ -609,9 +609,7 @@ fn required_scopes_for(path: &str, has_email_query: bool) -> (&'static [&'static
         (&[SCOPE_WORKSPACE_READ, SCOPE_REPOSITORY_READ], true)
     } else if path.starts_with("/2.0/repositories/") {
         (&[SCOPE_REPOSITORY_READ], false)
-    } else if path.ends_with("/permissions") {
-        (&[SCOPE_WORKSPACE_READ], true)
-    } else if path.ends_with("/members") && has_email_query {
+    } else if path.ends_with("/permissions") || (path.ends_with("/members") && has_email_query) {
         (&[SCOPE_WORKSPACE_READ], true)
     } else {
         (&[SCOPE_WORKSPACE_READ], false)
@@ -681,9 +679,9 @@ fn parse_email_in_filter(q: &str) -> Option<Vec<String>> {
     Some(emails)
 }
 
-fn parse_pr_time_filter(
-    q: &str,
-) -> Option<(Option<DateTime<Utc>>, Option<DateTime<Utc>>)> {
+type PrTimeBounds = (Option<DateTime<Utc>>, Option<DateTime<Utc>>);
+
+fn parse_pr_time_filter(q: &str) -> Option<PrTimeBounds> {
     let mut from: Option<DateTime<Utc>> = None;
     let mut until: Option<DateTime<Utc>> = None;
     for clause in q.split(" AND ") {

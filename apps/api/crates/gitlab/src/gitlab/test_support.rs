@@ -447,7 +447,7 @@ impl FakeRawHttpServer {
                             }
                             let _ = tcp.flush().await;
                             tokio::time::sleep(stall_duration).await;
-                            let _ = tcp.write_all(&vec![b' '; 93]).await;
+                            let _ = tcp.write_all(&[b' '; 93]).await;
                         }
                     }
                     let _ = tcp.shutdown().await;

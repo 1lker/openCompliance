@@ -527,6 +527,10 @@ mod tests {
             entra: OptionalConfiguration::Disabled,
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
+            encryption_secret: OptionalConfiguration::Disabled,
+            azure_devops: OptionalConfiguration::Disabled,
+            bitbucket: OptionalConfiguration::Disabled,
+            gitlab: OptionalConfiguration::Disabled,
         };
         assert!(report(OptionalConfiguration::Configured).ready());
         let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(

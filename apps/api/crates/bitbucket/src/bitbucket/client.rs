@@ -643,7 +643,8 @@ struct BitbucketErrorDetail {
 enum BitbucketErrorDetailValue {
     Scope(BitbucketScopeDetail),
     Text(String),
-    Other(serde_json::Value),
+    #[allow(dead_code)]
+    Other(serde::de::IgnoredAny),
 }
 
 #[derive(Deserialize)]

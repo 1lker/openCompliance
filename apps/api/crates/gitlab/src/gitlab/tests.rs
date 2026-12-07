@@ -1952,6 +1952,7 @@ async fn setup_full_fake_gitlab(token_str: &str) -> FakeGitLab {
     fake
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn connect_and_select_project(
     pool: &sqlx::PgPool,
     config: &Config,
@@ -2101,9 +2102,15 @@ async fn db_disconnect_stops_collection_wipes_token_records_not_configured_and_i
         .await;
 
     let mut tx = pool.begin().await.unwrap();
-    connector_inventory::store::lock(&mut tx, &workspace, Provider::Gitlab, &[fake.origin.clone()], "op-1")
-        .await
-        .unwrap();
+    connector_inventory::store::lock(
+        &mut tx,
+        &workspace,
+        Provider::Gitlab,
+        std::slice::from_ref(&fake.origin),
+        "op-1",
+    )
+    .await
+    .unwrap();
     assert!(
         routes::finish_disconnect(&mut tx, &workspace, "op-1", true)
             .await
@@ -2809,9 +2816,15 @@ async fn db_run_due_schedules_claims_skips_inventory_disconnected_preserves_othe
     .await
     .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    connector_inventory::store::lock(&mut tx, &workspace, Provider::Gitlab, &[fake.origin.clone()], "op-1")
-        .await
-        .unwrap();
+    connector_inventory::store::lock(
+        &mut tx,
+        &workspace,
+        Provider::Gitlab,
+        std::slice::from_ref(&fake.origin),
+        "op-1",
+    )
+    .await
+    .unwrap();
     connector_inventory::store::set_connected(&mut tx, &workspace, Provider::Gitlab, false, "op-1")
         .await
         .unwrap();

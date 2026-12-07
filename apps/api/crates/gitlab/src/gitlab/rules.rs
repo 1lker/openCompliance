@@ -1014,12 +1014,11 @@ fn evaluate_single_mr(
             (Some(approved_at), Some(version_created_at), Some(version_head_sha)) => {
                 if version_head_sha != head_sha {
                     HeadCheck::Unverifiable
-                } else if approved_at < version_created_at {
-                    HeadCheck::Stale
-                } else if entry
-                    .approved_commit_sha
-                    .as_deref()
-                    .is_some_and(|sha| sha != head_sha)
+                } else if approved_at < version_created_at
+                    || entry
+                        .approved_commit_sha
+                        .as_deref()
+                        .is_some_and(|sha| sha != head_sha)
                 {
                     HeadCheck::Stale
                 } else {

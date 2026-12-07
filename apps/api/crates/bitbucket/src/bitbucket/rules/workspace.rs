@@ -259,13 +259,6 @@ pub enum RepositoryDecision {
 }
 
 impl RepositoryDecision {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Selected => "selected",
-            Self::OutOfScope => "out_of_scope",
-        }
-    }
-
     pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "selected" => Some(Self::Selected),

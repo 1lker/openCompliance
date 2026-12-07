@@ -221,7 +221,7 @@ pub struct RecordedRuleSettings {
 }
 
 impl RecordedRuleSettings {
-    pub(crate) fn into_settings(&self) -> RuleSettings {
+    pub(crate) fn to_settings(&self) -> RuleSettings {
         RuleSettings {
             merged_pr: Settings::new(self.merged_pr.clone()),
             branch_restricted: Settings::new(self.branch_restricted.clone()),
@@ -641,7 +641,7 @@ impl RunReceipt {
         if self.format != RECEIPT_FORMAT {
             return Err(ReplayError::UnsupportedFormat);
         }
-        let settings = self.settings.into_settings();
+        let settings = self.settings.to_settings();
         if !settings.conforms() {
             return Err(ReplayError::InvalidSettings);
         }

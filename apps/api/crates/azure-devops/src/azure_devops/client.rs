@@ -1020,6 +1020,7 @@ impl AdoClient {
     ///   `graph_user`.
     /// - Propagates HTTP/auth/permission/rate-limit/transport errors from `graph_memberships`,
     ///   `graph_user`, and `graph_service_principal` rather than swallowing them.
+    ///
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/groups/list?view=azure-devops-rest-7.1
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/service-principals/get?view=azure-devops-rest-7.1
     pub async fn expand_collection_admins(
@@ -1401,6 +1402,7 @@ impl AdoClient {
     /// - `dependency` and `code`: requests `criteria.onlyDefaultBranch=true`.
     /// - `secret`: requests `criteria.confidenceLevels=high` AND `criteria.confidenceLevels=other`
     ///   (NO `onlyDefaultBranch=true`), and NEVER deserializes or keeps secret content.
+    ///
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2
     pub async fn advsec_alerts(
         &self,
