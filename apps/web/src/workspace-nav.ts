@@ -2,6 +2,7 @@ import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
 import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
+import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -30,6 +31,7 @@ export const views = {
   controls: { label: "Controls", href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
+  incidents: { label: "Incidents", href: workspaceHref("incidents") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
   changes: { label: "Changes", href: workspaceHref("changes") },
   "applicability-statements": { label: "Statement of Applicability", href: workspaceHref("applicability-statements") },
@@ -74,6 +76,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   controls: "The controls you operate, with their owners, evidence and review dates.",
   "risk-register": "Risks to the program, with their owners, ratings and treatment.",
   changes: "Changes made outside a code host, with their approvals, rollback plans and outcomes.",
+  incidents: "Security incidents and personal data breaches, with timelines and deadlines.",
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   members: "People who can sign in to this workspace, and their roles.",
@@ -124,6 +127,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "controls",
     "program-scope",
     "risk-register",
+    "incidents",
     "vendors",
     "changes",
     "applicability-statements",
@@ -141,7 +145,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "data-subject-requests",
     "trust-center",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "changes", "tests", "data-subject-requests"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "incidents", "vendors", "changes", "tests", "data-subject-requests"],
   tester: ["my-work", "findings"],
   participant: ["my-work", "assigned-policies", "changes"],
 };
@@ -168,6 +172,7 @@ export const workflowNavGroups = [
       "controls",
       "program-scope",
       "risk-register",
+      "incidents",
       "vendors",
       "changes",
       "applicability-statements",
@@ -194,6 +199,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
+  incidents: IncidentsIcon,
   vendors: VendorsIcon,
   changes: ChangesIcon,
   "applicability-statements": ApplicabilityIcon,

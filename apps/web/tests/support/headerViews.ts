@@ -396,6 +396,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       changes: [], total: 0, nextAfter: null,
       settings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },
     }],
+    [/\/api\/incidents(?:\?|$)/, {
+      asOf: "2026-12-03T09:00:00Z", total: 0, nextBefore: null,
+      summary: {
+        totalIncidents: 0, openIncidents: 0, criticalOrHighOpen: 0, openBreaches: 0,
+        breachDecisionPending: 0, breachesPastDeadline: 0, breachesDueSoon: 0, exerciseCount: 0,
+      },
+      settings: { breachDueSoonHours: null, severityTiers: [], art33Checklist: [], art34Checklist: [] },
+      incidents: [],
+    }],
     [/\/api\/documents(?:\?|$)/, { limits: documentStorage ? documentLimits : null, documents: [], total: 0, nextBefore: null }],
     [/\/api\/migrations(?:\?|$)/, {
       documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,

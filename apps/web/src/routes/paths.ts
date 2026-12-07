@@ -12,6 +12,7 @@ export const viewPaths = {
   controls: "/controls",
   "program-scope": "/program-scope",
   "risk-register": "/risk-register",
+  incidents: "/incidents",
   "applicability-statements": "/applicability-statements",
   policies: "/policies",
   "assigned-policies": "/assigned-policies",
@@ -72,6 +73,20 @@ function changeDetailSegment(path: string): string | undefined {
   }
 }
 
+const incidentDetailPrefix = "/incidents/";
+
+function incidentDetailIdFromPath(pathname: string): string | null {
+  const path = trimTrailingSlash(pathname);
+  if (!path.startsWith(incidentDetailPrefix)) return null;
+  const segment = path.slice(incidentDetailPrefix.length);
+  if (!segment || segment.includes("/")) return null;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 function controlRecordIdForPath(path: string): string | undefined {
   if (!path.startsWith(controlRecordPathPrefix)) return undefined;
   const segment = path.slice(controlRecordPathPrefix.length);
@@ -88,6 +103,7 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
   if (path === homePath) return "overview";
   if (path === `${changeDetailPrefix}$changeId` || changeDetailSegment(path) !== undefined) return "changes";
+  if (incidentDetailIdFromPath(path) !== null) return "incidents";
   return viewByPath.get(path) ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined);
 }
 
@@ -116,6 +132,13 @@ export function hrefForViewSearch(search: string): string {
     params.delete("changeId");
     if (changeId) return withQuery(`${changeDetailPrefix}${encodeURIComponent(changeId)}`, params);
   }
+  if (view === "incidents") {
+    const incidentId = params.get("incident");
+    if (incidentId) {
+      params.delete("incident");
+      return withQuery(`${viewPaths.incidents}/${encodeURIComponent(incidentId)}`, params);
+    }
+  }
   if (view === "controls") {
     const controlId = params.get(controlPathSearchKey);
     if (controlId) {
@@ -142,6 +165,10 @@ export function viewSearchForLocation(pathname: string, search: string): string 
   if (view === "changes") {
     const changeId = changeDetailSegment(path);
     if (changeId !== undefined && changeId !== "$changeId") params.set("changeId", changeId);
+  }
+  if (view === "incidents") {
+    const incidentId = incidentDetailIdFromPath(path);
+    if (incidentId !== null) params.set("incident", incidentId);
   }
   if (view === "controls") {
     const controlId = controlRecordIdForPath(path);
