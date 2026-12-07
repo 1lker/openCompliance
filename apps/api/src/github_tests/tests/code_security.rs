@@ -1,9 +1,11 @@
 //! Default code security configurations: pass (`all` default and split `public` +
-//! `private_and_internal` defaults with all in-scope repos applied), fail (missing class,
-//! disabled/not_set required feature, detached/removed/failed/removed_by_enterprise/unattached
-//! repo), insufficient evidence (missing `organization_administration`, 403 refusal, 401 auth
-//! failure, incomplete paging, unset/empty required features, `attaching`/`updating` repo),
-//! offline receipt replay with checked arithmetic, and synthetic GitHub / router integration.
+//! `private_and_internal` defaults with all in-scope repos applied to configurations enabling
+//! every required feature), fail (missing class, disabled/not_set required feature on a default
+//! or applied configuration, detached/removed/failed/removed_by_enterprise/unattached repo),
+//! insufficient evidence (missing `organization_administration`, 403 refusal, 401 auth failure,
+//! incomplete paging, unset/empty required features, omitted required feature, unresolvable
+//! configuration ID, `attaching`/`updating` repo), offline receipt replay with checked arithmetic
+//! and tamper rejection, bounded export trimming, and synthetic GitHub / router integration.
 
 use open_compliance_connectors::test_settings::{Settings, Value as SettingValue};
 
@@ -292,6 +294,280 @@ fn all_default_and_split_defaults_pass_when_required_features_enabled_and_repos_
 
     // Zero selected repositories still checks defaults and passes when both classes are covered.
     assert_eq!(decided(&facts_split, &[], &subset), Outcome::Passed);
+}
+
+#[test]
+fn applied_non_default_configuration_must_enable_every_required_feature() {
+    let strong_default = all_enabled_config(1, "Org baseline");
+    let weak_custom = config(
+        2,
+        "Legacy / Opt-out",
+        [
+            Some("disabled"),
+            Some("not_set"),
+            Some("enabled"),
+            Some("disabled"),
+            Some("enabled"),
+        ],
+    );
+    let strong_custom = config(
+        3,
+        "Custom strict",
+        [
+            Some("enabled"),
+            Some("enabled"),
+            Some("disabled"),
+            Some("enabled"),
+            None,
+        ],
+    );
+    let required = settings(Some(&[
+        "secret_scanning",
+        "secret_scanning_push_protection",
+        "dependabot_alerts",
+    ]));
+    let selected = vec![repo(101, "northwind/payments-api")];
+
+    // Review finding 322-2: strong default (ID 1) + selected repo attached/enforced to weak
+    // non-default configuration (ID 2) MUST fail both live and on offline replay, naming the
+    // repository, configuration, and failing features.
+    for status in ["attached", "enforced", "enterprise_enforced"] {
+        let weak_applied = CodeSecurityFacts {
+            defaults: Ok(vec![default_cfg("all", strong_default.clone())]),
+            configurations: Ok(vec![strong_default.clone(), weak_custom.clone()]),
+            attachments: Ok(vec![attachment(101, "northwind/payments-api", 2, status)]),
+        };
+        let result = judged(&weak_applied, &selected, &required);
+        assert_eq!(result.outcome(), Outcome::Failed, "{status}");
+        assert_eq!(replayed(&result), Outcome::Failed, "{status}");
+        assert_eq!(
+            result.collection().coverage.state(),
+            CoverageState::Complete,
+            "{status}"
+        );
+        let obs = result
+            .observations()
+            .iter()
+            .find(|obs| obs.key == "repository-101")
+            .expect("failing repository observation recorded");
+        for token in [
+            "northwind/payments-api",
+            "Legacy / Opt-out",
+            "ID 2",
+            status,
+            "secret_scanning=disabled",
+            "secret_scanning_push_protection=not_set",
+            "dependabot_alerts=disabled",
+        ] {
+            assert!(obs.detail.contains(token), "{status}: {token}: {}", obs.detail);
+        }
+    }
+
+    // Selected repo attached to a non-default configuration that DOES enable every required
+    // feature passes both live and on replay, even when non-required features are disabled/absent.
+    let strong_non_default = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", strong_default.clone())]),
+        configurations: Ok(vec![strong_default.clone(), weak_custom, strong_custom]),
+        attachments: Ok(vec![
+            attachment(101, "northwind/payments-api", 3, "attached"),
+            // Out-of-scope repo on weak config ID 2 must not affect verdict.
+            attachment(999, "northwind/sandbox", 2, "attached"),
+        ]),
+    };
+    let result = judged(&strong_non_default, &selected, &required);
+    assert_eq!(result.outcome(), Outcome::Passed);
+    assert_eq!(replayed(&result), Outcome::Passed);
+    assert_eq!(
+        result.collection().coverage.state(),
+        CoverageState::Complete
+    );
+    let obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "repository-101")
+        .expect("passing repository observation recorded");
+    assert!(
+        obs.detail.contains("Custom strict") && obs.detail.contains("ID 3"),
+        "{}",
+        obs.detail
+    );
+
+    // Weak non-default config with BOTH a disabled required feature and an omitted required
+    // feature still fails (hard failure beats insufficient evidence), naming both.
+    let mixed_weak = config(
+        4,
+        "Mixed weak",
+        [
+            Some("disabled"),
+            Some("enabled"),
+            Some("enabled"),
+            None,
+            Some("enabled"),
+        ],
+    );
+    let mixed_facts = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", strong_default.clone())]),
+        configurations: Ok(vec![strong_default, mixed_weak]),
+        attachments: Ok(vec![attachment(
+            101,
+            "northwind/payments-api",
+            4,
+            "attached",
+        )]),
+    };
+    let result = judged(&mixed_facts, &selected, &required);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert_eq!(replayed(&result), Outcome::Failed);
+    let obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "repository-101")
+        .expect("mixed weak repository observation recorded");
+    for token in [
+        "northwind/payments-api",
+        "Mixed weak",
+        "ID 4",
+        "secret_scanning=disabled",
+        "dependabot_alerts",
+    ] {
+        assert!(obs.detail.contains(token), "{token}: {}", obs.detail);
+    }
+}
+
+#[test]
+fn omitted_feature_or_unresolved_applied_configuration_is_insufficient_evidence() {
+    let strong_default = all_enabled_config(1, "Org baseline");
+    let partial_custom = config(
+        2,
+        "Partial custom",
+        [
+            Some("enabled"),
+            Some("enabled"),
+            Some("enabled"),
+            None,
+            Some("enabled"),
+        ],
+    );
+    let selected = vec![repo(101, "northwind/payments-api")];
+    let required = settings(Some(&["secret_scanning", "dependabot_alerts"]));
+
+    // Applied configuration omits (null/absent) a required feature -> InsufficientEvidence
+    // with SourceUnavailable, live and in replay.
+    let omitted_facts = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", strong_default.clone())]),
+        configurations: Ok(vec![strong_default.clone(), partial_custom]),
+        attachments: Ok(vec![attachment(
+            101,
+            "northwind/payments-api",
+            2,
+            "attached",
+        )]),
+    };
+    let result = judged(&omitted_facts, &selected, &required);
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    let obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "repository-101")
+        .expect("omitted feature repository observation recorded");
+    for token in [
+        "northwind/payments-api",
+        "Partial custom",
+        "ID 2",
+        "dependabot_alerts",
+    ] {
+        assert!(obs.detail.contains(token), "{token}: {}", obs.detail);
+    }
+
+    // When the omitted feature is NOT required, the same applied configuration passes.
+    assert_eq!(
+        decided(&omitted_facts, &selected, &settings(Some(&["secret_scanning"]))),
+        Outcome::Passed
+    );
+
+    // Applied configuration ID missing from org configurations list -> InsufficientEvidence
+    // with SourceUnavailable, live and in replay.
+    let unresolved_facts = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", strong_default.clone())]),
+        configurations: Ok(vec![strong_default.clone()]),
+        attachments: Ok(vec![attachment(
+            101,
+            "northwind/payments-api",
+            99,
+            "attached",
+        )]),
+    };
+    let result = judged(&unresolved_facts, &selected, &required);
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
+    let obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "repository-101")
+        .expect("unresolved repository observation recorded");
+    assert!(
+        obs.detail.contains("northwind/payments-api") && obs.detail.contains("99"),
+        "{}",
+        obs.detail
+    );
+
+    // Precedence: unresolved config ID alongside a hard failure (detached repo) MUST still Fail.
+    let mixed_unresolved_and_failed = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", strong_default.clone())]),
+        configurations: Ok(vec![strong_default.clone()]),
+        attachments: Ok(vec![
+            attachment(101, "northwind/payments-api", 99, "attached"),
+            attachment(102, "northwind/ledger", 1, "detached"),
+        ]),
+    };
+    let two_repos = vec![
+        repo(101, "northwind/payments-api"),
+        repo(102, "northwind/ledger"),
+    ];
+    assert_eq!(
+        decided(&mixed_unresolved_and_failed, &two_repos, &required),
+        Outcome::Failed
+    );
+
+    // Inconsistent snapshot where defaults and configurations disagree on the same ID ->
+    // InsufficientEvidence with SourceUnavailable.
+    let conflicting_config = config(
+        1,
+        "Org baseline",
+        [
+            Some("disabled"),
+            Some("enabled"),
+            Some("enabled"),
+            Some("enabled"),
+            Some("enabled"),
+        ],
+    );
+    let conflicting_snapshot = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", strong_default)]),
+        configurations: Ok(vec![conflicting_config]),
+        attachments: Ok(vec![attachment(
+            101,
+            "northwind/payments-api",
+            1,
+            "attached",
+        )]),
+    };
+    let result = judged(&conflicting_snapshot, &selected, &required);
+    assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
+    assert_eq!(
+        result.collection().coverage.reasons(),
+        &[CoverageReason::SourceUnavailable]
+    );
 }
 
 #[test]
@@ -852,12 +1128,50 @@ fn offline_replay_enforces_checked_arithmetic_and_rejects_tampered_inputs_or_set
         "dependabotAlerts": "enabled",
         "dependabotSecurityUpdates": "enabled"
     });
+    let valid_applied = json!({
+        "id": 1,
+        "name": "Baseline",
+        "repositoryCount": 2,
+        "secretScanning": "enabled",
+        "secretScanningPushProtection": "enabled",
+        "codeScanningDefaultSetup": "enabled",
+        "dependabotAlerts": "enabled",
+        "dependabotSecurityUpdates": "enabled"
+    });
+    let weak_applied = json!({
+        "id": 2,
+        "name": "Legacy",
+        "repositoryCount": 1,
+        "secretScanning": "disabled",
+        "secretScanningPushProtection": "enabled",
+        "codeScanningDefaultSetup": "enabled",
+        "dependabotAlerts": "enabled",
+        "dependabotSecurityUpdates": "enabled"
+    });
+    let omitted_feature_applied = json!({
+        "id": 3,
+        "name": "Partial",
+        "repositoryCount": 1,
+        "secretScanning": null,
+        "secretScanningPushProtection": "enabled",
+        "codeScanningDefaultSetup": "enabled",
+        "dependabotAlerts": "enabled",
+        "dependabotSecurityUpdates": "enabled"
+    });
+
     assert_eq!(
         replay_with(
             json!({
                 "complete": true,
                 "defaults": [valid_default],
-                "attachments": {"inScope": 2, "applied": 2, "transitional": 0, "failed": 0}
+                "attachments": {
+                    "inScope": 2,
+                    "applied": 2,
+                    "unresolved": 0,
+                    "transitional": 0,
+                    "failed": 0
+                },
+                "appliedConfigurations": [valid_applied]
             }),
             valid_settings.clone()
         ),
@@ -865,40 +1179,380 @@ fn offline_replay_enforces_checked_arithmetic_and_rejects_tampered_inputs_or_set
     );
     assert_eq!(
         replay_with(
-            json!({"complete": false, "defaults": [], "attachments": null}),
+            json!({
+                "complete": true,
+                "defaults": [valid_default],
+                "attachments": {
+                    "inScope": 1,
+                    "applied": 1,
+                    "unresolved": 0,
+                    "transitional": 0,
+                    "failed": 0
+                },
+                "appliedConfigurations": [weak_applied]
+            }),
+            valid_settings.clone()
+        ),
+        Some(Outcome::Failed)
+    );
+    assert_eq!(
+        replay_with(
+            json!({
+                "complete": true,
+                "defaults": [valid_default],
+                "attachments": {
+                    "inScope": 1,
+                    "applied": 1,
+                    "unresolved": 0,
+                    "transitional": 0,
+                    "failed": 0
+                },
+                "appliedConfigurations": [omitted_feature_applied]
+            }),
+            valid_settings.clone()
+        ),
+        Some(Outcome::InsufficientEvidence)
+    );
+    assert_eq!(
+        replay_with(
+            json!({
+                "complete": true,
+                "defaults": [valid_default],
+                "attachments": {
+                    "inScope": 1,
+                    "applied": 0,
+                    "unresolved": 1,
+                    "transitional": 0,
+                    "failed": 0
+                },
+                "appliedConfigurations": []
+            }),
+            valid_settings.clone()
+        ),
+        Some(Outcome::InsufficientEvidence)
+    );
+    assert_eq!(
+        replay_with(
+            json!({
+                "complete": true,
+                "defaults": [valid_default],
+                "attachments": {
+                    "inScope": 3,
+                    "applied": 3,
+                    "unresolved": 0,
+                    "transitional": 0,
+                    "failed": 0
+                },
+                "appliedConfigurations": [],
+                "omittedApplied": {
+                    "configurationCount": 2,
+                    "repositoryCount": 3,
+                    "secretScanning": "not_enabled",
+                    "secretScanningPushProtection": "enabled",
+                    "codeScanningDefaultSetup": "enabled",
+                    "dependabotAlerts": "enabled",
+                    "dependabotSecurityUpdates": "enabled"
+                }
+            }),
+            valid_settings.clone()
+        ),
+        Some(Outcome::Failed)
+    );
+    assert_eq!(
+        replay_with(
+            json!({
+                "complete": false,
+                "defaults": [],
+                "attachments": null,
+                "appliedConfigurations": []
+            }),
             valid_settings.clone()
         ),
         Some(Outcome::InsufficientEvidence)
     );
 
-    // Impossible counts, integer overflow, inconsistent completeness, and invalid fields refused.
+    // Forged passing outcome in a portable bundle whose applied configuration disables a
+    // required feature MUST be rejected by replay_judged even with a freshly computed check ID.
+    use sha2::{Digest as _, Sha256};
+
+    let strong_default = all_enabled_config(1, "Baseline");
+    let weak_non_default = config(
+        2,
+        "Legacy",
+        [
+            Some("disabled"),
+            Some("enabled"),
+            Some("enabled"),
+            Some("enabled"),
+            Some("enabled"),
+        ],
+    );
+    let failing_facts = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", strong_default.clone())]),
+        configurations: Ok(vec![strong_default, weak_non_default]),
+        attachments: Ok(vec![attachment(
+            101,
+            "northwind/payments-api",
+            2,
+            "attached",
+        )]),
+    };
+    let failing_result = judged(
+        &failing_facts,
+        &[repo(101, "northwind/payments-api")],
+        &valid_settings,
+    );
+    let readdress = |bundle: &mut portable::Bundle| {
+        let mut canonical = bundle.record.clone();
+        canonical.sort_all_objects();
+        let address = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
+        bundle.check_id = format!(
+            "{}-{address:x}",
+            rules::DEFAULT_CODE_SECURITY_CONFIGURATION.check_prefix
+        );
+    };
+    let mut forged = portable::export(WORKSPACE, &failing_result).unwrap();
+    forged.record["outcome"] = json!("passed");
+    readdress(&mut forged);
+    assert!(
+        forged
+            .replay_judged(
+                test_catalog::replayable_rules(),
+                &test_catalog::replay_judges(),
+            )
+            .is_err()
+    );
+    // Restoring the true outcome with the same readdressing passes replay_judged, proving the
+    // rejection above came from the offline judge rather than a digest mismatch.
+    forged.record["outcome"] = json!("failed");
+    readdress(&mut forged);
+    assert_eq!(
+        forged
+            .replay_judged(
+                test_catalog::replayable_rules(),
+                &test_catalog::replay_judges(),
+            )
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // Impossible counts, integer overflow, inconsistent completeness/config states, and invalid
+    // fields are refused.
     for invalid in [
         // Sum mismatch.
         json!({
             "complete": true,
             "defaults": [valid_default],
-            "attachments": {"inScope": 3, "applied": 1, "transitional": 1, "failed": 0}
+            "attachments": {
+                "inScope": 3,
+                "applied": 1,
+                "unresolved": 0,
+                "transitional": 1,
+                "failed": 0
+            },
+            "appliedConfigurations": [{
+                "id": 1,
+                "name": "Baseline",
+                "repositoryCount": 1,
+                "secretScanning": "enabled",
+                "secretScanningPushProtection": "enabled",
+                "codeScanningDefaultSetup": "enabled",
+                "dependabotAlerts": "enabled",
+                "dependabotSecurityUpdates": "enabled"
+            }]
         }),
         // Overflow in checked_add.
         json!({
             "complete": true,
             "defaults": [valid_default],
-            "attachments": {"inScope": 0, "applied": usize::MAX, "transitional": 1, "failed": 0}
+            "attachments": {
+                "inScope": 0,
+                "applied": usize::MAX,
+                "unresolved": 0,
+                "transitional": 1,
+                "failed": 0
+            },
+            "appliedConfigurations": []
+        }),
+        // Applied count does not match appliedConfigurations sum (hiding applied configs).
+        json!({
+            "complete": true,
+            "defaults": [valid_default],
+            "attachments": {
+                "inScope": 1,
+                "applied": 1,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": []
+        }),
+        // Applied configuration with zero repositories.
+        json!({
+            "complete": true,
+            "defaults": [valid_default],
+            "attachments": {
+                "inScope": 0,
+                "applied": 0,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": [{
+                "id": 2,
+                "name": "Empty",
+                "repositoryCount": 0,
+                "secretScanning": "enabled",
+                "secretScanningPushProtection": "enabled",
+                "codeScanningDefaultSetup": "enabled",
+                "dependabotAlerts": "enabled",
+                "dependabotSecurityUpdates": "enabled"
+            }]
+        }),
+        // Applied configuration contradicting default with the same ID.
+        json!({
+            "complete": true,
+            "defaults": [valid_default],
+            "attachments": {
+                "inScope": 1,
+                "applied": 1,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": [{
+                "id": 1,
+                "name": "Baseline",
+                "repositoryCount": 1,
+                "secretScanning": "disabled",
+                "secretScanningPushProtection": "enabled",
+                "codeScanningDefaultSetup": "enabled",
+                "dependabotAlerts": "enabled",
+                "dependabotSecurityUpdates": "enabled"
+            }]
+        }),
+        // Duplicate or unsorted appliedConfigurations IDs.
+        json!({
+            "complete": true,
+            "defaults": [valid_default],
+            "attachments": {
+                "inScope": 2,
+                "applied": 2,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": [
+                {
+                    "id": 2,
+                    "name": "B",
+                    "repositoryCount": 1,
+                    "secretScanning": "enabled",
+                    "secretScanningPushProtection": "enabled",
+                    "codeScanningDefaultSetup": "enabled",
+                    "dependabotAlerts": "enabled",
+                    "dependabotSecurityUpdates": "enabled"
+                },
+                {
+                    "id": 1,
+                    "name": "Baseline",
+                    "repositoryCount": 1,
+                    "secretScanning": "enabled",
+                    "secretScanningPushProtection": "enabled",
+                    "codeScanningDefaultSetup": "enabled",
+                    "dependabotAlerts": "enabled",
+                    "dependabotSecurityUpdates": "enabled"
+                }
+            ]
+        }),
+        // Invalid omittedApplied (configurationCount = 0 or repositoryCount < configurationCount).
+        json!({
+            "complete": true,
+            "defaults": [valid_default],
+            "attachments": {
+                "inScope": 0,
+                "applied": 0,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": [],
+            "omittedApplied": {
+                "configurationCount": 0,
+                "repositoryCount": 0,
+                "secretScanning": "enabled",
+                "secretScanningPushProtection": "enabled",
+                "codeScanningDefaultSetup": "enabled",
+                "dependabotAlerts": "enabled",
+                "dependabotSecurityUpdates": "enabled"
+            }
+        }),
+        json!({
+            "complete": true,
+            "defaults": [valid_default],
+            "attachments": {
+                "inScope": 1,
+                "applied": 1,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": [],
+            "omittedApplied": {
+                "configurationCount": 2,
+                "repositoryCount": 1,
+                "secretScanning": "enabled",
+                "secretScanningPushProtection": "enabled",
+                "codeScanningDefaultSetup": "enabled",
+                "dependabotAlerts": "enabled",
+                "dependabotSecurityUpdates": "enabled"
+            }
         }),
         // Complete without attachments summary.
-        json!({"complete": true, "defaults": [], "attachments": null}),
-        // Incomplete carrying defaults or attachments.
-        json!({"complete": false, "defaults": [valid_default], "attachments": null}),
+        json!({
+            "complete": true,
+            "defaults": [],
+            "attachments": null,
+            "appliedConfigurations": []
+        }),
+        // Incomplete carrying defaults, attachments, or appliedConfigurations.
+        json!({
+            "complete": false,
+            "defaults": [valid_default],
+            "attachments": null,
+            "appliedConfigurations": []
+        }),
         json!({
             "complete": false,
             "defaults": [],
-            "attachments": {"inScope": 0, "applied": 0, "transitional": 0, "failed": 0}
+            "attachments": {
+                "inScope": 0,
+                "applied": 0,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": []
+        }),
+        json!({
+            "complete": false,
+            "defaults": [],
+            "attachments": null,
+            "appliedConfigurations": [weak_applied]
         }),
         // Duplicate (defaultForNewRepos, id).
         json!({
             "complete": true,
             "defaults": [valid_default, valid_default],
-            "attachments": {"inScope": 0, "applied": 0, "transitional": 0, "failed": 0}
+            "attachments": {
+                "inScope": 0,
+                "applied": 0,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": []
         }),
         // Undocumented enum values or unknown fields.
         json!({
@@ -915,12 +1569,26 @@ fn offline_replay_enforces_checked_arithmetic_and_rejects_tampered_inputs_or_set
                 "dependabotAlerts": null,
                 "dependabotSecurityUpdates": null
             }],
-            "attachments": {"inScope": 0, "applied": 0, "transitional": 0, "failed": 0}
+            "attachments": {
+                "inScope": 0,
+                "applied": 0,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": []
         }),
         json!({
             "complete": true,
             "defaults": [],
-            "attachments": {"inScope": 0, "applied": 0, "transitional": 0, "failed": 0},
+            "attachments": {
+                "inScope": 0,
+                "applied": 0,
+                "unresolved": 0,
+                "transitional": 0,
+                "failed": 0
+            },
+            "appliedConfigurations": [],
             "extra": true
         }),
     ] {
@@ -935,7 +1603,23 @@ fn offline_replay_enforces_checked_arithmetic_and_rejects_tampered_inputs_or_set
     let valid_judged = json!({
         "complete": true,
         "defaults": [valid_default],
-        "attachments": {"inScope": 1, "applied": 1, "transitional": 0, "failed": 0}
+        "attachments": {
+            "inScope": 1,
+            "applied": 1,
+            "unresolved": 0,
+            "transitional": 0,
+            "failed": 0
+        },
+        "appliedConfigurations": [{
+            "id": 1,
+            "name": "Baseline",
+            "repositoryCount": 1,
+            "secretScanning": "enabled",
+            "secretScanningPushProtection": "enabled",
+            "codeScanningDefaultSetup": "enabled",
+            "dependabotAlerts": "enabled",
+            "dependabotSecurityUpdates": "enabled"
+        }]
     });
     assert_eq!(
         replay_with(valid_judged.clone(), Settings::new(Vec::new())),
@@ -1010,6 +1694,133 @@ fn many_in_scope_repositories_fit_export_size_and_keep_failures_first() {
     );
 }
 
+#[test]
+fn many_applied_configurations_fit_export_size_and_replay_accurately() {
+    let default_cfg_1 = all_enabled_config(1, "Org baseline");
+    let required = settings(Some(&["secret_scanning", "dependabot_alerts"]));
+
+    // 400 distinct applied configurations: 399 strong + 1 weak (ID 400). Even though the full
+    // configuration table exceeds portable::MAX_BYTES, the export fits, lists the failing repo
+    // naming its configuration and disabled feature, and replays deterministically to Failed.
+    let mut configs = vec![default_cfg_1.clone()];
+    let mut selected = Vec::with_capacity(400);
+    let mut attachments = Vec::with_capacity(400);
+    for id in 2..=400u64 {
+        let name = format!("northwind/service-{id:04}");
+        selected.push(repo(id, &name));
+        let cfg = if id == 400 {
+            config(
+                id,
+                "Custom weak configuration 400",
+                [
+                    Some("disabled"),
+                    Some("enabled"),
+                    Some("enabled"),
+                    Some("enabled"),
+                    Some("enabled"),
+                ],
+            )
+        } else {
+            all_enabled_config(id, &format!("Custom strong configuration {id:04}"))
+        };
+        configs.push(cfg);
+        attachments.push(attachment(id, &name, id, "attached"));
+    }
+    selected.push(repo(1, "northwind/service-0001"));
+    attachments.push(attachment(1, "northwind/service-0001", 1, "attached"));
+
+    let mixed_facts = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", default_cfg_1.clone())]),
+        configurations: Ok(configs),
+        attachments: Ok(attachments),
+    };
+    let result = judged(&mixed_facts, &selected, &required);
+    assert_eq!(result.outcome(), Outcome::Failed);
+    assert!(portable::fits(WORKSPACE, &result));
+    assert_eq!(replayed(&result), Outcome::Failed);
+    let failing_obs = result
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "repository-400")
+        .expect("failing repository under weak config must not be starved");
+    for token in [
+        "northwind/service-0400",
+        "Custom weak configuration 400",
+        "ID 400",
+        "secret_scanning=disabled",
+    ] {
+        assert!(failing_obs.detail.contains(token), "{token}: {}", failing_obs.detail);
+    }
+
+    // 400 distinct weak configurations (all 400 failing): failing repository observations are
+    // still listed (never starved to zero), overflow configs compact into `omittedApplied`, and
+    // replay reproduces Failed within portable::MAX_BYTES.
+    let mut all_weak_configs = vec![default_cfg_1.clone()];
+    let mut all_weak_selected = Vec::with_capacity(400);
+    let mut all_weak_attachments = Vec::with_capacity(400);
+    for id in 1001..=1400u64 {
+        let name = format!("northwind/legacy-{id:04}");
+        all_weak_selected.push(repo(id, &name));
+        all_weak_configs.push(config(
+            id,
+            &format!("Weak custom configuration {id:04}"),
+            [
+                Some("enabled"),
+                Some("enabled"),
+                Some("enabled"),
+                Some("not_set"),
+                Some("enabled"),
+            ],
+        ));
+        all_weak_attachments.push(attachment(id, &name, id, "attached"));
+    }
+    let all_weak_facts = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", default_cfg_1.clone())]),
+        configurations: Ok(all_weak_configs),
+        attachments: Ok(all_weak_attachments),
+    };
+    let all_weak_result = judged(&all_weak_facts, &all_weak_selected, &required);
+    assert_eq!(all_weak_result.outcome(), Outcome::Failed);
+    assert!(portable::fits(WORKSPACE, &all_weak_result));
+    assert_eq!(replayed(&all_weak_result), Outcome::Failed);
+    let listed_failing = all_weak_result
+        .observations()
+        .iter()
+        .filter(|obs| {
+            obs.key.starts_with("repository-") && obs.detail.contains("dependabot_alerts=not_set")
+        })
+        .count();
+    assert!(listed_failing > 0, "failing repo observations must remain listed");
+    let exported = portable::export(WORKSPACE, &all_weak_result).unwrap();
+    assert!(exported.record["judged"]["omittedApplied"].is_object());
+
+    // 400 distinct strong configurations (all 400 passing): export compacts overflow configs
+    // into `omittedApplied`, fits within portable::MAX_BYTES, and replays to Passed.
+    let mut all_strong_configs = vec![default_cfg_1.clone()];
+    let mut all_strong_selected = Vec::with_capacity(400);
+    let mut all_strong_attachments = Vec::with_capacity(400);
+    for id in 2001..=2400u64 {
+        let name = format!("northwind/compliant-{id:04}");
+        all_strong_selected.push(repo(id, &name));
+        all_strong_configs.push(all_enabled_config(
+            id,
+            &format!("Strong custom configuration {id:04}"),
+        ));
+        all_strong_attachments.push(attachment(id, &name, id, "attached"));
+    }
+    let all_strong_facts = CodeSecurityFacts {
+        defaults: Ok(vec![default_cfg("all", default_cfg_1)]),
+        configurations: Ok(all_strong_configs),
+        attachments: Ok(all_strong_attachments),
+    };
+    let all_strong_result = judged(&all_strong_facts, &all_strong_selected, &required);
+    assert_eq!(all_strong_result.outcome(), Outcome::Passed);
+    assert!(portable::fits(WORKSPACE, &all_strong_result));
+    assert_eq!(replayed(&all_strong_result), Outcome::Passed);
+    let exported = portable::export(WORKSPACE, &all_strong_result).unwrap();
+    assert!(exported.record["judged"]["omittedApplied"].is_object());
+}
+
 #[tokio::test]
 #[ignore = "requires openssl"]
 async fn collect_reads_defaults_configurations_and_paged_repository_attachments() {
@@ -1028,13 +1839,21 @@ async fn collect_reads_defaults_configurations_and_paged_repository_attachments(
         Some("unenforced"),
         ["enabled", "disabled", "not_set", "enabled", "not_set"],
     );
+    let cfg_3 = config_json(
+        3,
+        "Secondary strict",
+        Some("organization"),
+        Some("enforced"),
+        ["enabled"; 5],
+    );
     source.with(|github| {
         github.code_security_defaults = vec![json!({
             "default_for_new_repos": "all",
             "configuration": cfg_1
         })];
-        github.code_security_configurations = vec![cfg_1, cfg_2];
-        // Three repos under config 1 spans two pages (2 per page in Synthetic).
+        // Three configurations spans two cursor pages (2 per page in Synthetic).
+        github.code_security_configurations = vec![cfg_1, cfg_2, cfg_3];
+        // Three repos under config 1 spans two cursor pages (2 per page in Synthetic).
         github.code_security_repositories.insert(
             1,
             vec![
@@ -1057,14 +1876,21 @@ async fn collect_reads_defaults_configurations_and_paged_repository_attachments(
     server.abort();
 
     assert_eq!(facts.defaults.as_ref().unwrap().len(), 1);
-    assert_eq!(facts.configurations.as_ref().unwrap().len(), 2);
+    assert_eq!(facts.configurations.as_ref().unwrap().len(), 3);
     assert_eq!(facts.attachments.as_ref().unwrap().len(), 4);
     source.with(|github| {
         assert!(
             github
                 .requests
                 .iter()
-                .any(|path| path.contains("/code-security/configurations/1/repositories?page=2")),
+                .any(|path| path.contains("/code-security/configurations?after=c2")),
+            "{:?}",
+            github.requests
+        );
+        assert!(
+            github.requests.iter().any(|path| {
+                path.contains("/code-security/configurations/1/repositories?status=all&after=c2")
+            }),
             "{:?}",
             github.requests
         );
@@ -1187,7 +2013,8 @@ async fn collect_skips_reads_without_organization_administration_and_classifies_
             ],
         );
         github.refused.insert(
-            "/orgs/northwind/code-security/configurations/1/repositories?page=2".to_owned(),
+            "/orgs/northwind/code-security/configurations/1/repositories?status=all&after=c2"
+                .to_owned(),
             StatusCode::INTERNAL_SERVER_ERROR,
         );
     });
@@ -1241,9 +2068,9 @@ async fn run_now_evaluates_code_security_configuration_and_replays_offline_after
     source.with(|github| {
         github.code_security_defaults = vec![json!({
             "default_for_new_repos": "all",
-            "configuration": enabled_cfg
+            "configuration": enabled_cfg.clone()
         })];
-        github.code_security_configurations = vec![enabled_cfg];
+        github.code_security_configurations = vec![enabled_cfg.clone()];
         github.code_security_repositories.insert(
             1,
             vec![attachment_json(
@@ -1296,7 +2123,31 @@ async fn run_now_evaluates_code_security_configuration_and_replays_offline_after
     assert_eq!(run().await, "passed");
     let passed = latest_check(test, rule).await;
 
-    // Disabling a required feature fails.
+    // Disabling a required feature on a non-default configuration applied to a selected
+    // repository fails even while the org default enables every required feature.
+    let weak_custom = config_json(
+        2,
+        "Legacy opt-out",
+        Some("organization"),
+        Some("unenforced"),
+        ["enabled", "enabled", "enabled", "disabled", "enabled"],
+    );
+    source.with(|github| {
+        github.code_security_configurations = vec![enabled_cfg.clone(), weak_custom];
+        github.code_security_repositories.clear();
+        github.code_security_repositories.insert(
+            2,
+            vec![attachment_json(
+                REPOSITORY,
+                "northwind/payments-api",
+                "attached",
+            )],
+        );
+    });
+    assert_eq!(run().await, "failed");
+    let failed_applied = latest_check(test, rule).await;
+
+    // Disabling a required feature on the default configuration also fails.
     let weak_cfg = config_json(
         1,
         "Northwind baseline",
@@ -1310,6 +2161,15 @@ async fn run_now_evaluates_code_security_configuration_and_replays_offline_after
             "configuration": weak_cfg
         })];
         github.code_security_configurations = vec![weak_cfg];
+        github.code_security_repositories.clear();
+        github.code_security_repositories.insert(
+            1,
+            vec![attachment_json(
+                REPOSITORY,
+                "northwind/payments-api",
+                "enforced",
+            )],
+        );
     });
     assert_eq!(run().await, "failed");
     let failed = latest_check(test, rule).await;
@@ -1317,6 +2177,10 @@ async fn run_now_evaluates_code_security_configuration_and_replays_offline_after
     // Clearing the live setting leaves recorded receipts replaying offline to their own verdicts.
     set(json!({"state": "cleared"})).await;
     assert_eq!(replay_export(test, &passed).await.outcome, Outcome::Passed);
+    assert_eq!(
+        replay_export(test, &failed_applied).await.outcome,
+        Outcome::Failed
+    );
     assert_eq!(replay_export(test, &failed).await.outcome, Outcome::Failed);
 
     test.server.abort();

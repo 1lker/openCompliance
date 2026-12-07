@@ -248,7 +248,7 @@ pub const DEFAULT_CODE_SECURITY_CONFIGURATION: RuleIdentity = rule(
     "github.default-code-security-configuration@1",
     &["organization_administration:read"],
     "Default code security configuration applied",
-    "The organization applies default code security configurations that enable the operator's required scanning features for new repositories, and every selected repository has an applied configuration.",
+    "The organization applies default code security configurations that enable the operator's required scanning features for new repositories, and every selected repository's applied configuration enables those features.",
 );
 
 pub const SECURITY_ISSUES_RESOLVED: RuleIdentity = rule(
