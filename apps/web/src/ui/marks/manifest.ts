@@ -76,6 +76,15 @@ const euLogo = {
   checkedOn: "2026-12-06",
 } as const;
 
+/** NIST's own logotype from nist.gov and csrc.nist.gov, shared across the NIST frameworks. */
+const nistLogo = {
+  owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
+  sourceUrl: "https://www.nist.gov/",
+  guidelinesUrl: "https://www.nist.gov/disclaimer",
+  rule: "NIST's own logotype from nist.gov and csrc.nist.gov: black cut from its sidestack logo on light, white on dark.",
+  checkedOn: "2026-12-07",
+} as const;
+
 /**
  * The tile of a framework no pack on this release covers. Each entry keeps the owner pages and `checkedOn` date
  * from the 2026-12-04 audit and was not re-read for a logo file on 2026-12-06.
@@ -102,23 +111,27 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   "eu-dora": { ...euLogo, decision: "file", text: "DORA" },
   "eu-ai-act": { ...euLogo, decision: "file", text: "AI Act" },
   "eu-cra": { ...euLogo, decision: "file", text: "CRA" },
-  "nist-csf": {
-    decision: "monogram",
-    text: "NIST CSF",
-    owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
-    sourceUrl: "not_found",
-    guidelinesUrl: "not_found",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+  "nist-csf": { ...nistLogo, decision: "file", text: "NIST CSF" },
+  "nist-sp-800-53": { ...nistLogo, decision: "file", text: "NIST 800-53" },
+  "nist-sp-800-171": { ...nistLogo, decision: "file", text: "NIST 800-171" },
+  "nist-ai-rmf": { ...nistLogo, decision: "file", text: "NIST AI RMF" },
+  "cmmc": {
+    decision: "file",
+    text: "CMMC",
+    owner: "U.S. Department of Defense (DoD), Office of the Chief Information Officer",
+    sourceUrl: "https://github.com/deptofdefense/code.mil.page",
+    guidelinesUrl: "https://www.defense.gov/Brand-Guide/",
+    rule: "The official U.S. Department of Defense seal from DoD's code.mil repository (DoD publishes no standalone CMMC logo), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
   },
-  "nist-sp-800-53": {
-    decision: "monogram",
-    text: "NIST 800-53",
-    owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
-    sourceUrl: "not_found",
-    guidelinesUrl: "not_found",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+  "fedramp": {
+    decision: "file",
+    text: "FedRAMP",
+    owner: "U.S. General Services Administration (GSA), Federal Risk and Authorization Management Program (FedRAMP)",
+    sourceUrl: "https://www.fedramp.gov/2026/",
+    guidelinesUrl: "https://www.gsa.gov/reference/gsa-logo-policy",
+    rule: "FedRAMP's own FR symbol from fedramp.gov/2026: black on light, white on dark.",
+    checkedOn: "2026-12-07",
   },
   "cis-controls": {
     decision: "monogram",
@@ -148,13 +161,40 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     checkedOn: "2026-12-04",
   },
   "hipaa-security-rule": {
-    decision: "monogram",
+    decision: "file",
     text: "HIPAA",
     owner: "U.S. Department of Health and Human Services (HHS)",
-    sourceUrl: "not_found",
+    sourceUrl: "https://design.cms.gov/components/logos/hhs-logo/",
     guidelinesUrl: "https://www.hhs.gov/web/policies-and-standards/web-policies/logo-seal-and-symbol-policies/index.html",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+    rule: "The U.S. Department of Health and Human Services eagle symbol from the CMS Design System: HHS blue on light, white on dark.",
+    checkedOn: "2026-12-07",
+  },
+  "ccpa-cpra": {
+    decision: "file",
+    text: "CCPA",
+    owner: "California Privacy Protection Agency (CPPA), State of California",
+    sourceUrl: "https://cppa.ca.gov/",
+    guidelinesUrl: "https://www.ca.gov/legal/conditions-of-use/",
+    rule: "The CPPA's own golden California padlock emblem, cut from its website's logo file on cppa.ca.gov, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+  "nydfs-500": {
+    decision: "file",
+    text: "NYDFS",
+    owner: "New York State Department of Financial Services (NYDFS), State of New York",
+    sourceUrl: "https://designsystem.ny.gov/components/unavheader/",
+    guidelinesUrl: "https://www.dfs.ny.gov/disclaimer",
+    rule: "The official New York State brand mark from the New York State Design System (shared with dfs.ny.gov): blue on light, white on dark.",
+    checkedOn: "2026-12-07",
+  },
+  "ftc-safeguards": {
+    decision: "file",
+    text: "FTC",
+    owner: "Federal Trade Commission (FTC)",
+    sourceUrl: "https://reportfraud.ftc.gov/",
+    guidelinesUrl: "https://www.ftc.gov/about-ftc/history/our-seal",
+    rule: "The official Federal Trade Commission seal, cut from the agency's vector logo file on reportfraud.ftc.gov, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
   },
   "uk-gdpr": {
     decision: "file",
@@ -340,7 +380,7 @@ function assetOf(
   return { file, kind, id, theme, width, height, owner, sourceUrl, guidelinesUrl, rule, checkedOn };
 }
 
-/** The files in `./assets`, one entry per mark file. Standards from the same owner (ISO, EU) may share one file. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
+/** The files in `./assets`, one entry per mark file. Standards from the same owner (ISO, EU, NIST) may share one file. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
 export const markAssets: MarkAsset[] = [
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-black.svg", "light", 98, 96),
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-white.svg", "dark", 98, 96),
@@ -373,4 +413,21 @@ export const markAssets: MarkAsset[] = [
   assetOf("framework", "au-essential-eight", frameworkMarks["au-essential-eight"]!, "asd-dark.svg", "dark", 69.24, 51.79, "https://www.cyber.gov.au/"),
   assetOf("framework", "uk-gdpr", frameworkMarks["uk-gdpr"]!, "uk-gdpr.svg", "any", 32, 32),
   assetOf("framework", "uk-cyber-essentials", frameworkMarks["uk-cyber-essentials"]!, "uk-cyber-essentials.svg", "any", 88, 68),
+  assetOf("framework", "nist-csf", frameworkMarks["nist-csf"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
+  assetOf("framework", "nist-csf", frameworkMarks["nist-csf"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
+  assetOf("framework", "nist-sp-800-53", frameworkMarks["nist-sp-800-53"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
+  assetOf("framework", "nist-sp-800-53", frameworkMarks["nist-sp-800-53"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
+  assetOf("framework", "nist-sp-800-171", frameworkMarks["nist-sp-800-171"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
+  assetOf("framework", "nist-sp-800-171", frameworkMarks["nist-sp-800-171"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
+  assetOf("framework", "nist-ai-rmf", frameworkMarks["nist-ai-rmf"]!, "nist-light.svg", "light", 135.3, 36.3, "https://www.nist.gov/"),
+  assetOf("framework", "nist-ai-rmf", frameworkMarks["nist-ai-rmf"]!, "nist-dark.svg", "dark", 109.7, 29.3, "https://csrc.nist.gov/"),
+  assetOf("framework", "cmmc", frameworkMarks["cmmc"]!, "dod-seal.png", "any", 200, 200),
+  assetOf("framework", "fedramp", frameworkMarks["fedramp"]!, "fedramp-light.png", "light", 2048, 1499),
+  assetOf("framework", "fedramp", frameworkMarks["fedramp"]!, "fedramp-dark.png", "dark", 2048, 1499),
+  assetOf("framework", "hipaa-security-rule", frameworkMarks["hipaa-security-rule"]!, "hhs-light.svg", "light", 252, 252),
+  assetOf("framework", "hipaa-security-rule", frameworkMarks["hipaa-security-rule"]!, "hhs-dark.svg", "dark", 252, 252),
+  assetOf("framework", "ccpa-cpra", frameworkMarks["ccpa-cpra"]!, "cppa.png", "any", 116, 181),
+  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-light.svg", "light", 91, 55, "https://designsystem.ny.gov/components/unavheader/"),
+  assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-dark.svg", "dark", 91, 55, "https://designsystem.ny.gov/components/unavfooter/"),
+  assetOf("framework", "ftc-safeguards", frameworkMarks["ftc-safeguards"]!, "ftc.svg", "any", 104, 104),
 ];
