@@ -10,6 +10,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::client::{INVENTORY_PATH, MIN_JAMF_PRO_VERSION, TOKEN_PATH};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -179,16 +180,22 @@ pub const JUDGES: [Judge; 2] = [FILEVAULT_JUDGE, ANTIMALWARE_JUDGE];
 #[serde(rename_all = "snake_case")]
 #[schema(as = JamfProSourceError)]
 pub enum SourceError {
-    /// Jamf Pro rejected the API client credentials or bearer token (HTTP 401 or refused token
-    /// exchange). Distinct from a missing API role privilege.
+    /// The local client secret file on the server could not be read, is empty, or holds an
+    /// invalid secret. Jamf Pro was not contacted.
+    SecretUnreadable,
+    /// Jamf Pro rejected the API client credentials or bearer token (HTTP 400/401/403 on token
+    /// exchange or persistent HTTP 401 on inventory). Distinct from a missing API role privilege.
     Authentication,
     /// Jamf Pro returned HTTP 403 because the API role lacks the `Read Computers` privilege.
     PrivilegeDenied,
+    /// Jamf Pro returned HTTP 404 on `/api/v1/oauth/token` or `/api/v4/computers-inventory`: the
+    /// server is below Jamf Pro 11.30.0 or the configured URL does not serve the Jamf Pro API.
+    UnsupportedVersion,
     /// Jamf Pro returned HTTP 429 and retries within the run deadline did not succeed.
     RateLimited,
     /// A later page failed or `totalCount` was not reached.
     PaginationGap,
-    /// Jamf Pro was unreachable, timed out, or returned a 5xx response.
+    /// Jamf Pro was unreachable, timed out, or returned a 5xx or unexpected non-auth status.
     Unavailable,
     /// Jamf Pro returned a malformed or inconsistent payload.
     InvalidResponse,
@@ -199,9 +206,11 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PrivilegeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
-            CoverageReason::SourceUnavailable
-        }
+        SourceError::SecretUnreadable
+        | SourceError::Authentication
+        | SourceError::UnsupportedVersion
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse => CoverageReason::SourceUnavailable,
     }
 }
 
@@ -827,13 +836,20 @@ fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> 
     Some(count)
 }
 
-fn source_error_reason(error: SourceError) -> String {
+pub(crate) fn source_error_reason(error: SourceError) -> String {
     match error {
+        SourceError::SecretUnreadable => {
+            "The Jamf Pro client secret file could not be read on the server, is empty, or is invalid."
+                .to_owned()
+        }
         SourceError::Authentication => {
             "Jamf Pro rejected the API client credentials or bearer token.".to_owned()
         }
         SourceError::PrivilegeDenied => format!(
             "Jamf Pro denied access because the API role lacks the {READ_COMPUTERS_PRIVILEGE} privilege."
+        ),
+        SourceError::UnsupportedVersion => format!(
+            "Jamf Pro returned HTTP 404 for a required endpoint; Open Compliance requires Jamf Pro {MIN_JAMF_PRO_VERSION} or later (supporting POST {TOKEN_PATH} and GET {INVENTORY_PATH})."
         ),
         SourceError::RateLimited => {
             "Jamf Pro rate limited requests before the computer inventory completed.".to_owned()
@@ -1164,13 +1180,14 @@ fn sorted_unique(values: &[String], check: impl Fn(&str) -> bool) -> bool {
     values.iter().all(|v| check(v)) && values.windows(2).all(|pair| pair[0] < pair[1])
 }
 
-/// Managed (or management-unknown) computers sharing one exact sorted set of Jamf Pro group IDs,
-/// summarized so exported FileVault checks stay bounded while replaying accurately for any
-/// recorded `excluded_computer_group_ids` and `max_days_since_inventory_report`.
+/// Summary of in-scope managed (or management-unknown) computers for `jamf-pro.filevault-enabled`,
+/// bounded independently of fleet size and unrelated Jamf Pro static/smart computer groups so
+/// portable check exports always fit within `portable::MAX_BYTES` while replaying accurately
+/// against the recorded `excluded_computer_group_ids` and `max_days_since_inventory_report`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct FileVaultGroupBucket {
-    group_ids: Vec<String>,
+struct FileVaultJudged {
+    excluded_computer_group_ids: Vec<String>,
     encrypted: u32,
     oldest_encrypted_report_at: Option<DateTime<Utc>>,
     not_encrypted: u32,
@@ -1178,85 +1195,65 @@ struct FileVaultGroupBucket {
     undecided: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct FileVaultJudged {
-    buckets: Vec<FileVaultGroupBucket>,
-}
-
 impl FileVaultJudged {
     fn of(inputs: &Inputs) -> Option<Self> {
-        let mut by_groups: BTreeMap<Vec<String>, FileVaultGroupBucket> = BTreeMap::new();
+        let excluded_computer_group_ids =
+            normalize_group_ids(inputs.filevault_parameters.excluded_computer_group_ids.clone());
+        let mut judged = Self {
+            excluded_computer_group_ids,
+            ..Self::default()
+        };
         for computer in latest_by_id(&inputs.computers) {
-            if computer.managed == Some(false) {
+            if computer.managed == Some(false)
+                || excluded_by_group(computer, &judged.excluded_computer_group_ids)
+            {
                 continue;
             }
-            let group_ids = canonical_computer_groups(&computer.group_ids);
-            let entry =
-                by_groups
-                    .entry(group_ids.clone())
-                    .or_insert_with(|| FileVaultGroupBucket {
-                        group_ids,
-                        ..FileVaultGroupBucket::default()
-                    });
             if computer.managed.is_none() {
-                entry.undecided = entry.undecided.checked_add(1)?;
+                judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             }
             let Some(reported) = computer.report_date else {
-                entry.undecided = entry.undecided.checked_add(1)?;
+                judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             };
             match classify_filevault_state(computer.filevault_state.as_deref()) {
                 FileVaultStateClass::Encrypted => {
-                    entry.encrypted = entry.encrypted.checked_add(1)?;
-                    entry.oldest_encrypted_report_at = Some(
-                        entry
+                    judged.encrypted = judged.encrypted.checked_add(1)?;
+                    judged.oldest_encrypted_report_at = Some(
+                        judged
                             .oldest_encrypted_report_at
                             .map_or(reported, |oldest| oldest.min(reported)),
                     );
                 }
                 FileVaultStateClass::NotEncrypted => {
-                    entry.not_encrypted = entry.not_encrypted.checked_add(1)?;
-                    entry.newest_not_encrypted_report_at = Some(
-                        entry
+                    judged.not_encrypted = judged.not_encrypted.checked_add(1)?;
+                    judged.newest_not_encrypted_report_at = Some(
+                        judged
                             .newest_not_encrypted_report_at
                             .map_or(reported, |newest| newest.max(reported)),
                     );
                 }
                 FileVaultStateClass::Undecided | FileVaultStateClass::Unknown => {
-                    entry.undecided = entry.undecided.checked_add(1)?;
+                    judged.undecided = judged.undecided.checked_add(1)?;
                 }
             }
         }
-        Some(Self {
-            buckets: by_groups.into_values().collect(),
-        })
+        Some(judged)
     }
 
-    fn consistent(&self) -> bool {
-        let mut total = Some(0u32);
-        let mut previous: Option<&[String]> = None;
-        for bucket in &self.buckets {
-            if !sorted_unique(&bucket.group_ids, |id| !id.is_empty() && id.trim() == id) {
-                return false;
-            }
-            if previous.is_some_and(|prev| prev >= bucket.group_ids.as_slice()) {
-                return false;
-            }
-            previous = Some(&bucket.group_ids);
-            if (bucket.encrypted > 0) != bucket.oldest_encrypted_report_at.is_some()
-                || (bucket.not_encrypted > 0) != bucket.newest_not_encrypted_report_at.is_some()
-                || (bucket.encrypted == 0 && bucket.not_encrypted == 0 && bucket.undecided == 0)
-            {
-                return false;
-            }
-            total = total
-                .and_then(|count| count.checked_add(bucket.encrypted))
-                .and_then(|count| count.checked_add(bucket.not_encrypted))
-                .and_then(|count| count.checked_add(bucket.undecided));
+    fn consistent(&self, expected_excluded: &[String]) -> bool {
+        if self.excluded_computer_group_ids != expected_excluded
+            || !sorted_unique(&self.excluded_computer_group_ids, valid_group_id)
+            || (self.encrypted > 0) != self.oldest_encrypted_report_at.is_some()
+            || (self.not_encrypted > 0) != self.newest_not_encrypted_report_at.is_some()
+        {
+            return false;
         }
-        total.is_some()
+        self.encrypted
+            .checked_add(self.not_encrypted)
+            .and_then(|total| total.checked_add(self.undecided))
+            .is_some()
     }
 
     fn outcome(
@@ -1268,38 +1265,20 @@ impl FileVaultJudged {
             return Some(ContractOutcome::InsufficientEvidence);
         };
         let window = Duration::try_days(i64::from(days))?;
-        let excluded: BTreeSet<&str> = parameters
-            .excluded_computer_group_ids
-            .iter()
-            .map(String::as_str)
-            .collect();
-        let mut has_in_scope = false;
-        let mut has_undecided = false;
+        let has_in_scope = self.encrypted > 0 || self.not_encrypted > 0 || self.undecided > 0;
+        let mut has_undecided = self.undecided > 0;
         let mut has_not_encrypted = false;
-        for bucket in &self.buckets {
-            if bucket
-                .group_ids
-                .iter()
-                .any(|group_id| excluded.contains(group_id.as_str()))
-            {
-                continue;
-            }
-            has_in_scope = true;
-            if bucket.undecided > 0 {
+        if let Some(newest) = self.newest_not_encrypted_report_at {
+            if observed_at - newest <= window {
+                has_not_encrypted = true;
+            } else {
                 has_undecided = true;
             }
-            if let Some(newest) = bucket.newest_not_encrypted_report_at {
-                if observed_at - newest <= window {
-                    has_not_encrypted = true;
-                } else {
-                    has_undecided = true;
-                }
-            }
-            if let Some(oldest) = bucket.oldest_encrypted_report_at
-                && observed_at - oldest > window
-            {
-                has_undecided = true;
-            }
+        }
+        if let Some(oldest) = self.oldest_encrypted_report_at
+            && observed_at - oldest > window
+        {
+            has_undecided = true;
         }
         Some(if has_not_encrypted {
             ContractOutcome::Failed
@@ -1315,26 +1294,23 @@ fn judge_filevault(judged: &Judged<'_>) -> Option<ContractOutcome> {
     if !judged.settings.conforms(FILEVAULT_PARAMETERS.parameters) {
         return None;
     }
+    let parameters = FileVaultParameters::from_settings(&judged.settings);
     let inputs = serde_json::from_value::<FileVaultJudged>(judged.judged.clone())
         .ok()
-        .filter(FileVaultJudged::consistent)?;
-    inputs.outcome(
-        &FileVaultParameters::from_settings(&judged.settings),
-        judged.finished_at,
-    )
+        .filter(|parsed| parsed.consistent(&parameters.excluded_computer_group_ids))?;
+    inputs.outcome(&parameters, judged.finished_at)
 }
 
-/// Managed (or management-unknown) computers sharing one exact `(group_ids, matched_keys)` pair,
-/// summarized so exported anti-malware checks stay bounded while replaying accurately for any
-/// recorded `excluded_computer_group_ids`, `max_days_since_inventory_report`, and
-/// `approved_antimalware_applications`.
+/// In-scope managed (or management-unknown) computers sharing one matched approved application
+/// identifier (or `None` when no approved application matched), bounded independently of fleet
+/// size and unrelated Jamf Pro static/smart computer groups so portable check exports always fit
+/// within `portable::MAX_BYTES`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AntimalwareBucket {
-    group_ids: Vec<String>,
-    /// Lowercased, trimmed, sorted, unique names and bundle identifiers of approved applications
-    /// found on these computers; empty when no approved application was matched.
-    matched_keys: Vec<String>,
+    /// Lowercased, trimmed approved application name or bundle identifier matched on these
+    /// in-scope computers; `None` when no approved application was matched.
+    matched_key: Option<String>,
     with_report: u32,
     oldest_report_at: Option<DateTime<Utc>>,
     newest_report_at: Option<DateTime<Utc>>,
@@ -1344,61 +1320,58 @@ struct AntimalwareBucket {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AntimalwareJudged {
+    excluded_computer_group_ids: Vec<String>,
     buckets: Vec<AntimalwareBucket>,
 }
 
-fn canonical_computer_groups(group_ids: &[String]) -> Vec<String> {
-    group_ids
-        .iter()
-        .map(|id| id.trim().to_owned())
-        .filter(|id| !id.is_empty())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
-fn matched_app_keys(applications: &[Application], approved_normalized: &[String]) -> Vec<String> {
-    let mut keys = BTreeSet::new();
+fn first_matched_approved_key(
+    applications: &[Application],
+    approved_normalized: &[String],
+) -> Option<String> {
+    let mut matched = BTreeSet::new();
     for app in applications {
-        if application_matches(app, approved_normalized) {
-            if let Some(name) = app.name.as_deref() {
-                let normalized = name.trim().to_ascii_lowercase();
-                if !normalized.is_empty() {
-                    keys.insert(normalized);
-                }
-            }
-            if let Some(bundle_id) = app.bundle_id.as_deref() {
-                let normalized = bundle_id.trim().to_ascii_lowercase();
-                if !normalized.is_empty() {
-                    keys.insert(normalized);
-                }
+        for raw in [app.name.as_deref(), app.bundle_id.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            let normalized = raw.trim().to_ascii_lowercase();
+            if !normalized.is_empty()
+                && approved_normalized.iter().any(|item| item == &normalized)
+            {
+                matched.insert(normalized);
             }
         }
     }
-    keys.into_iter().collect()
+    matched.into_iter().next()
 }
 
 impl AntimalwareJudged {
     fn of(inputs: &Inputs) -> Option<Self> {
+        let excluded_computer_group_ids = normalize_group_ids(
+            inputs
+                .antimalware_parameters
+                .excluded_computer_group_ids
+                .clone(),
+        );
         let approved = inputs
             .antimalware_parameters
             .approved_applications
-            .as_deref()
+            .clone()
+            .map(normalize_app_identifiers)
             .unwrap_or_default();
-        let mut by_key: BTreeMap<(Vec<String>, Vec<String>), AntimalwareBucket> = BTreeMap::new();
+        let mut by_key: BTreeMap<Option<String>, AntimalwareBucket> = BTreeMap::new();
         for computer in latest_by_id(&inputs.computers) {
-            if computer.managed == Some(false) {
+            if computer.managed == Some(false)
+                || excluded_by_group(computer, &excluded_computer_group_ids)
+            {
                 continue;
             }
-            let group_ids = canonical_computer_groups(&computer.group_ids);
             if computer.managed.is_none()
                 || computer.report_date.is_none()
                 || computer.applications.is_none()
             {
-                let key = (group_ids.clone(), Vec::new());
-                let entry = by_key.entry(key).or_insert_with(|| AntimalwareBucket {
-                    group_ids,
-                    matched_keys: Vec::new(),
+                let entry = by_key.entry(None).or_insert_with(|| AntimalwareBucket {
+                    matched_key: None,
                     ..AntimalwareBucket::default()
                 });
                 entry.undecided = entry.undecided.checked_add(1)?;
@@ -1406,13 +1379,13 @@ impl AntimalwareJudged {
             }
             let reported = computer.report_date?;
             let apps = computer.applications.as_deref()?;
-            let matched_keys = matched_app_keys(apps, approved);
-            let key = (group_ids.clone(), matched_keys.clone());
-            let entry = by_key.entry(key).or_insert_with(|| AntimalwareBucket {
-                group_ids,
-                matched_keys,
-                ..AntimalwareBucket::default()
-            });
+            let matched_key = first_matched_approved_key(apps, &approved);
+            let entry = by_key
+                .entry(matched_key.clone())
+                .or_insert_with(|| AntimalwareBucket {
+                    matched_key,
+                    ..AntimalwareBucket::default()
+                });
             entry.with_report = entry.with_report.checked_add(1)?;
             entry.oldest_report_at = Some(
                 entry
@@ -1426,26 +1399,31 @@ impl AntimalwareJudged {
             );
         }
         Some(Self {
+            excluded_computer_group_ids,
             buckets: by_key.into_values().collect(),
         })
     }
 
-    fn consistent(&self) -> bool {
+    fn consistent(&self, expected_excluded: &[String]) -> bool {
+        if self.excluded_computer_group_ids != expected_excluded
+            || !sorted_unique(&self.excluded_computer_group_ids, valid_group_id)
+        {
+            return false;
+        }
         let mut total = Some(0u32);
-        let mut previous: Option<(&[String], &[String])> = None;
+        let mut previous: Option<&Option<String>> = None;
         for bucket in &self.buckets {
-            if !sorted_unique(&bucket.group_ids, |id| !id.is_empty() && id.trim() == id)
-                || !sorted_unique(&bucket.matched_keys, |key| {
-                    !key.is_empty() && key.trim() == key && key.to_ascii_lowercase() == key
-                })
+            if let Some(key) = bucket.matched_key.as_deref()
+                && (!valid_app_identifier(key)
+                    || key.trim() != key
+                    || key.to_ascii_lowercase() != key)
             {
                 return false;
             }
-            let current = (bucket.group_ids.as_slice(), bucket.matched_keys.as_slice());
-            if previous.is_some_and(|prev| prev >= current) {
+            if previous.is_some_and(|prev| prev >= &bucket.matched_key) {
                 return false;
             }
-            previous = Some(current);
+            previous = Some(&bucket.matched_key);
             if (bucket.with_report > 0)
                 != (bucket.oldest_report_at.is_some() && bucket.newest_report_at.is_some())
                 || (bucket.with_report == 0 && bucket.undecided == 0)
@@ -1480,32 +1458,20 @@ impl AntimalwareJudged {
             return Some(ContractOutcome::InsufficientEvidence);
         };
         let window = Duration::try_days(i64::from(days))?;
-        let excluded: BTreeSet<&str> = parameters
-            .excluded_computer_group_ids
-            .iter()
-            .map(String::as_str)
-            .collect();
         let approved_set: BTreeSet<&str> = approved.iter().map(String::as_str).collect();
         let mut has_in_scope = false;
         let mut has_undecided = false;
         let mut has_missing = false;
         for bucket in &self.buckets {
-            if bucket
-                .group_ids
-                .iter()
-                .any(|group_id| excluded.contains(group_id.as_str()))
-            {
-                continue;
-            }
             has_in_scope = true;
             if bucket.undecided > 0 {
                 has_undecided = true;
             }
             if bucket.with_report > 0 {
                 let installed = bucket
-                    .matched_keys
-                    .iter()
-                    .any(|key| approved_set.contains(key.as_str()));
+                    .matched_key
+                    .as_deref()
+                    .is_some_and(|key| approved_set.contains(key));
                 if installed {
                     if let Some(oldest) = bucket.oldest_report_at
                         && observed_at - oldest > window
@@ -1535,13 +1501,11 @@ fn judge_antimalware(judged: &Judged<'_>) -> Option<ContractOutcome> {
     if !judged.settings.conforms(ANTIMALWARE_PARAMETERS.parameters) {
         return None;
     }
+    let parameters = AntimalwareParameters::from_settings(&judged.settings);
     let inputs = serde_json::from_value::<AntimalwareJudged>(judged.judged.clone())
         .ok()
-        .filter(AntimalwareJudged::consistent)?;
-    inputs.outcome(
-        &AntimalwareParameters::from_settings(&judged.settings),
-        judged.finished_at,
-    )
+        .filter(|parsed| parsed.consistent(&parameters.excluded_computer_group_ids))?;
+    inputs.outcome(&parameters, judged.finished_at)
 }
 
 fn common_error_observations(
@@ -1579,7 +1543,11 @@ fn common_error_observations(
             key: "collection-error".to_owned(),
             label: "Collection incomplete".to_owned(),
             detail: source_error_reason(error),
-            source: SOURCE.to_owned(),
+            source: if error == SourceError::SecretUnreadable {
+                "Open Compliance Jamf Pro server configuration".to_owned()
+            } else {
+                SOURCE.to_owned()
+            },
             observed_at: finished_at,
         });
     }

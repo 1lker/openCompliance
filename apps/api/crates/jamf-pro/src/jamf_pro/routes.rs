@@ -109,6 +109,11 @@ pub struct Connection {
     #[schema(required = true)]
     server_host: Option<String>,
     health: HealthState,
+    /// Human-readable reason when `health` is degraded or revoked (for example a missing
+    /// `Read Computers` privilege, an unreadable local secret file, or a Jamf Pro server below
+    /// 11.30.0); null otherwise.
+    #[schema(required = true)]
+    health_reason: Option<String>,
     /// True when the connector was disconnected in the inventory: scheduled runs stop and Run now
     /// is refused until it is reconnected.
     disconnected: bool,
@@ -203,6 +208,7 @@ async fn read_connection(
             configured: false,
             server_host: None,
             health: HealthState::NotConfigured,
+            health_reason: None,
             disconnected: false,
             schedule: None,
             next_run_at: None,
@@ -243,6 +249,7 @@ async fn read_connection(
     let antimalware_parameters = AntimalwareParameters::from_settings(&am_settings);
     let latest = latest_receipt(tx, &workspace, config.server_host()).await?;
     let mut privileges = unread_privileges();
+    let mut health_reason = None;
     let latest_run = latest.map(
         |(trigger, started_at, finished_at, failure, check_id, Stored(receipt))| {
             let failure: Option<Failure> = failure.and_then(|failure| {
@@ -252,6 +259,12 @@ async fn read_connection(
                 && let Some(privilege) = privileges.first_mut()
             {
                 privilege.granted = rules::privilege_granted(&receipt.inputs);
+            }
+            if matches!(health, HealthState::Degraded | HealthState::Revoked) {
+                health_reason = receipt
+                    .inputs
+                    .computers_error
+                    .map(rules::source_error_reason);
             }
             let outcome = receipt.overall_outcome();
             Run {
@@ -275,6 +288,7 @@ async fn read_connection(
         configured: true,
         server_host: Some(config.server_host().to_owned()),
         health,
+        health_reason,
         disconnected,
         schedule,
         next_run_at: next_due.filter(|_| !disconnected),

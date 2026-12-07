@@ -319,7 +319,7 @@ pub async fn observe(
         .and_then(|value| ClientSecret::new(&value));
     let failure = match secret {
         None => {
-            inputs.computers_error = Some(SourceError::Authentication);
+            inputs.computers_error = Some(SourceError::SecretUnreadable);
             Some(Failure::SecretUnreadable)
         }
         Some(secret) => match config
@@ -343,6 +343,10 @@ pub async fn observe(
             Err(TokenFailure::Refused) => {
                 inputs.computers_error = Some(SourceError::Authentication);
                 Some(Failure::CredentialsRefused)
+            }
+            Err(TokenFailure::UnsupportedVersion) => {
+                inputs.computers_error = Some(SourceError::UnsupportedVersion);
+                Some(Failure::Unavailable)
             }
             Err(TokenFailure::Unavailable) => {
                 inputs.computers_error = Some(SourceError::Unavailable);
@@ -483,7 +487,7 @@ pub async fn rule_scope_decided(
         if !FileVaultParameters::from_settings(&settings).decided() {
             return Ok(false);
         }
-        let latest = sqlx::query_scalar::<_, Json<FileVaultParameters>>(
+        let latest = sqlx::query_scalar::<_, Option<Json<FileVaultParameters>>>(
             "SELECT receipt #> '{inputs,filevaultParameters}' FROM jamf_pro_runs
              WHERE workspace_id = $1 AND server_host = $2 ORDER BY id DESC LIMIT 1",
         )
@@ -491,14 +495,16 @@ pub async fn rule_scope_decided(
         .bind(server_host)
         .fetch_optional(connection)
         .await?;
-        Ok(latest.is_some_and(|Json(parameters)| parameters.decided()))
+        Ok(latest
+            .flatten()
+            .is_some_and(|Json(parameters)| parameters.decided()))
     } else if rule_id == ANTIMALWARE_RULE.id {
         let settings =
             test_settings::resolve(connection, workspace, &ANTIMALWARE_PARAMETERS).await?;
         if !AntimalwareParameters::from_settings(&settings).decided() {
             return Ok(false);
         }
-        let latest = sqlx::query_scalar::<_, Json<AntimalwareParameters>>(
+        let latest = sqlx::query_scalar::<_, Option<Json<AntimalwareParameters>>>(
             "SELECT receipt #> '{inputs,antimalwareParameters}' FROM jamf_pro_runs
              WHERE workspace_id = $1 AND server_host = $2 ORDER BY id DESC LIMIT 1",
         )
@@ -506,7 +512,9 @@ pub async fn rule_scope_decided(
         .bind(server_host)
         .fetch_optional(connection)
         .await?;
-        Ok(latest.is_some_and(|Json(parameters)| parameters.decided()))
+        Ok(latest
+            .flatten()
+            .is_some_and(|Json(parameters)| parameters.decided()))
     } else {
         Ok(false)
     }

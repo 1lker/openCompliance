@@ -17,7 +17,9 @@ use tower::ServiceExt;
 
 use super::{
     Config, claim_due, claim_now,
+    client::MIN_JAMF_PRO_VERSION,
     routes::{configure_schedule, read, run_now},
+    rule_scope_decided,
     rules::{
         ANTIMALWARE_RULE, APPROVED_ANTIMALWARE_APPLICATIONS, AntimalwareParameters,
         EXCLUDED_COMPUTER_GROUP_IDS, FILEVAULT_RULE, FileVaultParameters,
@@ -997,4 +999,272 @@ async fn schedule_and_run_guards_enforce_origin_member_interval_and_lease() {
         .unwrap_err();
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(error["error"], "jamf_pro_run_in_progress");
+}
+
+fn jamf_coverage_entry(coverage: &Value) -> &Value {
+    coverage["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|connector| connector["provider"] == "jamf_pro")
+        .expect("jamf_pro entry in /api/connector-coverage")
+}
+
+fn rule_covers(connector: &Value, rule_id: &str) -> bool {
+    connector["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|test| test["ruleId"] == rule_id)
+        .and_then(|test| test["covers"].as_bool())
+        .expect("rule entry in jamf_pro connector coverage")
+}
+
+/// `rule_scope_decided` and `GET /api/connector-coverage` gate both Jamf Pro rules across no
+/// receipt, missing parameters, live settings updated without a rerun, per-rule decided runs,
+/// and cleared live settings.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn rule_scope_decided_and_connector_coverage_gate_both_jamf_pro_rules() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let fake = FakeJamfPro::start().await;
+    fake.all_passing();
+    let (_dir, file) = secret_file();
+    let config = Config::fixture(&workspace, fake.origin.clone(), file);
+    let server_host = config.server_host().to_owned();
+    let deployment = app(&pool, None).layer(Extension(config));
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let run_body = json!({ "workspaceId": workspace, "memberId": "priya" });
+
+    let check_decided = |host: String, rule_id: &'static str| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            let mut conn = pool.acquire().await.unwrap();
+            rule_scope_decided(&mut conn, &workspace, &host, rule_id)
+                .await
+                .unwrap()
+        }
+    };
+
+    // 1. No receipt yet and settings unset -> neither rule is decided or covered.
+    assert!(!check_decided(server_host.clone(), FILEVAULT_RULE.id).await);
+    assert!(!check_decided(server_host.clone(), ANTIMALWARE_RULE.id).await);
+    assert!(!check_decided(server_host.clone(), "jamf-pro.unknown").await);
+    let (status, cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{cov}");
+    let jamf_cov = jamf_coverage_entry(&cov);
+    assert_eq!(jamf_cov["state"], "never_run");
+    assert!(!rule_covers(jamf_cov, FILEVAULT_RULE.id));
+    assert!(!rule_covers(jamf_cov, ANTIMALWARE_RULE.id));
+
+    // 2. Settings configured for both rules, still no receipt -> still false.
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    assert!(!check_decided(server_host.clone(), FILEVAULT_RULE.id).await);
+    assert!(!check_decided(server_host.clone(), ANTIMALWARE_RULE.id).await);
+    let (_, cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    let jamf_cov = jamf_coverage_entry(&cov);
+    assert!(!rule_covers(jamf_cov, FILEVAULT_RULE.id));
+    assert!(!rule_covers(jamf_cov, ANTIMALWARE_RULE.id));
+
+    // 3. Clear settings and run -> receipt has unset parameters -> both stay false.
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &FileVaultParameters::default(),
+        &AntimalwareParameters::default(),
+    )
+    .await;
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jamf-pro/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 1).await;
+    assert!(!check_decided(server_host.clone(), FILEVAULT_RULE.id).await);
+    assert!(!check_decided(server_host.clone(), ANTIMALWARE_RULE.id).await);
+    let (_, cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    let jamf_cov = jamf_coverage_entry(&cov);
+    assert!(!rule_covers(jamf_cov, FILEVAULT_RULE.id));
+    assert!(!rule_covers(jamf_cov, ANTIMALWARE_RULE.id));
+
+    // 4. Update live settings for both rules WITHOUT a rerun -> latest receipt was still unset, so
+    // both rules MUST remain undecided and uncovered.
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    assert!(!check_decided(server_host.clone(), FILEVAULT_RULE.id).await);
+    assert!(!check_decided(server_host.clone(), ANTIMALWARE_RULE.id).await);
+    let (_, cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    let jamf_cov = jamf_coverage_entry(&cov);
+    assert!(!rule_covers(jamf_cov, FILEVAULT_RULE.id));
+    assert!(!rule_covers(jamf_cov, ANTIMALWARE_RULE.id));
+
+    // 5. FileVault decided, anti-malware missing approved_antimalware_applications -> Run 2 gates
+    // each rule independently.
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &filevault_parameters(),
+        &AntimalwareParameters {
+            approved_applications: None,
+            ..antimalware_parameters()
+        },
+    )
+    .await;
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jamf-pro/runs",
+        &operator,
+        run_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 2).await;
+    assert!(check_decided(server_host.clone(), FILEVAULT_RULE.id).await);
+    assert!(!check_decided(server_host.clone(), ANTIMALWARE_RULE.id).await);
+    let (_, cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    let jamf_cov = jamf_coverage_entry(&cov);
+    assert_eq!(jamf_cov["state"], "healthy");
+    assert!(rule_covers(jamf_cov, FILEVAULT_RULE.id));
+    assert!(!rule_covers(jamf_cov, ANTIMALWARE_RULE.id));
+
+    // 6. Both rules decided -> Run 3 decides and covers both rules.
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    let (status, _) = post(
+        &deployment,
+        "/api/connectors/jamf-pro/runs",
+        &operator,
+        run_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    recorded_run(&pool, &workspace, 3).await;
+    assert!(check_decided(server_host.clone(), FILEVAULT_RULE.id).await);
+    assert!(check_decided(server_host.clone(), ANTIMALWARE_RULE.id).await);
+    let (_, cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    let jamf_cov = jamf_coverage_entry(&cov);
+    assert_eq!(jamf_cov["state"], "healthy");
+    assert!(rule_covers(jamf_cov, FILEVAULT_RULE.id));
+    assert!(rule_covers(jamf_cov, ANTIMALWARE_RULE.id));
+
+    // 7. Clearing live FileVault parameter without a rerun immediately drops FileVault coverage
+    // while anti-malware stays decided and covered.
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &FileVaultParameters::default(),
+        &antimalware_parameters(),
+    )
+    .await;
+    assert!(!check_decided(server_host.clone(), FILEVAULT_RULE.id).await);
+    assert!(check_decided(server_host.clone(), ANTIMALWARE_RULE.id).await);
+    let (_, cov) = get(&deployment, "/api/connector-coverage", &operator).await;
+    let jamf_cov = jamf_coverage_entry(&cov);
+    assert!(!rule_covers(jamf_cov, FILEVAULT_RULE.id));
+    assert!(rule_covers(jamf_cov, ANTIMALWARE_RULE.id));
+
+    // 8. A different server_host never inherits receipts from another Jamf Pro server.
+    assert!(!check_decided("other.jamfcloud.com".to_owned(), ANTIMALWARE_RULE.id).await);
+}
+
+/// A Jamf Pro server below 11.30.0 (HTTP 404 on inventory or token endpoint) reports degraded
+/// health with a clear healthReason and check reason naming the minimum version, never revoked.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unsupported_jamf_pro_version_reports_degraded_health_reason_over_api() {
+    let pool = pool().await;
+    let state = app_state(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    seed_settings(
+        &pool,
+        &workspace,
+        "priya",
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+
+    // Case 1: Jamf Pro 11.12.0..11.29.x (token succeeds, /api/v4/computers-inventory returns 404).
+    let fake = FakeJamfPro::start().await;
+    fake.set_page(0, vec![Page::status(StatusCode::NOT_FOUND)]);
+    let (_dir, file) = secret_file();
+    let jamf = Some(Config::fixture(&workspace, fake.origin.clone(), file));
+
+    started(&state, &jamf, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 1).await;
+    let (_, conn) = shown(&state, &jamf, &operator).await.unwrap();
+    assert_eq!(conn["health"], "degraded");
+    assert!(
+        conn["healthReason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(MIN_JAMF_PRO_VERSION),
+        "expected version requirement in healthReason: {conn}"
+    );
+    assert!(
+        conn["latestRun"]["filevault"]["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
+    assert!(
+        conn["latestRun"]["antimalware"]["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
+    assert!(conn["privileges"][0]["granted"].is_null());
+
+    // Case 2: Jamf Pro < 11.12.0 (/api/v1/oauth/token returns 404) -> still degraded, never revoked.
+    fake.set_token_status(StatusCode::NOT_FOUND);
+    started(&state, &jamf, &operator, &workspace, "priya")
+        .await
+        .unwrap();
+    recorded_run(&pool, &workspace, 2).await;
+    let (_, conn_old) = shown(&state, &jamf, &operator).await.unwrap();
+    assert_eq!(conn_old["health"], "degraded");
+    assert_eq!(conn_old["latestRun"]["failure"], "unavailable");
+    assert!(
+        conn_old["healthReason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(MIN_JAMF_PRO_VERSION),
+        "expected version requirement in healthReason: {conn_old}"
+    );
+    assert!(
+        conn_old["latestRun"]["filevault"]["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
 }

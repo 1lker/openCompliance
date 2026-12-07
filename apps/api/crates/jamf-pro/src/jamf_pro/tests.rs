@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::{
     Config, Failure,
-    client::{ClientSecret, JamfPro},
+    client::{ClientSecret, JamfPro, MIN_JAMF_PRO_VERSION},
     observe,
     rules::{
         self, ANTIMALWARE_PARAMETERS, ANTIMALWARE_RULE, APPROVED_ANTIMALWARE_APPLICATIONS,
@@ -26,12 +26,12 @@ use super::{
         assess_filevault,
     },
     test_support::{
-        APPROVED_APP_BUNDLE_ID, APPROVED_APP_NAME, CLIENT_ID, CLIENT_SECRET, FakeJamfPro,
-        MAC_ENCRYPTED, MAC_ENCRYPTING, MAC_EXCLUDED_GROUP, MAC_NO_ANTIMALWARE, MAC_STALE,
-        MAC_UNENCRYPTED, MAC_UNMANAGED, MANAGEMENT_PASSWORD_SENTINEL, Page, RECOVERY_KEY_SENTINEL,
-        antimalware_parameters, antimalware_settings_from, antimalware_test_settings,
-        computer_json, falcon_app, filevault_parameters, filevault_settings_from,
-        filevault_test_settings, inventory_page, safari_app, secret_file,
+        APPROVED_APP_BUNDLE_ID, APPROVED_APP_NAME, CLIENT_ID, CLIENT_SECRET, EXCLUDED_GROUP_ID,
+        FakeJamfPro, MAC_ENCRYPTED, MAC_ENCRYPTING, MAC_EXCLUDED_GROUP, MAC_NO_ANTIMALWARE,
+        MAC_STALE, MAC_UNENCRYPTED, MAC_UNMANAGED, MANAGEMENT_PASSWORD_SENTINEL, Page,
+        RECOVERY_KEY_SENTINEL, antimalware_parameters, antimalware_settings_from,
+        antimalware_test_settings, computer_json, falcon_app, filevault_parameters,
+        filevault_settings_from, filevault_test_settings, inventory_page, safari_app, secret_file,
     },
 };
 use crate::{
@@ -948,7 +948,7 @@ async fn stored_receipt_and_portable_exports_replay_offline_and_reject_tampering
             .is_err()
     );
 
-    // Overflowing bucket count in FileVault judged payload fails consistent() check.
+    // Overflowing count in FileVault judged payload fails consistent() check.
     let fv_check = rules::filevault_result(
         WORKSPACE,
         &collected.receipt.inputs,
@@ -956,21 +956,43 @@ async fn stored_receipt_and_portable_exports_replay_offline_and_reject_tampering
         &collected.filevault_settings,
         collected.started_at,
     );
-    let mut overflow_fv = portable::export(WORKSPACE, &fv_check).unwrap().record;
+    let fv_base = portable::export(WORKSPACE, &fv_check).unwrap().record;
+    let mut overflow_fv = fv_base.clone();
     overflow_fv["judged"] = json!({
-        "buckets": [
-            {
-                "groupIds": ["1"],
-                "encrypted": u32::MAX,
-                "oldestEncryptedReportAt": Utc::now().to_rfc3339(),
-                "notEncrypted": 0,
-                "newestNotEncryptedReportAt": null,
-                "undecided": 1
-            }
-        ]
+        "excludedComputerGroupIds": [EXCLUDED_GROUP_ID],
+        "encrypted": u32::MAX,
+        "oldestEncryptedReportAt": Utc::now().to_rfc3339(),
+        "notEncrypted": 0,
+        "newestNotEncryptedReportAt": null,
+        "undecided": 1
     });
     assert!(
         exported_for(FILEVAULT_RULE, overflow_fv)
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err()
+    );
+
+    // Tampering with excluded_computer_group_ids in settings without updating judged fails replay.
+    let other_excluded_fv = filevault_settings_from(&FileVaultParameters {
+        excluded_computer_group_ids: vec!["77".to_owned()],
+        ..filevault_parameters()
+    });
+    let mut tampered_fv_groups = fv_base;
+    tampered_fv_groups["settings"] = serde_json::to_value(other_excluded_fv.all()).unwrap();
+    assert!(
+        exported_for(FILEVAULT_RULE, tampered_fv_groups)
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err()
+    );
+
+    let other_excluded_am = antimalware_settings_from(&AntimalwareParameters {
+        excluded_computer_group_ids: vec!["77".to_owned()],
+        ..antimalware_parameters()
+    });
+    let mut tampered_am_groups = base_record;
+    tampered_am_groups["settings"] = serde_json::to_value(other_excluded_am.all()).unwrap();
+    assert!(
+        exported_for(ANTIMALWARE_RULE, tampered_am_groups)
             .replay_judged(rules::RULES, &rules::JUDGES)
             .is_err()
     );
@@ -1187,4 +1209,608 @@ fn test_setting_parameters_have_no_defaults_and_normalize_inputs() {
     let parsed_empty = AntimalwareParameters::from_settings(&empty_apps);
     assert!(!parsed_empty.decided());
     assert_eq!(parsed_empty.missing(), [APPROVED_APPS_PARAMETER]);
+}
+
+#[test]
+fn large_fleet_with_diverse_smart_groups_fits_portable_export_and_replays_offline() {
+    let now = Utc::now();
+    let in_scope_count = 450usize;
+    let mut computers: Vec<Computer> = (0..in_scope_count)
+        .map(|i| Computer {
+            id: format!("mac-{i:04}"),
+            serial_number: Some(format!("C02SMART{i:04}")),
+            name: Some(format!("Northwind Smart-Group MacBook Pro {i:04}")),
+            user_email: Some(format!("staff-{i:04}@northwind.example")),
+            managed: Some(true),
+            report_date: Some(now - ChronoDuration::days(1)),
+            partition_name: Some("Macintosh HD".to_owned()),
+            filevault_state: Some("ENCRYPTED".to_owned()),
+            filevault_percent: Some(100),
+            encryption_configuration_name: Some("Corporate FileVault Profile".to_owned()),
+            // Every Mac belongs to a unique combination of 12 static and smart groups.
+            group_ids: vec![
+                "1".to_owned(),
+                format!("smart-unique-{i:04}"),
+                format!("site-{}", i % 17),
+                format!("dept-{}", i % 23),
+                format!("model-{}", i % 13),
+                format!("os-{}", i % 19),
+                format!("patch-{}", i % 29),
+                format!("team-{}", i % 31),
+                format!("region-{}", i % 7),
+                format!("role-{}", i % 11),
+                format!("building-{}", i % 37),
+                format!("floor-{}", i % 5),
+            ],
+            applications: Some(vec![Application {
+                name: Some(APPROVED_APP_NAME.to_owned()),
+                bundle_id: Some(APPROVED_APP_BUNDLE_ID.to_owned()),
+                version: Some("7.18.0".to_owned()),
+            }]),
+        })
+        .collect();
+    // Add excluded-group Macs with failing state and distinct smart groups; they must stay out of scope.
+    for i in 0..10usize {
+        computers.push(Computer {
+            id: format!("lab-{i:02}"),
+            serial_number: Some(format!("C02LAB{i:02}")),
+            name: Some(format!("Lab Mac {i:02}")),
+            user_email: Some(format!("lab-{i:02}@northwind.example")),
+            managed: Some(true),
+            report_date: Some(now - ChronoDuration::days(1)),
+            partition_name: Some("Macintosh HD".to_owned()),
+            filevault_state: Some("UNENCRYPTED".to_owned()),
+            filevault_percent: Some(0),
+            encryption_configuration_name: None,
+            group_ids: vec![EXCLUDED_GROUP_ID.to_owned(), format!("lab-smart-{i:02}")],
+            applications: Some(vec![]),
+        });
+    }
+
+    let inputs = Inputs {
+        server_host: "northwind.jamfcloud.com".to_owned(),
+        observed_at: now,
+        filevault_parameters: filevault_parameters(),
+        antimalware_parameters: antimalware_parameters(),
+        missing_privileges: Vec::new(),
+        expected_total_computers: Some(computers.len() as u64),
+        computers,
+        computers_error: None,
+    };
+
+    let receipt = Receipt::new(inputs.clone());
+    assert_eq!(receipt.filevault.outcome, Outcome::Passed);
+    assert_eq!(receipt.filevault.in_scope, in_scope_count as u32);
+    assert_eq!(receipt.antimalware.outcome, Outcome::Passed);
+    assert_eq!(receipt.antimalware.in_scope, in_scope_count as u32);
+    assert_eq!(receipt.replay(), Some((Outcome::Passed, Outcome::Passed)));
+
+    let fv_check = rules::filevault_result(
+        WORKSPACE,
+        &inputs,
+        &receipt.filevault,
+        &filevault_test_settings(),
+        now,
+    );
+    assert!(
+        portable::fits(WORKSPACE, &fv_check),
+        "FileVault export must fit portable::MAX_BYTES with diverse smart groups"
+    );
+    let fv_bundle = portable::export(WORKSPACE, &fv_check).unwrap();
+    assert!(
+        serde_json::to_vec(&fv_bundle).unwrap().len()
+            <= open_compliance_google_workspace::portable::MAX_BYTES
+    );
+    let fv_kept = fv_check
+        .observations()
+        .iter()
+        .filter(|obs| obs.key.starts_with("computer-"))
+        .count();
+    assert!(fv_kept > 0 && fv_kept < in_scope_count);
+    let fv_omitted = fv_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "computers-not-listed")
+        .expect("FileVault export should include one computers-not-listed row");
+    assert!(
+        fv_omitted
+            .detail
+            .contains(&(in_scope_count - fv_kept).to_string())
+    );
+    assert_eq!(
+        fv_bundle
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed.contract()
+    );
+
+    let am_check = rules::antimalware_result(
+        WORKSPACE,
+        &inputs,
+        &receipt.antimalware,
+        &antimalware_test_settings(),
+        now,
+    );
+    assert!(
+        portable::fits(WORKSPACE, &am_check),
+        "Anti-malware export must fit portable::MAX_BYTES with diverse smart groups"
+    );
+    let am_bundle = portable::export(WORKSPACE, &am_check).unwrap();
+    assert!(
+        serde_json::to_vec(&am_bundle).unwrap().len()
+            <= open_compliance_google_workspace::portable::MAX_BYTES
+    );
+    let am_kept = am_check
+        .observations()
+        .iter()
+        .filter(|obs| obs.key.starts_with("computer-"))
+        .count();
+    assert!(am_kept > 0 && am_kept < in_scope_count);
+    let am_omitted = am_check
+        .observations()
+        .iter()
+        .find(|obs| obs.key == "computers-not-listed")
+        .expect("Anti-malware export should include one computers-not-listed row");
+    assert!(
+        am_omitted
+            .detail
+            .contains(&(in_scope_count - am_kept).to_string())
+    );
+    assert_eq!(
+        am_bundle
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Passed.contract()
+    );
+}
+
+#[tokio::test]
+async fn server_below_minimum_version_reports_version_requirement_reason_not_revoked() {
+    // Case 1: Jamf Pro < 11.12.0 lacks POST /api/v1/oauth/token (HTTP 404).
+    let older_token = FakeJamfPro::start().await;
+    older_token.set_token_status(StatusCode::NOT_FOUND);
+    let collected = collect_with(
+        &older_token,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    assert_eq!(collected.failure, Some(Failure::Unavailable));
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    assert_eq!(
+        collected.receipt.inputs.computers_error,
+        Some(SourceError::UnsupportedVersion)
+    );
+    assert_eq!(
+        collected.receipt.filevault.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.antimalware.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(
+        collected
+            .receipt
+            .filevault
+            .reason
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
+    assert!(
+        collected
+            .receipt
+            .antimalware
+            .reason
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
+    let fv_check = rules::filevault_result(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.receipt.filevault,
+        &collected.filevault_settings,
+        collected.started_at,
+    );
+    assert!(
+        fv_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "collection-error" && obs.detail.contains(MIN_JAMF_PRO_VERSION))
+    );
+    assert_eq!(older_token.inventory_hits(), 0);
+
+    // Case 2: Jamf Pro 11.12.0..11.29.x has /api/v1/oauth/token but lacks
+    // GET /api/v4/computers-inventory (HTTP 404).
+    let older_inventory = FakeJamfPro::start().await;
+    older_inventory.set_page(0, vec![Page::status(StatusCode::NOT_FOUND)]);
+    let collected = collect_with(
+        &older_inventory,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    assert_eq!(collected.failure, None);
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    assert_eq!(
+        collected.receipt.inputs.computers_error,
+        Some(SourceError::UnsupportedVersion)
+    );
+    assert_eq!(rules::privilege_granted(&collected.receipt.inputs), None);
+    assert_eq!(
+        collected.receipt.filevault.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        collected.receipt.antimalware.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert!(
+        collected
+            .receipt
+            .filevault
+            .reason
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
+    assert!(
+        collected
+            .receipt
+            .antimalware
+            .reason
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
+    let am_check = rules::antimalware_result(
+        WORKSPACE,
+        &collected.receipt.inputs,
+        &collected.receipt.antimalware,
+        &collected.antimalware_settings,
+        collected.started_at,
+    );
+    assert!(
+        am_check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "collection-error" && obs.detail.contains(MIN_JAMF_PRO_VERSION))
+    );
+}
+
+#[tokio::test]
+async fn token_endpoint_classifies_only_rfc6749_refusal_statuses_as_revoked() {
+    // Credential-refusal statuses per RFC 6749 §5.2 and Jamf's postoauthtoken reference.
+    for status in [
+        StatusCode::BAD_REQUEST,
+        StatusCode::UNAUTHORIZED,
+        StatusCode::FORBIDDEN,
+    ] {
+        let fake = FakeJamfPro::start().await;
+        fake.set_token_status(status);
+        let collected =
+            collect_with(&fake, &filevault_parameters(), &antimalware_parameters()).await;
+        assert_eq!(
+            collected.failure,
+            Some(Failure::CredentialsRefused),
+            "status {status}"
+        );
+        assert_eq!(
+            collected.health.state,
+            HealthState::Revoked,
+            "status {status}"
+        );
+        assert_eq!(collected.health.reason, None, "status {status}");
+        assert_eq!(
+            collected.receipt.inputs.computers_error,
+            Some(SourceError::Authentication),
+            "status {status}"
+        );
+        assert_eq!(fake.inventory_hits(), 0);
+    }
+
+    // HTTP 404 reports unsupported server version, never revoked credentials.
+    let not_found = FakeJamfPro::start().await;
+    not_found.set_token_status(StatusCode::NOT_FOUND);
+    let collected = collect_with(
+        &not_found,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    assert_eq!(collected.failure, Some(Failure::Unavailable));
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    assert_eq!(
+        collected.receipt.inputs.computers_error,
+        Some(SourceError::UnsupportedVersion)
+    );
+    assert!(
+        collected
+            .receipt
+            .filevault
+            .reason
+            .contains(MIN_JAMF_PRO_VERSION)
+    );
+    assert_eq!(not_found.inventory_hits(), 0);
+
+    // Other non-auth 4xx and 5xx statuses report Unavailable / Degraded, never Revoked.
+    for status in [
+        StatusCode::METHOD_NOT_ALLOWED,
+        StatusCode::REQUEST_TIMEOUT,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        StatusCode::TOO_MANY_REQUESTS,
+        StatusCode::INTERNAL_SERVER_ERROR,
+    ] {
+        let fake = FakeJamfPro::start().await;
+        fake.set_token_status(status);
+        let collected =
+            collect_with(&fake, &filevault_parameters(), &antimalware_parameters()).await;
+        assert_eq!(
+            collected.failure,
+            Some(Failure::Unavailable),
+            "status {status}"
+        );
+        assert_eq!(
+            collected.health.state,
+            HealthState::Degraded,
+            "status {status}"
+        );
+        assert_eq!(
+            collected.health.reason,
+            Some(CoverageReason::SourceUnavailable),
+            "status {status}"
+        );
+        assert_eq!(
+            collected.receipt.inputs.computers_error,
+            Some(SourceError::Unavailable),
+            "status {status}"
+        );
+        assert_eq!(fake.inventory_hits(), 0);
+    }
+}
+
+#[tokio::test]
+async fn missing_applications_and_unknown_management_are_insufficient_evidence() {
+    // Subcase A: applications: null -> FileVault passes, anti-malware is ApplicationsUnknown.
+    let fake_null_apps = FakeJamfPro::start().await;
+    let mut mac_null_apps = computer_json(
+        "201",
+        "Mac Null Apps",
+        "apps@northwind.example",
+        true,
+        Some(1),
+        Some("ENCRYPTED"),
+        Some(100),
+        &["1"],
+        vec![],
+    );
+    mac_null_apps["applications"] = Value::Null;
+    fake_null_apps.set_page(0, vec![Page::ok(inventory_page(1, vec![mac_null_apps]))]);
+    let collected = collect_with(
+        &fake_null_apps,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    let receipt = &collected.receipt;
+    assert_eq!(receipt.filevault.outcome, Outcome::Passed);
+    assert_eq!(fv_standings(receipt)["201"], FileVaultStanding::Encrypted);
+    assert_eq!(receipt.antimalware.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(receipt.antimalware.undecided, 1);
+    assert_eq!(
+        am_standings(receipt)["201"],
+        AntimalwareStanding::ApplicationsUnknown
+    );
+    assert_eq!(
+        receipt.replay(),
+        Some((Outcome::Passed, Outcome::InsufficientEvidence))
+    );
+    let am_check = rules::antimalware_result(
+        WORKSPACE,
+        &receipt.inputs,
+        &receipt.antimalware,
+        &collected.antimalware_settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        portable::export(WORKSPACE, &am_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence.contract()
+    );
+
+    // Subcase B: remoteManagement.managed: null -> ManagementUnknown for both checks, while an
+    // excluded computer with managed: null stays OutOfScope.
+    let fake_null_managed = FakeJamfPro::start().await;
+    let mut mac_null_managed = computer_json(
+        "202",
+        "Mac Unknown Management",
+        "mgmt@northwind.example",
+        true,
+        Some(1),
+        Some("ENCRYPTED"),
+        Some(100),
+        &["1"],
+        vec![falcon_app()],
+    );
+    mac_null_managed["general"]["remoteManagement"]["managed"] = Value::Null;
+    let mut mac_excluded_null_managed = computer_json(
+        "203",
+        "Lab Unknown Management",
+        "lab@northwind.example",
+        true,
+        Some(1),
+        Some("UNENCRYPTED"),
+        Some(0),
+        &[EXCLUDED_GROUP_ID],
+        vec![],
+    );
+    mac_excluded_null_managed["general"]["remoteManagement"]["managed"] = Value::Null;
+    fake_null_managed.set_page(
+        0,
+        vec![Page::ok(inventory_page(
+            2,
+            vec![mac_null_managed, mac_excluded_null_managed],
+        ))],
+    );
+    let collected = collect_with(
+        &fake_null_managed,
+        &filevault_parameters(),
+        &antimalware_parameters(),
+    )
+    .await;
+    let receipt = &collected.receipt;
+    assert_eq!(receipt.filevault.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(receipt.filevault.in_scope, 1);
+    assert_eq!(receipt.filevault.undecided, 1);
+    assert_eq!(
+        fv_standings(receipt)["202"],
+        FileVaultStanding::ManagementUnknown
+    );
+    assert_eq!(fv_standings(receipt)["203"], FileVaultStanding::OutOfScope);
+    assert_eq!(receipt.antimalware.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(receipt.antimalware.in_scope, 1);
+    assert_eq!(receipt.antimalware.undecided, 1);
+    assert_eq!(
+        am_standings(receipt)["202"],
+        AntimalwareStanding::ManagementUnknown
+    );
+    assert_eq!(
+        am_standings(receipt)["203"],
+        AntimalwareStanding::OutOfScope
+    );
+    assert_eq!(
+        receipt.replay(),
+        Some((Outcome::InsufficientEvidence, Outcome::InsufficientEvidence))
+    );
+    let fv_check = rules::filevault_result(
+        WORKSPACE,
+        &receipt.inputs,
+        &receipt.filevault,
+        &collected.filevault_settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        portable::export(WORKSPACE, &fv_check)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence.contract()
+    );
+}
+
+#[tokio::test]
+async fn unreadable_empty_or_invalid_local_secret_file_reports_local_server_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing-secret");
+    let empty = dir.path().join("empty-secret");
+    std::fs::write(&empty, "   \n\t").unwrap();
+    let control_char = dir.path().join("invalid-secret");
+    std::fs::write(&control_char, "secret\x07value").unwrap();
+
+    for path in [missing, empty, control_char] {
+        let fake = FakeJamfPro::start().await;
+        let config = Config::fixture(WORKSPACE, fake.origin.clone(), path);
+        let collected = observe(
+            &config,
+            &filevault_test_settings(),
+            &antimalware_test_settings(),
+            super::deadline(),
+        )
+        .await;
+        assert_eq!(collected.failure, Some(Failure::SecretUnreadable));
+        assert_eq!(collected.health.state, HealthState::Degraded);
+        assert_eq!(
+            collected.health.reason,
+            Some(CoverageReason::SourceUnavailable)
+        );
+        assert_eq!(
+            collected.receipt.inputs.computers_error,
+            Some(SourceError::SecretUnreadable)
+        );
+        assert_eq!(
+            collected.receipt.filevault.outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(
+            collected.receipt.antimalware.outcome,
+            Outcome::InsufficientEvidence
+        );
+        for reason in [
+            &collected.receipt.filevault.reason,
+            &collected.receipt.antimalware.reason,
+        ] {
+            let lower = reason.to_ascii_lowercase();
+            assert!(
+                lower.contains("secret file") && lower.contains("server"),
+                "expected local secret file reason, got: {reason}"
+            );
+            assert!(
+                !lower.contains("rejected"),
+                "must not claim Jamf Pro rejected credentials, got: {reason}"
+            );
+        }
+        let fv_check = rules::filevault_result(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.receipt.filevault,
+            &collected.filevault_settings,
+            collected.started_at,
+        );
+        let fv_obs = fv_check
+            .observations()
+            .iter()
+            .find(|obs| obs.key == "collection-error")
+            .unwrap();
+        assert!(fv_obs.detail.to_ascii_lowercase().contains("secret file"));
+        assert!(!fv_obs.detail.to_ascii_lowercase().contains("rejected"));
+        let am_check = rules::antimalware_result(
+            WORKSPACE,
+            &collected.receipt.inputs,
+            &collected.receipt.antimalware,
+            &collected.antimalware_settings,
+            collected.started_at,
+        );
+        let am_obs = am_check
+            .observations()
+            .iter()
+            .find(|obs| obs.key == "collection-error")
+            .unwrap();
+        assert!(am_obs.detail.to_ascii_lowercase().contains("secret file"));
+        assert!(!am_obs.detail.to_ascii_lowercase().contains("rejected"));
+        assert_eq!(fake.token_hits(), 0);
+        assert_eq!(fake.inventory_hits(), 0);
+    }
+}
+
+#[tokio::test]
+async fn fetch_page_does_not_retry_5xx_responses() {
+    for status in [
+        StatusCode::INTERNAL_SERVER_ERROR,
+        StatusCode::BAD_GATEWAY,
+        StatusCode::SERVICE_UNAVAILABLE,
+        StatusCode::GATEWAY_TIMEOUT,
+    ] {
+        let fake = FakeJamfPro::start().await;
+        fake.set_page(0, vec![Page::status(status)]);
+        let collected =
+            collect_with(&fake, &filevault_parameters(), &antimalware_parameters()).await;
+        assert_eq!(
+            collected.receipt.inputs.computers_error,
+            Some(SourceError::Unavailable),
+            "status {status}"
+        );
+        assert_eq!(fake.inventory_hits(), 1, "must not retry {status}");
+    }
 }

@@ -13,12 +13,23 @@ use url::Url;
 
 use super::rules::{Application, Computer, SourceError};
 
+/// Lowest Jamf Pro version where every endpoint this connector calls exists:
+/// - `POST /api/v1/oauth/token` (available from v11.12.0; HTTP 404 in v10.49.0–v11.11.0):
+///   <https://developer.jamf.com/jamf-pro/v11.12.0/reference/postoauthtoken>
+/// - `GET /api/v4/computers-inventory` (available from v11.30.0; HTTP 404 in v11.29.0):
+///   <https://developer.jamf.com/jamf-pro/v11.30.0/reference/get_v4-computers-inventory>
+pub const MIN_JAMF_PRO_VERSION: &str = "11.30.0";
+
 /// Token endpoint of the Jamf Pro API (`grant_type=client_credentials`).
 /// Source: <https://developer.jamf.com/jamf-pro/reference/postoauthtoken>
+/// Versioned availability (v11.12.0+):
+/// <https://developer.jamf.com/jamf-pro/v11.12.0/reference/postoauthtoken>
 pub const TOKEN_PATH: &str = "/api/v1/oauth/token";
 
 /// Managed computer inventory endpoint of the Jamf Pro API v4.
 /// Source: <https://developer.jamf.com/jamf-pro/reference/get_v4-computers-inventory>
+/// Versioned availability (v11.30.0+):
+/// <https://developer.jamf.com/jamf-pro/v11.30.0/reference/get_v4-computers-inventory>
 pub const INVENTORY_PATH: &str = "/api/v4/computers-inventory";
 
 /// Default page size from the Jamf Pro API v4 computers-inventory reference.
@@ -87,10 +98,14 @@ impl AccessToken {
 /// Why `POST /api/v1/oauth/token` failed to issue a bearer token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenFailure {
-    /// Jamf Pro refused the client ID or secret (invalid, disabled, or secret not rotated after
-    /// changing API roles).
+    /// Jamf Pro refused the client ID or secret (HTTP 400, 401, or 403 per RFC 6749 §5.2 and
+    /// Jamf's token reference: invalid, disabled, or secret not rotated after changing API roles).
     Refused,
-    /// Jamf Pro's token endpoint could not be reached, timed out, or rate limited the request.
+    /// Jamf Pro returned HTTP 404 on `POST /api/v1/oauth/token`: the server is below
+    /// [`MIN_JAMF_PRO_VERSION`] (or the configured URL does not serve the Jamf Pro API).
+    UnsupportedVersion,
+    /// Jamf Pro's token endpoint could not be reached, timed out, rate limited the request, or
+    /// returned an unexpected non-auth status (for example HTTP 405, 415, 429, or 5xx).
     Unavailable,
 }
 
@@ -417,15 +432,23 @@ impl JamfPro {
             .await
             .map_err(|_| TokenFailure::Unavailable)?
             .map_err(|_| TokenFailure::Unavailable)?;
+        // RFC 6749 §5.2 (<https://datatracker.ietf.org/doc/html/rfc6749#section-5.2>) specifies
+        // HTTP 400 (`invalid_client` / `unauthorized_client`) and HTTP 401 for refused client
+        // credentials, and Jamf's `POST /api/v1/oauth/token` reference
+        // (<https://developer.jamf.com/jamf-pro/reference/postoauthtoken>) documents 400/401/403
+        // for refused or unauthorized client credentials. HTTP 404 indicates a server below
+        // Jamf Pro 11.30.0 (specifically < 11.12.0 where `/api/v1/oauth/token` did not exist:
+        // <https://developer.jamf.com/jamf-pro/v11.12.0/reference/postoauthtoken>) or a
+        // misconfigured URL. Other non-2xx statuses (405, 408, 415, 429, 5xx) are non-revoked
+        // availability errors.
         let status = response.status();
-        if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::REQUEST_TIMEOUT {
-            return Err(TokenFailure::Unavailable);
-        }
-        if status.is_client_error() {
-            return Err(TokenFailure::Refused);
-        }
-        if !status.is_success() {
-            return Err(TokenFailure::Unavailable);
+        match status {
+            StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                return Err(TokenFailure::Refused);
+            }
+            StatusCode::NOT_FOUND => return Err(TokenFailure::UnsupportedVersion),
+            code if !code.is_success() => return Err(TokenFailure::Unavailable),
+            _ => {}
         }
         let parsed = response
             .json::<TokenResponse>()
@@ -445,8 +468,12 @@ impl JamfPro {
         Ok(AccessToken { value, expires_at })
     }
 
-    /// One GET against the inventory endpoint with exponential backoff on HTTP 429 and transient
-    /// 5xx responses while within `deadline`.
+    /// One GET against `GET /api/v4/computers-inventory` with `Retry-After` or exponential backoff
+    /// on HTTP 429 while within `deadline` (reusing `BACKOFF_DOUBLINGS` and `BACKOFF_UNIT`).
+    /// HTTP 404 reports [`SourceError::UnsupportedVersion`] (server below Jamf Pro 11.30.0;
+    /// <https://developer.jamf.com/jamf-pro/v11.30.0/reference/get_v4-computers-inventory>);
+    /// HTTP 5xx and other non-OK statuses return [`SourceError::Unavailable`] immediately without
+    /// retrying.
     async fn fetch_page(
         &self,
         url: Url,
@@ -479,6 +506,10 @@ impl JamfPro {
                 }
                 StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
                 StatusCode::FORBIDDEN => return Err(SourceError::PrivilegeDenied),
+                // `GET /api/v4/computers-inventory` exists starting in Jamf Pro 11.30.0 (HTTP 404
+                // in v11.29.0):
+                // <https://developer.jamf.com/jamf-pro/v11.30.0/reference/get_v4-computers-inventory>
+                StatusCode::NOT_FOUND => return Err(SourceError::UnsupportedVersion),
                 StatusCode::TOO_MANY_REQUESTS => {
                     rate_limited = true;
                     if retries > BACKOFF_DOUBLINGS {
@@ -529,6 +560,13 @@ impl JamfPro {
                             error: Some(SourceError::Authentication),
                         });
                     }
+                    Err(TokenFailure::UnsupportedVersion) => {
+                        return Ok(Listing {
+                            items,
+                            expected_total,
+                            error: Some(SourceError::UnsupportedVersion),
+                        });
+                    }
                     Err(TokenFailure::Unavailable) => {
                         return Ok(Listing {
                             items,
@@ -548,6 +586,9 @@ impl JamfPro {
                             self.fetch_page(url, &token, deadline).await
                         }
                         Err(TokenFailure::Refused) => Err(SourceError::Authentication),
+                        Err(TokenFailure::UnsupportedVersion) => {
+                            Err(SourceError::UnsupportedVersion)
+                        }
                         Err(TokenFailure::Unavailable) => Err(SourceError::Unavailable),
                     }
                 }

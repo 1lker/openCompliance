@@ -4,7 +4,7 @@ The Jamf Pro connector reads managed Mac inventory from one Jamf Pro server thro
 
 ## Requirements
 
-- **Jamf Pro version:** Jamf Pro **10.49.0 or later** (cloud or on-premises). API roles and API clients using OAuth2 client credentials start in Jamf Pro 10.49.0; no add-on licence is stated for `GET /api/v4/computers-inventory`.
+- **Jamf Pro version:** Jamf Pro **11.30.0 or later** (cloud or on-premises). API roles and API clients started in Jamf Pro 10.49.0 (at `/api/oauth/token`), `POST /api/v1/oauth/token` starts in Jamf Pro 11.12.0 ([Jamf Pro v11.12.0 `postoauthtoken`](https://developer.jamf.com/jamf-pro/v11.12.0/reference/postoauthtoken)), and `GET /api/v4/computers-inventory` starts in Jamf Pro 11.30.0 ([Jamf Pro v11.30.0 `get_v4-computers-inventory`](https://developer.jamf.com/jamf-pro/v11.30.0/reference/get_v4-computers-inventory)). Open Compliance does not fall back to deprecated endpoints; a server below 11.30.0 returns HTTP `404`, degrades connection health, and records a reason naming the Jamf Pro 11.30.0+ requirement. No add-on licence is stated for `GET /api/v4/computers-inventory`.
 - **Shared sign-in:** Configure shared OIDC sign-in with MFA first. Because the connector holds provider credentials, the server refuses to start it without shared OIDC sign-in or in public demo mode.
 
 ## Create a dedicated read-only API role and API client
@@ -26,6 +26,13 @@ A Jamf Pro administrator performs these steps once in the Jamf Pro console:
 
 If the API role lacks `Read Computers`, Jamf Pro returns HTTP `403`, the run records `insufficient_evidence` (never a pass), and both the connection status and check observations explicitly name `Read Computers`.
 
+### Error classification
+
+- **Refused credentials (`revoked`):** HTTP `400`, `401`, or `403` from `POST /api/v1/oauth/token` (per RFC 6749 §5.2 and Jamf's token reference), or a persistent HTTP `401` on `GET /api/v4/computers-inventory` after one token refresh.
+- **Server below Jamf Pro 11.30.0 (`degraded`):** HTTP `404` from `POST /api/v1/oauth/token` or `GET /api/v4/computers-inventory`. Connection health is degraded (not revoked) with a reason naming the Jamf Pro 11.30.0+ version requirement.
+- **Unreadable local secret file (`degraded`):** When `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` is missing, unreadable, empty, or contains control characters, the server makes zero HTTP calls to Jamf Pro, degrades health, and records that the secret file could not be read on the server.
+- **Transient or transport errors (`degraded`):** Other non-auth `4xx` responses (such as `405`, `408`, `415`, `429`) and `5xx` responses degrade health without marking credentials revoked. `GET /api/v4/computers-inventory` backs off on HTTP `429` (`Retry-After` or exponential backoff within the run lease) and fails immediately without retrying on `5xx`.
+
 ## Connect the server
 
 Put only the Jamf Pro client secret in a server-side file readable by the app container (UID `10001`), mounted read-only outside the checkout. The secret is read from the file at the start of each run, so rotating the file needs no restart. Neither the client secret nor any issued bearer token is stored in PostgreSQL, returned in API responses, logged, or written into receipts.
@@ -36,6 +43,19 @@ Put only the Jamf Pro client secret in a server-side file readable by the app co
 | `OPEN_COMPLIANCE_JAMF_PRO_URL` | The Jamf Pro server's `https://` origin with a DNS hostname and no path, query, fragment, or credentials (for example `https://northwind.jamfcloud.com` or `https://jamf.northwind.example:8443`). Plain HTTP, `localhost`, and IP literals are refused. |
 | `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID` | The Jamf Pro API client ID. |
 | `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` | Path to the file holding the Jamf Pro API client secret. |
+
+### Docker Compose secret overlay
+
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_JAMF_PRO_*` variables. Use `compose.jamf-pro.yaml` to mount the host file named by `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` read-only at `/run/secrets/jamf_pro_client_secret`:
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.jamf-pro.yaml run --rm --no-deps app check-deployment
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.jamf-pro.yaml up -d
+```
+
+`check-deployment` reports `jamfPro: configured` when the settings are valid and the secret file is readable; `check-deployment --live` and **Setup check** probe `jamf_pro_connection` and `jamf_pro_workspace` without printing the secret.
 
 ### Schedule and disconnect
 
@@ -76,7 +96,7 @@ Each run stores a per-computer receipt containing the Jamf Pro ID, serial number
 
 ## Verify against a consenting Jamf Pro test server
 
-1. Create the read-only API role (`Read Computers` only) and API client in a consenting Jamf Pro 10.49.0+ test server.
+1. Create the read-only API role (`Read Computers` only) and API client in a consenting Jamf Pro 11.30.0+ test server.
 2. Configure the four `OPEN_COMPLIANCE_JAMF_PRO_*` settings and verify `GET /api/connectors/jamf-pro` as a workspace operator.
 3. Configure `max_days_since_inventory_report`, `approved_antimalware_applications`, and any `excluded_computer_group_ids` on each test's Settings endpoint.
 4. Trigger `POST /api/connectors/jamf-pro/runs`, verify both recorded checks and offline export replay, and confirm that removing `Read Computers` from the role produces `insufficient_evidence` naming `Read Computers` (after rotating the client secret if the role assignment itself changed).
