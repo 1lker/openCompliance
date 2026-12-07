@@ -45,6 +45,7 @@ export type WorkspaceView =
   | "notifications"
   | "tests"
   | "connector-coverage"
+  | "data-subject-requests"
   | "vulnerabilities"
   | "trust-center";
 

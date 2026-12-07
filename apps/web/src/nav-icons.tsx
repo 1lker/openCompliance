@@ -160,6 +160,17 @@ export function MigrationsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A person beside a shield: data subject rights requests and privacy deadlines. */
+export function DataSubjectRequestsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 11-4.7" />
+      <path d="M17.5 11.5 21 13v3c0 2.5-1.5 4.2-3.5 5-2-.8-3.5-2.5-3.5-5v-3l3.5-1.5Z" />
+    </NavIcon>
+  );
+}
+
 /** A shield with an alert mark: vulnerabilities tracked to closure within policy deadlines. */
 export function VulnerabilitiesIcon(props: SVGProps<SVGSVGElement>) {
   return (

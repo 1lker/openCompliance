@@ -59,14 +59,18 @@ pub enum Capability {
     Approval,
     /// The settings each test judges with, set on the test's page.
     TestSettings,
+    /// Data subject requests: reading restricted identifying requester details, logging and
+    /// managing requests, and running retention anonymisation.
+    Privacy,
 }
 
-pub const CAPABILITIES: [Capability; 5] = [
+pub const CAPABILITIES: [Capability; 6] = [
     Capability::WorkspaceAdministration,
     Capability::ProgramManagement,
     Capability::Contribution,
     Capability::Approval,
     Capability::TestSettings,
+    Capability::Privacy,
 ];
 
 /// How far a capability reaches. A wider reach admits every route a narrower one does.
@@ -124,6 +128,10 @@ pub const MATRIX: [(Preset, &[Grant]); 4] = [
             },
             Grant {
                 capability: Capability::TestSettings,
+                reach: Reach::Workspace,
+            },
+            Grant {
+                capability: Capability::Privacy,
                 reach: Reach::Workspace,
             },
         ],

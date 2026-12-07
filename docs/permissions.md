@@ -16,6 +16,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | `contribution` | Reading and changing controls, adding evidence to them, documents, and the evidence requests and remediation tasks assigned to the member. |
 | `approval` | Publishing a policy revision, recording its review, approving a vendor, deciding a check exception, and deciding a risk acceptance. An external reviewer never decides an exception or a risk acceptance: they read it in the engagement and record their own disposition. |
 | `test_settings` | Changing the settings a test judges with, such as a remediation time or the accounts a test leaves out, on the test's page. Holders also read the test catalogue and each test's page. Every internal member who reads a test sees its settings; an external reviewer sees only the values recorded on each result shared with them. |
+| `privacy` | Reading restricted identifying requester details on data subject requests, logging and managing data subject requests, configuring retention rules, and running retention anonymisation. Other admitted internal operators see counts, status and pseudonymous requester references only; external reviewers see only selected, pseudonymised rows in their open audit engagements. |
 
 ## Reach
 
@@ -36,6 +37,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | compliance_manager | contribution | workspace |
 | compliance_manager | approval | workspace |
 | compliance_manager | test_settings | workspace |
+| compliance_manager | privacy | workspace |
 | control_owner | contribution | own_controls |
 | contributor | contribution | assigned_work |
 <!-- permission-matrix:end -->
