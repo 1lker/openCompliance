@@ -719,8 +719,7 @@ async fn load_actions(
     review_id: i64,
     max_revision: Option<i32>,
 ) -> Result<Vec<ManagementReviewAction>, ApiFailure> {
-    let completed_then =
-        "(a.completed_in_revision IS NOT NULL AND ($3::integer IS NULL OR a.completed_in_revision <= $3))";
+    let completed_then = "(a.completed_in_revision IS NOT NULL AND ($3::integer IS NULL OR a.completed_in_revision <= $3))";
     sqlx::query_as::<_, ManagementReviewAction>(&format!(
         "SELECT a.id::text AS id,
                 a.review_id::text AS review_id,
@@ -1192,7 +1191,8 @@ pub async fn selected_for_engagement(
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
         let review_id = positive_id(&item.id)?;
-        let actions = load_actions(connection, workspace_id, review_id, Some(item.revision)).await?;
+        let actions =
+            load_actions(connection, workspace_id, review_id, Some(item.revision)).await?;
         let scope = ReadScope::Engagement(engagement_id);
         let linked_audits =
             load_linked_audits(connection, workspace_id, review_id, item.revision, scope).await?;

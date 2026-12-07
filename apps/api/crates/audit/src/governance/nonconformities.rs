@@ -1818,8 +1818,8 @@ pub async fn list(
         {
             return Err(not_found());
         }
-        let owner_filter = (actor == NonconformityActor::AssignedOwner)
-            .then_some(member.member_id.as_str());
+        let owner_filter =
+            (actor == NonconformityActor::AssignedOwner).then_some(member.member_id.as_str());
         let cte = "WITH current_nc AS (
                  SELECT nc.workspace_id, nc.id AS nonconformity_id,
                         (SELECT max(rev.revision) FROM nonconformity_revisions rev
@@ -1976,12 +1976,26 @@ pub async fn read(
     let Query(query) = query.map_err(|_| invalid())?;
     let (target_revision, max_revision, scope) = match actor {
         NonconformityActor::ProgramManager => {
-            resolve_detail_read(&mut tx, &member, Reader::Operator, PIN_TARGET, nc_id, &query)
-                .await?
+            resolve_detail_read(
+                &mut tx,
+                &member,
+                Reader::Operator,
+                PIN_TARGET,
+                nc_id,
+                &query,
+            )
+            .await?
         }
         NonconformityActor::Reviewer => {
-            resolve_detail_read(&mut tx, &member, Reader::Reviewer, PIN_TARGET, nc_id, &query)
-                .await?
+            resolve_detail_read(
+                &mut tx,
+                &member,
+                Reader::Reviewer,
+                PIN_TARGET,
+                nc_id,
+                &query,
+            )
+            .await?
         }
         NonconformityActor::AssignedOwner => {
             let (requested_rev, engagement_id) = query.validate()?;
@@ -2278,8 +2292,12 @@ pub async fn append_revision(
             .checked_add(1)
             .ok_or_else(|| conflict("revision_limit_reached"))?;
 
-        let (_, _, _) =
-            compute_due_terms(current.severity, nc_row.1, Some(input.due_on), due_reason.clone())?;
+        let (_, _, _) = compute_due_terms(
+            current.severity,
+            nc_row.1,
+            Some(input.due_on),
+            due_reason.clone(),
+        )?;
 
         access::require_admitted_member(
             &mut tx,

@@ -2057,7 +2057,10 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
 
     let (status, rev_nc_list) = get(&app, "/api/nonconformities", &ines).await;
     assert_eq!(status, StatusCode::OK, "{rev_nc_list}");
-    assert_no_active_key(&rev_nc_list["nonconformities"], "reviewer nonconformities list");
+    assert_no_active_key(
+        &rev_nc_list["nonconformities"],
+        "reviewer nonconformities list",
+    );
     assert!(rev_nc_list["nonconformities"][0]["internalAuditId"].is_null());
 
     let (status, rev_nc_revs) = get(
@@ -2067,7 +2070,10 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{rev_nc_revs}");
-    assert_no_active_key(&rev_nc_revs["revisions"], "reviewer nonconformity revisions");
+    assert_no_active_key(
+        &rev_nc_revs["revisions"],
+        "reviewer nonconformity revisions",
+    );
     assert!(rev_nc_revs["revisions"][0]["internalAuditId"].is_null());
 
     // Signed handoff export for reviewer also omits `active` on every governance PersonRef.
@@ -2327,7 +2333,10 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     // Operator sees all sources and evidence documents; reviewer sees null for all unselected refs.
     let (status, op_chk_nc) = get(&app, &format!("/api/nonconformities/{chk_nc_id}"), &priya).await;
     assert_eq!(status, StatusCode::OK, "{op_chk_nc}");
-    assert_eq!(op_chk_nc["nonconformity"]["checkSource"]["checkId"], "chk-unsel-1");
+    assert_eq!(
+        op_chk_nc["nonconformity"]["checkSource"]["checkId"],
+        "chk-unsel-1"
+    );
     assert_eq!(
         op_chk_nc["nonconformity"]["effectivenessReviews"][0]["evidenceDocument"]["documentId"],
         doc_id.to_string()
@@ -2350,7 +2359,10 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
 
     let (status, op_exc_nc) = get(&app, &format!("/api/nonconformities/{exc_nc_id}"), &priya).await;
     assert_eq!(status, StatusCode::OK, "{op_exc_nc}");
-    assert_eq!(op_exc_nc["nonconformity"]["engagementSource"]["engagementId"], other_eng_id);
+    assert_eq!(
+        op_exc_nc["nonconformity"]["engagementSource"]["engagementId"],
+        other_eng_id
+    );
     let (status, rev_exc_nc) = get(&app, &format!("/api/nonconformities/{exc_nc_id}"), &ines).await;
     assert_eq!(status, StatusCode::OK, "{rev_exc_nc}");
     assert!(rev_exc_nc["nonconformity"]["engagementSource"].is_null());
@@ -2969,7 +2981,12 @@ async fn control_owner_and_contributor_own_corrective_actions_and_missing_owners
     // ComplianceManager creates 3 open nonconformities owned by ControlOwner, Contributor, and self.
     let mut created_ids = Vec::new();
     for (req, title, desc, assigned_owner) in [
-        ("own-nc-owner", "Owner NC", "Owned by control owner.", "owner"),
+        (
+            "own-nc-owner",
+            "Owner NC",
+            "Owned by control owner.",
+            "owner",
+        ),
         (
             "own-nc-contrib",
             "Contributor NC",
@@ -3229,8 +3246,12 @@ async fn control_owner_and_contributor_own_corrective_actions_and_missing_owners
     assert_eq!(contrib_rows.len(), 1, "{contrib_list}");
     assert_eq!(contrib_rows[0]["id"], nc_contrib, "{contrib_list}");
 
-    let (status, contrib_detail) =
-        get(&app, &format!("/api/nonconformities/{nc_contrib}"), &contrib).await;
+    let (status, contrib_detail) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_contrib}"),
+        &contrib,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{contrib_detail}");
     let (status, _) = get(&app, &format!("/api/nonconformities/{nc_owner}"), &contrib).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -3256,8 +3277,12 @@ async fn control_owner_and_contributor_own_corrective_actions_and_missing_owners
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{contrib_updated}");
-    let (status, contrib_readback) =
-        get(&app, &format!("/api/nonconformities/{nc_contrib}"), &contrib).await;
+    let (status, contrib_readback) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_contrib}"),
+        &contrib,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{contrib_readback}");
     assert_eq!(contrib_readback["nonconformity"]["revision"], 2);
     assert_eq!(
@@ -3315,8 +3340,12 @@ async fn control_owner_and_contributor_own_corrective_actions_and_missing_owners
     assert_eq!(status, StatusCode::FORBIDDEN, "{contrib_bad_due}");
     assert_eq!(contrib_bad_due["error"], "role_not_allowed");
 
-    let (status, contrib_unchanged) =
-        get(&app, &format!("/api/nonconformities/{nc_contrib}"), &contrib).await;
+    let (status, contrib_unchanged) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_contrib}"),
+        &contrib,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{contrib_unchanged}");
     assert_eq!(contrib_unchanged["nonconformity"]["revision"], 2);
     assert_eq!(

@@ -23766,7 +23766,7 @@
             }
           },
           "403": {
-            "description": "Assigned work capability or reviewer role required",
+            "description": "Assigned work capability or reviewer role required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -23956,7 +23956,7 @@
             }
           },
           "403": {
-            "description": "Assigned work capability or reviewer role required",
+            "description": "Assigned work capability or reviewer role required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -24159,7 +24159,7 @@
             }
           },
           "403": {
-            "description": "Assigned work capability or reviewer role required",
+            "description": "Assigned work capability or reviewer role required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -24259,7 +24259,7 @@
             }
           },
           "403": {
-            "description": "Origin, session binding, assigned work capability or restricted field change refused",
+            "description": "Origin, session binding, assigned work capability or restricted field change refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
