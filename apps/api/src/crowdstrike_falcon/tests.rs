@@ -296,7 +296,7 @@ async fn end_to_end_rippling_to_falcon_passes_replays_covers_and_pins_to_malware
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
-    let shipped = library::shipped().unwrap();
+    let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
     let (status, adopted) = post(
         &deployment,
         "/api/starter-controls/adoptions",

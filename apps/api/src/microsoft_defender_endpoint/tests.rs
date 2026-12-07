@@ -23,7 +23,7 @@ use super::{
     run_scheduled,
     test_support::{
         ACCESS_TOKEN_PREFIX, CLIENT_ID, CLIENT_SECRET, FakeDefender, Page, TENANT_ID,
-        TokenBehavior, default_settings, healthy_roster, rsa_certificate_file, secret_file,
+        TokenBehavior, healthy_roster, rsa_certificate_file, secret_file,
     },
 };
 use crate::{
@@ -241,7 +241,7 @@ async fn end_to_end_device_roster_to_defender_passes_replays_covers_and_pins_to_
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
-    let shipped = library::shipped().unwrap();
+    let shipped = library::shipped().unwrap_or_else(|_| panic!("shipped starter library"));
     let (status, adopted) = post(
         &deployment,
         "/api/starter-controls/adoptions",
@@ -330,7 +330,7 @@ async fn end_to_end_device_roster_to_defender_passes_replays_covers_and_pins_to_
     .await
     .unwrap();
     let receipt: Receipt = serde_json::from_value(stored_receipt.clone()).unwrap();
-    assert_eq!(receipt.replay(&default_settings()).outcome, Outcome::Passed);
+    assert_eq!(receipt.replay(&receipt.settings).outcome, Outcome::Passed);
 
     let stored_record: Value = sqlx::query_scalar(
         "SELECT record FROM connector_check_records
