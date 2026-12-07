@@ -236,6 +236,111 @@ fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Con
     github_routes::connection(state).filter(|connection| connection.workspace() == workspace)
 }
 
+/// The encryption secret setting backing DB-stored connector credentials.
+const ENCRYPTION_SECRET_SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
+
+/// Workspace-stored code-host connections that appear in the connector inventory once connected.
+async fn db_connector_bootstraps(
+    database: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<Bootstrap>, ApiFailure> {
+    let mut items = Vec::new();
+    if let Some(org) = sqlx::query_scalar::<_, String>(
+        "SELECT organization FROM azure_devops_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *database)
+    .await
+    .map_err(access::unavailable)?
+    {
+        let mut resources = vec![org];
+        let repos: Vec<String> = sqlx::query_scalar(
+            "SELECT project_name || '/' || name FROM azure_devops_repositories
+             WHERE workspace_id = $1 AND decision = 'selected'
+             ORDER BY project_name, name",
+        )
+        .bind(workspace)
+        .fetch_all(&mut *database)
+        .await
+        .map_err(access::unavailable)?;
+        resources.extend(repos);
+        items.push(Bootstrap {
+            provider: Provider::AzureDevops,
+            resources,
+            selected_by_id: true,
+            secret: SecretReference::setting(ENCRYPTION_SECRET_SETTING),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(bb_workspace) = sqlx::query_scalar::<_, String>(
+        "SELECT bb_workspace FROM bitbucket_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *database)
+    .await
+    .map_err(access::unavailable)?
+    {
+        let mut resources = vec![bb_workspace];
+        let repos: Vec<String> = sqlx::query_scalar(
+            "SELECT full_name FROM bitbucket_repositories
+             WHERE workspace_id = $1 AND decision = 'selected'
+             ORDER BY full_name",
+        )
+        .bind(workspace)
+        .fetch_all(&mut *database)
+        .await
+        .map_err(access::unavailable)?;
+        resources.extend(repos);
+        items.push(Bootstrap {
+            provider: Provider::Bitbucket,
+            resources,
+            selected_by_id: true,
+            secret: SecretReference::setting(ENCRYPTION_SECRET_SETTING),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(base_url) = sqlx::query_scalar::<_, String>(
+        "SELECT base_url FROM gitlab_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *database)
+    .await
+    .map_err(access::unavailable)?
+    {
+        let mut resources = vec![base_url];
+        let projects: Vec<String> = sqlx::query_scalar(
+            "SELECT path_with_namespace FROM gitlab_projects
+             WHERE workspace_id = $1 AND decision = 'selected'
+             ORDER BY path_with_namespace",
+        )
+        .bind(workspace)
+        .fetch_all(&mut *database)
+        .await
+        .map_err(access::unavailable)?;
+        resources.extend(projects);
+        items.push(Bootstrap {
+            provider: Provider::Gitlab,
+            resources,
+            selected_by_id: true,
+            secret: SecretReference::setting(ENCRYPTION_SECRET_SETTING),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    Ok(items)
+}
+
 fn provider(value: &str) -> Result<Provider, ApiFailure> {
     match value {
         "github" => Ok(Provider::Github),
@@ -245,6 +350,9 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
         "entra" => Ok(Provider::Entra),
         "okta" => Ok(Provider::Okta),
         "rippling" => Ok(Provider::Rippling),
+        "azure_devops" => Ok(Provider::AzureDevops),
+        "bitbucket" => Ok(Provider::Bitbucket),
+        "gitlab" => Ok(Provider::Gitlab),
         _ => Err(not_found()),
     }
 }
@@ -263,12 +371,14 @@ async fn bootstrap_for(
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
-    bootstraps(
+    let mut items = bootstraps(
         state, google, azure, aws, entra, okta, rippling, workspace, selected,
-    )
-    .into_iter()
-    .find(|item| item.provider == provider)
-    .ok_or_else(not_found)
+    );
+    items.extend(db_connector_bootstraps(database, workspace).await?);
+    items
+        .into_iter()
+        .find(|item| item.provider == provider)
+        .ok_or_else(not_found)
 }
 
 /// The GitHub connection of a provider that accepts runtime changes.
@@ -338,7 +448,7 @@ pub async fn list(
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
-    for bootstrap in bootstraps(
+    let mut all_bootstraps = bootstraps(
         &state,
         &google,
         &azure,
@@ -348,7 +458,9 @@ pub async fn list(
         &rippling,
         &member.workspace_id,
         selected,
-    ) {
+    );
+    all_bootstraps.extend(db_connector_bootstraps(&mut tx, &member.workspace_id).await?);
+    for bootstrap in all_bootstraps {
         let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
             .await
             .map_err(access::unavailable)?;
@@ -384,7 +496,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -489,7 +601,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -586,7 +698,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -849,7 +961,7 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -889,7 +1001,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),

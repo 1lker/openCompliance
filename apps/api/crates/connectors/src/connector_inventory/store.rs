@@ -295,6 +295,39 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM rippling_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::AzureDevops => {
+            "SELECT
+                (SELECT max(finished_at) FROM azure_devops_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM azure_devops_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM azure_devops_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM azure_devops_connections
+                 WHERE workspace_id = $1 AND schedule_enabled AND disconnected_at IS NULL) AS next_run_at"
+        }
+        Provider::Bitbucket => {
+            "SELECT
+                (SELECT max(finished_at) FROM bitbucket_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM bitbucket_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM bitbucket_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM bitbucket_connections
+                 WHERE workspace_id = $1 AND schedule_enabled AND disconnected_at IS NULL) AS next_run_at"
+        }
+        Provider::Gitlab => {
+            "SELECT
+                (SELECT max(finished_at) FROM gitlab_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM gitlab_runs WHERE workspace_id = $1 AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM gitlab_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
+                    AS last_run_complete,
+                (SELECT next_due_at FROM gitlab_connections
+                 WHERE workspace_id = $1 AND schedule_enabled AND disconnected_at IS NULL) AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {

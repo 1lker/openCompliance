@@ -34,6 +34,9 @@ pub enum Provider {
     Entra,
     Okta,
     Rippling,
+    AzureDevops,
+    Bitbucket,
+    Gitlab,
 }
 
 impl Provider {
@@ -49,6 +52,9 @@ impl Provider {
             Self::Entra => "entra",
             Self::Okta => "okta",
             Self::Rippling => "rippling",
+            Self::AzureDevops => "azure_devops",
+            Self::Bitbucket => "bitbucket",
+            Self::Gitlab => "gitlab",
         }
     }
 

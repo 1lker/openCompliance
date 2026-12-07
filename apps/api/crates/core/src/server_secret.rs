@@ -26,6 +26,12 @@ pub enum Purpose {
     GoogleRefreshToken,
     /// The Slack user tokens that scheduled Slack tests use.
     SlackUserToken,
+    /// The Azure DevOps credentials that scheduled Azure DevOps tests use.
+    AzureDevopsCredential,
+    /// The Bitbucket Cloud scoped API tokens that scheduled Bitbucket tests use.
+    BitbucketToken,
+    /// The GitLab read-only access tokens that scheduled GitLab tests use.
+    GitlabToken,
 }
 
 impl Purpose {
@@ -35,6 +41,9 @@ impl Purpose {
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
             Self::GoogleRefreshToken => b"open-compliance/google-refresh-token/v1",
             Self::SlackUserToken => b"open-compliance/slack-user-token/v1",
+            Self::AzureDevopsCredential => b"open-compliance/azure-devops-credential/v1",
+            Self::BitbucketToken => b"open-compliance/bitbucket-token/v1",
+            Self::GitlabToken => b"open-compliance/gitlab-token/v1",
         }
     }
 }

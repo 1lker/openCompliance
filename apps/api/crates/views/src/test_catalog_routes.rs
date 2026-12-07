@@ -308,6 +308,99 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let azure_devops_row = sqlx::query_as::<_, (Option<i32>, bool)>(
+        "SELECT interval_hours, schedule_enabled FROM azure_devops_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    let (azure_devops, azure_devops_interval_hours) = match azure_devops_row {
+        Some((interval, enabled)) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::AzureDevops, true)
+                .await
+                .map_err(access::unavailable)?
+            {
+                CollectionState::Connected => {
+                    let health = match health::current(tx, workspace, Provider::AzureDevops)
+                        .await
+                        .map_err(access::unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    };
+                    (health, enabled.then_some(interval).flatten())
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    (HealthState::NotConfigured, None)
+                }
+            }
+        }
+        None => (HealthState::NotConfigured, None),
+    };
+    let bitbucket_row = sqlx::query_as::<_, (Option<i32>, bool)>(
+        "SELECT interval_hours, schedule_enabled FROM bitbucket_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    let (bitbucket, bitbucket_interval_hours) = match bitbucket_row {
+        Some((interval, enabled)) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::Bitbucket, true)
+                .await
+                .map_err(access::unavailable)?
+            {
+                CollectionState::Connected => {
+                    let health = match health::current(tx, workspace, Provider::Bitbucket)
+                        .await
+                        .map_err(access::unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    };
+                    (health, enabled.then_some(interval).flatten())
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    (HealthState::NotConfigured, None)
+                }
+            }
+        }
+        None => (HealthState::NotConfigured, None),
+    };
+    let gitlab_row = sqlx::query_as::<_, (Option<i32>, bool)>(
+        "SELECT interval_hours, schedule_enabled FROM gitlab_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    let (gitlab, gitlab_interval_hours) = match gitlab_row {
+        Some((interval, enabled)) => {
+            match connector_inventory::collection_state(tx, workspace, Provider::Gitlab, true)
+                .await
+                .map_err(access::unavailable)?
+            {
+                CollectionState::Connected => {
+                    let health = match health::current(tx, workspace, Provider::Gitlab)
+                        .await
+                        .map_err(access::unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    };
+                    (health, enabled.then_some(interval).flatten())
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    (HealthState::NotConfigured, None)
+                }
+            }
+        }
+        None => (HealthState::NotConfigured, None),
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -320,6 +413,9 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::AzureDevops, azure_devops),
+            (Provider::Bitbucket, bitbucket),
+            (Provider::Gitlab, gitlab),
         ],
         github_installation,
         github_interval_hours,
@@ -330,6 +426,9 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        azure_devops_interval_hours,
+        bitbucket_interval_hours,
+        gitlab_interval_hours,
     })
 }
 
