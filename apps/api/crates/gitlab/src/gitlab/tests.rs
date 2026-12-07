@@ -4898,3 +4898,152 @@ async fn db_open_emergency_mr_avoids_rescan_livelock_and_no_prior_checkpoint_gap
     .unwrap();
     assert_eq!(cp4, Some(t4));
 }
+
+// ---- 325-66 (P3): Run-1 0-MR approval_rules promotes /approvals bare 403 to ScopeDenied ----
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn db_run1_zero_mr_approval_rules_promotes_project_approvals_403_to_scope_denied() {
+    let (pool, workspace, member) = db_pool_and_workspace("tier-run1-66").await;
+    let token_str = "glpat-db-tier-run1-66";
+    let token_file = write_token_file(token_str);
+    let config = Config::fixture(&workspace, token_file.path().to_path_buf());
+    let fake = setup_full_fake_gitlab(token_str).await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
+    set_required_approvals(&pool, &workspace, 1, 10).await;
+
+    // Fresh 0-MR GitLab Premium project (`approval_features_available` is NULL, 0 MRs ever):
+    // `/projects/101/approvals` returns bare 403 (`PlanUnavailable`), while
+    // `/projects/101/approval_rules` returns 200 with a qualifying production rule.
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    fake.set(
+        "/api/v4/projects/101/approvals",
+        FakePage::status(StatusCode::FORBIDDEN, json!({"message": "403 Forbidden"})),
+    );
+    fake.reset_hits();
+
+    let w1 = ExplicitWindow {
+        from: ts("2026-12-01T00:00:00Z"),
+        until: ts("2026-12-02T00:00:00Z"),
+    };
+    let claim1 = claim_test_lease(&pool, &workspace).await;
+    let r1 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim1 },
+        Some(w1),
+    )
+    .await
+    .unwrap();
+
+    // Run 1 MUST promote `/approvals` 403 to `ScopeDenied` immediately instead of treating it as
+    // `OutOfLicence` and skipping `/protected_branches`.
+    assert!(
+        !r1.complete,
+        "325-66: Run 1 must be incomplete once /approval_rules proves approval features exist"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/protected_branches"),
+        1,
+        "325-66: Run 1 must NOT skip /protected_branches after /approval_rules proves Premium tier"
+    );
+    assert_eq!(
+        fake.hits("/api/v4/projects/101/merge_requests"),
+        2,
+        "expected 1 window MR query + 1 single latest-MR tier probe"
+    );
+
+    let rule_chk1 = r1
+        .checks
+        .iter()
+        .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
+        .unwrap();
+    assert_eq!(
+        rule_chk1.outcome, "passed",
+        "325-66: Run 1 approval rule check must evaluate returned rules and pass, not OutOfLicence"
+    );
+    assert_eq!(rule_chk1.coverage, CoverageState::Complete);
+
+    for rule_id in [
+        AUTHOR_AND_COMMITTERS_CANNOT_APPROVE.id,
+        APPROVALS_RESET_ON_PUSH.id,
+    ] {
+        let chk = r1.checks.iter().find(|c| c.rule_id == rule_id).unwrap();
+        assert_eq!(chk.outcome, "insufficient_evidence");
+        let reasons: Vec<String> = sqlx::query_scalar(
+            "SELECT coverage_reasons FROM connector_check_records
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&workspace)
+        .bind(&chk.check_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r == CoverageReason::MissingPermission.as_str()),
+            "325-66: {rule_id} on Run 1 must record missing_permission (not out_of_licence), got: {reasons:?}"
+        );
+        assert!(
+            !reasons
+                .iter()
+                .any(|r| r == CoverageReason::OutOfLicence.as_str()),
+            "325-66: {rule_id} on Run 1 must NOT record out_of_licence, got: {reasons:?}"
+        );
+    }
+
+    let mut conn = pool.acquire().await.unwrap();
+    let h1 = health::latest(&mut conn, &workspace, Provider::Gitlab)
+        .await
+        .unwrap();
+    assert_eq!(h1.state, HealthState::Degraded);
+    assert_eq!(h1.reason, Some(CoverageReason::MissingPermission));
+
+    let persisted: Option<bool> = sqlx::query_scalar(
+        "SELECT approval_features_available FROM gitlab_projects
+         WHERE workspace_id = $1 AND project_id = 101",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(persisted, Some(true));
+
+    // Run 2 matches Run 1 consistently (no Run-1 -> Run-2 flip).
+    let w2 = ExplicitWindow {
+        from: ts("2026-12-02T00:00:00Z"),
+        until: ts("2026-12-03T00:00:00Z"),
+    };
+    let claim2 = claim_test_lease(&pool, &workspace).await;
+    let r2 = store::collect_workspace(
+        &pool,
+        &config,
+        &workspace,
+        Trigger::Scheduled { claim: claim2 },
+        Some(w2),
+    )
+    .await
+    .unwrap();
+    assert!(!r2.complete);
+    let rule_chk2 = r2
+        .checks
+        .iter()
+        .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
+        .unwrap();
+    assert_eq!(rule_chk2.outcome, "passed");
+}

@@ -2780,13 +2780,9 @@ async fn collect_single_project(
         }
     }
 
-    // Helper probe for 325-57: when a quiet window has 0 merged MRs (or reused a cached window)
-    // and approval-feature availability is not yet known, inspect the latest MR of any state on
-    // the project via `/merge_requests/:iid/approvals` to read `merge_request_approvers_available`.
-    let mut probed_tier = false;
-
     // 2. Collect the as-of project config endpoint groups (unless aborted on 429 / 401).
-    let project_approvals = if let Some(err) = abort_error {
+    let mut probed_tier = false;
+    let mut project_approvals = if let Some(err) = abort_error {
         Err(err)
     } else {
         let mut res = client
@@ -2796,37 +2792,18 @@ async fn collect_single_project(
             approvers_available_hint = Some(true);
         }
         if res == Err(SourceError::PlanUnavailable)
-            && approvers_available_hint.is_none()
-            && !probed_tier
+            && let Some(err) = probe_project_approval_tier(
+                client,
+                token,
+                project.project_id,
+                deadline,
+                &mut probed_tier,
+                &mut approvers_available_hint,
+            )
+            .await
         {
-            probed_tier = true;
-            match client
-                .latest_merge_request_iid(token, project.project_id, Some(deadline))
-                .await
-            {
-                Ok(Some(mr_iid)) => {
-                    match client
-                        .merge_request_approvals(token, project.project_id, mr_iid, Some(deadline))
-                        .await
-                    {
-                        Ok(data) => {
-                            if let Some(available) = data.merge_request_approvers_available {
-                                approvers_available_hint = Some(available);
-                            }
-                        }
-                        Err(err) if is_abort_error(err) => {
-                            api_error = merge_error(api_error, Some(err));
-                            abort_error = Some(err);
-                        }
-                        Err(_) => {}
-                    }
-                }
-                Err(err) if is_abort_error(err) => {
-                    api_error = merge_error(api_error, Some(err));
-                    abort_error = Some(err);
-                }
-                Ok(None) | Err(_) => {}
-            }
+            api_error = merge_error(api_error, Some(err));
+            abort_error = Some(err);
         }
         // If `merge_request_approvers_available == Some(true)` (observed now or persisted from an
         // earlier run), a bare 403 on `/projects/:id/approvals` is an insufficient project role,
@@ -2856,36 +2833,18 @@ async fn collect_single_project(
             .project_approval_rules(token, project.project_id, Some(deadline))
             .await;
         if listing.error == Some(SourceError::PlanUnavailable)
-            && approvers_available_hint.is_none()
-            && !probed_tier
+            && let Some(err) = probe_project_approval_tier(
+                client,
+                token,
+                project.project_id,
+                deadline,
+                &mut probed_tier,
+                &mut approvers_available_hint,
+            )
+            .await
         {
-            match client
-                .latest_merge_request_iid(token, project.project_id, Some(deadline))
-                .await
-            {
-                Ok(Some(mr_iid)) => {
-                    match client
-                        .merge_request_approvals(token, project.project_id, mr_iid, Some(deadline))
-                        .await
-                    {
-                        Ok(data) => {
-                            if let Some(available) = data.merge_request_approvers_available {
-                                approvers_available_hint = Some(available);
-                            }
-                        }
-                        Err(err) if is_abort_error(err) => {
-                            api_error = merge_error(api_error, Some(err));
-                            abort_error = Some(err);
-                        }
-                        Err(_) => {}
-                    }
-                }
-                Err(err) if is_abort_error(err) => {
-                    api_error = merge_error(api_error, Some(err));
-                    abort_error = Some(err);
-                }
-                Ok(None) | Err(_) => {}
-            }
+            api_error = merge_error(api_error, Some(err));
+            abort_error = Some(err);
         }
         if listing.error == Some(SourceError::PlanUnavailable)
             && approvers_available_hint == Some(true)
@@ -2914,6 +2873,18 @@ async fn collect_single_project(
         }
         listing
     };
+
+    // 325-66: If `/projects/:id/approval_rules` (or its tier probe) proved approval features are
+    // enabled on this tier after `/projects/:id/approvals` returned bare 403 (`PlanUnavailable`),
+    // retroactively promote `project_approvals` and `project_approvals_error` to `ScopeDenied`
+    // and merge into `api_error` BEFORE computing `approval_plan_unavailable`.
+    if approvers_available_hint == Some(true)
+        && project_approvals == Err(SourceError::PlanUnavailable)
+    {
+        project_approvals = Err(SourceError::ScopeDenied);
+        project_approvals_error = Some(SourceError::ScopeDenied);
+        api_error = merge_error(api_error, Some(SourceError::ScopeDenied));
+    }
 
     // On GitLab Free where project approval rules are `OutOfLicence` (`PlanUnavailable`),
     // `/protected_branches` is not needed for any rule and a Developer token's 403 must not
@@ -2992,6 +2963,46 @@ async fn collect_single_project(
         resume,
         abort_error,
     ))
+}
+
+/// Probes the latest merge request of any state on `project_id` via `/merge_requests/:iid/approvals`
+/// to learn `merge_request_approvers_available` when neither persisted state nor the current MR
+/// window yielded a tier signal yet (325-57, 325-66). Runs at most once per project per pass and
+/// returns an abort error (`401`/`429`) when the probe must stop collection.
+async fn probe_project_approval_tier(
+    client: &GitLabClient,
+    token: &AccessToken,
+    project_id: i64,
+    deadline: Instant,
+    probed_tier: &mut bool,
+    approvers_available_hint: &mut Option<bool>,
+) -> Option<SourceError> {
+    if approvers_available_hint.is_some() || *probed_tier {
+        return None;
+    }
+    *probed_tier = true;
+    match client
+        .latest_merge_request_iid(token, project_id, Some(deadline))
+        .await
+    {
+        Ok(Some(mr_iid)) => {
+            match client
+                .merge_request_approvals(token, project_id, mr_iid, Some(deadline))
+                .await
+            {
+                Ok(data) => {
+                    if let Some(available) = data.merge_request_approvers_available {
+                        *approvers_available_hint = Some(available);
+                    }
+                    None
+                }
+                Err(err) if is_abort_error(err) => Some(err),
+                Err(_) => None,
+            }
+        }
+        Err(err) if is_abort_error(err) => Some(err),
+        Ok(None) | Err(_) => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
