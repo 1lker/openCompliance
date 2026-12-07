@@ -1,28 +1,30 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CheckTimestamp } from "../WorkspaceOverview";
-import { ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { MemberPerson } from "../people/useMemberPeople";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
+import { DateText } from "../ui/DateText";
+import { Fact } from "../ui/Fact";
 import { Identifier } from "../ui/Identifier";
-import ProwlerEvidenceForm from "./ProwlerEvidenceForm";
 import { NotSetUp } from "../ui/NotSetUp";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
+import ProwlerEvidenceForm from "./ProwlerEvidenceForm";
 import { PROWLER_CHECK_ID, PROWLER_SCANNER_VERSION } from "./prowlerEvidenceTransport";
 import type { Control } from "./transport";
 import {
   useControlProwlerEvidence,
   type ProwlerRevisionFilter,
 } from "./useControlProwlerEvidence";
-import "./prowler-evidence.css";
 import { changesControl } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
@@ -71,7 +73,6 @@ export default function ControlProwlerEvidence({
     onReloadControl,
   });
 
-  const sectionHeading = useRef<HTMLHeadingElement>(null);
   const attachButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
@@ -81,7 +82,9 @@ export default function ControlProwlerEvidence({
 
   useLayoutEffect(() => {
     if (hadForm.current && !formOpen) {
-      ((isConflict ? reloadButton.current : attachButton.current) ?? sectionHeading.current)?.focus();
+      const target = isConflict ? reloadButton.current : attachButton.current;
+      if (target) target.focus();
+      else document.getElementById("prowler-evidence-heading")?.focus();
     }
     hadForm.current = formOpen;
   }, [formOpen, isConflict]);
@@ -119,37 +122,38 @@ export default function ControlProwlerEvidence({
     : [];
 
   return (
-    <VStack
-      as="section"
-      id="control-prowler-evidence"
-      aria-labelledby="prowler-evidence-heading"
-      aria-busy={vm.listState.kind === "loading" || undefined}
-      gap={3}
-      className="prowler-evidence-section"
+    <Region
+      title="Prowler scanner results"
+      level={sectionLevel}
+      headingId="prowler-evidence-heading"
+      isFocusTarget
+      description={(
+        <>
+          Retained Prowler {PROWLER_SCANNER_VERSION} scanner outputs for AWS{" "}
+          <Code size="inherit">{PROWLER_CHECK_ID}</Code>. Scanner verdicts, reported collection
+          coverage, and freshness at import remain separate from control readiness and reviewer
+          disposition.
+        </>
+      )}
+      actions={vm.attachAvailability?.kind === "allowed" && changesControl(access, control) ? (
+        <Button
+          ref={attachButton}
+          label="Attach Prowler report"
+          variant="secondary"
+          isDisabled={listBusy}
+          onClick={vm.openUploadForm}
+        />
+      ) : undefined}
     >
-      <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="prowler-evidence-heading" level={sectionLevel} ref={sectionHeading} tabIndex={-1}>
-          Prowler scanner results
-        </Heading>
-        {vm.attachAvailability?.kind === "allowed" && !formOpen && changesControl(access, control) && (
-          <Button
-            ref={attachButton}
-            label="Attach Prowler report"
-            isDisabled={listBusy}
-            onClick={vm.openUploadForm}
-          />
-        )}
-      </HStack>
-
-      <Text as="p" color="secondary">
-        Retained Prowler {PROWLER_SCANNER_VERSION} scanner outputs for AWS{" "}
-        <Code className="prowler-code">{PROWLER_CHECK_ID}</Code>. Scanner verdicts, reported
-        collection coverage, and freshness at import remain separate from control readiness and
-        reviewer disposition.
-      </Text>
-
       {vm.listState.kind === "loading" && (
-        <Spinner label="Loading Prowler scanner results" />
+        <Panel layout="rows" aria-busy>
+          {[0, 1].map((row) => (
+            <VStack key={row} gap={1.5}>
+              <Skeleton height="var(--spacing-5)" width="55%" />
+              <Skeleton height="var(--spacing-4)" width="75%" />
+            </VStack>
+          ))}
+        </Panel>
       )}
 
       {vm.listState.kind === "scope_unavailable" && (
@@ -239,10 +243,10 @@ export default function ControlProwlerEvidence({
       )}
 
       {vm.attachAvailability?.kind === "allowed" && (
-        <Text as="p" type="supporting">
+        <Text as="p" type="supporting" color="secondary">
           Configured import scope: AWS account{" "}
-          <Code className="prowler-code">{vm.attachAvailability.configuredAccountId}</Code> ·
-          Attaching to current control revision {control.revision}
+          <Code size="inherit">{vm.attachAvailability.configuredAccountId}</Code> · Attaching to
+          current control revision {control.revision}
         </Text>
       )}
 
@@ -280,7 +284,7 @@ export default function ControlProwlerEvidence({
       {vm.listState.kind === "ready" && (
         <>
           {vm.visibleEvidence.length > 0 ? (
-            <List hasDividers aria-label="Retained Prowler scanner results">
+            <Panel as="ul" layout="rows" aria-label="Retained Prowler scanner results">
               {vm.visibleEvidence.map((item) => {
                 const revisionTag =
                   item.controlRevision === vm.effectiveCurrentRevision
@@ -289,55 +293,61 @@ export default function ControlProwlerEvidence({
                       ? "earlier revision"
                       : "newer revision";
                 return (
-                  <ListItem
-                    key={item.id}
-                    label={
-                      <Text weight="semibold" className="prowler-item-title">
-                        Prowler {item.scannerVersion} · {item.checkId}
-                      </Text>
-                    }
-                    description={
-                      <VStack gap={2}>
-                        <HStack gap={2} wrap="wrap">
-                          <ScannerVerdictText verdict={item.reportedVerdict} />
-                          <ScannerCoverageText coverage={item.reportedCoverage} />
-                          <ImportFreshnessText freshness={item.freshnessAtImport} />
+                  <li key={item.id}>
+                    <VStack gap={1.5}>
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <Text weight="semibold">
+                          Prowler {item.scannerVersion} · {item.checkId}
+                        </Text>
+                        <ScannerVerdictText verdict={item.reportedVerdict} />
+                        <ScannerCoverageText coverage={item.reportedCoverage} />
+                        <ImportFreshnessText freshness={item.freshnessAtImport} />
+                      </HStack>
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
+                        <Text type="supporting" color="secondary" className="oc-facts-line">
+                          <Fact>Control revision {item.controlRevision} ({revisionTag})</Fact>
+                          <Fact>Observed <DateText value={item.observedAt} withTime /></Fact>
+                          <Fact>Submitted <DateText value={item.recordedAt} withTime /></Fact>
+                        </Text>
+                      </HStack>
+                      <HStack gap={3} wrap="wrap" vAlign="center">
+                        <Text type="supporting">
+                          AWS account <Code size="inherit">{item.accountId}</Code>
+                        </Text>
+                        <Text type="supporting">
+                          Resource{" "}
+                          <Code size="inherit" className="oc-break-at-separators">
+                            <BreakAtSeparators value={item.resourceId} />
+                          </Code>
+                        </Text>
+                        <HStack gap={1} vAlign="center" wrap="wrap">
+                          <Text type="supporting">Source fingerprint</Text>
+                          <Identifier value={item.sourceDigest} label="source fingerprint" />
                         </HStack>
-                        <VStack gap={1}>
-                          <Text type="supporting">
-                            Control revision {item.controlRevision} ({revisionTag})
-                          </Text>
-                          <Text type="supporting">
-                            Observed <CheckTimestamp value={item.observedAt} />
-                          </Text>
-                          <Text type="supporting">
-                            AWS account <Code className="prowler-code">{item.accountId}</Code> ·
-                            Resource <Code className="prowler-code">{item.resourceId}</Code>
-                          </Text>
-                          <HStack gap={1} vAlign="center" wrap="wrap">
-                            <Text type="supporting">Source fingerprint</Text>
-                            <Identifier value={item.sourceDigest} label="source fingerprint" />
-                          </HStack>
-                          <ScopeRecordTime
-                            member={item.submittedBy ?? item.submittedByMemberId}
-                            timestamp={item.recordedAt}
-                            label="Submitted by"
-                          />
-                        </VStack>
-                      </VStack>
-                    }
-                  />
+                      </HStack>
+                    </VStack>
+                  </li>
                 );
               })}
-            </List>
+            </Panel>
           ) : (
-            <Text as="p" color="secondary">
-              {vm.revisionFilter === "all"
-                ? "No Prowler scanner results have been attached to this control yet."
-                : vm.revisionFilter === "current"
-                  ? `No Prowler scanner results have been attached to current revision ${vm.effectiveCurrentRevision} yet.`
-                  : `No Prowler scanner results recorded for control revision ${vm.revisionFilter}.`}
-            </Text>
+            <EmptyState
+              isCompact
+              headingLevel={subsectionLevel}
+              title={
+                vm.revisionFilter === "all"
+                  ? "No Prowler scanner results have been attached to this control yet."
+                  : vm.revisionFilter === "current"
+                    ? `No Prowler scanner results have been attached to current revision ${vm.effectiveCurrentRevision} yet.`
+                    : `No Prowler scanner results recorded for control revision ${vm.revisionFilter}.`
+              }
+              description={
+                vm.attachAvailability?.kind === "allowed"
+                  ? "Attach a Prowler JSON-OCSF report file to keep scanner findings with this revision."
+                  : undefined
+              }
+            />
           )}
 
           {vm.listState.pagingStatus === "error" && (
@@ -357,7 +367,7 @@ export default function ControlProwlerEvidence({
           )}
 
           {nextBefore && vm.listState.pagingStatus !== "error" && (
-            <VStack hAlign="start">
+            <HStack>
               <Button
                 label="Load older Prowler results"
                 variant="secondary"
@@ -365,10 +375,10 @@ export default function ControlProwlerEvidence({
                 isDisabled={formOpen || vm.reloading}
                 onClick={() => void vm.load(nextBefore)}
               />
-            </VStack>
+            </HStack>
           )}
         </>
       )}
-    </VStack>
+    </Region>
   );
 }

@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
-import type { CheckException, VerifiedRetest } from "../src/check-exceptions/transport";
+import { exceptionReasons, type CheckException, type VerifiedRetest } from "../src/check-exceptions/transport";
 import type { RemediationTask } from "../src/remediation/types";
 import type { PersonRecord } from "../src/ui/Person";
 import { truncateMiddle } from "../src/ui/truncate";
@@ -26,6 +26,7 @@ const decider = person(reviewer.memberId, "Marco Alvarez");
 const verifier = person("verification-operator", "Daniel Okafor");
 const fixture: CheckException = {
   id: "13", ownerMemberId: owner.id, owner, proposedByMemberId: operator.memberId, proposedBy: proposer,
+  reasonCode: "INSURED_OR_CONTRACTUALLY_CAPPED",
   reason: "Documented temporary mitigation.",
   proposedAt: "2026-11-25T11:00:00Z", expiresAt: "2026-11-26T11:00:00Z", state: "expired",
   decision: {
@@ -82,6 +83,10 @@ async function openHistoricalException(page: Page) {
   return page.getByRole("region", { name: "Historical exception governance", exact: true });
 }
 
+function retestDrawer(page: Page) {
+  return page.getByRole("dialog", { name: "Choose verified retest", exact: true });
+}
+
 test("links the same verified scheduled retest to the expired historical exception with an exact retry", { tag: "@matrix" }, async ({ page }) => {
   await mockReview(page, operator, true);
   const cursors: Array<string | null> = [];
@@ -114,8 +119,8 @@ test("links the same verified scheduled retest to the expired historical excepti
   await expect(governance.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
   await expect(governance.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   await governance.getByRole("button", { name: "Choose verified retest" }).press("Enter");
-  const picker = governance.getByRole("region", { name: "Choose verified retest" });
-  await expect(picker.getByRole("heading", { name: "Choose verified retest" })).toBeFocused();
+  const picker = retestDrawer(page);
+  await expect(picker).toBeVisible();
   await expect(picker).toContainText("Remediation lookup incomplete");
   // The banner holds the picker's only way forward, so it cannot be dismissed.
   await expect(picker.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
@@ -148,6 +153,7 @@ test("links the same verified scheduled retest to the expired historical excepti
   for (const memberId of [fixture.ownerMemberId, fixture.proposedByMemberId, fixture.decision!.decidedByMemberId]) {
     await expect(governance).not.toContainText(memberId);
   }
+  await expect(governance).toContainText(exceptionReasons.INSURED_OR_CONTRACTUALLY_CAPPED.label);
   await expect(governance).toContainText(fixture.decision!.reason);
   await expect(governance).toContainText(fixture.compensatingControl!.controlTitle);
   await expect(page.getByRole("region", { name: "Historical evidence snapshot" }).getByText("Failed", { exact: true })).toBeVisible();
@@ -172,7 +178,7 @@ test("the action of an incomplete retest lookup shows its whole label on a narro
   await page.goto(evidenceUrl);
   const governance = await openHistoricalException(page);
   await governance.getByRole("button", { name: "Choose verified retest" }).press("Enter");
-  const picker = governance.getByRole("region", { name: "Choose verified retest" });
+  const picker = retestDrawer(page);
   const action = picker.getByRole("button", { name: "Search older remediations" });
   await expect(action).toBeVisible();
   // Neither the action nor anything inside it holds more than it shows.
@@ -234,7 +240,7 @@ test("rejects a changed retest echo and preserves the recorded failure", async (
   await page.goto(evidenceUrl);
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
   await governance.getByRole("button", { name: "Choose verified retest" }).click();
-  await governance.getByRole("button", { name: "Link verified retest" }).click();
+  await retestDrawer(page).getByRole("button", { name: "Link verified retest" }).click();
   await expect(governance.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   await expect(governance.getByRole("region", { name: "Verified retest", exact: true })).toHaveCount(0);
   await expect(governance.getByText("Verified retest linked.", { exact: true })).toHaveCount(0);
@@ -256,7 +262,7 @@ test("rejects a retest echo that drops the decision's single-operator mark", asy
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
   await expect(governance.getByText(/^No independent approver/)).toBeVisible();
   await governance.getByRole("button", { name: "Choose verified retest" }).click();
-  await governance.getByRole("button", { name: "Link verified retest" }).click();
+  await retestDrawer(page).getByRole("button", { name: "Link verified retest" }).click();
   await expect(governance.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
   await expect(governance.getByRole("region", { name: "Verified retest", exact: true })).toHaveCount(0);
 });
@@ -287,6 +293,8 @@ test("discards an old retest lookup when its historical snapshot closes", async 
   const history = page.getByRole("region", { name: "Historical evidence snapshot" });
   try {
     await started;
+    await retestDrawer(page).getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(retestDrawer(page)).toHaveCount(0);
     await history.getByRole("button", { name: "Close snapshot" }).click();
     await expect(governance).toHaveCount(0);
   } finally {
@@ -375,4 +383,20 @@ test("closing a historical snapshot cancels its held permission probe", async ({
   await expect(page.getByRole("region", { name: "Independent review" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
   expect(receiptReads).toBe(2);
+});
+
+test("opens verified retest picker in a FormDrawer and closes cleanly on Cancel", async ({ page }) => {
+  await mockReview(page, operator);
+  await page.route(tasksPath, (route) =>
+    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [task], nextBefore: null } }));
+  await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
+  await page.goto(evidenceUrl);
+
+  const governance = page.getByRole("region", { name: "Exception governance", exact: true });
+  await governance.getByRole("button", { name: "Choose verified retest", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Choose verified retest", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Link verified retest", exact: true })).toBeEnabled();
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
 });

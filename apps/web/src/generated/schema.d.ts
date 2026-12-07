@@ -2612,6 +2612,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -2676,6 +2708,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public-listener metrics endpoint. Returns `404 not_found` unless explicitly opted in via
+         *     `OPEN_COMPLIANCE_METRICS_PUBLIC=true` with a token file; when opted in, requires the
+         *     configured Bearer token and never accepts browser session cookies.
+         */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/migrations": {
         parameters: {
             query?: never;
@@ -2702,6 +2755,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["previewPlatformMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/migrations/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createMigrationUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/migrations/uploads/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteMigrationUpload"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/migrations/uploads/{uploadId}/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["appendMigrationUploadChunk"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3252,6 +3353,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/owner-acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptResidualRiskAsOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/revisions": {
         parameters: {
             query?: never;
@@ -3278,6 +3395,22 @@ export interface paths {
         get: operations["listRiskTreatmentControls"];
         put?: never;
         post: operations["attachRiskTreatmentControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-controls/{link_id}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unlinkRiskTreatmentControl"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4104,6 +4237,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptResidualRisk: {
+            /**
+             * Format: int32
+             * @description The risk's current revision; its treatment must be "accept" and the caller must own it.
+             */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -4959,6 +5102,8 @@ export interface components {
             accountId: string | null;
             /** @description Whether this workspace has an AWS account connected in the deployment settings. */
             configured: boolean;
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             latestRun: null | components["schemas"]["AwsRun"];
             /** @description The selected Regions; empty means every Region enabled for the account. */
@@ -5012,7 +5157,7 @@ export interface components {
             intervalHours: number;
             /**
              * Format: date-time
-             * @description Null while the schedule is off.
+             * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
         };
@@ -5397,6 +5542,7 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             proposedByMemberId: string;
             reason: string;
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
             renewsExceptionId?: string | null;
             /** @description Risk this exception accepts, when one was named. */
@@ -5779,6 +5925,7 @@ export interface components {
             evidenceAssignee?: null | components["schemas"]["PersonRef"];
             /** @description Optional external control code preserved from a platform migration. */
             externalCode?: string | null;
+            freshness?: null | components["schemas"]["Freshness"];
             id: string;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
@@ -5797,6 +5944,7 @@ export interface components {
              * @description Months between reviews; null when the control has none, and on an older revision.
              */
             reviewIntervalMonths?: number | null;
+            reviewState?: null | components["schemas"]["ReviewState"];
             /** Format: date-time */
             revisedAt: string;
             /** @description The member who recorded this revision. */
@@ -5838,6 +5986,72 @@ export interface components {
             nextBefore: string | null;
             scopeEntry: components["schemas"]["ReadinessScopeEntry"];
         };
+        /** @description One field that changed between the preceding revision and this revision, with both values. */
+        ControlFieldChange: {
+            after: string;
+            before: string;
+            /** @enum {string} */
+            field: "title";
+        } | {
+            after: string;
+            before: string;
+            /** @enum {string} */
+            field: "objective";
+        } | {
+            after: string;
+            before: string;
+            /** @enum {string} */
+            field: "scope";
+        } | {
+            after: components["schemas"]["PersonRef"];
+            before: components["schemas"]["PersonRef"];
+            /** @enum {string} */
+            field: "owner";
+        } | {
+            after: components["schemas"]["Applicability"];
+            before: components["schemas"]["Applicability"];
+            /** @enum {string} */
+            field: "applicability";
+        } | {
+            after: string | null;
+            before: string | null;
+            /** @enum {string} */
+            field: "applicability_rationale";
+        } | {
+            /** Format: date */
+            after: string;
+            /** Format: date */
+            before: string;
+            /** @enum {string} */
+            field: "next_review_on";
+        } | {
+            after: null | components["schemas"]["EvidenceCadence"];
+            before: null | components["schemas"]["EvidenceCadence"];
+            /** @enum {string} */
+            field: "evidence_cadence";
+        } | {
+            after: string | null;
+            before: string | null;
+            /** @enum {string} */
+            field: "automated_rule";
+        } | {
+            after: null | components["schemas"]["EvidenceInterval"];
+            before: null | components["schemas"]["EvidenceInterval"];
+            /** @enum {string} */
+            field: "evidence_interval";
+        } | {
+            /** Format: int32 */
+            after: number | null;
+            /** Format: int32 */
+            before: number | null;
+            /** @enum {string} */
+            field: "evidence_grace_days";
+        } | {
+            after: null | components["schemas"]["PersonRef"];
+            before: null | components["schemas"]["PersonRef"];
+            /** @enum {string} */
+            field: "evidence_assignee";
+        };
         /** @description An applicable control without current evidence. */
         ControlGap: {
             controlId: string;
@@ -5869,7 +6083,14 @@ export interface components {
         ControlPage: {
             access: components["schemas"]["Member"];
             controls: components["schemas"]["Control"][];
+            /** @description Whether another page follows under the active filters and sort. */
+            hasMore: boolean;
             nextBefore: string | null;
+            /**
+             * @description Distinct owners of controls in this workspace, sorted by display name then ID, for the
+             *     owner filter.
+             */
+            owners: components["schemas"]["PersonRef"][];
         };
         ControlPart: {
             /**
@@ -6020,6 +6241,10 @@ export interface components {
          * @enum {string}
          */
         ControlReviewState: "due_soon" | "due" | "overdue";
+        ControlRevision: components["schemas"]["Control"] & {
+            /** @description Fields that changed from the preceding revision, in display order; empty on revision 1. */
+            changes: components["schemas"]["ControlFieldChange"][];
+        };
         ConvertGitHubAppManifestRequest: {
             /** @description The `code` GitHub returned to the manifest's redirect URL. */
             code: string;
@@ -6100,6 +6325,7 @@ export interface components {
             expiresAt: string;
             owner: components["schemas"]["PersonRef"];
             reason: string;
+            reasonCode: null | components["schemas"]["RiskAcceptanceReason"];
             /**
              * Format: date-time
              * @description When this run arrived and was recorded as covered.
@@ -6259,6 +6485,11 @@ export interface components {
         CreateFollowUpRequest: components["schemas"]["Binding"] & {
             observationId?: string | null;
             prompt: string;
+        };
+        /** @description Request body to open a staged chunked upload session (`POST /api/migrations/uploads`). */
+        CreateMigrationUploadRequest: {
+            fileName?: string | null;
+            sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
         };
         CreatePolicy: {
             /** @description Plain text, up to 16,000 Unicode characters. */
@@ -6456,6 +6687,8 @@ export interface components {
                 [key: string]: components["schemas"]["Tier"];
             };
         };
+        /** @enum {string} */
+        DatabaseCheck: "ok" | "unavailable";
         DecideCheckDraft: components["schemas"]["DraftBinding"] & {
             decision: components["schemas"]["DraftDecision"];
             /** @description Required to edit; optional when approving with changes. */
@@ -7075,6 +7308,8 @@ export interface components {
              */
             validUntil?: string | null;
         };
+        /** @enum {string} */
+        EvidenceDirectoryCheck: "ok" | "not_configured" | "unavailable";
         /**
          * @description Calendar-aligned collection intervals: months, quarters, half years and years.
          * @enum {string}
@@ -8808,6 +9043,8 @@ export interface components {
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
         };
+        /** @enum {string} */
+        MigrationCheck: "ok" | "pending" | "dirty" | "incompatible" | "unavailable";
         /** @description Record counts shared by previews and persisted import reports. */
         MigrationCounts: {
             /** Format: int64 */
@@ -8874,7 +9111,10 @@ export interface components {
             documentStorageAvailable: boolean;
             imports: components["schemas"]["MigrationImportSummary"][];
             maxArchiveBytes: number;
+            maxChunkBytes: number;
             maxEvidenceFileBytes: number;
+            /** Format: int64 */
+            maxStagedArchiveBytes: number | null;
             nextBefore: string | null;
         };
         /**
@@ -8995,7 +9235,7 @@ export interface components {
          * @description Supported source platform for migration imports.
          * @enum {string}
          */
-        MigrationSourcePlatform: "ciso_assistant";
+        MigrationSourcePlatform: "ciso_assistant" | "drata";
         /** @description One unresolved or provenance-only item in a persisted post-import report. */
         MigrationUnresolvedItem: {
             category: components["schemas"]["MigrationFindingCategory"];
@@ -9008,6 +9248,23 @@ export interface components {
             sourceEntityType: string;
             sourceId: string;
             sourceLabel: string;
+        };
+        /**
+         * @description State of a staged chunked migration upload (`POST /api/migrations/uploads` and
+         *     `PUT /api/migrations/uploads/{uploadId}/chunks`).
+         */
+        MigrationUploadSession: {
+            access: components["schemas"]["Member"];
+            /** Format: int32 */
+            chunkCount: number;
+            fileName: string | null;
+            maxChunkBytes: number;
+            /** Format: int64 */
+            maxStagedArchiveBytes: number | null;
+            sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
+            uploadId: string;
+            /** Format: int64 */
+            uploadedBytes: number;
         };
         MyWork: {
             access: components["schemas"]["Member"];
@@ -10029,7 +10286,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @enum {string} */
@@ -10047,6 +10304,7 @@ export interface components {
             likelihood: null | components["schemas"]["RiskLevel"];
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
+            ownerAcceptance: null | components["schemas"]["RiskOwnerAcceptance"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: date-time */
@@ -10082,6 +10340,7 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             reason: string;
+            reasonCode: components["schemas"]["RiskAcceptanceReason"];
             /** @description Decided or expired exception of this check that this proposal renews. */
             renewsExceptionId?: string | null;
             requestId: string;
@@ -10217,6 +10476,11 @@ export interface components {
         Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
+        ReadinessChecks: {
+            database: components["schemas"]["DatabaseCheck"];
+            evidenceDirectory: components["schemas"]["EvidenceDirectoryCheck"];
+            migrations: components["schemas"]["MigrationCheck"];
+        };
         /** @description The one readiness figure of a framework: requirements met out of those that apply. */
         ReadinessFigure: {
             /**
@@ -10247,11 +10511,17 @@ export interface components {
              */
             percent: number | null;
         };
+        ReadinessResponse: {
+            checks: components["schemas"]["ReadinessChecks"];
+            status: components["schemas"]["ReadinessState"];
+        };
         ReadinessScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
             name: string;
         };
+        /** @enum {string} */
+        ReadinessState: "ok" | "not_ready";
         ReadinessView: {
             access: components["schemas"]["Member"];
             /**
@@ -11036,7 +11306,7 @@ export interface components {
         RevisionPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
-            revisions: components["schemas"]["Control"][];
+            revisions: components["schemas"]["ControlRevision"][];
         };
         RevokedApiToken: {
             access: components["schemas"]["Member"];
@@ -11078,7 +11348,7 @@ export interface components {
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            /** @description The check's operator parameters from the deployment settings; null where unset. */
+            /** @description The check's operator parameters from the test's settings; null where unset. */
             parameters: components["schemas"]["RipplingParameters"];
             roster: null | components["schemas"]["HrRoster"];
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
@@ -11118,7 +11388,7 @@ export interface components {
         /** @enum {string} */
         RipplingOutcome: "passed" | "failed" | "insufficient_evidence";
         /**
-         * @description The operator parameters of the check, as the deployment settings give them. `None` is a
+         * @description The operator parameters of the check, as the test's settings give them. `None` is a
          *     parameter the operator has not set: the research states no value for either.
          */
         RipplingParameters: {
@@ -11241,6 +11511,18 @@ export interface components {
         };
         /** @enum {string} */
         RiskLevel: "low" | "medium" | "high";
+        /** @description The risk owner's acceptance of a risk revision's residual risk (ISO/IEC 27001:2022 6.1.3 f). */
+        RiskOwnerAcceptance: {
+            /** Format: date-time */
+            acceptedAt: string;
+            acceptedBy: components["schemas"]["PersonRef"];
+            acceptedByMemberId: string;
+            /**
+             * Format: int32
+             * @description The risk revision the risk owner accepted.
+             */
+            riskRevision: number;
+        };
         RiskScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
@@ -11765,6 +12047,10 @@ export interface components {
         };
         SignIn: {
             code: string;
+            /** @description Optional member target for per-member sign-in throttling. */
+            memberId?: string | null;
+            /** @description Optional workspace target for per-member sign-in throttling. */
+            workspaceId?: string | null;
         };
         /** @enum {string} */
         SignInMethod: "accessCode" | "oidc";
@@ -11917,6 +12203,8 @@ export interface components {
          */
         SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding" | "vendor_finding" | "control_review";
         StartLogin: {
+            /** @description Same-origin workspace path to open after sign-in; anything else falls back to the member's start screen. */
+            returnTo?: string | null;
             workspaceId: string;
         };
         StartVendorUse: components["schemas"]["VendorRevisionBinding"];
@@ -12431,6 +12719,13 @@ export interface components {
             linkedByMemberId: string;
             /** Format: int32 */
             riskRevision: number;
+            /**
+             * Format: date-time
+             * @description Set once the link is ended; the link is kept as history.
+             */
+            unlinkedAt: string | null;
+            unlinkedBy: null | components["schemas"]["PersonRef"];
+            unlinkedByMemberId: string | null;
         };
         TreatmentControlPage: {
             access: components["schemas"]["Member"];
@@ -12462,6 +12757,11 @@ export interface components {
             scopes: components["schemas"]["TestScopeState"][];
         };
         UnlinkPolicyControl: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        UnlinkTreatmentControl: {
             memberId: string;
             requestId: string;
             workspaceId: string;
@@ -20777,14 +21077,22 @@ export interface operations {
     listControls: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page (default newest order only; cannot be combined with page) */
                 before?: string;
+                /** @description Text the control title, objective or scope contains, ignoring case; at most 160 characters */
+                q?: string;
+                /** @description Only controls whose current definition has this applicability */
+                applicability?: "applicable" | "excluded";
                 /** @description Only controls whose current definition has this evidence type; not_set for controls without one */
                 evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
                 /** @description Only controls whose next review is in this time state, by the rule My work uses */
                 review?: "overdue" | "due_soon" | "upcoming";
+                /** @description Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc */
+                sort?: "newest" | "title_asc" | "title_desc" | "next_review_asc" | "next_review_desc";
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
             };
             header?: never;
             path?: never;
@@ -20792,7 +21100,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current definitions for up to 30 controls in the active operator workspace, newest first */
+            /** @description Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -20801,7 +21109,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor, evidence type, owner or review state */
+            /** @description Invalid page cursor, search, applicability, evidence type, owner, review state, sort or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -23469,7 +23777,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 immutable control revisions, newest first */
+            /** @description Up to 30 immutable control revisions, newest first, each with its changed fields from the preceding revision */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26375,7 +26683,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Application and database are ready */
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    getHealthLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application HTTP server is running */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26384,13 +26721,33 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            /** @description Database is unavailable */
+        };
+    };
+    getHealthReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ReadinessResponse"];
                 };
             };
         };
@@ -26784,6 +27141,53 @@ export interface operations {
             };
         };
     };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operational metrics in Prometheus text exposition format when explicitly enabled on the public listener with a token file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A valid metrics bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics are disabled on the public listener */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics could not be collected */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listPlatformMigrations: {
         parameters: {
             query?: {
@@ -26863,10 +27267,12 @@ export interface operations {
                 memberId: string;
                 /** @description Idempotency key for this migration request */
                 requestId: string;
-                /** @description Source compliance platform (ciso_assistant) */
+                /** @description Source compliance platform (ciso_assistant or drata) */
                 sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
                 /** @description Original archive file name for display */
                 fileName?: string;
+                /** @description Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body */
+                uploadId?: string;
                 /** @description First included UTC date of an operating observation period */
                 periodFrom?: string;
                 /** @description First excluded UTC date of an operating observation period */
@@ -26886,10 +27292,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full */
-        requestBody: {
+        /** @description Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided */
+        requestBody?: {
             content: {
-                "application/gzip": number[];
+                "application/gzip": number[] | null;
+                "application/json": unknown;
             };
         };
         responses: {
@@ -26938,7 +27345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace or migrations unavailable in this scope */
+            /** @description Workspace or migrations unavailable in this scope, or staged uploadId not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -26988,10 +27395,12 @@ export interface operations {
     previewPlatformMigration: {
         parameters: {
             query: {
-                /** @description Source compliance platform (ciso_assistant) */
+                /** @description Source compliance platform (ciso_assistant or drata) */
                 sourcePlatform: components["schemas"]["MigrationSourcePlatform"];
                 /** @description Original archive file name for display */
                 fileName?: string;
+                /** @description Optional staged upload ID from POST /api/migrations/uploads; when set, send an empty request body */
+                uploadId?: string;
                 /** @description First included UTC date of an operating observation period; requires periodUntil, not with asOfOn */
                 periodFrom?: string;
                 /** @description First excluded UTC date of an operating observation period; requires periodFrom, not with asOfOn */
@@ -27009,10 +27418,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Gzipped tar archive (.tar.gz) from CISO Assistant clica.py backup-full */
-        requestBody: {
+        /** @description Gzipped tar archive (.tar.gz) or Drata snapshot (.tar.gz or .json) when uploadId is omitted; empty body when uploadId is provided */
+        requestBody?: {
             content: {
-                "application/gzip": number[];
+                "application/gzip": number[] | null;
+                "application/json": unknown;
             };
         };
         responses: {
@@ -27025,7 +27435,85 @@ export interface operations {
                     "application/json": components["schemas"]["MigrationPreviewResponse"];
                 };
             };
-            /** @description Invalid options, empty archive, or malformed/unsafe CISO Assistant archive */
+            /** @description Invalid options, empty archive, or malformed/unsafe source archive */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Migrations unavailable in this scope, or staged uploadId not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Archive exceeds the upload or bounded decompression size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Preview could not be computed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createMigrationUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMigrationUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Staged chunked upload session opened for a migration archive */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationUploadSession"];
+                };
+            };
+            /** @description Invalid platform or file name */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -27061,7 +27549,158 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Archive exceeds the upload or bounded decompression size limit */
+            /** @description Upload session could not be opened */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteMigrationUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Upload session ID to discard */
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Staged upload session and temporary file discarded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid upload ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Upload session not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Upload session could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendMigrationUploadChunk: {
+        parameters: {
+            query: {
+                /** @description Exact byte offset matching the session's current uploadedBytes */
+                offset: number;
+            };
+            header?: never;
+            path: {
+                /** @description Upload session ID returned by POST /api/migrations/uploads */
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Next raw byte chunk (1 byte up to maxChunkBytes) */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Chunk appended to the staged migration archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationUploadSession"];
+                };
+            };
+            /** @description Invalid upload ID, missing offset, or empty chunk */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Upload session not found or expired in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chunk offset does not match the session's current uploadedBytes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Chunk exceeds maxChunkBytes or total exceeds configured maxStagedArchiveBytes */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -27070,7 +27709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Preview could not be computed */
+            /** @description Chunk could not be staged */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -27436,7 +28075,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description App session created (a reviewer lands on My work), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
+            /** @description App session created (lands on the validated return path, or My work for a reviewer and Home for other roles), or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -30113,6 +30752,96 @@ export interface operations {
             };
         };
     };
+    acceptResidualRiskAsOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptResidualRisk"];
+            };
+        };
+        responses: {
+            /** @description The original owner acceptance for an identical request by this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Residual risk accepted by the risk owner for the current revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid risk ID, revision or request identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused, external role refused, or the caller is not the risk owner (not_risk_owner); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description revision_changed, treatment_not_accept, already_accepted or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The owner acceptance could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listProgramRiskRevisions: {
         parameters: {
             query?: {
@@ -30289,7 +31018,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 treatment controls across risk revisions, newest links first */
+            /** @description Up to 30 treatment controls across risk revisions, current and ended, newest links first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30425,6 +31154,89 @@ export interface operations {
                 };
             };
             /** @description The treatment control could not be linked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unlinkRiskTreatmentControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment control link ID */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkTreatmentControl"];
+            };
+        };
+        responses: {
+            /** @description The treatment-control link is ended and kept as history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentControlResponse"];
+                };
+            };
+            /** @description Invalid risk, link or request identifier */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or treatment-control link unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Link already ended, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The treatment control could not be unlinked */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -32207,6 +33019,15 @@ export interface operations {
             };
             /** @description Access-code sign-in is unavailable in this mode */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts; Retry-After says when to try again */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

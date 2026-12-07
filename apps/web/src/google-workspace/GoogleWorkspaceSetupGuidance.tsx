@@ -1,10 +1,10 @@
-import { Heading } from "@astryxdesign/core/Heading";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useId } from "react";
 import { Identifier } from "../ui/Identifier";
+import { Panel } from "../ui/Panel";
+import { Region } from "../ui/Region";
 import { GOOGLE_DIRECTORY_CALLBACK_PATH, GOOGLE_SCOPES } from "./transport";
 
 type ServerSettingRow = {
@@ -38,75 +38,61 @@ const SERVER_SETTINGS: ServerSettingRow[] = [
 ];
 
 export default function GoogleWorkspaceSetupGuidance() {
-  const headingId = useId();
-  const settingsHeadingId = useId();
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const callbackUri = `${origin}${GOOGLE_DIRECTORY_CALLBACK_PATH}`;
 
   return (
-    <VStack
-      as="section"
-      aria-labelledby={headingId}
-      gap={4}
-      className="gws-surface gws-surface-padded"
+    <Region
+      title="Self-hosted setup"
+      description="Open Compliance completes each approval on the server and stores the 2-Step Verification settings of the administrator roster and, when the encryption secret is set, an encrypted refresh token. Set these up once on your server."
     >
-      <VStack gap={1}>
-        <Heading level={2} id={headingId}>
-          Self-hosted setup
-        </Heading>
-        <Text as="p" color="secondary">
-          Open Compliance completes each approval on the server and stores the 2-Step Verification
-          settings of the administrator roster and, when the encryption secret is set, an encrypted
-          refresh token. Set these up once on your server.
-        </Text>
-      </VStack>
+      <VStack gap={4}>
+        <Panel>
+          <MetadataList label={{ position: "top" }}>
+            <MetadataListItem label="Sign-in requirement">
+              <Text as="p">
+                Shared single sign-in with multi-factor authentication, on a private workspace served
+                over public HTTPS.
+              </Text>
+            </MetadataListItem>
+            <MetadataListItem label="Redirect address for the Google OAuth client">
+              <Identifier value={callbackUri} label="redirect address" isWhole />
+            </MetadataListItem>
+            <MetadataListItem label="Read-only access Google is asked for">
+              <List density="compact" edge="flush">
+                {GOOGLE_SCOPES.map((scope) => (
+                  <ListItem
+                    key={scope}
+                    label={<Identifier value={scope} label="scope" isWhole />}
+                  />
+                ))}
+              </List>
+            </MetadataListItem>
+            <MetadataListItem label="After approving in Google">
+              <Text as="p">
+                Google returns to a confirmation page on this server. Confirm there, in the same
+                browser within 10 minutes, to record the collection.
+              </Text>
+            </MetadataListItem>
+          </MetadataList>
+        </Panel>
 
-      <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Sign-in requirement">
-          <Text as="p">
-            Shared single sign-in with multi-factor authentication, on a private workspace served
-            over public HTTPS.
-          </Text>
-        </MetadataListItem>
-        <MetadataListItem label="Redirect address for the Google OAuth client">
-          <Identifier value={callbackUri} label="redirect address" isWhole />
-        </MetadataListItem>
-        <MetadataListItem label="Read-only access Google is asked for">
-          <List density="compact" edge="flush">
-            {GOOGLE_SCOPES.map((scope) => (
+        <Region level={3} title="Server settings">
+          <List hasDividers edge="flush" aria-label="Server settings">
+            {SERVER_SETTINGS.map((setting) => (
               <ListItem
-                key={scope}
-                label={<Identifier value={scope} label="scope" isWhole />}
+                key={setting.key}
+                label={<Identifier value={setting.key} label="setting name" isWhole />}
+                description={
+                  <Text as="span" type="supporting" color="secondary">
+                    {setting.description}
+                  </Text>
+                }
               />
             ))}
           </List>
-        </MetadataListItem>
-        <MetadataListItem label="After approving in Google">
-          <Text as="p">
-            Google returns to a confirmation page on this server. Confirm there, in the same
-            browser within 10 minutes, to record the collection.
-          </Text>
-        </MetadataListItem>
-      </MetadataList>
-
-      <VStack gap={2}>
-        <Heading level={3} id={settingsHeadingId}>
-          Server settings
-        </Heading>
-        <List hasDividers aria-labelledby={settingsHeadingId}>
-          {SERVER_SETTINGS.map((setting) => (
-            <ListItem
-              key={setting.key}
-              label={<Identifier value={setting.key} label="setting name" isWhole />}
-              description={
-                <Text as="span" type="supporting" color="secondary">
-                  {setting.description}
-                </Text>
-              }
-            />
-          ))}
-        </List>
+        </Region>
       </VStack>
-    </VStack>
+    </Region>
   );
 }

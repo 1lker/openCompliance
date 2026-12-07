@@ -26,12 +26,17 @@ import { PageHeaderActions, PageWithHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
 import { Region } from "../ui/Region";
 import {
+  fileInputDescription,
   formatObservationPeriod,
   migrationErrorMessage,
   PROVENANCE_BOUNDARY_NOTE,
+  sourcePlatformFileAccept,
+  sourcePlatformFileLabel,
   sourcePlatformLabels,
+  sourcePlatformMissingFileMessage,
   totalPreserved,
   totalUnresolved,
+  type MigrationLimitSettings,
 } from "./labels";
 import { FindingsTable, MigrationFacts, PreservedRecordsTable, WIDE_QUERY } from "./MigrationTables";
 import { migrationHref } from "./route";
@@ -40,8 +45,10 @@ import {
   type MigrationOptions,
   type MigrationPreviewResponse,
   type MigrationReportResponse,
+  type MigrationUploadProgress,
+  type SourcePlatform,
 } from "./transport";
-import { useMigrationRehearsal } from "./useMigrations";
+import { isAbortFailure, useMigrationRehearsal } from "./useMigrations";
 
 const CLASSIFICATION_OPTIONS = [
   { value: "internal", label: classificationLabels.internal },
@@ -49,7 +56,7 @@ const CLASSIFICATION_OPTIONS = [
   { value: "restricted", label: classificationLabels.restricted },
 ];
 
-const STEPS = ["Upload archive", "Preview findings", "Import report"] as const;
+const STEPS = ["Upload export", "Preview findings", "Import report"] as const;
 
 type FieldErrors = Partial<Record<"file" | "periodFrom" | "periodUntil" | "asOfOn" | "defaultNextReviewOn", string>>;
 
@@ -57,16 +64,40 @@ function todayUtc(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
-export interface MigrationServerSettings {
-  documentStorageAvailable: boolean;
-  maxArchiveBytes: number;
-  maxEvidenceFileBytes: number;
-  allowedEvidenceTypes: string[];
+function UploadProgressBanner({
+  progress,
+  onCancel,
+}: {
+  progress: MigrationUploadProgress;
+  onCancel: () => void;
+}) {
+  const title = progress.phase === "uploading"
+    ? `Uploading in parts (${progress.completedChunks} of ${progress.totalChunks})`
+    : progress.phase === "previewing"
+      ? "Previewing uploaded export"
+      : "Importing uploaded export";
+  const description = progress.phase === "uploading"
+    ? `${formatBytes(progress.uploadedBytes)} of ${formatBytes(progress.totalBytes)} uploaded.`
+    : progress.phase === "previewing"
+      ? `${formatBytes(progress.totalBytes)} uploaded. Computing dry-run preview.`
+      : `${formatBytes(progress.totalBytes)} uploaded. Recording migrated items.`;
+  return (
+    <Banner
+      status="info"
+      role="status"
+      collapsible={false}
+      title={title}
+      description={description}
+      endContent={progress.phase === "uploading"
+        ? <Button label="Cancel upload" variant="secondary" onClick={onCancel} />
+        : undefined}
+    />
+  );
 }
 
 /**
  * DESIGN.md pattern 3 (Multi-step setup and first run):
- * Step 1 uploads a CISO Assistant backup-full archive with observation period options,
+ * Step 1 uploads a CISO Assistant backup-full archive or Drata API v2 snapshot with observation period options,
  * Step 2 rehearses and shows all four mandatory preview buckets plus provenance rules before confirming,
  * Step 3 opens the persisted post-import report.
  */
@@ -78,16 +109,24 @@ export default function MigrationRehearsal({
   onAccessChange,
 }: {
   access: WorkspaceAccess;
-  settings?: MigrationServerSettings;
+  settings?: MigrationLimitSettings;
   onCancel: () => void;
   onCompleted: (report: MigrationReportResponse) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const isWide = useMediaQuery(WIDE_QUERY);
   const toast = useActionToast();
-  const { previewMutation, confirmMutation, resetRequestId } = useMigrationRehearsal(access, onAccessChange);
+  const {
+    previewMutation,
+    confirmMutation,
+    uploadProgress,
+    cancelActiveUpload,
+    clearStagedUpload,
+    resetRequestId,
+  } = useMigrationRehearsal(access, settings, onAccessChange);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>("ciso_assistant");
   const [file, setFile] = useState<File | null>(null);
   const [periodMode, setPeriodMode] = useState<MigrationOptions["periodMode"]>("none");
   const [periodFrom, setPeriodFrom] = useState<ISODateString>();
@@ -114,7 +153,7 @@ export default function MigrationRehearsal({
 
   function currentOptions(): MigrationOptions {
     return {
-      sourcePlatform: "ciso_assistant",
+      sourcePlatform,
       periodMode,
       periodFrom: periodMode === "period" ? (periodFrom ?? null) : null,
       periodUntil: periodMode === "period" ? (periodUntil ?? null) : null,
@@ -128,11 +167,11 @@ export default function MigrationRehearsal({
   function validateUpload(): boolean {
     const errors: FieldErrors = {};
     if (!file) {
-      errors.file = "Choose a CISO Assistant backup-full (.tar.gz) archive.";
+      errors.file = sourcePlatformMissingFileMessage(sourcePlatform);
     } else if (file.size === 0) {
-      errors.file = "The chosen archive is empty.";
-    } else if (settings && file.size > settings.maxArchiveBytes) {
-      errors.file = `The archive exceeds the ${formatBytes(settings.maxArchiveBytes)} limit.`;
+      errors.file = "The chosen file is empty.";
+    } else if (settings && settings.maxStagedArchiveBytes !== null && file.size > settings.maxStagedArchiveBytes) {
+      errors.file = `The file exceeds the ${formatBytes(settings.maxStagedArchiveBytes)} limit.`;
     }
     if (periodMode === "period") {
       if (!isControlDate(periodFrom)) errors.periodFrom = "Enter a valid start date (UTC).";
@@ -159,8 +198,9 @@ export default function MigrationRehearsal({
       const result = await previewMutation.mutateAsync({ file, options: currentOptions() });
       setPreview(result);
     } catch (failure) {
+      if (isAbortFailure(failure)) return;
       const code = failure instanceof MigrationApiError ? failure.code : undefined;
-      setServerError(migrationErrorMessage(code, "preview"));
+      setServerError(migrationErrorMessage(code, "preview", sourcePlatform));
     }
   }
 
@@ -181,13 +221,12 @@ export default function MigrationRehearsal({
       toast.done(report.alreadyImported ? "Existing migration report opened." : "Migration completed.");
       onCompleted(report);
     } catch (failure) {
+      if (isAbortFailure(failure)) return;
       const code = failure instanceof MigrationApiError ? failure.code : undefined;
-      setServerError(migrationErrorMessage(code, "import"));
+      setServerError(migrationErrorMessage(code, "import", sourcePlatform));
     }
   }
 
-  const maxArchiveLabel = settings ? formatBytes(settings.maxArchiveBytes) : "8.0 MiB";
-  const maxFileLabel = settings ? formatBytes(settings.maxEvidenceFileBytes) : "8.0 MiB";
   const storageBlockedOnPreview = Boolean(
     preview
     && settings
@@ -229,7 +268,7 @@ export default function MigrationRehearsal({
           <PageWithHeader
             header={{
               title: "New migration",
-              description: "Upload a CISO Assistant backup archive to rehearse what carries over before writing records.",
+              description: "Upload a CISO Assistant backup or Drata snapshot to preview what carries over.",
               headingRef,
             }}
           >
@@ -238,7 +277,10 @@ export default function MigrationRehearsal({
                 label="Cancel"
                 variant="ghost"
                 isDisabled={previewMutation.isPending}
-                onClick={onCancel}
+                onClick={() => {
+                  clearStagedUpload();
+                  onCancel();
+                }}
               />
               <Button
                 label="Preview migration"
@@ -252,14 +294,36 @@ export default function MigrationRehearsal({
 
         {stepper}
 
-        {serverError && <Banner status="error" role="alert" title={serverError} />}
+        {uploadProgress ? (
+          <UploadProgressBanner
+            progress={uploadProgress}
+            onCancel={() => {
+              if (cancelActiveUpload()) setServerError("");
+            }}
+          />
+        ) : serverError ? (
+          <Banner
+            status="error"
+            role="alert"
+            collapsible={false}
+            title={serverError}
+            endContent={file ? (
+              <Button
+                label="Retry"
+                variant="secondary"
+                isDisabled={previewMutation.isPending}
+                onClick={() => void runPreview()}
+              />
+            ) : undefined}
+          />
+        ) : null}
 
         {settings && !settings.documentStorageAvailable && (
           <VStack as="section" aria-label="Document storage">
             <Panel layout="padded">
               <NotSetUp
                 capability="Document storage"
-                consequence="Private document storage is not set up on this server, so evidence files from an archive cannot be stored yet. You can still preview an archive or import controls and policies."
+                consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still preview an export or import controls and policies."
                 access={access}
                 headingLevel={2}
               />
@@ -268,16 +332,24 @@ export default function MigrationRehearsal({
         )}
 
         <Region
-          title="Upload archive"
-          description="Rehearsal reads the archive without changing any controls, policies, evidence, or checks."
+          title="Upload export"
+          description="Rehearsal reads the export without changing any controls, policies, evidence, or checks."
         >
           <Panel layout="padded">
             <form noValidate onSubmit={handleUploadSubmit}>
               <FormLayout defaultOptionality="required">
                 <RadioList
                   label="Source platform"
-                  value="ciso_assistant"
-                  onChange={() => undefined}
+                  value={sourcePlatform}
+                  onChange={(value) => {
+                    if ((value === "ciso_assistant" || value === "drata") && value !== sourcePlatform) {
+                      clearStagedUpload();
+                      setSourcePlatform(value);
+                      setFile(null);
+                      setFieldErrors((current) => ({ ...current, file: undefined }));
+                      markInputsChanged();
+                    }
+                  }}
                   isDisabled={previewMutation.isPending}
                 >
                   <RadioListItem
@@ -285,16 +357,22 @@ export default function MigrationRehearsal({
                     label="CISO Assistant (backup-full .tar.gz)"
                     description="Reads backup.json.gz, optional backup-manifest.jsonl, and evidence revision attachments."
                   />
+                  <RadioListItem
+                    value="drata"
+                    label="Drata (API v2 snapshot .tar.gz or .json)"
+                    description="Reads a recorded Drata v2 snapshot bundle with optional evidence files and policy HTML."
+                  />
                 </RadioList>
 
                 <FileInput
-                  label="Backup archive"
+                  label={sourcePlatformFileLabel[sourcePlatform]}
                   value={file}
-                  accept=".tar.gz,.tgz,application/gzip,application/x-gzip"
-                  description={`CISO Assistant backup-full .tar.gz archive up to ${maxArchiveLabel}. Evidence files up to ${maxFileLabel} in PDF, PNG, JPEG, TXT, or CSV are preserved; all other files are listed as unsupported.`}
+                  accept={sourcePlatformFileAccept[sourcePlatform]}
+                  description={fileInputDescription(sourcePlatform, settings)}
                   isDisabled={previewMutation.isPending}
                   status={fieldErrors.file ? { type: "error", message: fieldErrors.file } : undefined}
                   onChange={(value) => {
+                    clearStagedUpload();
                     setFile(Array.isArray(value) ? value[0] ?? null : value);
                     setFieldErrors((current) => ({ ...current, file: undefined }));
                     markInputsChanged();
@@ -446,13 +524,33 @@ export default function MigrationRehearsal({
 
       {stepper}
 
-      {serverError ? (
-        <Banner status="error" role="alert" title={serverError} />
+      {uploadProgress ? (
+        <UploadProgressBanner
+          progress={uploadProgress}
+          onCancel={() => {
+            if (cancelActiveUpload()) setServerError("");
+          }}
+        />
+      ) : serverError ? (
+        <Banner
+          status="error"
+          role="alert"
+          collapsible={false}
+          title={serverError}
+          endContent={(
+            <Button
+              label="Retry"
+              variant="secondary"
+              isDisabled={confirmMutation.isPending || storageBlockedOnPreview}
+              onClick={() => void runConfirm()}
+            />
+          )}
+        />
       ) : preview.alreadyImported ? (
         <Banner
           status="info"
           role="status"
-          title="This archive was already imported."
+          title="This export was already imported."
           description={(
             <>
               Confirming again reuses existing records and does not duplicate evidence.
@@ -494,7 +592,7 @@ export default function MigrationRehearsal({
           <Panel layout="padded">
             <NotSetUp
               capability="Document storage"
-              consequence="This archive includes evidence files to store, which requires private document storage before confirming."
+              consequence="This export includes evidence files to store, which requires private document storage before confirming."
               access={access}
               headingLevel={2}
             />
@@ -515,7 +613,7 @@ export default function MigrationRehearsal({
               headingLevel={3}
               isCompact
               title="No preserved records"
-              description="No controls, evidence files, or policies in this archive passed validation for import."
+              description="No controls, evidence files, or policies in this export passed validation for import."
             />
           </Panel>
         )}
@@ -534,7 +632,7 @@ export default function MigrationRehearsal({
               headingLevel={3}
               isCompact
               title="No missing links"
-              description="Every framework mapping, attachment reference, and link in this archive resolved."
+              description="Every framework mapping, attachment reference, and link in this export resolved."
             />
           </Panel>
         )}
@@ -553,7 +651,7 @@ export default function MigrationRehearsal({
               headingLevel={3}
               isCompact
               title="No unsupported fields or files"
-              description="Every file and field in this archive fits Open Compliance's supported formats."
+              description="Every file and field in this export fits Open Compliance's supported formats."
             />
           </Panel>
         )}
@@ -578,7 +676,7 @@ export default function MigrationRehearsal({
               title="No evidence outside the observation period"
               description={
                 preview.observationPeriod
-                  ? "Every dated evidence file in this archive falls within the selected observation period."
+                  ? "Every dated evidence file in this export falls within the selected observation period."
                   : "Choose a date range or cutoff date on the upload step to filter evidence by observation period."
               }
             />
@@ -599,7 +697,7 @@ export default function MigrationRehearsal({
               headingLevel={3}
               isCompact
               title="No provenance-only items"
-              description="No source test verdicts or completed task results were present in this archive."
+              description="No source test verdicts or completed task results were present in this export."
             />
           </Panel>
         )}

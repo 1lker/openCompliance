@@ -4,7 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
-import { expectToastsClearedByForm, notifications } from "./support/toast";
+import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
 import { memberPage } from "./support/personPicker";
 
 type Catalog = components["schemas"]["TestCatalog"];
@@ -89,11 +89,22 @@ async function mockRegister(page: Page, requests: (string | null)[] = []) {
 test("shows the evidence type of every control and, for an automated one, its test and connection", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
+  await page.route("**/api/controls/*/revisions*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/")[3];
+    const match = all.find((control) => control.id === id);
+    return match
+      ? route.fulfill({ json: { access: operator, revisions: [match], nextBefore: null } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route("**/api/controls/*/reviews", (route) => route.fulfill({
+    json: { access: operator, reviews: [], nextBefore: null, schedule: { intervalMonths: null, dueOn: "2027-03-01", state: null, revision: 1, intervalMonthsMax: 12 } },
+  }));
+  await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
+
   await page.goto("/?view=controls");
 
   const table = page.getByRole("table", { name: "Control definitions" });
-  await expect(table.getByRole("columnheader", { name: "Evidence type" })).toBeVisible();
-  const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("button", { name: title }) });
+  const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
   await expect(row(twoStep.title)).toContainText("Automated test");
   await expect(row(recurring.title)).toContainText("Recurring evidence");
   await expect(row(policy.title)).toContainText("Policy");
@@ -101,35 +112,38 @@ test("shows the evidence type of every control and, for an automated one, its te
   await expect(row(design.title)).toContainText("Design evidence");
   await expect(row(handWritten.title)).toContainText("Not set");
 
-  await page.getByRole("button", { name: twoStep.title }).click();
+  await page.getByRole("link", { name: twoStep.title }).click();
+  const peek = page.getByRole("dialog", { name: twoStep.title, exact: true });
+  await expect(peek.getByText("Evidence type", { exact: true })).toHaveCount(1);
+  await expect(peek.getByText("Automated test", { exact: true }).first()).toBeVisible();
+  await peek.getByRole("link", { name: "Details", exact: true }).click();
+  await expect(page).toHaveURL(/\/controls\/5\?tab=details/);
   const detail = page.getByRole("region", { name: twoStep.title, exact: true });
-  await expect(detail.getByText("Evidence type", { exact: true })).toHaveCount(1);
-  await expect(detail.getByText("Automated test", { exact: true }).first()).toBeVisible();
-  const test = detail.getByRole("region", { name: "Automated test" });
-  await expect(test.getByRole("link", { name: "Super admin 2-Step Verification" }))
+  const automated = detail.getByRole("region", { name: "Automated test" });
+  await expect(automated.getByRole("link", { name: "Super admin 2-Step Verification" }))
     .toHaveAttribute("href", `/tests?rule=${encodeURIComponent("google-workspace.selected-super-admin-2sv")}`);
-  await expect(test.getByText("Version 1", { exact: true })).toBeVisible();
-  await expect(test.getByText("Google Workspace", { exact: true })).toBeVisible();
-  await expect(test.getByRole("link", { name: "What Google Workspace would test" }))
+  await expect(automated.getByText("Version 1", { exact: true })).toBeVisible();
+  await expect(automated.getByText("Google Workspace", { exact: true })).toBeVisible();
+  await expect(automated.getByRole("link", { name: "What Google Workspace would test" }))
     .toHaveAttribute("href", "/connector-coverage?connector=google_workspace");
-  await expect(test.getByText("Not connected", { exact: true })).toBeVisible();
-  await expect(test.getByRole("link", { name: "Open Google Workspace" })).toBeVisible();
+  await expect(automated.getByText("Not connected", { exact: true })).toBeVisible();
+  await expect(automated.getByRole("link", { name: "Open Google Workspace" })).toBeVisible();
   await expect(detail.getByText(/passed|passing|compliant/i)).toHaveCount(0);
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 
-  await page.getByRole("button", { name: approval.title }).click();
+  await page.goto("/controls/4?tab=details");
   const connected = page.getByRole("region", { name: approval.title, exact: true }).getByRole("region", { name: "Automated test" });
   await expect(connected.getByText("Connected", { exact: true })).toBeVisible();
   await expect(connected.getByText("GitHub", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: policy.title }).click();
+  await page.goto("/controls/2?tab=details");
   const plain = page.getByRole("region", { name: policy.title, exact: true });
-  await expect(plain.getByText("Policy", { exact: true })).toBeVisible();
+  await expect(plain.getByText("Policy", { exact: true }).first()).toBeVisible();
   await expect(plain.getByRole("region", { name: "Automated test" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: handWritten.title }).click();
-  await expect(page.getByRole("region", { name: handWritten.title, exact: true }).getByText("Not set", { exact: true })).toBeVisible();
+  await page.goto("/controls/1?tab=details");
+  await expect(page.getByRole("region", { name: handWritten.title, exact: true }).getByText("Not set", { exact: true }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -148,23 +162,23 @@ test("filters the register by evidence type in the URL and keeps the filter on r
   await page.getByRole("option", { name: "Policy", exact: true }).click();
   await expect(page).toHaveURL(/[?&]evidence=policy(?:&|$)/);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: policy.title })).toBeVisible();
-  await expect(page.getByRole("button", { name: record.title })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: policy.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: record.title })).toHaveCount(0);
   expect(requests.at(-1)).toBe("policy");
 
   await page.reload();
-  await expect(page.getByRole("button", { name: policy.title })).toBeVisible();
-  await expect(page.getByRole("button", { name: twoStep.title })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: policy.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: twoStep.title })).toHaveCount(0);
   expect(requests.at(-1)).toBe("policy");
 
   await page.goto("/?view=controls&evidence=not_set");
-  await expect(page.getByRole("button", { name: handWritten.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: handWritten.title })).toBeVisible();
   expect(requests.at(-1)).toBe("not_set");
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 
   await page.goBack();
-  await expect(page.getByRole("button", { name: policy.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: policy.title })).toBeVisible();
   await page.getByRole("button", { name: "Clear Evidence type" }).click();
   await expect(page).not.toHaveURL(/evidence=/);
   await expect(page.getByText(`${all.length} controls`, { exact: true })).toBeVisible();
@@ -186,7 +200,7 @@ test("explains a filter that matches nothing and clears it", { tag: "@matrix" },
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL(/\/controls$/);
-  await expect(page.getByRole("button", { name: twoStep.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: twoStep.title })).toBeVisible();
 });
 
 test("keeps a filtered register to the controls that match after a revision or a new control", { tag: "@matrix" }, async ({ page }) => {
@@ -213,28 +227,33 @@ test("keeps a filtered register to the controls that match after a revision or a
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 
   const revise = async (type: RegExp) => {
-    await page.getByRole("region", { name: policy.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+    await dismissToasts(page);
+    await page.getByRole("dialog", { name: policy.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit control definition" });
     await form.getByRole("combobox", { name: "Evidence type" }).click();
     await page.getByRole("option", { name: type }).click();
     await form.getByRole("button", { name: "Save revision" }).click();
     await expect(form).toHaveCount(0);
   };
-  // Revised to a record, the control leaves the Policy list; its detail stays open.
-  await table.getByRole("button", { name: policy.title }).click();
+  // Revised to a record, the control leaves the Policy list; its peek stays open.
+  await table.getByRole("link", { name: policy.title }).click();
   await revise(/^Record/);
-  await expect(table.getByRole("button", { name: policy.title })).toHaveCount(0);
+  await expect(table.getByRole("link", { name: policy.title })).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: policy.title, exact: true }).getByText("Record", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("dialog", { name: policy.title, exact: true }).getByText("Record", { exact: true }).first()).toBeVisible();
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 
   // Revised back to a policy, it returns to the list.
   await revise(/^Policy/);
-  await expect(table.getByRole("button", { name: policy.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: policy.title })).toBeVisible();
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 
-  // A new control without a type is saved and opened, but is not counted as a policy.
+  // Close the peek before starting a new control from the page header.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: policy.title, exact: true })).toHaveCount(0);
+
+  // A new control without a type is saved and opened in the peek, but is not counted as a policy.
   await page.getByRole("button", { name: "New control" }).click();
   const form = page.getByRole("dialog", { name: "New control definition" });
   await form.getByLabel("Title").fill(handWritten.title);
@@ -245,8 +264,8 @@ test("keeps a filtered register to the controls that match after a revision or a
   await form.getByLabel("Next review date").fill(handWritten.nextReviewOn);
   await form.getByRole("button", { name: "Save control" }).click();
   await expect(notifications(page).getByText("Control saved.")).toBeVisible();
-  await expect(page.getByRole("region", { name: handWritten.title, exact: true })).toBeVisible();
-  await expect(table.getByRole("button", { name: handWritten.title })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: handWritten.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: handWritten.title })).toHaveCount(0);
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
 });
 
@@ -272,9 +291,9 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   const submissions: components["schemas"]["ReviseControl"][] = [];
   await mockRevisions(page, submissions);
   await page.goto("/?view=controls");
-  await page.getByRole("button", { name: handWritten.title }).click();
-  const detail = page.getByRole("region", { name: handWritten.title, exact: true });
-  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await page.getByRole("link", { name: handWritten.title }).click();
+  const peek = page.getByRole("dialog", { name: handWritten.title, exact: true });
+  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   const type = form.getByRole("combobox", { name: "Evidence type" });
   await expect(type).toHaveCount(1);
@@ -295,9 +314,11 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
   expect(submissions[0]).toMatchObject({ expectedRevision: 1, evidenceCadence: "continuous_automated" });
   expect(submissions[0]?.automatedRule).toBeUndefined();
-  await expect(detail.getByText("Automated test", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Automated test", { exact: true })).toBeVisible();
 
-  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  const editButton = peek.getByRole("button", { name: "Edit control", exact: true });
+  await editButton.focus();
+  await editButton.press("Enter");
   await expectToastsClearedByForm(page);
   await form.getByRole("combobox", { name: "Automated test" }).click();
   await page.getByRole("option", { name: /Super admin 2-Step Verification/ }).click();
@@ -307,10 +328,10 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect.poll(() => submissions.length).toBe(2);
   await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
   expect(submissions[1]).toMatchObject({ expectedRevision: 2, evidenceCadence: "continuous_automated", automatedRule: GOOGLE_RULE });
-  await expect(detail.getByRole("region", { name: "Automated test" })).toBeVisible();
 
   // Switching to recurring evidence drops the test and asks for the interval.
-  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await dismissToasts(page);
+  await editButton.click();
   await type.click();
   await page.getByRole("option", { name: /^Recurring evidence/ }).click();
   await expect(automatedTest).toHaveCount(0);
@@ -327,10 +348,11 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
   expect(submissions[2]).toMatchObject({ expectedRevision: 3, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", evidenceGraceDays: 10 });
   expect(submissions[2]?.automatedRule).toBeUndefined();
-  await expect(detail.getByText("Recurring evidence · Every quarter · 10 days of grace", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Recurring evidence · Every quarter · 10 days of grace", { exact: true })).toBeVisible();
 
   // Switching away clears the schedule, so it does not come back with a later switch.
-  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await dismissToasts(page);
+  await editButton.click();
   await type.click();
   await page.getByRole("option", { name: /^Policy/ }).click();
   for (const field of followUps) await expect(field).toHaveCount(0);
@@ -348,7 +370,7 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   for (const key of ["evidenceInterval", "evidenceGraceDays", "evidenceAssigneeMemberId", "automatedRule"] as const) {
     expect(submissions[3]?.[key]).toBeUndefined();
   }
-  await expect(detail.getByText("Policy", { exact: true })).toBeVisible();
+  await expect(peek.getByText("Policy", { exact: true })).toBeVisible();
 });
 
 test("names the rule in the message when the release does not know it", async ({ page }) => {
@@ -360,8 +382,8 @@ test("names the rule in the message when the release does not know it", async ({
     return route.fulfill({ status: 400, json: { error: "automated_rule_unknown" } });
   });
   await page.goto("/?view=controls");
-  await page.getByRole("button", { name: twoStep.title }).click();
-  await page.getByRole("region", { name: twoStep.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+  await page.getByRole("link", { name: twoStep.title }).click();
+  await page.getByRole("dialog", { name: twoStep.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form.getByRole("alert").filter({ hasText: `This release does not run ${GOOGLE_RULE}.` })).toBeVisible();
@@ -407,23 +429,24 @@ test("keeps the review filter from My work through a revision, an evidence type 
   expect(requests.at(-1)?.get("owner")).toBe("priya-shah");
 
   // A revision that leaves the review overdue keeps the control in the list.
-  await table.getByRole("button", { name: recurring.title }).click();
-  const detail = page.getByRole("region", { name: recurring.title, exact: true });
-  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await table.getByRole("link", { name: recurring.title }).click();
+  const peek = page.getByRole("dialog", { name: recurring.title, exact: true });
+  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByLabel("Objective").fill("Review production access every quarter, with the access list attached.");
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 
-  // A revision that completes the review takes the control out of the list; its detail stays open.
-  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  // A revision that completes the review takes the control out of the list; its peek stays open.
+  await dismissToasts(page);
+  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
   await form.getByLabel("Next review date").fill("2027-03-01");
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form).toHaveCount(0);
-  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: recurring.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: recurring.title, exact: true })).toBeVisible();
 });
 
 type Write = "created" | "replayed" | "outdated" | "missing";
@@ -462,10 +485,10 @@ async function routeOverdueControl(page: Page) {
   });
   await page.goto("/controls?owner=priya-shah&review=overdue");
   const table = page.getByRole("table", { name: "Control definitions" });
-  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
-  await table.getByRole("button", { name: recurring.title }).click();
-  const detail = page.getByRole("region", { name: recurring.title, exact: true });
-  await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+  await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
+  await table.getByRole("link", { name: recurring.title }).click();
+  const peek = page.getByRole("dialog", { name: recurring.title, exact: true });
+  await peek.getByRole("button", { name: "Edit control", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByLabel("Objective").fill("Review production access every quarter, with the access list attached.");
   return { server, table, form };
@@ -477,7 +500,7 @@ test("keeps an overdue control listed when its save is answered again from an ea
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 });
 
 test("keeps an overdue control listed after its newer revision is loaded over a draft", async ({ page }) => {
@@ -489,7 +512,7 @@ test("keeps an overdue control listed after its newer revision is loaded over a 
   await form.getByRole("button", { name: "Cancel" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 });
 
 test("keeps an overdue control listed when a save is refused as missing but its latest revision reads", async ({ page }) => {
@@ -502,7 +525,7 @@ test("keeps an overdue control listed when a save is refused as missing but its 
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 });
 
 test("keeps the list under a refresh warning when it cannot be read again after a save, and drops what no longer matches on Retry", async ({ page }) => {
@@ -514,13 +537,13 @@ test("keeps the list under a refresh warning when it cannot be read again after 
   await expect(form).toHaveCount(0);
   const stale = page.getByRole("status").filter({ hasText: "loaded at" });
   await expect(stale).toBeVisible();
-  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 
+  await page.keyboard.press("Escape");
   server.listFails = false;
   await stale.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(stale).toHaveCount(0);
-  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: recurring.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toHaveCount(0);
 });
 
 const annual: Control = { ...recurring, id: "8", title: "Annual vendor access review", nextReviewOn: "2026-11-25" };
@@ -560,12 +583,15 @@ async function routeTwoOverdueControls(page: Page) {
   const table = page.getByRole("table", { name: "Control definitions" });
   await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
   const form = page.getByRole("dialog", { name: "Edit control definition" });
-  /** Opens the control's detail and its form, with the objective changed so the form can save. */
+  /** Opens the control's peek and its form, with the objective changed so the form can save. */
   async function edit(control: Control, change?: (dialog: Locator) => Promise<void>) {
-    const detail = page.getByRole("region", { name: control.title, exact: true });
-    // A control that left the list keeps its detail open, so it is edited from there.
-    if (!(await detail.isVisible())) await table.getByRole("button", { name: control.title }).click();
-    await detail.getByRole("button", { name: "Edit control", exact: true }).click();
+    const peek = page.getByRole("dialog", { name: control.title, exact: true });
+    if (!(await peek.isVisible())) {
+      if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
+      await table.getByRole("link", { name: control.title }).click();
+    }
+    await dismissToasts(page);
+    await peek.getByRole("button", { name: "Edit control", exact: true }).click();
     await form.getByLabel("Objective").fill(`Review ${control.title.toLowerCase()} with the access list attached, revision ${server.controls.get(control.id)!.revision + 1}.`);
     await change?.(form);
   }
@@ -579,7 +605,7 @@ test("keeps a control whose review is complete out of the list when a later read
   await expect(form).toHaveCount(0);
   // The list is read again and no longer holds the control whose review is complete.
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
-  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
+  await expect(table.getByRole("link", { name: recurring.title })).toHaveCount(0);
 
   // Saving the other control, with the list failing, keeps that one and leaves the completed one out.
   server.listAnswer = () => 500;
@@ -587,8 +613,8 @@ test("keeps a control whose review is complete out of the list when a later read
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toBeVisible();
-  await expect(table.getByRole("button", { name: annual.title })).toBeVisible();
-  await expect(table.getByRole("button", { name: recurring.title })).toHaveCount(0);
+  await expect(table.getByRole("link", { name: annual.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toHaveCount(0);
   await expect(page.getByText("1 control", { exact: true })).toBeVisible();
 });
 
@@ -611,7 +637,7 @@ test("ignores a slower read of the list that fails after a newer one has succeed
   release(500);
   await page.waitForTimeout(500);
   await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
-  await expect(table.getByRole("button", { name: recurring.title })).toBeVisible();
+  await expect(table.getByRole("link", { name: recurring.title })).toBeVisible();
 });
 
 test("reads the list once for a Retry pressed twice while it is being read", async ({ page }) => {
@@ -622,6 +648,7 @@ test("reads the list once for a Retry pressed twice while it is being read", asy
   const stale = page.getByRole("status").filter({ hasText: "loaded at" });
   await expect(stale).toBeVisible();
 
+  await page.keyboard.press("Escape");
   let release: (status: number) => void = () => undefined;
   server.listAnswer = () => new Promise<number>((resolve) => { release = resolve; });
   const readsBefore = server.listReads;

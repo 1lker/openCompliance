@@ -77,17 +77,18 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
       toast.done(saved.schedule?.enabled ? "Schedule saved" : "Schedule disabled");
     },
   });
-  const changeSchedule = useCallback(async (next: ScheduleChange) => {
+  const changeSchedule = useCallback(async (next: ScheduleChange, fromDialog = true) => {
     setScheduleError("");
     try {
       await mutateSchedule(next);
       return true;
     } catch (error) {
       if (error instanceof ControlScopeError) onAccessChange();
-      else setScheduleError("The schedule could not be saved. Try again.");
+      else if (fromDialog) setScheduleError("The schedule could not be saved. Try again.");
+      else toast.failed("The schedule could not be saved. Try again.");
       return false;
     }
-  }, [mutateSchedule, onAccessChange]);
+  }, [mutateSchedule, onAccessChange, toast]);
 
   const state: ConnectionState = connection.data
     ? {

@@ -2301,3 +2301,1264 @@ async fn failing_migration_cleans_up_blob_after_rollback_on_a_single_connection_
     );
     single_pool.close().await;
 }
+
+const MIGRATIONS_UPLOADS: &str = "/api/migrations/uploads";
+
+fn temp_upload_config(
+    max_staged_archive_bytes: Option<u64>,
+) -> (tempfile::TempDir, super::uploads::MigrationUploadConfig) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let config = super::uploads::MigrationUploadConfig::for_tests(
+        dir.path().to_path_buf(),
+        max_staged_archive_bytes,
+    );
+    (dir, config)
+}
+
+async fn send_raw(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: Option<&str>,
+    content_type: Option<&str>,
+    body: Vec<u8>,
+) -> (StatusCode, Vec<u8>) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    if let Some(content_type) = content_type {
+        request = request.header(header::CONTENT_TYPE, content_type);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body)).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, bytes)
+}
+
+async fn create_upload_session(
+    app: &Router,
+    cookie: &str,
+    platform: &str,
+    file_name: Option<&str>,
+) -> (StatusCode, Value) {
+    let payload = json!({
+        "sourcePlatform": platform,
+        "fileName": file_name,
+    });
+    let (status, bytes) = send_raw(
+        app,
+        Method::POST,
+        MIGRATIONS_UPLOADS,
+        Some(cookie),
+        Some("application/json"),
+        serde_json::to_vec(&payload).unwrap(),
+    )
+    .await;
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn put_upload_chunk(
+    app: &Router,
+    cookie: &str,
+    upload_id: &str,
+    offset: u64,
+    chunk: Vec<u8>,
+) -> (StatusCode, Vec<u8>) {
+    send_raw(
+        app,
+        Method::PUT,
+        &format!("{MIGRATIONS_UPLOADS}/{upload_id}/chunks?offset={offset}"),
+        Some(cookie),
+        Some("application/octet-stream"),
+        chunk,
+    )
+    .await
+}
+
+fn build_large_ciso_backup_over_16_mib() -> (Vec<u8>, [String; 3]) {
+    use super::test_support::incompressible_pdf_bytes;
+
+    // Three 6 MiB high-entropy PDFs -> > 18 MiB compressed (exceeds 8 MiB single-request limit)
+    // AND > 18 MiB decompressed (exceeds 16 MiB single-request tar cap).
+    let pdf1 = incompressible_pdf_bytes(6 * 1024 * 1024, 11);
+    let pdf2 = incompressible_pdf_bytes(6 * 1024 * 1024, 22);
+    let pdf3 = incompressible_pdf_bytes(6 * 1024 * 1024, 33);
+    let digests = [sha256_hex(&pdf1), sha256_hex(&pdf2), sha256_hex(&pdf3)];
+
+    let dump = gzip_bytes(
+        &serde_json::to_vec(&json!([
+            {
+                "model": "core.folder",
+                "pk": "10000000-0000-4000-8000-000000000436",
+                "fields": { "name": "Large Backup Org", "content_type": "GL" }
+            },
+            {
+                "model": "core.appliedcontrol",
+                "pk": "40000000-0000-4000-8000-000000000436",
+                "fields": {
+                    "ref_id": "LG-01",
+                    "name": "Quarterly access review archive",
+                    "description": "Control linked to three large PDF evidence files.",
+                    "status": "active",
+                    "folder": "10000000-0000-4000-8000-000000000436"
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000431",
+                "fields": {
+                    "name": "Q1 Access Review Pack",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000436"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000432",
+                "fields": {
+                    "name": "Q2 Access Review Pack",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000436"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000433",
+                "fields": {
+                    "name": "Q3 Access Review Pack",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000436"]
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000431",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000431",
+                    "version": 1,
+                    "attachment": "q1-pack.pdf",
+                    "created_at": "2026-03-15T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000432",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000432",
+                    "version": 1,
+                    "attachment": "q2-pack.pdf",
+                    "created_at": "2026-06-15T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000433",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000433",
+                    "version": 1,
+                    "attachment": "q3-pack.pdf",
+                    "created_at": "2026-09-15T10:00:00Z"
+                }
+            }
+        ]))
+        .unwrap(),
+    );
+
+    let archive = build_tar_gz(&[
+        ("backup.json.gz", &dump),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000431_v1_q1-pack.pdf",
+            &pdf1,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000432_v1_q2-pack.pdf",
+            &pdf2,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000433_v1_q3-pack.pdf",
+            &pdf3,
+        ),
+    ]);
+    assert!(archive.len() > MAX_OBJECT_BYTES);
+    assert!(archive.len() > super::constants::MAX_ARCHIVE_TAR_BYTES);
+    (archive, digests)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn chunked_upload_rehearses_and_imports_ciso_backup_larger_than_8_mib_idempotently() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let (_upload_dir, upload_config) = temp_upload_config(None);
+    let app = app_with(pool.clone(), Some(store.clone()), false)
+        .layer(axum::Extension(upload_config.clone()));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    // GET /api/migrations exposes maxChunkBytes (8 MiB) and maxStagedArchiveBytes (null when unset).
+    let (status, list_body) = get_json(&app, MIGRATIONS, Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list_body["maxArchiveBytes"], MAX_OBJECT_BYTES);
+    assert_eq!(list_body["maxChunkBytes"], MAX_OBJECT_BYTES);
+    assert!(list_body["maxStagedArchiveBytes"].is_null());
+
+    let (archive, expected_pdf_digests) = build_large_ciso_backup_over_16_mib();
+    let expected_archive_digest = sha256_prefixed(&archive);
+
+    // Direct single-request preview still refuses > 8 MiB with 413 archive_too_large.
+    let (status, direct_err) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        archive.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(direct_err["error"], "archive_too_large");
+
+    // 1. Open chunked upload session.
+    let (status, created) = create_upload_session(
+        &app,
+        &operator,
+        "ciso_assistant",
+        Some("large-backup-full.tar.gz"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let upload_id = created["uploadId"].as_str().unwrap().to_owned();
+    assert_eq!(created["uploadedBytes"], 0);
+    assert_eq!(created["chunkCount"], 0);
+    assert_eq!(created["maxChunkBytes"], MAX_OBJECT_BYTES);
+    assert!(created["maxStagedArchiveBytes"].is_null());
+
+    // 2. Upload archive in chunks <= MAX_OBJECT_BYTES (8 MiB each).
+    let mut offset: u64 = 0;
+    let mut expected_chunks = 0_i64;
+    for slice in archive.chunks(MAX_OBJECT_BYTES) {
+        let (status, bytes) =
+            put_upload_chunk(&app, &operator, &upload_id, offset, slice.to_vec()).await;
+        assert_eq!(status, StatusCode::OK);
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        offset += slice.len() as u64;
+        expected_chunks += 1;
+        assert_eq!(body["uploadedBytes"], offset);
+        assert_eq!(body["chunkCount"], expected_chunks);
+    }
+    assert!(expected_chunks >= 3);
+
+    // 3. Dry-run preview via uploadId performs zero writes and inherits session fileName.
+    let (status, preview_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant&uploadId={upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let preview: Value = serde_json::from_slice(&preview_bytes).unwrap();
+    assert_eq!(preview["archiveDigest"], expected_archive_digest);
+    assert_eq!(preview["archiveFileName"], "large-backup-full.tar.gz");
+    assert_eq!(preview["alreadyImported"], false);
+    assert_eq!(preview["counts"]["controlsCreated"], 1);
+    assert_eq!(preview["counts"]["evidenceDocumentsCreated"], 3);
+    assert_eq!(preview["counts"]["evidenceVersionsCreated"], 3);
+    assert_eq!(preview["counts"]["controlDocumentPinsCreated"], 3);
+
+    let controls_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM program_controls WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(controls_before, 0);
+
+    // 4. Confirm import reusing the exact same uploadId (no re-upload needed).
+    let (status, run_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=large-import-1\
+             &sourcePlatform=ciso_assistant&uploadId={upload_id}\
+             &expectedArchiveDigest={expected_archive_digest}"
+        ),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let report: Value = serde_json::from_slice(&run_bytes).unwrap();
+    assert_eq!(report["alreadyImported"], false);
+    assert_eq!(report["import"]["archiveDigest"], expected_archive_digest);
+    assert_eq!(
+        report["import"]["archiveFileName"],
+        "large-backup-full.tar.gz"
+    );
+    assert_eq!(report["import"]["counts"]["controlsCreated"], 1);
+    assert_eq!(report["import"]["counts"]["evidenceDocumentsCreated"], 3);
+    assert_eq!(report["import"]["counts"]["evidenceVersionsCreated"], 3);
+    assert_eq!(report["import"]["counts"]["controlDocumentPinsCreated"], 3);
+    let import_id = report["import"]["id"].as_str().unwrap().to_owned();
+
+    // Every migrated PDF blob is persisted in EvidenceStore with exact digest.
+    for digest in &expected_pdf_digests {
+        let stored = store.read(digest).await.unwrap();
+        assert_eq!(stored.len(), 6 * 1024 * 1024);
+    }
+
+    // 5. Idempotent re-run with a new requestId reuses the existing import (200 OK, zero duplicates).
+    let (status, replay_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=large-import-2\
+             &sourcePlatform=ciso_assistant&uploadId={upload_id}\
+             &expectedArchiveDigest={expected_archive_digest}"
+        ),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let replay: Value = serde_json::from_slice(&replay_bytes).unwrap();
+    assert_eq!(replay["alreadyImported"], true);
+    assert_eq!(replay["import"]["id"], import_id);
+
+    // 6. Cleanup DELETE removes both DB session and disk staging file.
+    let (status, delete_body) = send_raw(
+        &app,
+        Method::DELETE,
+        &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(delete_body.is_empty());
+    assert!(
+        !upload_config
+            .directory()
+            .join(format!("{upload_id}.part"))
+            .exists(),
+        "staged upload file was not unlinked on DELETE"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn chunked_upload_enforces_roles_cross_workspace_404_limits_and_validation() {
+    let pool = db_pool().await;
+    let (_upload_dir, upload_config) = temp_upload_config(Some(1024));
+    let app = app_with(pool.clone(), None, false).layer(axum::Extension(upload_config));
+    let ws_a = access::random_token().unwrap();
+    let ws_b = access::random_token().unwrap();
+    let op_a = sign_in(&pool, &app, &ws_a, "priya", Role::Operator, &[]).await;
+    let op_b = sign_in(&pool, &app, &ws_b, "elena", Role::Operator, &[]).await;
+    let reviewer_a = sign_in(&pool, &app, &ws_a, "sam", Role::Reviewer, &[]).await;
+    let tester_a = sign_in(&pool, &app, &ws_a, "tessa", Role::Tester, &[]).await;
+    let participant_a = sign_in(&pool, &app, &ws_a, "pat", Role::Participant, &[]).await;
+
+    // GET /api/migrations reports configured maxStagedArchiveBytes.
+    let (status, list_body) = get_json(&app, MIGRATIONS, Some(&op_a)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list_body["maxStagedArchiveBytes"], 1024);
+
+    // Non-operator roles receive 403 role_not_allowed on upload creation.
+    for cookie in [&reviewer_a, &tester_a, &participant_a] {
+        let (status, body) = create_upload_session(&app, cookie, "ciso_assistant", None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_not_allowed");
+    }
+
+    // Create a session in workspace A and append 512 bytes.
+    let (status, created) =
+        create_upload_session(&app, &op_a, "ciso_assistant", Some("small.tar.gz")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let upload_id = created["uploadId"].as_str().unwrap().to_owned();
+    let missing_id = "00000000000000000000000000000000";
+
+    // Wrong offset returns 409 upload_offset_mismatch.
+    let (status, bytes) = put_upload_chunk(&app, &op_a, &upload_id, 10, b"hello".to_vec()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+        "upload_offset_mismatch"
+    );
+
+    // Empty chunk returns 400 archive_empty.
+    let (status, bytes) = put_upload_chunk(&app, &op_a, &upload_id, 0, Vec::new()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+        "archive_empty"
+    );
+
+    // Append 512 bytes succeeds.
+    let (status, _) = put_upload_chunk(&app, &op_a, &upload_id, 0, vec![0x42; 512]).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Exceeding configured OPEN_COMPLIANCE_MIGRATION_MAX_ARCHIVE_BYTES (1024) returns 413 archive_too_large.
+    let (status, bytes) = put_upload_chunk(&app, &op_a, &upload_id, 512, vec![0x43; 513]).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+        "archive_too_large"
+    );
+
+    // Platform mismatch on preview?uploadId returns 400 invalid_request.
+    let (status, bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=drata&uploadId={upload_id}"),
+        Some(&op_a),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+        "invalid_request"
+    );
+
+    // Non-empty body with uploadId returns 400 invalid_request.
+    let (status, bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant&uploadId={upload_id}"),
+        Some(&op_a),
+        Some("application/gzip"),
+        b"non-empty".to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+        "invalid_request"
+    );
+
+    // Non-operator roles receive 403 role_not_allowed on chunk append and delete.
+    for cookie in [&reviewer_a, &tester_a, &participant_a] {
+        let (status, bytes) = put_upload_chunk(&app, cookie, &upload_id, 512, b"x".to_vec()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+            "role_not_allowed"
+        );
+        let (status, bytes) = send_raw(
+            &app,
+            Method::DELETE,
+            &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+            Some(cookie),
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap()["error"],
+            "role_not_allowed"
+        );
+    }
+
+    // Cross-workspace isolation: workspace B gets 404 byte-identical to missing uploadId on ALL four uploadId endpoints.
+    let (s_other_put, b_other_put) =
+        put_upload_chunk(&app, &op_b, &upload_id, 0, b"x".to_vec()).await;
+    let (s_miss_put, b_miss_put) =
+        put_upload_chunk(&app, &op_b, missing_id, 0, b"x".to_vec()).await;
+    assert_eq!(s_other_put, StatusCode::NOT_FOUND);
+    assert_eq!(s_miss_put, StatusCode::NOT_FOUND);
+    assert_eq!(b_other_put, b_miss_put);
+
+    let (s_other_prev, b_other_prev) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant&uploadId={upload_id}"),
+        Some(&op_b),
+        None,
+        Vec::new(),
+    )
+    .await;
+    let (s_miss_prev, b_miss_prev) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant&uploadId={missing_id}"),
+        Some(&op_b),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_other_prev, StatusCode::NOT_FOUND);
+    assert_eq!(s_miss_prev, StatusCode::NOT_FOUND);
+    assert_eq!(b_other_prev, b_miss_prev);
+
+    let (s_other_run, b_other_run) = send_raw(
+        &app,
+        Method::POST,
+        &format!(
+            "{MIGRATIONS}?workspaceId={ws_b}&memberId=elena&requestId=cross-ws-1\
+             &sourcePlatform=ciso_assistant&uploadId={upload_id}"
+        ),
+        Some(&op_b),
+        None,
+        Vec::new(),
+    )
+    .await;
+    let (s_miss_run, b_miss_run) = send_raw(
+        &app,
+        Method::POST,
+        &format!(
+            "{MIGRATIONS}?workspaceId={ws_b}&memberId=elena&requestId=cross-ws-2\
+             &sourcePlatform=ciso_assistant&uploadId={missing_id}"
+        ),
+        Some(&op_b),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_other_run, StatusCode::NOT_FOUND);
+    assert_eq!(s_miss_run, StatusCode::NOT_FOUND);
+    assert_eq!(b_other_run, b_miss_run);
+
+    let (s_other_del, b_other_del) = send_raw(
+        &app,
+        Method::DELETE,
+        &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+        Some(&op_b),
+        None,
+        Vec::new(),
+    )
+    .await;
+    let (s_miss_del, b_miss_del) = send_raw(
+        &app,
+        Method::DELETE,
+        &format!("{MIGRATIONS_UPLOADS}/{missing_id}"),
+        Some(&op_b),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_other_del, StatusCode::NOT_FOUND);
+    assert_eq!(s_miss_del, StatusCode::NOT_FOUND);
+    assert_eq!(b_other_del, b_miss_del);
+
+    // Expired upload session answers 404 byte-identical to missing uploadId.
+    sqlx::query(
+        "UPDATE migration_upload_sessions
+         SET updated_at = statement_timestamp() - interval '9 hours'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&ws_a)
+    .bind(&upload_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s_exp, b_exp) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant&uploadId={upload_id}"),
+        Some(&op_a),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(s_exp, StatusCode::NOT_FOUND);
+    assert_eq!(b_exp, b_miss_prev);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers_passes() {
+    use super::drata_snapshot::test_support::{
+        build_minimal_drata_update_bundle, recorded_drata_v2_bundle, recorded_drata_v2_json,
+    };
+
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let (_upload_dir, upload_config) = temp_upload_config(None);
+    let app =
+        app_with(pool.clone(), Some(store.clone()), false).layer(axum::Extension(upload_config));
+    let ws = access::random_token().unwrap();
+    let ws_other = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &ws, "priya", Role::Operator, &[]).await;
+    let other_operator = sign_in(&pool, &app, &ws_other, "elena", Role::Operator, &[]).await;
+    set_member_email(&pool, &ws, "priya", "priya@northwind.example").await;
+
+    let bundle = recorded_drata_v2_bundle();
+    let expected_digest = sha256_prefixed(&bundle);
+
+    // 1. Dry-run preview of recorded Drata v2 .tar.gz bundle with observation period [2026-07-01, 2026-10-01).
+    let preview_uri = format!(
+        "{MIGRATIONS_PREVIEW}?sourcePlatform=drata&fileName=drata-northwind.tar.gz\
+         &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
+         &defaultNextReviewOn=2027-01-15"
+    );
+    let (status, preview) = post_archive(
+        &app,
+        &preview_uri,
+        Some(&operator),
+        "application/gzip",
+        bundle.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview["sourcePlatform"], "drata");
+    assert_eq!(preview["sourceWorkspaceId"], "101");
+    assert_eq!(preview["sourceWorkspaceName"], "Northwind Security Program");
+    assert_eq!(preview["archiveDigest"], expected_digest);
+    assert_eq!(preview["alreadyImported"], false);
+    assert_eq!(preview["counts"]["controlsCreated"], 2);
+    assert_eq!(preview["counts"]["evidenceDocumentsCreated"], 1);
+    assert_eq!(preview["counts"]["evidenceVersionsCreated"], 1);
+    assert_eq!(preview["counts"]["controlDocumentPinsCreated"], 1);
+    assert_eq!(preview["counts"]["policiesCreated"], 1);
+    assert_eq!(preview["counts"]["policyControlLinksCreated"], 1);
+    assert!(
+        preview["counts"]["requirementMappingsCreated"]
+            .as_i64()
+            .unwrap()
+            >= 2
+    );
+    assert!(preview["counts"]["missingLinks"].as_i64().unwrap() > 0);
+    assert!(preview["counts"]["unsupportedItems"].as_i64().unwrap() > 0);
+    assert_eq!(preview["counts"]["outsidePeriodEvidence"], 2);
+    assert!(preview["counts"]["provenanceOnlyItems"].as_i64().unwrap() > 0);
+
+    // Dry-run performs zero database writes.
+    let controls_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM program_controls WHERE workspace_id = $1")
+            .bind(&ws)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(controls_before, 0);
+
+    // 2. Confirm import via chunked upload session (proving unified chunked path for Drata).
+    let (status, upload_created) =
+        create_upload_session(&app, &operator, "drata", Some("drata-northwind.tar.gz")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(upload_created["sourcePlatform"], "drata");
+    let upload_id = upload_created["uploadId"].as_str().unwrap().to_owned();
+
+    let mid = bundle.len() / 2;
+    let (s1, _) = put_upload_chunk(&app, &operator, &upload_id, 0, bundle[..mid].to_vec()).await;
+    assert_eq!(s1, StatusCode::OK);
+    let (s2, _) = put_upload_chunk(
+        &app,
+        &operator,
+        &upload_id,
+        mid as u64,
+        bundle[mid..].to_vec(),
+    )
+    .await;
+    assert_eq!(s2, StatusCode::OK);
+
+    let run_uri = format!(
+        "{MIGRATIONS}?workspaceId={ws}&memberId=priya&requestId=drata-run-1\
+         &sourcePlatform=drata&uploadId={upload_id}\
+         &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
+         &defaultNextReviewOn=2027-01-15&expectedArchiveDigest={expected_digest}"
+    );
+    let (status, run_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &run_uri,
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let report: Value = serde_json::from_slice(&run_bytes).unwrap();
+    assert_eq!(report["alreadyImported"], false);
+    assert_eq!(report["import"]["sourcePlatform"], "drata");
+    assert_eq!(report["import"]["archiveDigest"], expected_digest);
+    assert_eq!(report["import"]["counts"]["controlsCreated"], 2);
+    assert_eq!(report["import"]["counts"]["evidenceDocumentsCreated"], 1);
+    assert_eq!(report["import"]["counts"]["policiesCreated"], 1);
+    let import_id = report["import"]["id"].as_str().unwrap().to_owned();
+
+    // Verify external_code ('DCF-1002') preserved on program_controls and backdated filedAt on pin.
+    let ext_codes: Vec<String> = sqlx::query_scalar(
+        "SELECT external_code FROM program_controls
+         WHERE workspace_id = $1 AND external_code IS NOT NULL
+         ORDER BY external_code",
+    )
+    .bind(&ws)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(ext_codes.contains(&"DCF-1002".to_owned()));
+
+    let pin_dates: Vec<chrono::NaiveDate> =
+        sqlx::query_scalar("SELECT evidence_on FROM control_document_pins WHERE workspace_id = $1")
+            .bind(&ws)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        pin_dates,
+        vec![chrono::NaiveDate::from_ymd_opt(2026, 8, 15).unwrap()]
+    );
+
+    // No-inferred-pass invariant: zero passing checks, connector checks, custom rule results,
+    // control evidence links, policy reviews, or policy publications created.
+    for table in [
+        "checks",
+        "connector_check_records",
+        "custom_rule_results",
+        "control_evidence_links",
+        "program_policy_reviews",
+        "program_policy_publications",
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+        ))
+        .bind(&ws)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(count, 0, "Drata migration must never insert into {table}");
+    }
+
+    // 3. Exact idempotent re-run returns 200 OK with alreadyImported=true and zero duplicates.
+    let rerun_uri = format!(
+        "{MIGRATIONS}?workspaceId={ws}&memberId=priya&requestId=drata-run-2\
+         &sourcePlatform=drata&uploadId={upload_id}\
+         &periodFrom=2026-07-01&periodUntil=2026-10-01&defaultClassification=confidential\
+         &defaultNextReviewOn=2027-01-15&expectedArchiveDigest={expected_digest}"
+    );
+    let (status, rerun_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &rerun_uri,
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let rerun: Value = serde_json::from_slice(&rerun_bytes).unwrap();
+    assert_eq!(rerun["alreadyImported"], true);
+    assert_eq!(rerun["import"]["id"], import_id);
+
+    // Clean up upload session.
+    let (del_status, _) = send_raw(
+        &app,
+        Method::DELETE,
+        &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(del_status, StatusCode::NO_CONTENT);
+
+    // 4. Cross-workspace GET /api/migrations/{id} returns 404 byte-identical to missing import.
+    let (s_other, b_other) = get_raw(
+        &app,
+        &format!("{MIGRATIONS}/{import_id}"),
+        Some(&other_operator),
+    )
+    .await;
+    let (s_missing, b_missing) = get_raw(
+        &app,
+        &format!("{MIGRATIONS}/999999999"),
+        Some(&other_operator),
+    )
+    .await;
+    assert_eq!(s_other, StatusCode::NOT_FOUND);
+    assert_eq!(s_missing, StatusCode::NOT_FOUND);
+    assert_eq!(b_other, b_missing);
+
+    // 5. Incremental Drata update reuses control/document/v1/policy and creates only v2 + v2 pin.
+    let update_bundle = build_minimal_drata_update_bundle(true);
+    let (status, update_report) = post_archive(
+        &app,
+        &format!(
+            "{MIGRATIONS}?workspaceId={ws}&memberId=priya&requestId=drata-update-1\
+             &sourcePlatform=drata&fileName=drata-update.tar.gz\
+             &periodFrom=2026-07-01&periodUntil=2026-10-01"
+        ),
+        Some(&operator),
+        "application/gzip",
+        update_bundle,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(update_report["import"]["counts"]["controlsCreated"], 0);
+    assert_eq!(update_report["import"]["counts"]["controlsReused"], 1);
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceDocumentsCreated"],
+        0
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceDocumentsReused"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceVersionsCreated"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["evidenceVersionsReused"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["controlDocumentPinsCreated"],
+        1
+    );
+    assert_eq!(
+        update_report["import"]["counts"]["controlDocumentPinsReused"],
+        1
+    );
+    assert_eq!(update_report["import"]["counts"]["policiesCreated"], 0);
+    assert_eq!(update_report["import"]["counts"]["policiesReused"], 1);
+
+    // 6. Standalone Drata JSON snapshot previews cleanly via application/json in a fresh workspace.
+    let ws_json = access::random_token().unwrap();
+    let op_json = sign_in(&pool, &app, &ws_json, "priya", Role::Operator, &[]).await;
+    let (status, json_preview) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=drata&fileName=drata-snapshot.json"),
+        Some(&op_json),
+        "application/json",
+        recorded_drata_v2_json(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json_preview["sourcePlatform"], "drata");
+    assert_eq!(json_preview["counts"]["controlsCreated"], 1);
+    assert_eq!(json_preview["counts"]["policiesCreated"], 1);
+    assert!(
+        json_preview["counts"]["provenanceOnlyItems"]
+            .as_i64()
+            .unwrap()
+            > 0
+    );
+}
+
+fn compressible_csv_bytes(target_size: usize, label: &str) -> Vec<u8> {
+    let header = b"account,role,reviewed_on,disposition,batch\n";
+    let row = format!("member-001,operator,2026-08-15,approved,{label}\n");
+    assert!(target_size >= header.len());
+    let mut out = Vec::with_capacity(target_size);
+    out.extend_from_slice(header);
+    while out.len() + row.len() <= target_size {
+        out.extend_from_slice(row.as_bytes());
+    }
+    if out.len() < target_size {
+        out.resize(target_size - 1, b'a');
+        out.push(b'\n');
+    }
+    assert_eq!(out.len(), target_size);
+    out
+}
+
+fn build_compressible_ciso_backup_over_8_mib_and_two_x_ratio() -> (Vec<u8>, Vec<(String, usize)>) {
+    use super::test_support::incompressible_pdf_bytes;
+
+    // Two 4.5 MiB high-entropy PDFs + four 4 MiB compressible CSVs -> > 8 MiB compressed,
+    // > 25 MiB decompressed (> 2x ratio), every individual file under 8 MiB (`MAX_OBJECT_BYTES`).
+    let pdf1 = incompressible_pdf_bytes(4_718_592, 501);
+    let pdf2 = incompressible_pdf_bytes(4_718_592, 502);
+    let csv1 = compressible_csv_bytes(4 * 1024 * 1024, "q1");
+    let csv2 = compressible_csv_bytes(4 * 1024 * 1024, "q2");
+    let csv3 = compressible_csv_bytes(4 * 1024 * 1024, "q3");
+    let csv4 = compressible_csv_bytes(4 * 1024 * 1024, "q4");
+
+    let expected_files = vec![
+        (sha256_hex(&pdf1), pdf1.len()),
+        (sha256_hex(&pdf2), pdf2.len()),
+        (sha256_hex(&csv1), csv1.len()),
+        (sha256_hex(&csv2), csv2.len()),
+        (sha256_hex(&csv3), csv3.len()),
+        (sha256_hex(&csv4), csv4.len()),
+    ];
+    let payload_total: usize = expected_files.iter().map(|(_, len)| *len).sum();
+
+    let dump = gzip_bytes(
+        &serde_json::to_vec(&json!([
+            {
+                "model": "core.folder",
+                "pk": "10000000-0000-4000-8000-000000000501",
+                "fields": { "name": "Compressible Backup Org", "content_type": "GL" }
+            },
+            {
+                "model": "core.appliedcontrol",
+                "pk": "40000000-0000-4000-8000-000000000501",
+                "fields": {
+                    "ref_id": "CMP-01",
+                    "name": "Quarterly access and user export archive",
+                    "description": "Control linked to PDF and compressible CSV evidence files.",
+                    "status": "active",
+                    "folder": "10000000-0000-4000-8000-000000000501"
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000501",
+                "fields": {
+                    "name": "Q1 Access Pack",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000502",
+                "fields": {
+                    "name": "Q2 Access Pack",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000503",
+                "fields": {
+                    "name": "Q1 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000504",
+                "fields": {
+                    "name": "Q2 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000505",
+                "fields": {
+                    "name": "Q3 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidence",
+                "pk": "50000000-0000-4000-8000-000000000506",
+                "fields": {
+                    "name": "Q4 User Export CSV",
+                    "applied_controls": ["40000000-0000-4000-8000-000000000501"]
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000501",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000501",
+                    "version": 1,
+                    "attachment": "q1-pack.pdf",
+                    "created_at": "2026-03-15T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000502",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000502",
+                    "version": 1,
+                    "attachment": "q2-pack.pdf",
+                    "created_at": "2026-06-15T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000503",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000503",
+                    "version": 1,
+                    "attachment": "q1-users.csv",
+                    "created_at": "2026-03-20T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000504",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000504",
+                    "version": 1,
+                    "attachment": "q2-users.csv",
+                    "created_at": "2026-06-20T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000505",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000505",
+                    "version": 1,
+                    "attachment": "q3-users.csv",
+                    "created_at": "2026-09-20T10:00:00Z"
+                }
+            },
+            {
+                "model": "core.evidencerevision",
+                "pk": "51000000-0000-4000-8000-000000000506",
+                "fields": {
+                    "evidence": "50000000-0000-4000-8000-000000000506",
+                    "version": 1,
+                    "attachment": "q4-users.csv",
+                    "created_at": "2026-10-20T10:00:00Z"
+                }
+            }
+        ]))
+        .unwrap(),
+    );
+
+    let archive = build_tar_gz(&[
+        ("backup.json.gz", &dump),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000501_v1_q1-pack.pdf",
+            &pdf1,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000502_v1_q2-pack.pdf",
+            &pdf2,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000503_v1_q1-users.csv",
+            &csv1,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000504_v1_q2-users.csv",
+            &csv2,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000505_v1_q3-users.csv",
+            &csv3,
+        ),
+        (
+            "attachments/evidence-revisions/50000000-0000-4000-8000-000000000506_v1_q4-users.csv",
+            &csv4,
+        ),
+    ]);
+    assert!(archive.len() > MAX_OBJECT_BYTES);
+    assert!(payload_total > archive.len() * 2);
+    (archive, expected_files)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn chunked_upload_rehearses_and_imports_compressible_backup_over_two_x_ratio() {
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let (_upload_dir, upload_config) = temp_upload_config(None);
+    let app =
+        app_with(pool.clone(), Some(store.clone()), false).layer(axum::Extension(upload_config));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let (archive, expected_files) = build_compressible_ciso_backup_over_8_mib_and_two_x_ratio();
+    let expected_archive_digest = sha256_prefixed(&archive);
+
+    let (status, created) = create_upload_session(
+        &app,
+        &operator,
+        "ciso_assistant",
+        Some("compressible-backup.tar.gz"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let upload_id = created["uploadId"].as_str().unwrap().to_owned();
+
+    let mut offset: u64 = 0;
+    for slice in archive.chunks(MAX_OBJECT_BYTES) {
+        let (status, _) =
+            put_upload_chunk(&app, &operator, &upload_id, offset, slice.to_vec()).await;
+        assert_eq!(status, StatusCode::OK);
+        offset += slice.len() as u64;
+    }
+
+    // Dry-run preview must succeed on a compressible > 8 MiB (> 2x ratio) staged upload.
+    let (status, preview_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant&uploadId={upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "compressible > 8 MiB staged preview failed: {}",
+        String::from_utf8_lossy(&preview_bytes)
+    );
+    let preview: Value = serde_json::from_slice(&preview_bytes).unwrap();
+    assert_eq!(preview["archiveDigest"], expected_archive_digest);
+    assert_eq!(preview["counts"]["controlsCreated"], 1);
+    assert_eq!(preview["counts"]["evidenceDocumentsCreated"], 6);
+    assert_eq!(preview["counts"]["evidenceVersionsCreated"], 6);
+    assert_eq!(preview["counts"]["controlDocumentPinsCreated"], 6);
+
+    // Confirmed import reuses the staged upload and persists all six evidence blobs.
+    let (status, run_bytes) = send_raw(
+        &app,
+        Method::POST,
+        &format!(
+            "{MIGRATIONS}?workspaceId={workspace}&memberId=priya&requestId=compressible-import-1\
+             &sourcePlatform=ciso_assistant&uploadId={upload_id}\
+             &expectedArchiveDigest={expected_archive_digest}"
+        ),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "compressible > 8 MiB staged import failed: {}",
+        String::from_utf8_lossy(&run_bytes)
+    );
+    let report: Value = serde_json::from_slice(&run_bytes).unwrap();
+    assert_eq!(report["import"]["archiveDigest"], expected_archive_digest);
+    assert_eq!(report["import"]["counts"]["controlsCreated"], 1);
+    assert_eq!(report["import"]["counts"]["evidenceDocumentsCreated"], 6);
+    assert_eq!(report["import"]["counts"]["evidenceVersionsCreated"], 6);
+    assert_eq!(report["import"]["counts"]["controlDocumentPinsCreated"], 6);
+
+    for (digest, expected_len) in &expected_files {
+        let stored = store.read(digest).await.unwrap();
+        assert_eq!(stored.len(), *expected_len);
+    }
+
+    let (del_status, _) = send_raw(
+        &app,
+        Method::DELETE,
+        &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+        Some(&operator),
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(del_status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn chunked_upload_rejects_per_entry_gzip_bombs_and_single_request_bomb() {
+    use super::{
+        constants::{MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES},
+        drata_snapshot::DRATA_SNAPSHOT_JSON_NAME,
+    };
+
+    let pool = db_pool().await;
+    let (_store_root, store) = temp_store();
+    let (_upload_dir, upload_config) = temp_upload_config(None);
+    let app = app_with(pool.clone(), Some(store), false).layer(axum::Extension(upload_config));
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+
+    let valid_dump = gzip_bytes(b"[]");
+
+    // 1. Staged CISO backup whose `backup.json.gz` expands past `MAX_BACKUP_JSON_BYTES`.
+    let mut oversized_backup_json = Vec::with_capacity(MAX_BACKUP_JSON_BYTES + 4096);
+    oversized_backup_json.push(b'[');
+    oversized_backup_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
+    oversized_backup_json.push(b']');
+    let backup_json_gz = gzip_bytes(&oversized_backup_json);
+    let backup_json_bomb = build_tar_gz(&[("backup.json.gz", &backup_json_gz)]);
+
+    // 2. Staged CISO backup whose `backup-manifest.jsonl` exceeds `MAX_MANIFEST_BYTES`.
+    let oversized_manifest = vec![b'\n'; MAX_MANIFEST_BYTES + 4096];
+    let manifest_bomb = build_tar_gz(&[
+        ("backup.json.gz", &valid_dump),
+        ("backup-manifest.jsonl", &oversized_manifest),
+    ]);
+
+    // 3. Staged CISO backup whose single evidence entry expands past `MAX_ARCHIVE_TAR_BYTES`.
+    let giant_entry = vec![b'A'; MAX_ARCHIVE_TAR_BYTES + 4096];
+    let ciso_entry_bomb = build_tar_gz(&[
+        ("backup.json.gz", &valid_dump),
+        (
+            "attachments/evidence-revisions/ev1_v1_bomb.txt",
+            &giant_entry,
+        ),
+    ]);
+
+    // 4. Staged Drata bundle whose `drata-snapshot.json` exceeds `MAX_BACKUP_JSON_BYTES`.
+    let mut oversized_drata_json = Vec::with_capacity(MAX_BACKUP_JSON_BYTES + 4096);
+    oversized_drata_json.push(b'{');
+    oversized_drata_json.resize(MAX_BACKUP_JSON_BYTES + 4095, b' ');
+    oversized_drata_json.push(b'}');
+    let drata_json_bomb = build_tar_gz(&[(DRATA_SNAPSHOT_JSON_NAME, &oversized_drata_json)]);
+
+    for (platform, name, bomb) in [
+        (
+            "ciso_assistant",
+            "backup-json-bomb.tar.gz",
+            backup_json_bomb,
+        ),
+        ("ciso_assistant", "manifest-bomb.tar.gz", manifest_bomb),
+        ("ciso_assistant", "entry-bomb.tar.gz", ciso_entry_bomb),
+        ("drata", "drata-json-bomb.tar.gz", drata_json_bomb),
+    ] {
+        let (status, created) = create_upload_session(&app, &operator, platform, Some(name)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let upload_id = created["uploadId"].as_str().unwrap().to_owned();
+        let (put_status, _) = put_upload_chunk(&app, &operator, &upload_id, 0, bomb).await;
+        assert_eq!(put_status, StatusCode::OK);
+
+        let (prev_status, prev_bytes) = send_raw(
+            &app,
+            Method::POST,
+            &format!("{MIGRATIONS_PREVIEW}?sourcePlatform={platform}&uploadId={upload_id}"),
+            Some(&operator),
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(
+            prev_status,
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "expected 413 for {name}, got {prev_status}: {}",
+            String::from_utf8_lossy(&prev_bytes)
+        );
+        let err: Value = serde_json::from_slice(&prev_bytes).unwrap();
+        assert_eq!(err["error"], "archive_too_large");
+
+        let (del_status, _) = send_raw(
+            &app,
+            Method::DELETE,
+            &format!("{MIGRATIONS_UPLOADS}/{upload_id}"),
+            Some(&operator),
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(del_status, StatusCode::NO_CONTENT);
+    }
+
+    // 5. Single-request gzip bomb (> 16 MiB decompressed, < 1 MiB compressed) -> 413 archive_too_large.
+    let zeros = vec![0_u8; MAX_ARCHIVE_TAR_BYTES + 4096];
+    let single_request_bomb = gzip_bytes(&zeros);
+    assert!(single_request_bomb.len() < 1024 * 1024);
+    let (status, err) = post_archive(
+        &app,
+        &format!("{MIGRATIONS_PREVIEW}?sourcePlatform=ciso_assistant"),
+        Some(&operator),
+        "application/gzip",
+        single_request_bomb,
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{err}");
+    assert_eq!(err["error"], "archive_too_large");
+}

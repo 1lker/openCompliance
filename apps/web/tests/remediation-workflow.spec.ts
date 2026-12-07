@@ -318,7 +318,8 @@ async function switchAppearance(page: Page, optionName: string) {
       await page.getByRole("button", { name: "Open navigation", exact: true }).click();
       await expect(drawer).toBeVisible();
     }
-    await drawer.getByRole("button", { name: "Appearance", exact: true }).click();
+    await drawer.getByRole("button", { name: /^(Operator|Reviewer|Tester|Participant)/ }).click();
+    await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: optionName, exact: true }).click();
     if (await drawer.isVisible()) {
       await page.keyboard.press("Escape");
@@ -326,8 +327,9 @@ async function switchAppearance(page: Page, optionName: string) {
     }
     return;
   }
-  const button = page.getByRole("button", { name: "Appearance", exact: true });
-  await button.click();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("button", { name: /^(Operator|Reviewer|Tester|Participant)/ }).click();
+  await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
   await page.getByRole("menuitemradio", { name: optionName, exact: true }).click();
 }
 
