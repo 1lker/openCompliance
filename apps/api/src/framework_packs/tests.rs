@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use axum::http::StatusCode;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -1003,28 +1004,8 @@ struct ShippedNoteCopy {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() {
-    let base = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
-    let name: String = format!(
-        "oc_pack_notes_migration_{}",
-        access::random_token().unwrap().to_lowercase()
-    )
-    .chars()
-    .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
-    .take(48)
-    .collect();
-    sqlx::query(&format!("CREATE DATABASE {name}"))
-        .execute(&base)
-        .await
-        .unwrap();
-    let pool = PgPool::connect_with(base.connect_options().as_ref().clone().database(&name))
-        .await
-        .unwrap();
-
-    let body = async {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(&url, "oc_pack_notes_migration", |pool| async move {
         let full = &open_compliance_migrations::MIGRATOR;
         let is_notes_migration = |migration: &sqlx::migrate::Migration| {
             migration.description.replace('_', " ") == "framework pack notes"
@@ -1279,17 +1260,8 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 );
             }
         }
-    };
-
-    let outcome = futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(body)).await;
-    pool.close().await;
-    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
-        .execute(&base)
-        .await
-        .unwrap();
-    if let Err(payload) = outcome {
-        std::panic::resume_unwind(payload);
-    }
+    })
+    .await;
 }
 
 const NIS2: &str = "/api/framework-packs/shipped/eu-nis2/2022-2555-2024-2690";
