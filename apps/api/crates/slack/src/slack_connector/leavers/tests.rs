@@ -1025,8 +1025,16 @@ fn enterprise_admin_errors_keep_partial_coverage_and_report_both_listings_in_eit
         Some(ago(30)),
     )]);
     for (order, active_listing, deactivated_listing) in [
-        ("missing_scope then rate_limited", &missing_scope, &rate_limited),
-        ("rate_limited then missing_scope", &rate_limited, &missing_scope),
+        (
+            "missing_scope then rate_limited",
+            &missing_scope,
+            &rate_limited,
+        ),
+        (
+            "rate_limited then missing_scope",
+            &rate_limited,
+            &missing_scope,
+        ),
     ] {
         let read = Reading {
             deactivated_admin: Some(deactivated_listing),

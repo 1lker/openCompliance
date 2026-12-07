@@ -53,10 +53,17 @@ impl SlackError {
         match code {
             "not_authed" | "invalid_auth" | "token_revoked" | "token_expired"
             | "account_inactive" => Self::Authentication,
-            "missing_scope" | "no_permission" | "not_allowed_token_type" | "not_an_admin"
-            | "access_denied" | "team_access_not_granted" => Self::MissingScope,
-            "paid_only" | "enterprise_is_restricted" | "team_not_on_enterprise"
-            | "feature_not_enabled" | "not_an_enterprise" => Self::Plan,
+            "missing_scope"
+            | "no_permission"
+            | "not_allowed_token_type"
+            | "not_an_admin"
+            | "access_denied"
+            | "team_access_not_granted" => Self::MissingScope,
+            "paid_only"
+            | "enterprise_is_restricted"
+            | "team_not_on_enterprise"
+            | "feature_not_enabled"
+            | "not_an_enterprise" => Self::Plan,
             "ratelimited" => Self::RateLimited,
             _ => Self::Unavailable,
         }

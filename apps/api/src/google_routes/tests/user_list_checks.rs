@@ -2185,7 +2185,12 @@ async fn multi_ou_and_policy_two_step_checks_export_and_replay_offline() {
         .iter()
         .copied()
         .enumerate()
-        .map(|(index, unit)| (format!("1000000000000000{:05}", index + 1), user(false, unit)))
+        .map(|(index, unit)| {
+            (
+                format!("1000000000000000{:05}", index + 1),
+                user(false, unit),
+            )
+        })
         .collect();
     let users: Vec<(&str, User)> = owned
         .iter()
@@ -2204,7 +2209,12 @@ async fn multi_ou_and_policy_two_step_checks_export_and_replay_offline() {
         let (status, bytes, digest) = setup
             .export(&setup.operator, &setup.workspace, &check_id)
             .await;
-        assert_eq!(status, StatusCode::OK, "{rule}: {}", String::from_utf8_lossy(&bytes));
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{rule}: {}",
+            String::from_utf8_lossy(&bytes)
+        );
         assert!(
             bytes.len() <= open_compliance_google_workspace::portable::MAX_BYTES,
             "{rule}: {} bytes",
@@ -2218,9 +2228,17 @@ async fn multi_ou_and_policy_two_step_checks_export_and_replay_offline() {
         )
         .unwrap();
         assert_eq!(verified.outcome.as_str(), "failed", "{rule}");
-        assert!(keys(&record).contains(&"units-not-listed"), "{rule}: {:?}", keys(&record));
+        assert!(
+            keys(&record).contains(&"units-not-listed"),
+            "{rule}: {:?}",
+            keys(&record)
+        );
         if rule == ENFORCEMENT {
-            assert!(keys(&record).contains(&"policies-not-listed"), "{:?}", keys(&record));
+            assert!(
+                keys(&record).contains(&"policies-not-listed"),
+                "{:?}",
+                keys(&record)
+            );
             assert!(
                 detail(&record, "accounts-not-listed").contains("judged account list")
                     && !detail(&record, "accounts-not-listed").contains("not listed here"),

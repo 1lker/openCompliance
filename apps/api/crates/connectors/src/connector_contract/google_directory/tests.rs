@@ -1837,8 +1837,17 @@ fn replay_refuses_impossible_omitted_counts_and_accepts_earlier_second_version_r
 /// Verifies `result` matches `expected`, fits within `MAX_BYTES`, passes offline `verify_judged`,
 /// and refuses forged outcomes.
 fn assert_exports_and_replays(result: &CheckResult, expected: Outcome) {
-    assert_eq!(result.outcome(), expected, "{}", result.collection().rule.id);
-    assert!(portable::fits("northwind", result), "{}", result.collection().rule.id);
+    assert_eq!(
+        result.outcome(),
+        expected,
+        "{}",
+        result.collection().rule.id
+    );
+    assert!(
+        portable::fits("northwind", result),
+        "{}",
+        result.collection().rule.id
+    );
     let bundle = portable::export("northwind", result).unwrap();
     let bytes = serde_json::to_vec(&bundle).unwrap();
     assert!(
@@ -1849,7 +1858,12 @@ fn assert_exports_and_replays(result: &CheckResult, expected: Outcome) {
     );
     let digest = open_compliance_google_workspace::portable::digest(&bytes);
     let verified = portable::verify_judged(bytes.as_slice(), &digest, RULES, &JUDGES).unwrap();
-    assert_eq!(verified.outcome, expected, "{}", result.collection().rule.id);
+    assert_eq!(
+        verified.outcome,
+        expected,
+        "{}",
+        result.collection().rule.id
+    );
 
     for claimed in [
         Outcome::Passed,
@@ -1903,7 +1917,12 @@ fn multi_unit_users(units: usize, per_unit: usize, enabled: bool) -> Vec<User> {
 
 fn multi_unit_policies(units: usize, from: Option<&str>) -> Vec<Policy> {
     (1..=units)
-        .map(|unit_index| policy(&format!("division-{unit_index:03}-team-{unit_index:03}"), from))
+        .map(|unit_index| {
+            policy(
+                &format!("division-{unit_index:03}-team-{unit_index:03}"),
+                from,
+            )
+        })
         .collect()
 }
 
@@ -1948,7 +1967,9 @@ fn multi_unit_enrollment_records_fit_one_export_and_replay_whether_passing_or_fa
         .find(|fact| fact.key == "units-not-listed")
         .expect("passing multi-OU record counts omitted units");
     assert!(
-        units_note.detail.starts_with(&format!("{} ", 210 - listed_units)),
+        units_note
+            .detail
+            .starts_with(&format!("{} ", 210 - listed_units)),
         "{}",
         units_note.detail
     );
@@ -2013,7 +2034,9 @@ fn multi_unit_enrollment_records_fit_one_export_and_replay_whether_passing_or_fa
         .find(|fact| fact.key == "units-not-listed")
         .unwrap();
     assert!(
-        units_note.detail.starts_with(&format!("{} ", 210 - listed_units)),
+        units_note
+            .detail
+            .starts_with(&format!("{} ", 210 - listed_units)),
         "{}",
         units_note.detail
     );
@@ -2071,7 +2094,9 @@ fn multi_unit_and_policy_enforcement_records_fit_one_export_and_replay() {
         .find(|fact| fact.key == "policies-not-listed")
         .expect("passing multi-policy record counts omitted policies");
     assert!(
-        policies_note.detail.starts_with(&format!("{} ", 250 - listed_policies)),
+        policies_note
+            .detail
+            .starts_with(&format!("{} ", 250 - listed_policies)),
         "{}",
         policies_note.detail
     );
@@ -2114,7 +2139,9 @@ fn multi_unit_and_policy_enforcement_records_fit_one_export_and_replay() {
         .find(|fact| fact.key == "policies-not-listed")
         .unwrap();
     assert!(
-        policies_note.detail.starts_with(&format!("{} ", 110 - listed_policies)),
+        policies_note
+            .detail
+            .starts_with(&format!("{} ", 110 - listed_policies)),
         "{}",
         policies_note.detail
     );
@@ -2129,7 +2156,9 @@ fn multi_unit_and_policy_enforcement_records_fit_one_export_and_replay() {
         .find(|fact| fact.key == "accounts-not-listed")
         .unwrap();
     assert!(
-        accounts_note.detail.starts_with(&format!("{omitted_accounts} "))
+        accounts_note
+            .detail
+            .starts_with(&format!("{omitted_accounts} "))
             && accounts_note.detail.contains("judged account list")
             && !accounts_note.detail.contains("not listed here"),
         "{}",
@@ -2190,7 +2219,9 @@ fn multi_unit_and_policy_enforcement_records_fit_one_export_and_replay() {
     );
     assert!(failing_policies.observations().iter().any(|fact| {
         fact.key == "policies-not-listed"
-            && fact.detail.starts_with(&format!("{} ", 250 - listed_policies))
+            && fact
+                .detail
+                .starts_with(&format!("{} ", 250 - listed_policies))
     }));
 }
 
@@ -2405,7 +2436,9 @@ fn catalog_descriptions_state_export_limit_trimming() {
     ] {
         let current = &catalog.versions[0];
         assert!(
-            !current.checks.contains("lists every user that is not enrolled")
+            !current
+                .checks
+                .contains("lists every user that is not enrolled")
                 && !current.checks.contains("lists every counted account"),
             "{}: {}",
             current.version,

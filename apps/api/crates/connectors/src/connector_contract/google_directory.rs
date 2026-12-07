@@ -645,7 +645,9 @@ enum Trimmable {
 
 /// Whether a `policy-*` observation reports a policy that is not in force or unreadable.
 fn is_failing_policy(fact: &Observation) -> bool {
-    !fact.detail.contains(": enforcement has been in force since ")
+    !fact
+        .detail
+        .contains(": enforcement has been in force since ")
 }
 
 /// Whether a `unit-*` observation reports at least one user failing the check.
