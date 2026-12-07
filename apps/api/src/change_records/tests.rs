@@ -1914,7 +1914,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     )
     .await;
 
-    // 1. Draft and awaiting_approval edits succeed and record audit context in history.
+    // 1. Draft edits succeed and record audit context in history.
     let created = send(
         &app,
         Method::POST,
@@ -3113,5 +3113,355 @@ async fn csv_import_accepts_more_than_500_rows_within_body_limit() {
         (StatusCode::PAYLOAD_TOO_LARGE, "import_too_large"),
         "{}",
         oversized.text
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn put_refuses_edits_while_awaiting_approval_for_requester_and_other_operator() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice Requester",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let bob = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "bob",
+        "Bob Approver",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let sam = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "sam",
+        "Sam Participant",
+        Role::Participant,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // 1. Operator creates and submits a Normal change -> awaiting_approval.
+    let created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "awaiting-edit-op-create",
+            "title": "Rotate IdP SAML signing certificate",
+            "description": "Replace expiring SAML certificate for SSO.",
+            "category": "idp-and-sso-policies",
+            "changeType": "normal",
+            "rollbackPlan": "Re-activate prior signing certificate in IdP console.",
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let change_id = created.body["change"]["id"].as_str().unwrap().to_owned();
+
+    let submitted = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/submit"),
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "awaiting-edit-op-submit" })),
+    )
+    .await;
+    assert_eq!(submitted.status, StatusCode::OK, "{}", submitted.text);
+    assert_eq!(submitted.body["change"]["state"], "awaiting_approval");
+
+    let rewrite_payload = json!({
+        "title": "Tampered IAM admin escalation",
+        "description": "Unreviewed rewrite during approval review.",
+        "category": "cloud-console-and-iam",
+        "changeType": "standard",
+        "rollbackPlan": "None",
+    });
+
+    // Requester operator receives 409 invalid_state_transition.
+    let edit_by_requester = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&alice),
+        Some(rewrite_payload.clone()),
+    )
+    .await;
+    assert_eq!(
+        (edit_by_requester.status, edit_by_requester.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "requester edit while awaiting_approval: {}",
+        edit_by_requester.text
+    );
+
+    // Another operator also receives 409 invalid_state_transition.
+    let edit_by_other = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&bob),
+        Some(rewrite_payload.clone()),
+    )
+    .await;
+    assert_eq!(
+        (edit_by_other.status, edit_by_other.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "other operator edit while awaiting_approval: {}",
+        edit_by_other.text
+    );
+
+    // Read back: row is completely unchanged and no edited history event was appended.
+    let read_back = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{change_id}"),
+        Auth::Session(&bob),
+        None,
+    )
+    .await;
+    assert_eq!(read_back.status, StatusCode::OK, "{}", read_back.text);
+    assert_eq!(
+        read_back.body["change"]["title"],
+        "Rotate IdP SAML signing certificate"
+    );
+    assert_eq!(
+        read_back.body["change"]["description"],
+        "Replace expiring SAML certificate for SSO."
+    );
+    assert_eq!(read_back.body["change"]["category"], "idp-and-sso-policies");
+    assert_eq!(read_back.body["change"]["changeType"], "normal");
+    assert_eq!(read_back.body["change"]["state"], "awaiting_approval");
+    assert_eq!(
+        read_back.body["change"]["rollbackPlan"],
+        "Re-activate prior signing certificate in IdP console."
+    );
+    assert!(
+        read_back.body["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|ev| ev["action"] != "edited"),
+        "refused PUT must not record an edited history event: {}",
+        read_back.body["history"]
+    );
+
+    // Independent approval still succeeds on the unchanged record.
+    let approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{change_id}/approve"),
+        Auth::Session(&bob),
+        Some(json!({
+            "requestId": "awaiting-edit-op-approve",
+            "note": "Verified certificate rollover plan.",
+        })),
+    )
+    .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.text);
+    assert_eq!(approved.body["change"]["state"], "approved");
+    assert_eq!(
+        approved.body["change"]["title"],
+        "Rotate IdP SAML signing certificate"
+    );
+    assert_eq!(approved.body["change"]["changeType"], "normal");
+
+    // 2. Participant requester and operator are likewise refused on a submitted Participant change.
+    let part_created = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&sam),
+        Some(json!({
+            "requestId": "awaiting-edit-part-create",
+            "title": "Update marketing DNS TXT record",
+            "description": "Add SPF include entry.",
+            "category": "dns-tls-and-email-auth",
+            "changeType": "normal",
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(
+        part_created.status,
+        StatusCode::CREATED,
+        "{}",
+        part_created.text
+    );
+    let part_id = part_created.body["change"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let part_edit = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{part_id}"),
+        Auth::Session(&sam),
+        Some(rewrite_payload.clone()),
+    )
+    .await;
+    assert_eq!(
+        (part_edit.status, part_edit.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "participant edit while awaiting_approval: {}",
+        part_edit.text
+    );
+
+    let op_edit_part = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/{part_id}"),
+        Auth::Session(&bob),
+        Some(rewrite_payload),
+    )
+    .await;
+    assert_eq!(
+        (op_edit_part.status, op_edit_part.error()),
+        (StatusCode::CONFLICT, "invalid_state_transition"),
+        "operator edit of participant change while awaiting_approval: {}",
+        op_edit_part.text
+    );
+
+    let part_approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{part_id}/approve"),
+        Auth::Session(&bob),
+        Some(json!({ "requestId": "awaiting-edit-part-approve" })),
+    )
+    .await;
+    assert_eq!(
+        part_approved.status,
+        StatusCode::OK,
+        "{}",
+        part_approved.text
+    );
+    assert_eq!(part_approved.body["change"]["state"], "approved");
+    assert_eq!(
+        part_approved.body["change"]["title"],
+        "Update marketing DNS TXT record"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn put_settings_rejects_overflowing_emergency_window_and_preserves_saved_setting() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let alice = sign_in_member(
+        &pool,
+        &app,
+        &workspace,
+        "alice",
+        "Alice Operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+
+    // 1. When unset, i32::MAX is rejected with 400 invalid_request and nothing is saved.
+    let overflow_unset = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        Some(json!({ "emergencyApprovalWindowHours": i32::MAX })),
+    )
+    .await;
+    assert_eq!(
+        (overflow_unset.status, overflow_unset.error()),
+        (StatusCode::BAD_REQUEST, "invalid_request"),
+        "expected 400 invalid_request for i32::MAX when unset: {}",
+        overflow_unset.text
+    );
+
+    let after_unset = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(after_unset.status, StatusCode::OK, "{}", after_unset.text);
+    assert!(
+        after_unset.body["settings"]["emergencyApprovalWindowHours"].is_null(),
+        "rejected i32::MAX must leave unset settings null: {}",
+        after_unset.text
+    );
+
+    // 2. Save a valid window (24h), then send i32::MAX -> 400 invalid_request and 24h stays saved.
+    let saved_24 = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        Some(json!({ "emergencyApprovalWindowHours": 24 })),
+    )
+    .await;
+    assert_eq!(saved_24.status, StatusCode::OK, "{}", saved_24.text);
+    assert_eq!(
+        saved_24.body["settings"]["emergencyApprovalWindowHours"],
+        24
+    );
+
+    let overflow_set = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        Some(json!({ "emergencyApprovalWindowHours": i32::MAX })),
+    )
+    .await;
+    assert_eq!(
+        (overflow_set.status, overflow_set.error()),
+        (StatusCode::BAD_REQUEST, "invalid_request"),
+        "expected 400 invalid_request for i32::MAX when already set: {}",
+        overflow_set.text
+    );
+
+    let after_set = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(after_set.status, StatusCode::OK, "{}", after_set.text);
+    assert_eq!(
+        after_set.body["settings"]["emergencyApprovalWindowHours"],
+        24,
+        "rejected i32::MAX must leave previously saved setting unchanged: {}",
+        after_set.text
+    );
+
+    // 3. No invented domain upper cap: a multi-year window within RFC 3339 still succeeds.
+    let saved_large = send(
+        &app,
+        Method::PUT,
+        &format!("{CHANGES}/settings"),
+        Auth::Session(&alice),
+        Some(json!({ "emergencyApprovalWindowHours": 8760 })),
+    )
+    .await;
+    assert_eq!(saved_large.status, StatusCode::OK, "{}", saved_large.text);
+    assert_eq!(
+        saved_large.body["settings"]["emergencyApprovalWindowHours"],
+        8760
     );
 }

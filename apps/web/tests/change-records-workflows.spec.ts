@@ -323,8 +323,21 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       writes.push({ method: "PUT", path: "/api/changes/settings", body });
+      const hours = Number(body.emergencyApprovalWindowHours);
+      const dueMs = Date.now() + hours * 3_600_000;
+      const dueYear = Number.isFinite(dueMs) ? new Date(dueMs).getUTCFullYear() : Number.NaN;
+      if (
+        !Number.isInteger(hours)
+        || hours < 1
+        || hours > 2_147_483_647
+        || !Number.isFinite(dueYear)
+        || dueYear < 1
+        || dueYear > 9999
+      ) {
+        return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+      }
       settings = {
-        emergencyApprovalWindowHours: Number(body.emergencyApprovalWindowHours),
+        emergencyApprovalWindowHours: hours,
         updatedAt: "2026-12-06T12:00:00Z",
         updatedBy: person(currentAccess.memberId, displayNameFor(currentAccess.memberId)),
       };
@@ -562,6 +575,12 @@ async function installWorkflowApi(page: Page, options: WorkflowApiOptions) {
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       writes.push({ method: "PUT", path: `/api/changes/${id}`, body });
+      if (existing.state !== "draft") {
+        return route.fulfill({ status: 409, json: { error: "invalid_state_transition" } });
+      }
+      if (existing.changeType === "emergency" && body.changeType !== "emergency") {
+        return route.fulfill({ status: 409, json: { error: "emergency_type_permanent" } });
+      }
       const systemId = typeof body.systemScopeEntryId === "string" ? body.systemScopeEntryId : null;
       const sys = systemsFixture.find((entry) => entry.id === systemId) ?? null;
       const updated: ChangeRecord = {
@@ -1144,4 +1163,125 @@ test("implementation drawer paginates evidence documents with Pagination and ret
 
   const implWrite = api.writes.find((entry) => entry.path === "/api/changes/107/implement");
   expect(implWrite?.body.evidenceDocumentIds).toEqual(["501", "502"]);
+});
+
+test("offers Edit on a Draft change, hides Edit on an Awaiting approval change, and handles a raced 409 edit refusal", async ({ page }) => {
+  const draftChange = makeChange({
+    id: "108",
+    title: "Tighten Okta admin session lifetime",
+    category: "idp-and-sso-policies",
+    changeType: "normal",
+    state: "draft",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+  });
+  const awaitingChange = makeChange({
+    id: "109",
+    title: "Rotate production KMS envelope key",
+    category: "cloud-console-and-iam",
+    changeType: "normal",
+    state: "awaiting_approval",
+    requesterMemberId: "priya-shah",
+    requester: person("priya-shah", "Priya Shah"),
+    submittedAt: "2026-12-06T09:30:00Z",
+    submittedBy: person("priya-shah", "Priya Shah"),
+  });
+  const api = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialChanges: [draftChange, awaitingChange],
+  });
+
+  // 1. Register peek: Edit details is offered for Draft and hidden for Awaiting approval.
+  await page.goto("/changes");
+  await page.getByRole("link", { name: draftChange.title }).click();
+  const draftPeek = page.getByRole("dialog", { name: draftChange.title });
+  await expect(draftPeek).toBeVisible();
+  await draftPeek.getByRole("button", { name: `More actions for ${draftChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto("/changes?peek=change%3A109");
+  const awaitingPeek = page.getByRole("dialog", { name: awaitingChange.title });
+  await expect(awaitingPeek).toBeVisible();
+  await awaitingPeek.getByRole("button", { name: `More actions for ${awaitingChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 2. Full record page: Awaiting approval hides Edit details for both requester and another operator.
+  await page.goto("/changes/109");
+  await expect(page.getByRole("heading", { level: 1, name: awaitingChange.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: `More actions for ${awaitingChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  api.setAccess(operatorAlex);
+  await page.goto("/changes/109");
+  await expect(page.getByRole("button", { name: "Approve change", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: `More actions for ${awaitingChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 3. Full record page: Draft offers Edit details, and a raced 409 from another tab surfaces wrong-state feedback.
+  api.setAccess(operatorPriya);
+  await page.goto("/changes/108");
+  await expect(page.getByRole("button", { name: "Edit details", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: `More actions for ${draftChange.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit details" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+
+  const editDrawer = page.getByRole("dialog", { name: "Edit change record" });
+  await expect(editDrawer).toBeVisible();
+
+  // Simulate another tab submitting the draft before this tab saves its edit.
+  api.changes.set("108", { ...draftChange, state: "awaiting_approval" });
+  await editDrawer.getByRole("textbox", { name: /^Title/ }).fill("Updated title after concurrent submit");
+  await editDrawer.getByRole("button", { name: "Save change", exact: true }).click();
+
+  await expect(editDrawer).toBeVisible();
+  await expect(editDrawer.getByRole("alert")).toBeVisible();
+  expect(api.writes.some((entry) => entry.method === "PUT" && entry.path === "/api/changes/108")).toBe(true);
+});
+
+test("emergency window settings dialog has no client-side cap and surfaces API 400 with the same invalid-hours feedback", async ({ page }) => {
+  const api = await installWorkflowApi(page, {
+    initialAccess: operatorPriya,
+    initialSettings: { emergencyApprovalWindowHours: 24, updatedAt: "2026-12-06T08:00:00Z", updatedBy: person("priya-shah", "Priya Shah") },
+  });
+
+  await page.goto("/changes");
+  await page.getByRole("button", { name: "More change register actions" }).click();
+  await page.getByRole("menuitem", { name: "Emergency approval window" }).click();
+  const settingDialog = page.getByRole("dialog", { name: "Emergency approval window" });
+  await expect(settingDialog).toBeVisible();
+
+  const hoursInput = settingDialog.getByRole("textbox", { name: /^Approval window \(hours\)/ });
+  const saveButton = settingDialog.getByRole("button", { name: "Save window", exact: true });
+
+  // Capture the field validation feedback shown for client-invalid hours (0).
+  await hoursInput.fill("0");
+  await hoursInput.blur();
+  await expect(hoursInput).toHaveAttribute("aria-invalid", "true");
+  const invalidDescriptionId = await hoursInput.getAttribute("aria-describedby");
+  expect(invalidDescriptionId).toBeTruthy();
+
+  // Enter i32::MAX: no client-side cap blocks submitting to the API.
+  await hoursInput.fill("2147483647");
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
+
+  // API returns 400 invalid_request; dialog stays open, marks the field invalid, focuses it, and avoids raw HTTP status alerts.
+  await expect(settingDialog).toBeVisible();
+  await expect(hoursInput).toHaveAttribute("aria-invalid", "true");
+  await expect(hoursInput).toBeFocused();
+  await expect(settingDialog.getByRole("alert")).toHaveCount(0);
+  expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 2147483647)).toBe(true);
+
+  // Entering a valid positive number succeeds.
+  await hoursInput.fill("48");
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
+  await expect(settingDialog).toBeHidden();
+  expect(api.writes.some((entry) => entry.path === "/api/changes/settings" && entry.body.emergencyApprovalWindowHours === 48)).toBe(true);
 });
