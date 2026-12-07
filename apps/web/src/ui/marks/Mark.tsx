@@ -65,13 +65,13 @@ function MarkSymbol({ mark, size }: { mark: MarkForm; size: MarkSize }) {
 }
 
 /**
- * A framework's or a connector's mark, then its name. The mark is what the manifest decides: the owner's own
- * file, our own text tile (a framework whose owner publishes no logo), or our own glyph tile (a connector whose
- * owner offers no file). Every owner file and glyph tile sits in a fixed square slot of one size, the file
- * fitted centred inside it one token step smaller without changing its proportions, so every name in a
- * Frameworks or Connectors list starts at the same place. The mark is level with the name's first line, and a
- * name that wraps continues beside it (the stylesheet aligns them by their first baseline). An id the manifest
- * does not know draws a neutral tile.
+ * A framework's, connector's or catalog vendor's mark, then its name. The mark is what the manifest decides:
+ * the owner's own file, our own text tile (a framework whose owner publishes no logo), or our own glyph tile
+ * (a connector whose owner offers no file). Every owner file and glyph tile sits in a fixed square slot of one
+ * size, the file fitted centred inside it one token step smaller without changing its proportions, so every name
+ * in a Frameworks or Connectors list starts at the same place. The mark is level with the name's first line, and
+ * a name that wraps continues beside it (the stylesheet aligns them by their first baseline). An id the manifest
+ * does not know draws a neutral tile; a vendor with no mark omits `Mark` and shows its name alone.
  * The name is always shown, so the mark is hidden from assistive technology. `children` is the name as the
  * screen draws it: text, a link or a heading. `inline` draws spans, for a name that sits inside a heading an
  * Astryx component renders, such as a drawer's title.

@@ -6,16 +6,19 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { drawableAssets } from "../src/ui/marks/form";
-import { connectorMarks, frameworkMarks, markAssets } from "../src/ui/marks/manifest";
+import { connectorMarks, frameworkMarks, markAssets, vendorMarks, type MarkKind } from "../src/ui/marks/manifest";
 import { scanAccessibility } from "./support/accessibility";
 import { mockConnectorCoverage, coverage as connectorCoverage } from "./support/connectorCoverage";
 import { connector as inventoryConnector, routeInventory } from "./support/connectorInventory";
 import { expectConnectorSlotsAligned, expectContained, expectLevelWithFirstLine, expectMarked, manifestForm, markOf, setAppearance, tokenColor, type Appearance } from "./support/marks";
 import { mockPacks, mockRequirements, mockSession as mockViewSession } from "./support/marksViews";
+import { person } from "./support/people";
 import { mockTestCatalog } from "./support/testCatalog";
 
 type Pack = components["schemas"]["PackSummary"];
 type Connector = components["schemas"]["ConnectorInventoryItem"];
+type Vendor = components["schemas"]["Vendor"];
+type VendorDetail = components["schemas"]["VendorDetail"];
 
 const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const assetsDir = join(webRoot, "src/ui/marks/assets");
@@ -44,8 +47,8 @@ const github: Connector = {
   actions: { validate: true, changeScope: true, rotateSecret: true },
 };
 
-/** The owner's files for one framework or connector, in the order the manifest lists them. */
-const filesOf = (kind: "framework" | "connector", id: string) => markAssets.filter((asset) => asset.kind === kind && asset.id === id);
+/** The owner's files for one framework, connector or catalog vendor, in the order the manifest lists them. */
+const filesOf = (kind: MarkKind, id: string) => markAssets.filter((asset) => asset.kind === kind && asset.id === id);
 
 /** Every shipped pack's framework, edition and name, as the release ships them. */
 const shippedInfos = readdirSync(shippedPacksDir).filter((name) => name.endsWith(".json"))
@@ -122,7 +125,10 @@ test("every file in the asset set has a manifest entry, and every manifest entry
   const byTheme = markAssets.map((asset) => `${asset.kind}:${asset.id}:${asset.theme}`);
   expect(new Set(byTheme).size).toBe(byTheme.length);
   for (const asset of markAssets) {
-    const decisions: Record<string, { decision: string }> = asset.kind === "framework" ? frameworkMarks : connectorMarks;
+    const decisions: Record<string, { decision: string }> =
+      asset.kind === "framework" ? frameworkMarks
+        : asset.kind === "connector" ? connectorMarks
+          : vendorMarks;
     expect(Object.hasOwn(decisions, asset.id) && decisions[asset.id]?.decision, asset.file).toBe("file");
     expectProvenance(asset);
   }
@@ -135,6 +141,11 @@ test("every file in the asset set has a manifest entry, and every manifest entry
   expect(frameworkFileIds.length).toBeGreaterThan(0);
   for (const framework of frameworkFileIds) {
     expect(drawableAssets(filesOf("framework", framework)), framework).not.toBeNull();
+  }
+  const vendorFileIds = Object.entries(vendorMarks).filter(([, mark]) => mark.decision === "file").map(([vendor]) => vendor);
+  expect(vendorFileIds.length).toBeGreaterThan(0);
+  for (const vendor of vendorFileIds) {
+    expect(drawableAssets(filesOf("vendor", vendor)), vendor).not.toBeNull();
   }
 });
 
@@ -182,6 +193,11 @@ test("every shipped framework and every owned connector uses its owner's file, w
     }
     // Every connector names what it reads, so its tile has a glyph even where an owner's file is shown instead.
     expect(["code", "directory", "cloud", "chat", "mail"]).toContain(mark.tile);
+  }
+  expect(Object.keys(vendorMarks)).toEqual(expect.arrayContaining(["posthog", "sentry", "resend"]));
+  for (const [vendor, mark] of Object.entries(vendorMarks)) {
+    expect(mark.decision, vendor).toBe("file");
+    expectProvenance(mark);
   }
 });
 
@@ -458,6 +474,87 @@ test("every framework's owner file is served as shipped and decodes", { tag: "@m
   await open(page, "light", "/?view=frameworks");
   const table = page.getByRole("table");
   await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
+});
+
+/** Every vendor owner file, for both appearances, is served as shipped and decodes. */
+test("every vendor's owner file is served as shipped and decodes", { tag: "@matrix" }, async ({ page }) => {
+  const vendorIds = Object.keys(vendorMarks);
+  expect(vendorIds.length).toBeGreaterThan(0);
+  const expected = markAssets.filter((asset) => asset.kind === "vendor");
+  expect([...new Set(expected.map((asset) => asset.id))].sort()).toEqual([...vendorIds].sort());
+  const priya = person(operator.memberId, "Priya Shah");
+  const detailFor = (vendorId: string): VendorDetail => {
+    const vendor: Vendor = {
+      id: vendorId,
+      name: `Vendor ${vendorId}`,
+      service: "Hosted service",
+      ownerMemberId: operator.memberId,
+      owner: priya,
+      status: "in_use",
+      dataShared: "internal",
+      processingRole: "processor",
+      country: "United States",
+      contractReference: null,
+      contractSignedOn: null,
+      dpaReference: null,
+      dpaSignedOn: null,
+      dpaExemptionReason: null,
+      tier: "medium",
+      tierAnswers: {},
+      tierAssessedOn: "2026-12-01",
+      lastReviewedOn: null,
+      nextReviewOn: "2027-12-01",
+      reviewState: "upcoming",
+      certificateState: "none",
+      certificateName: null,
+      certificateExpiresOn: null,
+      approvedOn: "2026-12-01",
+      approvedByMemberId: operator.memberId,
+      approvedBy: priya,
+      approvalConditions: null,
+      endedOn: null,
+      dataDisposition: null,
+      dispositionConfirmation: null,
+      legalEntity: null,
+      website: null,
+      trustPageUrl: null,
+      securityPageUrl: null,
+      dpaUrl: null,
+      subprocessorsUrl: null,
+      catalogVendorId: vendorId,
+      change: "created",
+      revision: 1,
+      createdAt: "2026-12-01T09:00:00Z",
+      createdByMemberId: operator.memberId,
+      revisedAt: "2026-12-01T09:00:00Z",
+      revisedByMemberId: operator.memberId,
+      revisedBy: priya,
+    };
+    return {
+      access: operator,
+      tiering: {
+        formatVersion: 1,
+        note: "Defaults.",
+        dataShared: { source: "GDPR Art. 28", tiers: { none: "low", internal: "medium", personal: "high", special_category: "high" } },
+        questions: [],
+        tiers: [{ id: "medium", reviewInterval: "yearly", reviewMustExamineOneOf: ["report"], source: "GDPR Art. 28" }],
+      },
+      vendor,
+      reviews: [],
+      revisions: [vendor],
+      revisionsNextBefore: null,
+    };
+  };
+  await page.route(/\/api\/vendors\/([^/?]+)$/, (route) => {
+    const id = route.request().url().split("/").pop() ?? "";
+    return route.fulfill({ json: detailFor(id) });
+  });
+  for (const vendorId of vendorIds) {
+    await open(page, "light", `/vendors/${vendorId}`);
+    const heading = page.getByRole("heading", { level: 1, name: `Vendor ${vendorId}` });
+    await expectMarked(heading, "file", "lg");
+    await expectServedAsShipped(page, markOf(heading).locator("img"), filesOf("vendor", vendorId));
+  }
 });
 
 test("the name beside GitHub's file stays where it is while the file is still arriving", { tag: "@matrix" }, async ({ page }) => {
