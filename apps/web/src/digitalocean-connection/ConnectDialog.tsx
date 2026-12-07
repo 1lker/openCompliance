@@ -15,8 +15,8 @@ const TITLES: Record<ConnectDialogMode, string> = {
 };
 
 const SUBMIT_LABELS: Record<ConnectDialogMode, string> = {
-  connect: "Connect",
-  reconnect: "Reconnect",
+  connect: "Connect DigitalOcean",
+  reconnect: "Reconnect DigitalOcean",
   plan: "Save plan",
 };
 

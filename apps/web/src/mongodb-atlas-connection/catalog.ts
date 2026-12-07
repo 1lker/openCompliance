@@ -207,6 +207,11 @@ export function verifyErrorDetails(error: unknown): { title: string; description
         title: "MongoDB Atlas is disconnected",
         description: "Reconnect MongoDB Atlas before verifying credentials.",
       };
+    case "collection_paused":
+      return {
+        title: "Collection is paused",
+        description: "An administrator must confirm this restored installation before verifying connections.",
+      };
     case "mongodb_atlas_credentials_refused":
       return {
         title: "MongoDB Atlas refused the Service Account credentials",
@@ -259,6 +264,8 @@ export function connectErrorMessage(error: unknown): string {
       return "MongoDB Atlas rate-limited the request. Wait a moment and try again.";
     case "mongodb_atlas_unavailable":
       return "MongoDB Atlas could not be reached. Try again.";
+    case "collection_paused":
+      return "Collection is paused until an administrator confirms this restored installation.";
     default:
       return "MongoDB Atlas could not be connected. Try again.";
   }
@@ -275,6 +282,12 @@ export function runErrorFeedback(error: unknown): { message: string; retryable: 
       return { message: "A run is already in progress.", retryable: false, shouldRefresh: true };
     case "connector_disconnected":
       return { message: "MongoDB Atlas is disconnected.", retryable: false, shouldRefresh: true };
+    case "collection_paused":
+      return {
+        message: "Collection is paused until an administrator confirms this restored installation.",
+        retryable: false,
+        shouldRefresh: true,
+      };
     case "mongodb_atlas_not_connected":
       return { message: "The connection changed during the run. Try running again.", retryable: false, shouldRefresh: true };
     case "mongodb_atlas_run_superseded":

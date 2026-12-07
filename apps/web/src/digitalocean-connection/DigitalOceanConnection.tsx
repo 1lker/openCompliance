@@ -3,11 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import { useId, useMemo, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
@@ -364,7 +367,10 @@ export default function DigitalOceanConnection({ access }: {
 
   const accessFacts: FactItem[] = [
     ...(connection.secretReference
-      ? [{ label: "Token file", value: <MachineText>{connection.secretReference}</MachineText> }]
+      ? [{
+        label: "Token file",
+        value: <Identifier value={connection.secretReference} label="token file path" isWhole />,
+      }]
       : []),
     ...(details
       ? [
@@ -434,8 +440,8 @@ export default function DigitalOceanConnection({ access }: {
             {connection.scopes.map((scope) => (
               <ListItem
                 key={scope.scope}
-                label={<MachineText>{scope.scope}</MachineText>}
-                description={scope.purpose}
+                label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
+                description={<Text color="secondary">{scope.purpose}</Text>}
               />
             ))}
           </Rows>

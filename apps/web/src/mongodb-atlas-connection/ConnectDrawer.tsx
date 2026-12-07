@@ -14,8 +14,8 @@ const TITLES: Record<ConnectDrawerMode, string> = {
 };
 
 const SUBMIT_LABELS: Record<ConnectDrawerMode, string> = {
-  connect: "Connect",
-  reconnect: "Reconnect",
+  connect: "Connect MongoDB Atlas",
+  reconnect: "Reconnect MongoDB Atlas",
   update: "Save connection",
 };
 

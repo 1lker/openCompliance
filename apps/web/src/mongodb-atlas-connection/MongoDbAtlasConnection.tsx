@@ -3,13 +3,16 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
@@ -28,6 +31,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
 import {
+  buildTestRows,
   connectErrorMessage,
   disconnectErrorFeedback,
   isAccessFailure,
@@ -391,15 +395,41 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     { label: "Next run", value: "Stopped" },
   ] : [];
 
+  const secretFile = details?.secretReference || connection.secretReference;
   const accessFacts: FactItem[] = details ? [
-    { label: "Organization ID", value: <MachineText>{details.orgId}</MachineText> },
-    { label: "Client ID", value: <MachineText>{details.clientId}</MachineText> },
-    { label: "Secret file", value: <MachineText>{details.secretReference || connection.secretReference || "Not available"}</MachineText> },
+    {
+      label: "Organization ID",
+      value: details.orgId
+        ? <Identifier value={details.orgId} label="MongoDB Atlas organization ID" />
+        : "Not available",
+    },
+    {
+      label: "Client ID",
+      value: details.clientId
+        ? <Identifier value={details.clientId} label="Service Account client ID" />
+        : "Not available",
+    },
+    {
+      label: "Secret file",
+      value: secretFile
+        ? <Identifier value={secretFile} label="secret file path" isWhole />
+        : "Not available",
+    },
     { label: "Connected by", value: <Person person={details.connectedBy} /> },
     { label: "Connected", value: <DateText value={details.connectedAt} withTime /> },
   ] : [
-    { label: "Secret file", value: <MachineText>{connection.secretReference || "Not configured"}</MachineText> },
-    ...(connection.defaultOrgId ? [{ label: "Default organization ID", value: <MachineText>{connection.defaultOrgId}</MachineText> }] : []),
+    {
+      label: "Secret file",
+      value: secretFile
+        ? <Identifier value={secretFile} label="secret file path" isWhole />
+        : "Not configured",
+    },
+    ...(connection.defaultOrgId
+      ? [{
+        label: "Default organization ID",
+        value: <Identifier value={connection.defaultOrgId} label="default organization ID" />,
+      }]
+      : []),
   ];
 
   const facts = connectionFacts.length > 0 ? (
@@ -471,6 +501,8 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     </>
   );
 
+  const testCount = buildTestRows(latestRun).length;
+
   return (
     <Page
       type="connection"
@@ -483,7 +515,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     >
       <Region
         title="Tests"
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : `${testCount} tests`}
         description={active || latestRun !== null
           ? testsDescription
           : "Connect a MongoDB Atlas organization to run automated compliance checks."}
@@ -519,8 +551,8 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
             {connection.permissions.map((permission) => (
               <ListItem
                 key={permission.roleName}
-                label={<MachineText>{permission.roleName}</MachineText>}
-                description={permission.purpose}
+                label={<MachineText><BreakAtSeparators value={permission.roleName} /></MachineText>}
+                description={<Text color="secondary">{permission.purpose}</Text>}
               />
             ))}
           </Rows>
