@@ -851,9 +851,16 @@ export function EmergencyWindowSettingDialog({
         failure,
         onAccessChange,
         "Could not save the emergency approval window. Try again.",
-        (domain) => domain.message || "Could not save the emergency approval window. Try again.",
+        (domain) => {
+          if (domain.status === 400 || domain.code === "invalid_request") {
+            setFieldError(WINDOW_RULE);
+            setFocusTick((count) => count + 1);
+            return "";
+          }
+          return domain.message || "Could not save the emergency approval window. Try again.";
+        },
       );
-      if (message !== null) setError(message);
+      if (message) setError(message);
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -910,6 +917,7 @@ export function EmergencyWindowSettingDialog({
                     onChange={(next) => {
                       setHoursInput(next);
                       setFieldError(null);
+                      setError("");
                     }}
                     onBlur={() => {
                       if (hoursInput.trim() !== "" && parseHours(hoursInput) === null) {

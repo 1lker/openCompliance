@@ -35,9 +35,9 @@ export function isOwnRequest(access: WorkspaceAccess, record: ChangeRecord): boo
 }
 
 export function canEditChange(access: WorkspaceAccess, record: ChangeRecord): boolean {
-  if (record.state !== "draft" && record.state !== "awaiting_approval") return false;
+  if (record.state !== "draft") return false;
   if (canManageChanges(access)) return true;
-  return access.role === "participant" && isOwnRequest(access, record) && record.state === "draft";
+  return access.role === "participant" && isOwnRequest(access, record);
 }
 
 export function canSubmitChange(access: WorkspaceAccess, record: ChangeRecord): boolean {

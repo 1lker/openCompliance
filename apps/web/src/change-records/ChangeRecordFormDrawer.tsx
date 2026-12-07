@@ -438,7 +438,7 @@ export function ChangeRecordFormDrawer({
       subtitle={isEditing
         ? (isEmergencyLocked
           ? "Emergency changes remain marked emergency permanently."
-          : "Update the change details before implementation.")
+          : "Update this draft change before submitting it for approval.")
         : "Record a change outside a code host with its impact note, testing note and rollback plan."}
       size="wide"
       onClose={onClose}

@@ -6,6 +6,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
+use chrono::Utc;
 
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
@@ -18,10 +19,10 @@ use super::{
         ApproveChangeRequest, ChangeHistoryAction, ChangeImplementationResponse, ChangeRecord,
         ChangeRecordDetailResponse, ChangeRecordPage, ChangeRecordResponse, ChangeSettingsResponse,
         ChangeState, ChangeSystemChoice, ChangeSystemsPage, ChangeType, CloseChangeRequest,
-        CreateChangeRecord, DetailQuery, EMERGENCY_WINDOW_MIN_HOURS, ImplementChangeRequest,
-        ListChangesQuery, RejectChangeRequest, SubmitChangeRequest, SystemsQuery,
-        UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields, conflict, emergency_due_at,
-        optional_bounded_text, sha256_digest, valid_day, valid_timestamp, validate_change_fields,
+        CreateChangeRecord, DetailQuery, ImplementChangeRequest, ListChangesQuery,
+        RejectChangeRequest, SubmitChangeRequest, SystemsQuery, UpdateChangeRecord,
+        UpdateChangeSettings, ValidChangeFields, conflict, emergency_due_at, optional_bounded_text,
+        sha256_digest, valid_day, valid_timestamp, validate_change_fields,
         validate_evidence_document_ids, validate_request_id,
     },
     store::{
@@ -250,9 +251,7 @@ pub async fn update_settings(
 ) -> Result<Json<ChangeSettingsResponse>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    if input.emergency_approval_window_hours < EMERGENCY_WINDOW_MIN_HOURS {
-        return Err(invalid());
-    }
+    emergency_due_at(Utc::now(), input.emergency_approval_window_hours)?;
     sqlx::query(
         "INSERT INTO change_record_settings
              (workspace_id, emergency_approval_window_hours, updated_by_member_id, updated_at)
@@ -611,20 +610,12 @@ pub async fn update(
     )?;
 
     let locked = lock_change_for_edit(&mut tx, &member, change_id).await?;
+    if locked.state != ChangeState::Draft {
+        return Err(conflict("invalid_state_transition"));
+    }
     // Emergency classification is permanent once recorded (IAN-122 Acceptance 3).
     if locked.change_type == ChangeType::Emergency && fields.change_type != ChangeType::Emergency {
         return Err(conflict("emergency_type_permanent"));
-    }
-    let allowed_edit = match viewer_scope(&member) {
-        ViewerScope::Workspace => matches!(
-            locked.state,
-            ChangeState::Draft | ChangeState::AwaitingApproval
-        ),
-        ViewerScope::Participant(_) => locked.state == ChangeState::Draft,
-        ViewerScope::Reviewer(_) => false,
-    };
-    if !allowed_edit {
-        return Err(conflict("invalid_state_transition"));
     }
 
     require_system_in_workspace(&mut tx, &member.workspace_id, fields.system_scope_entry_id)
