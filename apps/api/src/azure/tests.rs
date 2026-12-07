@@ -485,21 +485,26 @@ fn compliant() -> Recorded {
             "properties": { "roleName": "Owner", "type": "BuiltInRole" }
         }]),
     );
+    let default_role_assignments = json!({
+        "value": [{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/owner-1"),
+            "name": "owner-1",
+            "properties": {
+                "principalId": OWNER_USER,
+                "principalType": "User",
+                "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                "scope": format!("/subscriptions/{SUBSCRIPTION}"),
+                "createdOn": recent
+            }
+        }]
+    });
     recorded.set(
         collect::subscription_role_assignments_url(SUBSCRIPTION),
-        Ok(json!({
-            "value": [{
-                "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/owner-1"),
-                "name": "owner-1",
-                "properties": {
-                    "principalId": OWNER_USER,
-                    "principalType": "User",
-                    "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
-                    "scope": format!("/subscriptions/{SUBSCRIPTION}"),
-                    "createdOn": recent
-                }
-            }]
-        })),
+        Ok(default_role_assignments.clone()),
+    );
+    recorded.set(
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+        Ok(default_role_assignments),
     );
     recorded.set_graph_user(
         collect::graph_user_url(OWNER_USER),
@@ -3672,6 +3677,10 @@ mod routes {
                 collect::subscription_role_assignments_url(SUBSCRIPTION),
                 Err(SourceError::PermissionDenied),
             );
+            recorded.set(
+                collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+                Err(SourceError::PermissionDenied),
+            );
             recorded.fail(NSGS, collect::NETWORK_API, SourceError::PermissionDenied);
             recorded.fail(SQL, collect::SQL_API, SourceError::PermissionDenied);
             run_via_route(&state, settings.clone(), None, &operator, recorded).await;
@@ -4116,5 +4125,99 @@ mod routes {
                 assert!(receipt.contains(needle), "receipt must name {needle}");
             }
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn ian_219_rbac_no_guest_owners_subscope_guest_fails_and_replays_with_scope() {
+        let (pool, state) = setup().await;
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        let settings = settings_for(&workspace);
+
+        let sub_scope = format!("/subscriptions/{SUBSCRIPTION}");
+        let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-app");
+        let res_scope = format!(
+            "/subscriptions/{SUBSCRIPTION}/resourceGroups/northwind-app/providers/Microsoft.Storage/storageAccounts/nwappstorage"
+        );
+        let unfiltered_url = format!(
+            "{RESOURCE_MANAGER}/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments?api-version={PERMISSIONS_API}"
+        );
+
+        let mut recorded = compliant();
+        recorded.set(
+            unfiltered_url,
+            Ok(serde_json::json!({
+                "value": [
+                    {
+                        "id": format!("{sub_scope}/providers/Microsoft.Authorization/roleAssignments/owner-1"),
+                        "name": "owner-1",
+                        "properties": {
+                            "principalId": OWNER_USER,
+                            "principalType": "User",
+                            "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                            "scope": sub_scope
+                        }
+                    },
+                    {
+                        "id": format!("{rg_scope}/providers/Microsoft.Authorization/roleAssignments/rg-guest-owner"),
+                        "name": "rg-guest-owner",
+                        "properties": {
+                            "principalId": UNAPPROVED_MEMBER,
+                            "principalType": "User",
+                            "roleDefinitionId": format!("/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                            "scope": rg_scope
+                        }
+                    },
+                    {
+                        "id": format!("{res_scope}/providers/Microsoft.Authorization/roleAssignments/res-guest-owner"),
+                        "name": "res-guest-owner",
+                        "properties": {
+                            "principalId": UNAPPROVED_MEMBER,
+                            "principalType": "User",
+                            "roleDefinitionId": format!("{rg_scope}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+                            "scope": res_scope
+                        }
+                    }
+                ]
+            })),
+        );
+        recorded.set_graph_user(
+            collect::graph_user_url(UNAPPROVED_MEMBER),
+            Ok(serde_json::json!({
+                "id": UNAPPROVED_MEMBER,
+                "userPrincipalName": "guest_owner#EXT#@partner.onmicrosoft.com",
+                "userType": "Guest",
+                "accountEnabled": true
+            })),
+        );
+
+        run_via_route(&state, settings.clone(), None, &operator, recorded).await;
+        let seen = view(&state, &settings, &operator).await;
+
+        let guest = test_result(&seen, RBAC_NO_GUEST_OWNERS.id);
+        assert_eq!(guest["result"], "failed");
+        assert_eq!(guest["coverage"], "complete");
+        let (replayed, receipt) = export_and_replay(
+            &state,
+            &workspace,
+            &operator,
+            guest["checkId"].as_str().unwrap(),
+        )
+        .await;
+        assert_eq!(replayed.outcome, Outcome::Failed);
+        assert!(
+            receipt.contains(&rg_scope),
+            "receipt must include resource group scope"
+        );
+        assert!(
+            receipt.contains(&res_scope),
+            "receipt must include single resource scope"
+        );
+
+        // `azure-rbac-owner-count-max` keeps `$filter=atScope()` and remains passed.
+        let count = test_result(&seen, RBAC_OWNER_COUNT_MAX.id);
+        assert_eq!(count["result"], "passed");
+        assert_eq!(count["coverage"], "complete");
     }
 }

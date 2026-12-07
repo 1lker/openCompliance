@@ -46,8 +46,8 @@ pub const RBAC_NO_GUEST_OWNERS: RuleIdentity = rule(
         ROLE_DEFINITIONS_READ,
         GRAPH_USER_READ_ALL,
     ],
-    "No guest holds subscription Owner",
-    "No guest or external account holds Owner at or above a configured subscription.",
+    "No guest holds Owner",
+    "No guest or external account holds Owner on a subscription or resource.",
 );
 
 pub const RBAC_NO_DISABLED_ACCOUNTS: RuleIdentity = rule(
@@ -107,13 +107,13 @@ pub const CATALOG_RBAC_OWNER_COUNT_MAX: CatalogRule = CatalogRule {
 
 pub const CATALOG_RBAC_NO_GUEST_OWNERS: CatalogRule = CatalogRule {
     rule: RBAC_NO_GUEST_OWNERS,
-    resource_scope: "Owner Azure RBAC role assignments and their Microsoft Entra ID user profiles in each configured Azure subscription.",
+    resource_scope: "Owner Azure RBAC role assignments at, above, and inside each configured subscription (including resource groups and individual resources) and their Microsoft Entra ID user profiles.",
     how_to_fix: "Remove Owner role assignments from listed guest or external accounts in Access control (IAM). When evidence is insufficient, assign the connector's identity Reader on the subscription and grant Microsoft Graph application permission User.Read.All with tenant admin consent using deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
     versions: &[version(
         RBAC_NO_GUEST_OWNERS,
-        "Lists Azure RBAC role assignments at or above the subscription scope, resolves the built-in Owner role definition, and reads userType from Microsoft Graph for each User holding Owner using application permission User.Read.All. Groups and service principals are recorded without expanding group membership.",
+        "Lists all Azure RBAC role assignments applying to each configured subscription (at, above, and inside the subscription, including resource groups and individual resources), resolves the built-in Owner role definition, and reads userType from Microsoft Graph for each User holding Owner using application permission User.Read.All. Groups and service principals are recorded without expanding group membership.",
         "Every User principal holding Owner reports userType Member in Microsoft Graph (or no User holds Owner), with complete ARM and Microsoft Graph reads.",
-        "At least one User principal holding Owner reports userType Guest in Microsoft Graph; each guest Owner is listed.",
+        "At least one User principal holding Owner reports userType Guest in Microsoft Graph; each guest Owner and assignment scope are listed.",
         "Microsoft Graph application permission User.Read.All with admin consent is missing (403), a User Owner was deleted or not found in Graph (404), Graph or ARM credentials expired, requests were rate-limited, userType or principalType was omitted, the built-in Owner role definition could not be resolved, or a listing ended before its last page. Re-run deploy/azure/setup-read-only.sh to grant User.Read.All with admin consent and Reader on the subscription.",
     )],
 };
@@ -193,14 +193,14 @@ fn normalize(value: &str) -> String {
     value.trim().to_ascii_lowercase()
 }
 
-struct OwnerRoleMatcher {
+pub(crate) struct OwnerRoleMatcher {
     ids: HashSet<String>,
     names: HashSet<String>,
 }
 
 impl OwnerRoleMatcher {
     /// Resolves built-in `Owner` role definitions from ARM role definitions.
-    fn resolve(role_definitions: &[Value]) -> Self {
+    pub(crate) fn resolve(role_definitions: &[Value]) -> Self {
         let mut ids = HashSet::new();
         let mut names = HashSet::new();
         for def in role_definitions {
@@ -215,7 +215,11 @@ impl OwnerRoleMatcher {
             if !is_owner || !is_built_in {
                 continue;
             }
-            if let Some(id) = def["id"].as_str().map(normalize).filter(|s| !s.is_empty()) {
+            if let Some(id) = def["id"]
+                .as_str()
+                .map(|raw| normalize(raw).trim_end_matches('/').to_owned())
+                .filter(|s| !s.is_empty())
+            {
                 if let Some(tail) = id.rsplit('/').next().filter(|s| !s.is_empty()) {
                     names.insert(tail.to_owned());
                 }
@@ -236,15 +240,20 @@ impl OwnerRoleMatcher {
         self.ids.is_empty() && self.names.is_empty()
     }
 
-    fn matches(&self, role_definition_id: &str) -> bool {
+    /// Matches the built-in `Owner` role definition across subscription-scoped, provider-root
+    /// (`/providers/Microsoft.Authorization/roleDefinitions/{guid}`), resource-group-scoped, and
+    /// resource-scoped `roleDefinitionId` forms.
+    pub(crate) fn matches(&self, role_definition_id: &str) -> bool {
         let norm = normalize(role_definition_id);
-        if norm.is_empty() {
+        let trimmed = norm.trim_end_matches('/');
+        if trimmed.is_empty() {
             return false;
         }
-        if self.ids.contains(&norm) {
+        if self.ids.contains(trimmed) {
             return true;
         }
-        norm.rsplit('/')
+        trimmed
+            .rsplit('/')
             .next()
             .filter(|tail| !tail.is_empty())
             .is_some_and(|tail| self.names.contains(tail))
@@ -449,7 +458,11 @@ fn rbac_owner_count_max(snapshot: &Snapshot, parameters: &Parameters) -> Evaluat
 
 fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
     let mut eval = Evaluation::new();
-    eval.gap(&snapshot.subscription_role_assignments, "role assignments");
+    // Evaluates all role assignments returned by List For Subscription without `$filter=atScope()`,
+    // covering Owner assignments at, above, and inside the subscription (resource groups and
+    // individual resources):
+    // https://learn.microsoft.com/en-us/rest/api/authorization/role-assignments/list-for-subscription
+    eval.gap(&snapshot.all_subscription_role_assignments, "role assignments");
     eval.gap(&snapshot.role_definitions, "role definitions");
 
     let owners = OwnerRoleMatcher::resolve(&snapshot.role_definitions.items);
@@ -464,7 +477,7 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
     }
 
     let owner_assignments: Vec<(usize, &Value)> = snapshot
-        .subscription_role_assignments
+        .all_subscription_role_assignments
         .items
         .iter()
         .enumerate()
@@ -645,18 +658,18 @@ fn rbac_no_guest_owners(snapshot: &Snapshot) -> Evaluation {
     }
 
     if owner_assignments.is_empty()
-        && snapshot.subscription_role_assignments.gap.is_none()
+        && snapshot.all_subscription_role_assignments.gap.is_none()
         && snapshot.role_definitions.gap.is_none()
     {
         eval.fact(
             "no-owner-assignments".to_owned(),
             "Owner assignments",
             format!(
-                "No Owner role assignments were found at or above subscription {}.",
+                "No Owner role assignments were found at, above, or inside subscription {}.",
                 snapshot.subscription.id
             ),
         );
-    } else if snapshot.subscription_role_assignments.gap.is_some()
+    } else if snapshot.all_subscription_role_assignments.gap.is_some()
         || snapshot.role_definitions.gap.is_some()
     {
         eval.undecided();

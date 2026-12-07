@@ -552,23 +552,28 @@ fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
             }
         ]),
     );
+    let default_sub_role_assignments = json!({
+        "value": [
+            {
+                "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/sub-owner-1"),
+                "name": "sub-owner-1",
+                "properties": {
+                    "principalId": ADMIN_PRINCIPAL,
+                    "principalType": "User",
+                    "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
+                    "scope": format!("/subscriptions/{SUBSCRIPTION}"),
+                    "createdOn": recent
+                }
+            }
+        ]
+    });
     mock.set(
         collect::subscription_role_assignments_url(SUBSCRIPTION),
-        Ok(json!({
-            "value": [
-                {
-                    "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/sub-owner-1"),
-                    "name": "sub-owner-1",
-                    "properties": {
-                        "principalId": ADMIN_PRINCIPAL,
-                        "principalType": "User",
-                        "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
-                        "scope": format!("/subscriptions/{SUBSCRIPTION}"),
-                        "createdOn": recent
-                    }
-                }
-            ]
-        })),
+        Ok(default_sub_role_assignments.clone()),
+    );
+    mock.set(
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+        Ok(default_sub_role_assignments),
     );
     mock.set_graph_user(
         ADMIN_PRINCIPAL,
@@ -5971,17 +5976,42 @@ fn role_assignment(
     scope: &str,
     created_on: &str,
 ) -> Value {
+    role_assignment_with_role_def_id(
+        name,
+        principal_id,
+        principal_type,
+        &role_def_id(role_guid),
+        scope,
+        created_on,
+    )
+}
+
+fn role_assignment_with_role_def_id(
+    name: &str,
+    principal_id: &str,
+    principal_type: &str,
+    role_definition_id: &str,
+    scope: &str,
+    created_on: &str,
+) -> Value {
     json!({
         "id": format!("{scope}/providers/Microsoft.Authorization/roleAssignments/{name}"),
         "name": name,
         "properties": {
             "principalId": principal_id,
             "principalType": principal_type,
-            "roleDefinitionId": role_def_id(role_guid),
+            "roleDefinitionId": role_definition_id,
             "scope": scope,
             "createdOn": created_on
         }
     })
+}
+
+fn unfiltered_role_assignments_url(subscription: &str) -> String {
+    format!(
+        "{RESOURCE_MANAGER}/subscriptions/{subscription}/providers/Microsoft.Authorization/roleAssignments?api-version={}",
+        collect::PERMISSIONS_API
+    )
 }
 
 fn graph_user(id: &str, upn: &str, user_type: &str, account_enabled: bool) -> Value {
@@ -6626,7 +6656,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
         standard_role_definitions(),
     );
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [
                 role_assignment("own-member", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created),
@@ -6663,7 +6693,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     // Guest User holding Owner -> Failed, recording principalId, principalType, userType, UPN domain, scope.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [
                 role_assignment("own-guest", USER_2, "User", OWNER_ROLE_GUID, &sub_scope, created)
@@ -6699,7 +6729,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     // Missing Graph consent (403 PermissionDenied) -> InsufficientEvidence + MissingPermission naming User.Read.All.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created)]
         })),
@@ -6725,7 +6755,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     // Deleted user (404 NotFound) -> InsufficientEvidence + SourceUnavailable naming not found / deleted.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created)]
         })),
@@ -6750,7 +6780,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     // Expired Graph token (401 CredentialExpired) -> InsufficientEvidence + SourceUnavailable (NEVER MissingPermission).
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created)]
         })),
@@ -6774,7 +6804,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     // Graph 429 RateLimited -> InsufficientEvidence + RateLimit.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created)]
         })),
@@ -6791,7 +6821,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     // Missing userType in Graph response -> InsufficientEvidence.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Ok(json!({
             "value": [role_assignment("own-1", USER_1, "User", OWNER_ROLE_GUID, &sub_scope, created)]
         })),
@@ -6819,7 +6849,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     // Missing Reader on roleAssignments -> InsufficientEvidence + MissingPermission.
     let mut mock = compliant_mock(now);
     mock.set(
-        collect::subscription_role_assignments_url(SUBSCRIPTION),
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
         Err(SourceError::PermissionDenied),
     );
     let res = evaluate_all(&mock, &params, now).await;
@@ -6831,7 +6861,7 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     );
 
     // Pagination gap on roleAssignments -> InsufficientEvidence + PaginationGap.
-    let page1_url = collect::subscription_role_assignments_url(SUBSCRIPTION);
+    let page1_url = collect::subscription_all_role_assignments_url(SUBSCRIPTION);
     let mut mock = compliant_mock(now);
     mock.set(
         page1_url.clone(),
@@ -6855,6 +6885,434 @@ async fn ian_219_rbac_no_guest_owners_pass_fail_and_error_modes() {
     assert_eq!(
         check.collection().coverage.reasons(),
         [CoverageReason::PaginationGap]
+    );
+}
+
+#[tokio::test]
+async fn ian_219_rbac_no_guest_owners_fails_on_resource_group_owner() {
+    let now = fixed_now();
+    let created = "2026-10-15T08:30:00Z";
+    let sub_scope = format!("/subscriptions/{SUBSCRIPTION}");
+    let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod");
+    let params = Parameters::default();
+
+    assert!(
+        collect::subscription_role_assignments_url(SUBSCRIPTION).ends_with("&$filter=atScope()")
+    );
+    assert!(!collect::subscription_all_role_assignments_url(SUBSCRIPTION).contains("atScope"));
+
+    // `$filter=atScope()` keeps only the compliant subscription-level Member Owner from
+    // `compliant_mock`; the resource-group Guest Owner appears only on the unfiltered
+    // List For Subscription endpoint.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        unfiltered_role_assignments_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [
+                role_assignment("sub-owner-1", ADMIN_PRINCIPAL, "User", OWNER_ROLE_GUID, &sub_scope, created),
+                role_assignment("rg-owner-guest", USER_2, "User", OWNER_ROLE_GUID, &rg_scope, created),
+            ]
+        })),
+    );
+    mock.set_graph_user(
+        USER_2,
+        Ok(graph_user(
+            USER_2,
+            "ext_rg#EXT#@partner.onmicrosoft.com",
+            "Guest",
+            true,
+        )),
+    );
+
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::Failed);
+    assert_eq!(guest.collection().coverage.state(), CoverageState::Complete);
+    assert_unique_observation_keys(guest);
+    assert!(
+        guest.observations().iter().any(|obs| {
+            obs.detail.contains(USER_2)
+                && obs.detail.contains("Guest")
+                && obs.detail.contains("partner.onmicrosoft.com")
+                && obs.detail.contains(&rg_scope)
+        }),
+        "expected resource-group Guest Owner observation with scope; got: {:?}",
+        guest.observations()
+    );
+
+    // `azure-rbac-owner-count-max` keeps `$filter=atScope()` and counts only the 1 subscription Owner.
+    let count = find_rule(&res, critical::RBAC_OWNER_COUNT_MAX);
+    assert_eq!(count.outcome(), Outcome::Passed);
+    assert!(
+        count
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("1 distinct principal(s)")),
+        "expected owner-count-max to keep atScope() count of 1; got: {:?}",
+        count.observations()
+    );
+}
+
+#[tokio::test]
+async fn ian_219_rbac_no_guest_owners_fails_on_single_resource_owner() {
+    let now = fixed_now();
+    let created = "2026-10-15T08:30:00Z";
+    let sub_scope = format!("/subscriptions/{SUBSCRIPTION}");
+    let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod");
+    let res_scope = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod/providers/Microsoft.Storage/storageAccounts/nwproddata"
+    );
+    let params = Parameters::default();
+
+    let mut mock = compliant_mock(now);
+    mock.set(
+        unfiltered_role_assignments_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [
+                role_assignment("sub-owner-1", ADMIN_PRINCIPAL, "User", OWNER_ROLE_GUID, &sub_scope, created),
+                role_assignment("rg-owner-member", USER_1, "User", OWNER_ROLE_GUID, &rg_scope, created),
+                role_assignment("res-owner-guest", USER_2, "User", OWNER_ROLE_GUID, &res_scope, created),
+            ]
+        })),
+    );
+    mock.set_graph_user(
+        USER_1,
+        Ok(graph_user(
+            USER_1,
+            "alice@northwind.example",
+            "Member",
+            true,
+        )),
+    );
+    mock.set_graph_user(
+        USER_2,
+        Ok(graph_user(
+            USER_2,
+            "ext_storage#EXT#@vendor.onmicrosoft.com",
+            "Guest",
+            true,
+        )),
+    );
+
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::Failed);
+    assert_eq!(guest.collection().coverage.state(), CoverageState::Complete);
+    assert_unique_observation_keys(guest);
+    assert!(
+        guest.observations().iter().any(|obs| {
+            obs.detail.contains(USER_2)
+                && obs.detail.contains("Guest")
+                && obs.detail.contains("vendor.onmicrosoft.com")
+                && obs.detail.contains(&res_scope)
+        }),
+        "expected single-resource Guest Owner observation with scope; got: {:?}",
+        guest.observations()
+    );
+
+    let count = find_rule(&res, critical::RBAC_OWNER_COUNT_MAX);
+    assert_eq!(count.outcome(), Outcome::Passed);
+}
+
+#[tokio::test]
+async fn ian_219_rbac_no_guest_owners_passes_for_members_on_resource_group_and_resource() {
+    let now = fixed_now();
+    let created = "2026-10-15T08:30:00Z";
+    let sub_scope = format!("/subscriptions/{SUBSCRIPTION}");
+    let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod");
+    let res_scope = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod/providers/Microsoft.KeyVault/vaults/nw-kv"
+    );
+    let params = Parameters::default();
+
+    // 4 distinct Owners across subscopes (exceeding max_subscription_owners=3), all Members,
+    // plus a Guest holding non-Owner Reader on the resource group (not even mocked in Graph).
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Authorization/roleDefinitions",
+        collect::PERMISSIONS_API,
+        standard_role_definitions(),
+    );
+    mock.set(
+        unfiltered_role_assignments_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [
+                role_assignment("sub-owner-1", ADMIN_PRINCIPAL, "User", OWNER_ROLE_GUID, &sub_scope, created),
+                role_assignment("rg-owner-member-1", USER_1, "User", OWNER_ROLE_GUID, &rg_scope, created),
+                role_assignment("rg-owner-member-2", USER_3, "User", OWNER_ROLE_GUID, &rg_scope, created),
+                role_assignment("res-owner-member", USER_4, "User", OWNER_ROLE_GUID, &res_scope, created),
+                role_assignment("rg-reader-guest", USER_2, "User", READER_ROLE_GUID, &rg_scope, created),
+            ]
+        })),
+    );
+    for (id, upn) in [
+        (USER_1, "alice@northwind.example"),
+        (USER_3, "carol@northwind.example"),
+        (USER_4, "dave@northwind.example"),
+    ] {
+        mock.set_graph_user(id, Ok(graph_user(id, upn, "Member", true)));
+    }
+
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::Passed);
+    assert_eq!(guest.collection().coverage.state(), CoverageState::Complete);
+    assert_unique_observation_keys(guest);
+    assert!(
+        guest
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(USER_1) && obs.detail.contains(&rg_scope)),
+        "expected Member Owner RG scope in observations; got: {:?}",
+        guest.observations()
+    );
+    assert!(
+        guest
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(USER_4) && obs.detail.contains(&res_scope)),
+        "expected Member Owner resource scope in observations; got: {:?}",
+        guest.observations()
+    );
+
+    // `azure-rbac-owner-count-max` keeps `atScope()` so 3 extra subscope Owners do not exceed 3.
+    let count = find_rule(&res, critical::RBAC_OWNER_COUNT_MAX);
+    assert_eq!(count.outcome(), Outcome::Passed);
+    assert!(
+        count
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains("1 distinct principal(s)")),
+        "expected owner-count-max to keep atScope() count of 1; got: {:?}",
+        count.observations()
+    );
+}
+
+#[tokio::test]
+async fn ian_219_rbac_no_guest_owners_matches_role_definition_id_forms_below_subscription() {
+    let now = fixed_now();
+    let created = "2026-10-15T08:30:00Z";
+    let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod");
+    let res_scope = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod/providers/Microsoft.KeyVault/vaults/nw-kv"
+    );
+    let params = Parameters::default();
+
+    let owner_upper = OWNER_ROLE_GUID.to_ascii_uppercase();
+    let forms = [
+        (
+            "provider-root form",
+            format!("/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}"),
+            rg_scope.clone(),
+        ),
+        (
+            "resource-group-scoped uppercase form",
+            format!(
+                "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod/providers/Microsoft.Authorization/roleDefinitions/{owner_upper}"
+            ),
+            rg_scope.clone(),
+        ),
+        (
+            "resource-scoped trailing-slash form",
+            format!(
+                "{res_scope}/providers/Microsoft.Authorization/roleDefinitions/{OWNER_ROLE_GUID}/"
+            ),
+            res_scope.clone(),
+        ),
+    ];
+
+    for (label, role_definition_id, scope) in forms {
+        let mut mock = compliant_mock(now);
+        mock.list(
+            "Microsoft.Authorization/roleDefinitions",
+            collect::PERMISSIONS_API,
+            standard_role_definitions(),
+        );
+        mock.set(
+            unfiltered_role_assignments_url(SUBSCRIPTION),
+            Ok(json!({
+                "value": [
+                    role_assignment_with_role_def_id(
+                        "subscope-guest-owner",
+                        USER_2,
+                        "User",
+                        &role_definition_id,
+                        &scope,
+                        created,
+                    )
+                ]
+            })),
+        );
+        mock.set_graph_user(
+            USER_2,
+            Ok(graph_user(
+                USER_2,
+                "ext_form#EXT#@partner.onmicrosoft.com",
+                "Guest",
+                true,
+            )),
+        );
+
+        let res = evaluate_all(&mock, &params, now).await;
+        let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+        assert_eq!(guest.outcome(), Outcome::Failed, "{label}");
+        assert!(
+            guest
+                .observations()
+                .iter()
+                .any(|obs| obs.detail.contains(USER_2) && obs.detail.contains(&scope)),
+            "{label}: expected scope {scope} in observations; got: {:?}",
+            guest.observations()
+        );
+    }
+
+    // Provider-root Contributor assignment for a Guest on a resource group must not fail.
+    let mut mock = compliant_mock(now);
+    mock.list(
+        "Microsoft.Authorization/roleDefinitions",
+        collect::PERMISSIONS_API,
+        standard_role_definitions(),
+    );
+    mock.set(
+        unfiltered_role_assignments_url(SUBSCRIPTION),
+        Ok(json!({
+            "value": [
+                role_assignment_with_role_def_id(
+                    "rg-guest-contrib",
+                    USER_2,
+                    "User",
+                    &format!(
+                        "/providers/Microsoft.Authorization/roleDefinitions/{CONTRIBUTOR_ROLE_GUID}"
+                    ),
+                    &rg_scope,
+                    created,
+                )
+            ]
+        })),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::Passed);
+}
+
+#[tokio::test]
+async fn ian_219_rbac_no_guest_owners_paginates_all_scopes_and_fails_closed_on_gaps() {
+    let now = fixed_now();
+    let created = "2026-10-15T08:30:00Z";
+    let sub_scope = format!("/subscriptions/{SUBSCRIPTION}");
+    let rg_scope = format!("/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod");
+    let res_scope = format!(
+        "/subscriptions/{SUBSCRIPTION}/resourceGroups/nw-prod/providers/Microsoft.Storage/storageAccounts/nwproddata"
+    );
+    let params = Parameters::default();
+    let page1_url = unfiltered_role_assignments_url(SUBSCRIPTION);
+    let page2_url = format!("{page1_url}&$skiptoken=page2");
+
+    // (a) Multi-page listing: page 2 holds a single-resource Guest Owner -> Failed, Complete.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        page1_url.clone(),
+        Ok(json!({
+            "value": [role_assignment("sub-owner-1", ADMIN_PRINCIPAL, "User", OWNER_ROLE_GUID, &sub_scope, created)],
+            "nextLink": page2_url
+        })),
+    );
+    mock.set(
+        page2_url.clone(),
+        Ok(json!({
+            "value": [role_assignment("res-owner-guest", USER_2, "User", OWNER_ROLE_GUID, &res_scope, created)]
+        })),
+    );
+    mock.set_graph_user(
+        USER_2,
+        Ok(graph_user(
+            USER_2,
+            "ext_page2#EXT#@partner.onmicrosoft.com",
+            "Guest",
+            true,
+        )),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::Failed);
+    assert_eq!(guest.collection().coverage.state(), CoverageState::Complete);
+    assert!(
+        guest
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(USER_2) && obs.detail.contains(&res_scope)),
+        "expected page 2 single-resource scope in observations; got: {:?}",
+        guest.observations()
+    );
+
+    // (b) Listing ends early on page 2 (transport/API failure) when page 1 passed -> InsufficientEvidence.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        page1_url.clone(),
+        Ok(json!({
+            "value": [role_assignment("sub-owner-1", ADMIN_PRINCIPAL, "User", OWNER_ROLE_GUID, &sub_scope, created)],
+            "nextLink": page2_url
+        })),
+    );
+    mock.set(page2_url.clone(), Err(SourceError::Unavailable));
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(guest.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        guest.collection().coverage.reasons(),
+        [CoverageReason::SourceUnavailable]
+    );
+
+    // (c) Listing loops on nextLink -> InsufficientEvidence + PaginationGap.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        page1_url.clone(),
+        Ok(json!({
+            "value": [role_assignment("sub-owner-1", ADMIN_PRINCIPAL, "User", OWNER_ROLE_GUID, &sub_scope, created)],
+            "nextLink": page1_url
+        })),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(guest.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        guest.collection().coverage.reasons(),
+        [CoverageReason::PaginationGap]
+    );
+
+    // (d) Listing ends early after page 1 already saw a resource-group Guest Owner -> Failed + Partial.
+    let mut mock = compliant_mock(now);
+    mock.set(
+        page1_url.clone(),
+        Ok(json!({
+            "value": [role_assignment("rg-owner-guest", USER_2, "User", OWNER_ROLE_GUID, &rg_scope, created)],
+            "nextLink": page1_url
+        })),
+    );
+    mock.set_graph_user(
+        USER_2,
+        Ok(graph_user(
+            USER_2,
+            "ext_partial#EXT#@partner.onmicrosoft.com",
+            "Guest",
+            true,
+        )),
+    );
+    let res = evaluate_all(&mock, &params, now).await;
+    let guest = find_rule(&res, critical::RBAC_NO_GUEST_OWNERS);
+    assert_eq!(guest.outcome(), Outcome::Failed);
+    assert_eq!(guest.collection().coverage.state(), CoverageState::Partial);
+    assert_eq!(
+        guest.collection().coverage.reasons(),
+        [CoverageReason::PaginationGap]
+    );
+    assert!(
+        guest
+            .observations()
+            .iter()
+            .any(|obs| obs.detail.contains(USER_2) && obs.detail.contains(&rg_scope))
     );
 }
 
@@ -8174,21 +8632,26 @@ async fn ian_219_unknown_and_foreign_principal_types_never_false_pass_rbac_graph
 
     // Azure ARM emits principalType "Unknown" for orphaned assignments whose directory user was
     // deleted. Neither azure-rbac-no-guest-owners nor azure-rbac-no-disabled-accounts may pass.
+    let orphan_payload = json!({
+        "value": [{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/orphan-owner"),
+            "name": "orphan-owner",
+            "properties": {
+                "principalId": ORPHAN_PRINCIPAL,
+                "principalType": "Unknown",
+                "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
+                "scope": format!("/subscriptions/{SUBSCRIPTION}")
+            }
+        }]
+    });
     let mut mock = compliant_mock(now);
     mock.set(
         collect::subscription_role_assignments_url(SUBSCRIPTION),
-        Ok(json!({
-            "value": [{
-                "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/orphan-owner"),
-                "name": "orphan-owner",
-                "properties": {
-                    "principalId": ORPHAN_PRINCIPAL,
-                    "principalType": "Unknown",
-                    "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
-                    "scope": format!("/subscriptions/{SUBSCRIPTION}")
-                }
-            }]
-        })),
+        Ok(orphan_payload.clone()),
+    );
+    mock.set(
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+        Ok(orphan_payload),
     );
     let res = evaluate_all(&mock, &params, now).await;
     let guest = find_rule(&res, rules::RBAC_NO_GUEST_OWNERS);
@@ -8209,21 +8672,26 @@ async fn ian_219_unknown_and_foreign_principal_types_never_false_pass_rbac_graph
     );
 
     // ForeignGroup holding Owner cannot be verified as non-guest -> InsufficientEvidence.
+    let foreign_payload = json!({
+        "value": [{
+            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/foreign-owner"),
+            "name": "foreign-owner",
+            "properties": {
+                "principalId": ORPHAN_PRINCIPAL,
+                "principalType": "ForeignGroup",
+                "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
+                "scope": format!("/subscriptions/{SUBSCRIPTION}")
+            }
+        }]
+    });
     let mut mock = compliant_mock(now);
     mock.set(
         collect::subscription_role_assignments_url(SUBSCRIPTION),
-        Ok(json!({
-            "value": [{
-                "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleAssignments/foreign-owner"),
-                "name": "foreign-owner",
-                "properties": {
-                    "principalId": ORPHAN_PRINCIPAL,
-                    "principalType": "ForeignGroup",
-                    "roleDefinitionId": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635"),
-                    "scope": format!("/subscriptions/{SUBSCRIPTION}")
-                }
-            }]
-        })),
+        Ok(foreign_payload.clone()),
+    );
+    mock.set(
+        collect::subscription_all_role_assignments_url(SUBSCRIPTION),
+        Ok(foreign_payload),
     );
     let res = evaluate_all(&mock, &params, now).await;
     let guest = find_rule(&res, rules::RBAC_NO_GUEST_OWNERS);

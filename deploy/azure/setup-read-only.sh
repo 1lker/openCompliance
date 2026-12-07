@@ -20,8 +20,8 @@ secret_file="./open-compliance-azure-client-secret"
 subscriptions=()
 roles=("Reader")
 # Microsoft Graph API ID and least-privileged User.Read.All application permission ID.
-# Needed by azure-rbac-no-guest-owners and azure-rbac-no-disabled-accounts to read userType
-# and accountEnabled via GET /v1.0/users/{id} for user principals holding Azure RBAC roles.
+# Needed by azure-rbac-no-guest-owners (Owner on a subscription, resource group, or resource)
+# and azure-rbac-no-disabled-accounts to read userType and accountEnabled via GET /v1.0/users/{id}.
 graph_api_id="00000003-0000-0000-c000-000000000000"
 graph_user_read_all_role_id="df021288-bdef-4463-88db-98f22de89214"
 
@@ -94,8 +94,8 @@ for subscription in "${subscriptions[@]}"; do
 done
 
 # Add Microsoft Graph application permission User.Read.All so azure-rbac-no-guest-owners
-# and azure-rbac-no-disabled-accounts can read userType and accountEnabled via
-# GET /v1.0/users/{id} for user principals holding Azure RBAC roles. User.Read.All is the
+# (Owner on a subscription, resource group, or resource) and azure-rbac-no-disabled-accounts
+# can read userType and accountEnabled via GET /v1.0/users/{id}. User.Read.All is the
 # least-privileged Microsoft Graph application permission for those reads (read-only).
 az ad app permission add \
   --id "$app_id" \

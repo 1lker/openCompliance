@@ -174,6 +174,7 @@ pub(crate) struct Snapshot {
     pub(crate) web_apps: WebApps,
     pub(crate) aks_clusters: Listing,
     pub(crate) subscription_role_assignments: Listing,
+    pub(crate) all_subscription_role_assignments: Listing,
     pub(crate) graph_users: HashMap<String, Result<Value, SourceError>>,
     pub(crate) entra_group_members: HashMap<String, GroupMembers>,
 }
@@ -209,6 +210,7 @@ impl Snapshot {
             web_apps: WebApps::default(),
             aks_clusters: Listing::default(),
             subscription_role_assignments: Listing::default(),
+            all_subscription_role_assignments: Listing::default(),
             graph_users: HashMap::new(),
             entra_group_members: HashMap::new(),
         }
@@ -226,10 +228,24 @@ pub fn permissions_url(id: &str) -> String {
     )
 }
 
-/// URL for listing direct and inherited Azure RBAC role assignments at subscription scope.
+/// URL for listing direct and inherited Azure RBAC role assignments at or above subscription scope
+/// (`$filter=atScope()`). Used by `azure-rbac-owner-count-max` and `azure-rbac-no-disabled-accounts`.
 pub fn subscription_role_assignments_url(id: &str) -> String {
     format!(
         "{}/providers/Microsoft.Authorization/roleAssignments?api-version={PERMISSIONS_API}&$filter=atScope()",
+        subscription_url(id)
+    )
+}
+
+/// URL for listing all Azure RBAC role assignments that apply to a subscription — at the
+/// subscription, inherited from above (management groups and root), and at every scope inside it
+/// (resource groups and individual resources). Omitting `$filter=atScope()` returns assignments at
+/// subscopes as well as at and above the subscription; see Microsoft Learn
+/// Role Assignments - List For Subscription:
+/// https://learn.microsoft.com/en-us/rest/api/authorization/role-assignments/list-for-subscription
+pub fn subscription_all_role_assignments_url(id: &str) -> String {
+    format!(
+        "{}/providers/Microsoft.Authorization/roleAssignments?api-version={PERMISSIONS_API}",
         subscription_url(id)
     )
 }
@@ -749,9 +765,26 @@ pub(crate) async fn snapshot_with_groups(
 
     let subscription_role_assignments =
         list_all(fetch, subscription_role_assignments_url(id)).await;
+    // Unfiltered List For Subscription returns assignments at, above, and below the subscription
+    // (resource groups and individual resources), paged via `nextLink` until exhausted:
+    // https://learn.microsoft.com/en-us/rest/api/authorization/role-assignments/list-for-subscription
+    let all_subscription_role_assignments =
+        list_all(fetch, subscription_all_role_assignments_url(id)).await;
+    let owner_roles = super::rules::critical::OwnerRoleMatcher::resolve(&role_definitions.items);
     let user_principal_ids: BTreeSet<String> = subscription_role_assignments
         .items
         .iter()
+        .chain(
+            all_subscription_role_assignments
+                .items
+                .iter()
+                .filter(|assignment| {
+                    let role_def_id = assignment["properties"]["roleDefinitionId"]
+                        .as_str()
+                        .unwrap_or_default();
+                    owner_roles.matches(role_def_id)
+                }),
+        )
         .filter(|assignment| {
             assignment["properties"]["principalType"]
                 .as_str()
@@ -929,6 +962,7 @@ pub(crate) async fn snapshot_with_groups(
         },
         aks_clusters,
         subscription_role_assignments,
+        all_subscription_role_assignments,
         graph_users,
         entra_group_members,
     }

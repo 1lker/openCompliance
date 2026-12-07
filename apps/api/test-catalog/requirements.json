@@ -3792,7 +3792,7 @@
         "file": "tests-azure.json",
         "test": "azure-rbac-no-guest-owners"
       },
-      "review": "Evidences that no guest or external user account holds the privileged Owner role at or above subscription scope. For the EU packs, restricting privileged Owner access to internal accounts directly evidences NIS2 access-rights and privileged-account restriction (CIR-11.2.2, CIR-11.3.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that no guest or external user account holds the privileged Owner role on a subscription, management group above it, resource group, or individual resource. For the EU packs, restricting privileged Owner access to internal accounts directly evidences NIS2 access-rights and privileged-account restriction (CIR-11.2.2, CIR-11.3.2) and DORA access control (RTS-1774-ART-21, RTS-1774-ART-33).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
