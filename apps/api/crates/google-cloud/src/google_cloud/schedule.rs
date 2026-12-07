@@ -199,12 +199,7 @@ pub async fn save(
     .map(|_| ())
 }
 
-pub(crate) async fn execute_logged(
-    pool: &PgPool,
-    config: &Config,
-    client: &reqwest::Client,
-    id: i64,
-) {
+pub async fn execute_logged(pool: &PgPool, config: &Config, client: &reqwest::Client, id: i64) {
     match run::execute(pool, config, client, id).await {
         Ok(summary) if summary.complete() => {
             tracing::info!(projects = summary.projects, "Google Cloud run complete");

@@ -100,6 +100,7 @@ fn project() -> Project {
     Project {
         id: PROJECT.to_owned(),
         name: "Northwind production".to_owned(),
+        number: None,
         ancestors: None,
     }
 }
@@ -108,6 +109,7 @@ fn org_project() -> Project {
     Project {
         id: PROJECT.to_owned(),
         name: "Northwind production".to_owned(),
+        number: None,
         ancestors: Some(vec![
             "folders/77".to_owned(),
             "organizations/1234".to_owned(),
@@ -629,6 +631,29 @@ fn classify_403_distinguishes_api_disabled_rate_limit_permission_denied_and_unkn
 }
 
 #[test]
+fn classify_403_maps_bigquery_legacy_access_denied_to_permission_denied() {
+    // BigQuery REST API v2 returns HTTP 403 with legacy `error.errors[].reason = "accessDenied"`
+    // (without gRPC `status: "PERMISSION_DENIED"`).
+    // Reference: https://docs.cloud.google.com/bigquery/docs/troubleshoot-access-control
+    let error = classify(
+        StatusCode::FORBIDDEN,
+        &json!({
+            "error": {
+                "code": 403,
+                "message": "Access Denied: Dataset northwind-prod-421:analytics: User does not have bigquery.datasets.get permission.",
+                "errors": [{
+                    "domain": "global",
+                    "reason": "accessDenied",
+                    "message": "Access Denied: Dataset northwind-prod-421:analytics: User does not have bigquery.datasets.get permission."
+                }]
+            }
+        }),
+    );
+    assert_eq!(error, SourceError::PermissionDenied);
+    assert_eq!(error.reason(), CoverageReason::MissingPermission);
+}
+
+#[test]
 fn classify_404_429_and_5xx_are_unreadable() {
     assert_eq!(
         classify(StatusCode::NOT_FOUND, &json!({})),
@@ -821,7 +846,7 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
 #[test]
 fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
     assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 14);
-    assert_eq!(RULES.len(), 23);
+    assert_eq!(RULES.len(), 31);
     for entry in ESSENTIAL_EIGHT_CATALOG {
         assert!(entry.rule.id.starts_with("google-cloud."));
         assert_eq!(entry.rule.version, format!("{}@1", entry.rule.id));
