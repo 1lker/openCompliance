@@ -388,7 +388,6 @@ mod tests {
         // utility programs, operating procedures and incident planning. No check reads the access
         // control rules themselves either, only one restriction they produce.
         let never = codes(&[
-            ("aicpa-soc2-security", "CC6.8"),
             ("aicpa-soc2-security", "CC5.2"),
             ("iso-iec-27001", "A.8.19"),
             ("iso-iec-27001", "A.8.17"),
@@ -409,6 +408,14 @@ mod tests {
                 .collect();
             assert!(leaked.is_empty(), "{}: {leaked:?}", rule.rule.id);
         }
+        assert_eq!(
+            rules_with("aicpa-soc2-security", "CC6.8"),
+            rule_set(&[
+                "jamf-pro.antimalware-installed",
+                "microsoft-intune.antimalware-policy",
+                "microsoft-intune.defender-protection-state",
+            ])
+        );
         // A check that evidences no requirement of a shipped pack supports none. Where Defender
         // for Cloud emails its alerts is not monitoring: that is whether its plans run.
         assert!(mappings().of("azure-defender-security-contact").is_empty());
@@ -729,7 +736,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 72);
+        assert_eq!(count, 74);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub carries uk-gdpr ART-32, and all twelve AWS and Google Cloud
         // backup checks meet the ART-32 backup, protection and recovery rule.
@@ -772,6 +779,8 @@ mod tests {
             "CE-3.2".to_owned(),
             "CE-4.3".to_owned(),
             "CE-4.4".to_owned(),
+            "CE-5.1".to_owned(),
+            "CE-5.2".to_owned(),
             "CE-5.3".to_owned(),
         ]);
         for rule in SHIPPED {
@@ -835,6 +844,14 @@ mod tests {
                 "slack.admins-2fa-or-sso",
                 "slack.all-users-2fa-or-sso",
             ])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-5.1"),
+            rule_set(&["microsoft-intune.defender-protection-state"])
+        );
+        assert_eq!(
+            rules_with("uk-cyber-essentials", "CE-5.2"),
+            rule_set(&["microsoft-intune.defender-protection-state"])
         );
         assert_eq!(
             rules_with("uk-cyber-essentials", "CE-5.3"),
@@ -988,6 +1005,7 @@ mod tests {
             rule_set(&[
                 "aws-ssm-app-control-compliance",
                 "google-cloud.osconfig-app-control-policies",
+                "microsoft-intune.defender-protection-state",
             ])
         );
         let vuln_handling: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.8")
@@ -1206,6 +1224,9 @@ mod tests {
             .union(&rule_set(&[
                 "aws-securityhub-enabled",
                 "rippling.device-disk-encryption",
+                "jamf-pro.filevault-enabled",
+                "microsoft-intune.defender-protection-state",
+                "microsoft-intune.disk-encryption",
                 "github.secret-alerts-resolved",
                 "aws-ssm-app-control-compliance",
                 "google-cloud.osconfig-app-control-policies",

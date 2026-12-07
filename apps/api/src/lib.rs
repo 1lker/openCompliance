@@ -160,6 +160,20 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
+/// `open_compliance_intune::intune`, with the Microsoft Intune tests that call handlers through
+/// the router's helper.
+mod intune {
+    pub(crate) use open_compliance_intune::intune::*;
+    #[cfg(test)]
+    mod tests;
+}
+/// `open_compliance_jamf_pro::jamf_pro`, with the Jamf Pro tests that call handlers through the
+/// router's helper.
+mod jamf_pro {
+    pub(crate) use open_compliance_jamf_pro::jamf_pro::*;
+    #[cfg(test)]
+    mod tests;
+}
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
     pub(crate) use open_compliance_identity::api_tokens::*;
@@ -801,6 +815,12 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         rippling::routes::joiners_and_leavers,
         rippling::routes::run_now,
         rippling::routes::configure_schedule,
+        intune::routes::read,
+        intune::routes::run_now,
+        intune::routes::configure_schedule,
+        jamf_pro::routes::read,
+        jamf_pro::routes::run_now,
+        jamf_pro::routes::configure_schedule,
         control_register::reviews::list,
         remediation_tasks::control_reviews::record,
         control_register::reviews::set_interval,
@@ -1289,6 +1309,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
+    let intune = intune::Config::load(&state.access, state.oidc.is_some())?;
+    let intune_schedule = intune
+        .clone()
+        .map(|config| tokio::spawn(intune::schedule(state.pool.clone(), config)));
+    let jamf_pro = jamf_pro::Config::load(&state.access, state.oidc.is_some())?;
+    let jamf_pro_schedule = jamf_pro
+        .clone()
+        .map(|config| tokio::spawn(jamf_pro::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1362,6 +1390,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = intune {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = jamf_pro {
+        router = router.layer(Extension(config));
+    }
     let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
@@ -1412,6 +1446,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         let _ = schedule.await;
     }
     if let Some(schedule) = rippling_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = intune_schedule {
+        schedule.abort();
+        let _ = schedule.await;
+    }
+    if let Some(schedule) = jamf_pro_schedule {
         schedule.abort();
         let _ = schedule.await;
     }
@@ -1824,6 +1866,30 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/connectors/rippling/schedule",
             route_guard::post(Members(ADMINISTER), rippling::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/intune",
+            route_guard::get(Members(ADMINISTER), intune::routes::read),
+        )
+        .route(
+            "/connectors/intune/runs",
+            route_guard::post(Members(ADMINISTER), intune::routes::run_now),
+        )
+        .route(
+            "/connectors/intune/schedule",
+            route_guard::post(Members(ADMINISTER), intune::routes::configure_schedule),
+        )
+        .route(
+            "/connectors/jamf-pro",
+            route_guard::get(Members(ADMINISTER), jamf_pro::routes::read),
+        )
+        .route(
+            "/connectors/jamf-pro/runs",
+            route_guard::post(Members(ADMINISTER), jamf_pro::routes::run_now),
+        )
+        .route(
+            "/connectors/jamf-pro/schedule",
+            route_guard::post(Members(ADMINISTER), jamf_pro::routes::configure_schedule),
         )
         .route(
             "/connectors/inventory",

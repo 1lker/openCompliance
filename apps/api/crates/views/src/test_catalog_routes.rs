@@ -20,7 +20,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::{not_found, starter_controls::library},
-    github_inventory as github, google_cloud, okta_connector,
+    github_inventory as github, google_cloud, intune, jamf_pro, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling,
     test_catalog::{SHIPPED, direct},
@@ -43,6 +43,8 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
+pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -59,6 +61,8 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    intune: &IntuneConfig,
+    jamf_pro: &JamfProConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -308,6 +312,68 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let intune = if intune::routes::configured_for(intune, workspace).is_some() {
+        match connector_inventory::collection_state(tx, workspace, Provider::Intune, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Intune)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let intune_interval_hours = if intune != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM intune_check_schedules
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
+    let jamf_pro = if jamf_pro::routes::configured_for(jamf_pro, workspace).is_some() {
+        match connector_inventory::collection_state(tx, workspace, Provider::JamfPro, true)
+            .await
+            .map_err(access::unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::JamfPro)
+                .await
+                .map_err(access::unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let jamf_pro_interval_hours = if jamf_pro != HealthState::NotConfigured {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT interval_hours FROM jamf_pro_check_schedules
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
@@ -320,6 +386,8 @@ pub(crate) async fn sources(
             (Provider::Entra, entra),
             (Provider::Okta, okta),
             (Provider::Rippling, rippling),
+            (Provider::Intune, intune),
+            (Provider::JamfPro, jamf_pro),
         ],
         github_installation,
         github_interval_hours,
@@ -330,6 +398,8 @@ pub(crate) async fn sources(
         entra_interval_hours,
         okta_interval_hours,
         rippling_interval_hours,
+        intune_interval_hours,
+        jamf_pro_interval_hours,
     })
 }
 
@@ -355,6 +425,8 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -367,6 +439,8 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &intune,
+        &jamf_pro,
         &mut tx,
         &member.workspace_id,
     )
@@ -406,6 +480,8 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -423,6 +499,8 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &intune,
+        &jamf_pro,
         &mut tx,
         &member.workspace_id,
     )

@@ -1204,3 +1204,46 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 4. Run the connector on demand. When the run ends, the result shows its outcome, its coverage, the time it was checked, how many accounts are MFA capable and how many have MFA enforced, and one row for each selected account with its roles, capability, enforcement and outcome. A fact Microsoft refused is named with its permission and licence.
 5. Choose **Enable schedule**, keep 24 hours or change it, and save, so the check keeps running.
 6. Find the check under **Evidence** and the test in **Tests**, with the controls and framework requirements it supports. The connector appears on **Connectors** with its health and run times; disconnecting it there stops every new run until it is reconnected.
+
+## Microsoft Intune setup
+
+The Microsoft Intune connector reads one Microsoft Entra tenant's Intune-managed devices and device compliance policies through an app registration and records three checks: **Disk encryption on Intune managed devices**, **Anti-malware compliance policy on Intune Windows devices**, and **Microsoft Defender protection state on Intune Windows devices**. It sends only Microsoft Graph v1.0 `GET` requests and writes nothing to the tenant. Like the Microsoft Entra ID connector it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Microsoft Intune setup](microsoft-intune-setup.md) for the complete app-registration, test-settings, and troubleshooting guide.
+
+### Microsoft Intune settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_INTUNE_WORKSPACE` | The workspace the checks are recorded in |
+| `OPEN_COMPLIANCE_INTUNE_TENANT_ID` | The directory (tenant) ID, a GUID |
+| `OPEN_COMPLIANCE_INTUNE_CLIENT_ID` | The app registration's application (client) ID, a GUID |
+| `OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE` | Exactly one: a server-side file holding the client secret, or a PEM file with the RSA certificate and its private key. Read when a token is needed and never stored or logged |
+
+### Microsoft Intune permissions
+
+Grant tenant-wide admin consent for these Microsoft Graph **Application permissions** only:
+
+| Permission | Used by |
+| --- | --- |
+| `DeviceManagementManagedDevices.Read.All` | Managed device inventory, encryption state, sync timestamps, and per-device Windows Defender protection state (`microsoft-intune.disk-encryption`, `microsoft-intune.antimalware-policy`, `microsoft-intune.defender-protection-state`) |
+| `DeviceManagementConfiguration.Read.All` | Device compliance policies, per-device compliance statuses, and setting state summaries (`microsoft-intune.antimalware-policy`) |
+
+Each test's decision parameters (`max_days_since_last_sync`, `included_owner_types`, `included_platforms`, `excluded_device_ids`, `selected_compliance_policy_ids`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/intune/runs`), configure the 1–168 hour schedule (`POST /api/connectors/intune/schedule`), inspect recorded runs (`GET /api/connectors/intune`), and disconnect or reconnect via **Connectors**.
+
+## Jamf Pro setup
+
+The Jamf Pro connector reads one Jamf Pro server's managed Mac inventory through a read-only Jamf Pro API Client and records two checks: **FileVault disk encryption enabled** and **Endpoint anti-malware installed**. It uses only the OAuth2 client-credentials token endpoint (`POST /api/v1/oauth/token`) and read-only Jamf Pro API computers-inventory `GET` requests (`GET /api/v4/computers-inventory`), and writes nothing to Jamf Pro. Like the other enterprise connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Jamf Pro setup](jamf-pro-setup.md) for the complete API Role, API Client, test-settings, and troubleshooting guide.
+
+### Jamf Pro settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | The workspace the checks are recorded in |
+| `OPEN_COMPLIANCE_JAMF_PRO_URL` | The Jamf Pro server `https://` origin (for example `https://example.jamfcloud.com`) |
+| `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID` | The Jamf Pro API Client ID |
+| `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` | A server-side file holding the API Client secret. Read when a token is needed and never stored or logged |
+
+### Jamf Pro privileges
+
+Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assign it to the **API Client**. No create, update, delete, or MDM command privilege is requested.
+
+Each test's decision parameters (`max_days_since_inventory_report`, `excluded_computer_group_ids`, `approved_antimalware_applications`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/jamf-pro/runs`), configure the 1–168 hour schedule (`POST /api/connectors/jamf-pro/schedule`), inspect recorded runs (`GET /api/connectors/jamf-pro`), and disconnect or reconnect via **Connectors**.

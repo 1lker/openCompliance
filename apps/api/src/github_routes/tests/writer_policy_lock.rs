@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 42] {
+fn writers() -> [Writer; 46] {
     [
         Writer {
             name: "record a remediation fix",
@@ -263,6 +263,34 @@ fn writers() -> [Writer; 42] {
             path: "/api/connectors/rippling/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("rippling_schedule_configured"),
+        },
+        Writer {
+            name: "run the Microsoft Intune check",
+            method: Method::POST,
+            path: "/api/connectors/intune/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("intune_collected"),
+        },
+        Writer {
+            name: "configure the Microsoft Intune schedule",
+            method: Method::POST,
+            path: "/api/connectors/intune/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("intune_schedule_configured"),
+        },
+        Writer {
+            name: "run the Jamf Pro check",
+            method: Method::POST,
+            path: "/api/connectors/jamf-pro/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("jamf_pro_collected"),
+        },
+        Writer {
+            name: "configure the Jamf Pro schedule",
+            method: Method::POST,
+            path: "/api/connectors/jamf-pro/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("jamf_pro_schedule_configured"),
         },
         Writer {
             name: "record a control review",

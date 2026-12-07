@@ -25,7 +25,7 @@ use crate::{
     entra,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    google_routes, okta_connector, rippling,
+    google_routes, intune, jamf_pro, okta_connector, rippling,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -85,6 +85,8 @@ type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 type EntraConfig = Option<Extension<Arc<entra::Config>>>;
 type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
+type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -130,6 +132,8 @@ fn bootstraps(
     entra: &EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    intune: &IntuneConfig,
+    jamf_pro: &JamfProConfig,
     workspace: &str,
     github_selected: Vec<String>,
 ) -> Vec<Bootstrap> {
@@ -229,6 +233,30 @@ fn bootstraps(
             secret_problem: None,
         });
     }
+    if let Some(config) = intune::routes::configured_for(intune, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::Intune,
+            resources: vec![config.tenant_id().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.credential_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
+    if let Some(config) = jamf_pro::routes::configured_for(jamf_pro, workspace) {
+        items.push(Bootstrap {
+            provider: Provider::JamfPro,
+            resources: vec![config.server_host().to_owned()],
+            selected_by_id: false,
+            secret: SecretReference::file(config.secret_file()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
     items
 }
 
@@ -245,6 +273,8 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
         "entra" => Ok(Provider::Entra),
         "okta" => Ok(Provider::Okta),
         "rippling" => Ok(Provider::Rippling),
+        "intune" => Ok(Provider::Intune),
+        "jamf_pro" => Ok(Provider::JamfPro),
         _ => Err(not_found()),
     }
 }
@@ -259,12 +289,14 @@ async fn bootstrap_for(
     entra: &EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    intune: &IntuneConfig,
+    jamf_pro: &JamfProConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
     bootstraps(
-        state, google, azure, aws, entra, okta, rippling, workspace, selected,
+        state, google, azure, aws, entra, okta, rippling, intune, jamf_pro, workspace, selected,
     )
     .into_iter()
     .find(|item| item.provider == provider)
@@ -333,6 +365,8 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
@@ -346,6 +380,8 @@ pub async fn list(
         &entra,
         &okta,
         &rippling,
+        &intune,
+        &jamf_pro,
         &member.workspace_id,
         selected,
     ) {
@@ -384,7 +420,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -403,6 +439,8 @@ pub async fn validate(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -426,6 +464,8 @@ pub async fn validate(
         &entra,
         &okta,
         &rippling,
+        &intune,
+        &jamf_pro,
         &member.workspace_id,
         provider,
     )
@@ -489,7 +529,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -509,6 +549,8 @@ pub async fn change_scope(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -523,6 +565,8 @@ pub async fn change_scope(
         &entra,
         &okta,
         &rippling,
+        &intune,
+        &jamf_pro,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -586,7 +630,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -607,6 +651,8 @@ pub async fn rotate_secret_reference(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -622,6 +668,8 @@ pub async fn rotate_secret_reference(
         &entra,
         &okta,
         &rippling,
+        &intune,
+        &jamf_pro,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -720,6 +768,8 @@ async fn set_connected(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -738,6 +788,8 @@ async fn set_connected(
             &entra,
             &okta,
             &rippling,
+            &intune,
+            &jamf_pro,
             &first.workspace_id,
             provider,
         )
@@ -772,6 +824,8 @@ async fn set_connected(
         &entra,
         &okta,
         &rippling,
+        &intune,
+        &jamf_pro,
         &member.workspace_id,
         provider,
     )
@@ -849,7 +903,7 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -866,6 +920,8 @@ pub async fn disconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -877,6 +933,8 @@ pub async fn disconnect(
         entra,
         okta,
         rippling,
+        intune,
+        jamf_pro,
         provider_name,
         headers,
         false,
@@ -889,7 +947,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta or rippling")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, intune or jamf_pro")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -906,6 +964,8 @@ pub async fn reconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    intune: IntuneConfig,
+    jamf_pro: JamfProConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -917,6 +977,8 @@ pub async fn reconnect(
         entra,
         okta,
         rippling,
+        intune,
+        jamf_pro,
         provider_name,
         headers,
         true,
