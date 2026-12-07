@@ -57,6 +57,9 @@ export const kindLabels: Record<WorkKind, string> = {
   connector_attention: "Connection",
   risk_acceptance_decision: "Risk acceptance",
   risk_acceptance_review: "Risk acceptance review",
+  management_review: "Management review",
+  internal_audit: "Internal audit",
+  corrective_action: "Corrective action",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -74,6 +77,9 @@ const actionLabels: Record<WorkAction, string> = {
   verify_fix: "Verify fix",
   decide_risk_acceptance: "Decide",
   review_risk_acceptance: "Review risk",
+  open_management_review: "Open review",
+  open_internal_audit: "Open audit",
+  open_corrective_action: "Open action",
 };
 
 /** The next step an empty queue offers: the list that holds this role's work. */
@@ -338,6 +344,9 @@ const askedPhrases: Record<WorkKind, string> = {
   connector_attention: "connections that need attention",
   risk_acceptance_decision: "risk acceptances to decide",
   risk_acceptance_review: "risk acceptances due for review",
+  management_review: "management reviews",
+  internal_audit: "internal audits",
+  corrective_action: "corrective actions",
 };
 
 /** Who sends an external member their work, said after what arrives in an empty queue. */

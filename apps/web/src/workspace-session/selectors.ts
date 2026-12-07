@@ -11,6 +11,7 @@ export function parseView(search: string): WorkspaceView {
   return requestedView === "evidence"
     || requestedView === "engagements"
     || requestedView === "findings"
+    || requestedView === "internal-audits"
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "risk-register"
@@ -53,7 +54,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
+  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
     || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
@@ -108,6 +109,7 @@ export function isRoleRestricted(
   if (view === "google-cloud") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "internal-audits") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";

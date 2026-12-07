@@ -135,6 +135,15 @@ export function EngagementPeek({
     { label: "Audit team", count: teamSummary(detail.engagement) },
     ...(detail.policies?.length ? [{ label: "Policies", count: `${detail.policies.length}` }] : []),
     ...(detail.risks?.length ? [{ label: "Risks", count: `${detail.risks.length}` }] : []),
+    ...(detail.internalAudits?.length
+      ? [{ label: "Internal audits", count: `${detail.internalAudits.length}` }]
+      : []),
+    ...(detail.managementReviews?.length
+      ? [{ label: "Management reviews", count: `${detail.managementReviews.length}` }]
+      : []),
+    ...(detail.nonconformities?.length
+      ? [{ label: "Corrective actions", count: `${detail.nonconformities.length}` }]
+      : []),
     ...(detail.engagement.scopeEntries?.length
       ? [{ label: "Program scope", count: `${detail.engagement.scopeEntries.length}` }]
       : []),

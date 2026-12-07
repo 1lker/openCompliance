@@ -2,6 +2,11 @@ import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } f
 import type { Statement } from "../applicability-statements/transport";
 import type { CheckException, CoveringException } from "../check-exceptions/transport";
 import type { components, paths } from "../generated/schema";
+import type {
+  SelectedInternalAudit,
+  SelectedManagementReview,
+  SelectedNonconformity,
+} from "../internal-audits/types";
 import type { OptionalPeople } from "../people/personRecord";
 import type { RiskAcceptance } from "../risk-register/acceptance";
 import type { Risk } from "../risk-register/transport";
@@ -13,9 +18,17 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "reviewSummary" | "risks">
-  & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample;
-    reviewSummary?: ReviewSummary; risks?: SelectedRisk[] };
+    "engagement" | "applicabilityStatement" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities">
+  & {
+    engagement: AuditEngagement;
+    applicabilityStatement?: Statement;
+    githubWindowSample?: WindowSample;
+    reviewSummary?: ReviewSummary;
+    risks?: SelectedRisk[];
+    internalAudits?: SelectedInternalAudit[];
+    managementReviews?: SelectedManagementReview[];
+    nonconformities?: SelectedNonconformity[];
+  };
 /**
  * A risk the engagement selected, as the detail reads it back: the risk at the revision it was selected, with the
  * newest acceptance at or before that revision. The auditor reads it; no one changes it from the engagement.

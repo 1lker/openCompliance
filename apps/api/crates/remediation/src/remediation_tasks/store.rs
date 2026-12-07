@@ -71,17 +71,20 @@ pub enum SourceKind {
     VendorFinding,
     /// A control review that found the control needs work.
     ControlReview,
+    /// A nonconformity and corrective action (ISO/IEC 27001 clause 10.2).
+    Nonconformity,
 }
 
 impl SourceKind {
     /// How a task of this source closes: automated sources by a later complete passing run,
     /// findings and noted exceptions by a recorded fix with evidence, vendor findings by an
-    /// operator's decision with a note.
+    /// operator's decision with a note, and nonconformities by an independent effectiveness review.
     fn closed_by(self) -> ClosedBy {
         match self {
             Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
             Self::ReviewDisposition | Self::ExternalFinding => ClosedBy::Evidence,
             Self::VendorFinding | Self::ControlReview => ClosedBy::Decision,
+            Self::Nonconformity => ClosedBy::EffectivenessReview,
         }
     }
 }
@@ -101,7 +104,7 @@ pub enum Severity {
 impl Severity {
     const ALL: [Self; 4] = [Self::Critical, Self::High, Self::Medium, Self::Low];
 
-    fn due_days(self) -> u64 {
+    pub fn due_days(self) -> u64 {
         match self {
             Self::Critical => REMEDIATION_DUE_DAYS_CRITICAL,
             Self::High => REMEDIATION_DUE_DAYS_HIGH,
@@ -110,10 +113,14 @@ impl Severity {
         }
     }
 
+    /// The default due date of a source discovered on `discovered`, or `None` on calendar overflow.
+    pub fn default_due_on_date(self, discovered: NaiveDate) -> Option<NaiveDate> {
+        discovered.checked_add_days(Days::new(self.due_days()))
+    }
+
     /// The default due date of a source discovered on `discovered`.
     fn default_due_on(self, discovered: NaiveDate) -> Result<NaiveDate, Error> {
-        discovered
-            .checked_add_days(Days::new(self.due_days()))
+        self.default_due_on_date(discovered)
             .ok_or(Error::InvalidDueDate)
     }
 }
@@ -180,6 +187,8 @@ pub(crate) enum ClosedBy {
     Evidence,
     /// An operator recorded the decision to close with a note.
     Decision,
+    /// An independent reviewer recorded an effective review on the nonconformity.
+    EffectivenessReview,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -412,6 +421,18 @@ pub const ONE_TASK_PER_VENDOR_FINDING: &str = "remediation_tasks_one_per_vendor_
 /// The unique index that gives a control review at most one task, ever.
 pub const ONE_TASK_PER_CONTROL_REVIEW: &str = "remediation_tasks_one_per_control_review";
 
+/// The unique index that gives a nonconformity at most one task, ever.
+pub const ONE_TASK_PER_NONCONFORMITY: &str = "remediation_tasks_one_per_nonconformity";
+
+/// SQL: the current title of the nonconformity `nonconformity`.
+pub fn nonconformity_title(nonconformity: &str) -> String {
+    format!(
+        "(SELECT rev.title FROM nonconformity_revisions rev
+          WHERE (rev.workspace_id, rev.nonconformity_id) = ({nonconformity}.workspace_id, {nonconformity}.id)
+          ORDER BY rev.revision DESC LIMIT 1)"
+    )
+}
+
 /// SQL: the current title of the control the review `review` belongs to.
 pub fn reviewed_control_title(review: &str) -> String {
     format!(
@@ -462,11 +483,12 @@ fn task_select() -> String {
     format!(
         "SELECT task.id::text AS id, task.source_kind,
                 COALESCE(task.failure_check_id, task.source_id) AS source_id, subject.id AS check_id,
-                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, task.source_id) AS title,
+                COALESCE(subject.title, finding.title, vendor_finding.title, {control_title}, {nc_title}, task.source_id) AS title,
                 subject.repository AS target_name,
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
                 COALESCE(first_failure.checked_at, subject.checked_at, finding.created_at,
                          vendor_review.reviewed_on::timestamp AT TIME ZONE 'UTC', control_review.reviewed_at,
+                         nonconformity.discovered_on::timestamp AT TIME ZONE 'UTC',
                          task.opened_at) AS failed_at,
                 COALESCE({owner}, 'null'::jsonb) AS owner, NOT {owned} AS unowned, task.severity, task.default_due_on,
                 task.due_on, task.due_reason,
@@ -474,7 +496,8 @@ fn task_select() -> String {
                          AND NOT {on_time}, false) AS overdue,
                 CASE WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'verified'
                      WHEN task.fixed_at IS NOT NULL THEN 'fixed' ELSE 'open' END AS status,
-                CASE WHEN task.closure_note IS NOT NULL THEN 'decision'
+                CASE WHEN task.source_kind = 'nonconformity' AND task.verified_at IS NOT NULL THEN 'effectiveness_review'
+                     WHEN task.closure_note IS NOT NULL THEN 'decision'
                      WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,
                 proof.id AS proof_check_id, proof.checked_at AS proof_checked_at,
@@ -533,6 +556,9 @@ fn task_select() -> String {
          LEFT JOIN program_control_reviews control_review
            ON task.source_kind = 'control_review'
           AND (control_review.workspace_id, control_review.id::text) = (task.workspace_id, task.source_id)
+         LEFT JOIN nonconformities nonconformity
+           ON task.source_kind = 'nonconformity'
+          AND (nonconformity.workspace_id, nonconformity.id::text) = (task.workspace_id, task.source_id)
          LEFT JOIN checks proof
            ON (proof.workspace_id, proof.id) = (task.workspace_id, COALESCE(task.proof_check_id, closure.proof_id))
          WHERE task.workspace_id = $1",
@@ -548,6 +574,7 @@ fn task_select() -> String {
         on_time = fixed_on_time("task.fixed_at", "task.due_on"),
         another_verifier = another_verifier("task.fixed_by"),
         control_title = reviewed_control_title("control_review"),
+        nc_title = nonconformity_title("nonconformity"),
     )
 }
 
@@ -680,7 +707,9 @@ async fn source(
     }
     let vendor_finding;
     let sql = match kind {
-        SourceKind::GithubScheduledCheck | SourceKind::ConnectorCheck => {
+        SourceKind::GithubScheduledCheck
+        | SourceKind::ConnectorCheck
+        | SourceKind::Nonconformity => {
             return Err(Error::NotEligible);
         }
         SourceKind::ReviewDisposition => {
@@ -1402,4 +1431,151 @@ async fn task(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)
+}
+
+/// Parameters for opening a remediation task backing a nonconformity.
+pub struct NonconformityTaskInput<'a> {
+    pub nonconformity_id: i64,
+    pub owner_member_id: &'a str,
+    pub severity: Severity,
+    pub default_due_on: NaiveDate,
+    pub due_on: NaiveDate,
+    pub due_reason: Option<&'a str>,
+}
+
+/// Opens the backing remediation task for a nonconformity inside the caller's transaction.
+pub async fn open_nonconformity(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    input: NonconformityTaskInput<'_>,
+) -> Result<i64, sqlx::Error> {
+    let workspace = member.workspace_id.as_str();
+    let actor = member.member_id.as_str();
+    let source_id = input.nonconformity_id.to_string();
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, owner_member_id, opened_by, assigned_by,
+              severity, default_due_on, due_on, due_reason)
+         VALUES ($1, 'nonconformity', $2, $3, $4, $4, $5, $6, $7, $8)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(&source_id)
+    .bind(input.owner_member_id)
+    .bind(actor)
+    .bind(input.severity)
+    .bind(input.default_due_on)
+    .bind(input.due_on)
+    .bind(input.due_reason)
+    .fetch_one(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO remediation_task_history
+             (workspace_id, task_id, kind, actor_member_id, owner_member_id, severity,
+              default_due_on, due_on, due_reason)
+         VALUES ($1, $2, 'assigned', $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(actor)
+    .bind(input.owner_member_id)
+    .bind(input.severity)
+    .bind(input.default_due_on)
+    .bind(input.due_on)
+    .bind(input.due_reason)
+    .execute(&mut **tx)
+    .await?;
+    Ok(id)
+}
+
+/// Syncs owner and due date changes from a nonconformity revision onto its backing remediation task.
+pub async fn update_nonconformity_task(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    actor: &str,
+    task_id: i64,
+    owner_member_id: &str,
+    due_on: NaiveDate,
+    due_reason: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    let previous_owner = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT owner_member_id FROM remediation_tasks
+         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(task_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
+    let owner_changed = previous_owner.as_deref() != Some(owner_member_id);
+    sqlx::query(
+        "UPDATE remediation_tasks
+         SET owner_member_id = $3,
+             due_on = $4,
+             due_reason = $5,
+             assigned_by = CASE WHEN $6 THEN $7 ELSE assigned_by END,
+             assigned_at = CASE WHEN $6 THEN statement_timestamp() ELSE assigned_at END
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(task_id)
+    .bind(owner_member_id)
+    .bind(due_on)
+    .bind(due_reason)
+    .bind(owner_changed)
+    .bind(actor)
+    .execute(&mut **tx)
+    .await?;
+    if owner_changed {
+        sqlx::query(
+            "INSERT INTO remediation_task_history
+                 (workspace_id, task_id, kind, actor_member_id, owner_member_id, due_on, due_reason)
+             VALUES ($1, $2, 'assigned', $3, $4, $5, $6)",
+        )
+        .bind(workspace)
+        .bind(task_id)
+        .bind(actor)
+        .bind(owner_member_id)
+        .bind(due_on)
+        .bind(due_reason)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Closes the backing remediation task when an independent effectiveness review confirms closure.
+pub async fn close_nonconformity_task(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    reviewer_member_id: &str,
+    task_id: i64,
+    closure_note: &str,
+) -> Result<(), sqlx::Error> {
+    let updated = sqlx::query(
+        "UPDATE remediation_tasks
+         SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2 AND verified_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(task_id)
+    .bind(closure_note)
+    .bind(reviewer_member_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if updated > 0 {
+        sqlx::query(
+            "INSERT INTO remediation_task_history
+                 (workspace_id, task_id, kind, actor_member_id, note)
+             VALUES ($1, $2, 'verified', $3, $4)",
+        )
+        .bind(workspace)
+        .bind(task_id)
+        .bind(reviewer_member_id)
+        .bind(closure_note)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }

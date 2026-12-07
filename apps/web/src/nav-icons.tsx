@@ -160,6 +160,20 @@ export function MigrationsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A clipboard with checklist lines: internal audits, management reviews and corrective actions. */
+export function InternalAuditsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+      <path d="M12 11h4" />
+      <path d="M12 16h4" />
+      <path d="M8 11h.01" />
+      <path d="M8 16h.01" />
+    </NavIcon>
+  );
+}
+
 /** A register ledger with columns: records of processing activities under GDPR Article 30. */
 export function ProcessingActivitiesIcon(props: SVGProps<SVGSVGElement>) {
   return (

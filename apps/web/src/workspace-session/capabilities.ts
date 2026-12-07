@@ -35,6 +35,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | test_settings:workspace | reviewer" },
   engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
+  "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "program_management:workspace" },
@@ -133,6 +134,10 @@ export const sectionRequirements = {
     route: "GET /api/api-tokens/upload-targets/evidence-requests",
     requires: "workspace_administration:workspace & contribution:assigned_work",
   },
+  governanceCadence: { route: "GET /api/governance/cadence", requires: "program_management:workspace" },
+  internalAuditsRegister: { route: "GET /api/internal-audits", requires: "program_management:workspace | reviewer" },
+  manageGovernance: { route: "POST /api/internal-audits", requires: "program_management:workspace" },
+  updateNonconformity: { route: "POST /api/nonconformities/{id}/revisions", requires: "contribution:assigned_work" },
 } as const satisfies Record<string, { route: string; requires: string }>;
 
 export type Section = keyof typeof sectionRequirements;

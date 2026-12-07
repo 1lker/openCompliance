@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
+use crate::my_work::sources::governance::{
+    EFFECTIVE_INTERNAL_AUDIT_DUE, EFFECTIVE_MANAGEMENT_REVIEW_DUE,
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -35,6 +38,8 @@ enum AttentionRecordKind {
     FollowUp,
     Vendor,
     EvidenceRequest,
+    ManagementReview,
+    InternalAudit,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -82,6 +87,9 @@ struct AttentionRow {
     /// task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     control_id: Option<String>,
+    /// The nonconformity a remediation task was opened for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nonconformity_id: Option<String>,
     scope_entries: Vec<AttentionScopeEntry>,
 }
 
@@ -122,6 +130,10 @@ struct AttentionGroups {
     vendor_certificates_expiring: AttentionGroup,
     /// Vendors whose latest certificate expired before today in UTC.
     vendor_certificates_expired: AttentionGroup,
+    /// Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists.
+    overdue_management_reviews: AttentionGroup,
+    /// Overdue planned or in-progress internal audits, or the workspace's overdue internal audit cadence when no open audit exists.
+    overdue_internal_audits: AttentionGroup,
 }
 
 #[derive(FromRow)]
@@ -149,7 +161,7 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
         "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
            COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
              AS failure_check_id,
-           COALESCE(recorded.title,finding.title,vendor_finding.title,{control_title},task.source_id) AS title,
+           COALESCE(recorded.title,finding.title,vendor_finding.title,{control_title},nonconformity_rev.title,task.source_id) AS title,
            task.due_on,task.fixed_at,task.fixed_by,
            vendor_review.vendor_id::text AS vendor_id,
            (SELECT revision.name FROM vendor_revisions revision
@@ -159,7 +171,8 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
            CASE WHEN control_review.control_id IS NOT NULL THEN
              (SELECT COALESCE(max(revision.revision),1) FROM program_control_revisions revision
               WHERE (revision.workspace_id,revision.control_id)=(control_review.workspace_id,control_review.control_id))
-           END AS control_revision
+           END AS control_revision,
+           nonconformity.id::text AS nonconformity_id
     FROM remediation_tasks task
     LEFT JOIN checks recorded
       ON (recorded.workspace_id,recorded.id)=(task.workspace_id,COALESCE(task.failure_check_id,
@@ -173,6 +186,13 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
     LEFT JOIN program_control_reviews control_review
       ON task.source_kind='control_review'
      AND (control_review.workspace_id,control_review.id::text)=(task.workspace_id,task.source_id)
+    LEFT JOIN nonconformities nonconformity
+      ON (nonconformity.workspace_id,nonconformity.remediation_task_id)=(task.workspace_id,task.id)
+    LEFT JOIN LATERAL (
+        SELECT title FROM nonconformity_revisions rev
+        WHERE (rev.workspace_id,rev.nonconformity_id)=(nonconformity.workspace_id,nonconformity.id)
+        ORDER BY rev.revision DESC LIMIT 1
+    ) nonconformity_rev ON TRUE
     WHERE task.workspace_id=$1 AND task.verified_at IS NULL
       AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)
       AND {current_org}",
@@ -335,7 +355,8 @@ pub async fn list(
                 &format!(
                     "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{remediation_owner},
                      'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id,
-                     'vendorId',vendor_id,'controlId',control_id,'revision',control_revision"
+                     'vendorId',vendor_id,'controlId',control_id,'revision',control_revision,
+                     'nonconformityId',nonconformity_id"
                 )
             ),
         ),
@@ -379,7 +400,7 @@ pub async fn list(
                 "remediation",
                 "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id,
                  'sourceKind',source_kind,'sourceId',source_id,'vendorId',vendor_id,'controlId',control_id,
-                 'revision',control_revision"
+                 'revision',control_revision,'nonconformityId',nonconformity_id"
             ),
             row(
                 "evidence_request",
@@ -427,6 +448,98 @@ pub async fn list(
         ),
         "requested_at, id, check_id COLLATE \"C\"",
     );
+    let overdue_management_reviews = group(
+        &format!(
+            "(SELECT {}, due_on, id FROM (
+                  SELECT review.id::text AS id, latest.title AS title,
+                         review.created_by_member_id AS owner_member_id,
+                         latest.review_date AS due_on, latest.revision AS revision
+                  FROM management_reviews review
+                  JOIN LATERAL (
+                      SELECT revision, title, review_date, status
+                      FROM management_review_revisions rev
+                      WHERE (rev.workspace_id, rev.review_id) = (review.workspace_id, review.id)
+                      ORDER BY rev.revision DESC LIMIT 1
+                  ) latest ON TRUE
+                  WHERE review.workspace_id = $1 AND latest.status = 'draft' AND {review_overdue}
+                  UNION ALL
+                  SELECT 'cadence'::text AS id, 'Scheduled management review'::text AS title,
+                         NULL::text AS owner_member_id,
+                         effective.due_on AS due_on, NULL::int AS revision
+                  FROM program_governance_cadences cadence
+                  CROSS JOIN LATERAL (SELECT {EFFECTIVE_MANAGEMENT_REVIEW_DUE} AS due_on) effective
+                  WHERE cadence.workspace_id = $1
+                    AND effective.due_on IS NOT NULL
+                    AND {cadence_overdue}
+                    AND NOT EXISTS (
+                        SELECT 1 FROM management_reviews review
+                        JOIN LATERAL (
+                            SELECT status FROM management_review_revisions rev
+                            WHERE (rev.workspace_id, rev.review_id) = (review.workspace_id, review.id)
+                            ORDER BY rev.revision DESC LIMIT 1
+                        ) latest ON TRUE
+                        WHERE review.workspace_id = $1 AND latest.status = 'draft'
+                    )
+              ) reviews) source",
+            row(
+                "management_review",
+                &format!(
+                    "'id',id,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
+                     'since',due_on,'revision',revision"
+                )
+            ),
+            review_overdue = date_overdue("latest.review_date"),
+            cadence_overdue = date_overdue("effective.due_on"),
+        ),
+        "due_on, id COLLATE \"C\"",
+    );
+    let overdue_internal_audits = group(
+        &format!(
+            "(SELECT {}, due_on, id FROM (
+                  SELECT audit.id::text AS id, latest.title AS title,
+                         COALESCE(latest.auditor_member_id, audit.created_by_member_id) AS owner_member_id,
+                         latest.planned_date AS due_on, latest.revision AS revision
+                  FROM internal_audits audit
+                  JOIN LATERAL (
+                      SELECT revision, title, planned_date, status, auditor_member_id
+                      FROM internal_audit_revisions rev
+                      WHERE (rev.workspace_id, rev.audit_id) = (audit.workspace_id, audit.id)
+                      ORDER BY rev.revision DESC LIMIT 1
+                  ) latest ON TRUE
+                  WHERE audit.workspace_id = $1
+                    AND latest.status IN ('planned', 'in_progress')
+                    AND {audit_overdue}
+                  UNION ALL
+                  SELECT 'cadence'::text AS id, 'Scheduled internal audit'::text AS title,
+                         NULL::text AS owner_member_id,
+                         effective.due_on AS due_on, NULL::int AS revision
+                  FROM program_governance_cadences cadence
+                  CROSS JOIN LATERAL (SELECT {EFFECTIVE_INTERNAL_AUDIT_DUE} AS due_on) effective
+                  WHERE cadence.workspace_id = $1
+                    AND effective.due_on IS NOT NULL
+                    AND {cadence_overdue}
+                    AND NOT EXISTS (
+                        SELECT 1 FROM internal_audits audit
+                        JOIN LATERAL (
+                            SELECT status FROM internal_audit_revisions rev
+                            WHERE (rev.workspace_id, rev.audit_id) = (audit.workspace_id, audit.id)
+                            ORDER BY rev.revision DESC LIMIT 1
+                        ) latest ON TRUE
+                        WHERE audit.workspace_id = $1 AND latest.status IN ('planned', 'in_progress')
+                    )
+              ) audits) source",
+            row(
+                "internal_audit",
+                &format!(
+                    "'id',id,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
+                     'since',due_on,'revision',revision"
+                )
+            ),
+            audit_overdue = date_overdue("latest.planned_date"),
+            cadence_overdue = date_overdue("effective.due_on"),
+        ),
+        "due_on, id COLLATE \"C\"",
+    );
     let current_controls = current_control_definitions();
     let control_owner_may_own = CONTROL_OWNERS.member_sql("member");
     let organization_rules = github_inventory::organization_rule_ids();
@@ -464,7 +577,9 @@ pub async fn list(
              'vendorReviewsOverdue',{vendor_reviews_overdue},
              'vendorReviewsDueSoon',{vendor_reviews_due_soon},
              'vendorCertificatesExpiring',{vendor_certificates_expiring},
-             'vendorCertificatesExpired',{vendor_certificates_expired}
+             'vendorCertificatesExpired',{vendor_certificates_expired},
+             'overdueManagementReviews',{overdue_management_reviews},
+             'overdueInternalAudits',{overdue_internal_audits}
          ) AS groups",
         vendor_attention = vendors::attention::items("$3"),
         review_due_on = review_due_on("$1", "snapshot.id", "snapshot.definition"),

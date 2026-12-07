@@ -9,9 +9,15 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
+import { setupChecklistKeys } from "../home/setupChecklist";
+import { governanceKeys, useEveryGovernanceRecord } from "../internal-audits/queries";
+import { nonconformityHref } from "../internal-audits/route";
+import { listNonconformities } from "../internal-audits/transport";
+import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
@@ -39,11 +45,13 @@ import { AccessWindowText } from "./EngagementList";
 import { EngagementRecordSkeleton } from "./EngagementsSkeleton";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementTeamSection } from "./EngagementTeamSection";
+import ExceptionToNonconformityDrawer from "./ExceptionToNonconformityDrawer";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
-import { engagementHref, pinnedSelectionLabel, selectionKey, selectionMatches, selectionTitles } from "./helpers";
+import { engagementHref, formatSelectionLabel, pinnedSelectionLabel, selectionKey, selectionMatches, selectionTitles } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
+import PinnedGovernanceRecords from "./PinnedGovernanceRecords";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
@@ -51,7 +59,7 @@ import PinnedRisks from "./PinnedRisks";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
-import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
+import type { AuditFeedbackEvent, AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
@@ -162,10 +170,12 @@ export function EngagementDetailSheet({
     )
     : people(memberId);
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<EngagementDialog>();
   const [inviting, setInviting] = useState(false);
   const [addingEvidence, setAddingEvidence] = useState(false);
   const [settingType, setSettingType] = useState(false);
+  const [raisingException, setRaisingException] = useState<AuditFeedbackEvent | null>(null);
   const addEvidenceButton = useRef<HTMLButtonElement>(null);
   const pinnedHeadingRef = useRef<HTMLHeadingElement>(null);
   const narrow = useIsNarrow();
@@ -202,6 +212,32 @@ export function EngagementDetailSheet({
     onEngagementMissing: refreshDetail,
     onAuthFailure,
   });
+
+  const hasExceptionDispositions = useMemo(
+    () => feedbackEntries.some((entry) => entry.kind === "disposition" && entry.disposition === "exception_noted"),
+    [feedbackEntries],
+  );
+  const readEngagementNonconformities = useCallback(
+    (before: string | null, signal: AbortSignal) =>
+      listNonconformities(access, { auditEngagementId: engagementId, before }, signal).then((page) => ({
+        items: page.nonconformities,
+        nextBefore: page.nextBefore,
+      })),
+    [access, engagementId],
+  );
+  const engagementNonconformities = useEveryGovernanceRecord(
+    governanceKeys.engagementNonconformities(access, engagementId),
+    readEngagementNonconformities,
+    onAuthFailure,
+    access.role === "operator" && hasExceptionDispositions,
+  );
+  const nonconformitiesByFeedbackId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const nc of engagementNonconformities.items) {
+      if (nc.auditFeedbackId) map.set(nc.auditFeedbackId, nc.id);
+    }
+    return map;
+  }, [engagementNonconformities.items]);
 
   useEffect(() => {
     if (!focusHeadingOnLoad || detailLoading || !detail) return;
@@ -608,6 +644,21 @@ export function EngagementDetailSheet({
         </>
       )}
 
+      {canReadPinned
+        && ((detail.internalAudits?.length ?? 0)
+          + (detail.managementReviews?.length ?? 0)
+          + (detail.nonconformities?.length ?? 0) > 0) && (
+        <>
+          <Divider />
+          <PinnedGovernanceRecords
+            engagementId={engagement.id}
+            internalAudits={detail.internalAudits ?? []}
+            managementReviews={detail.managementReviews ?? []}
+            nonconformities={detail.nonconformities ?? []}
+          />
+        </>
+      )}
+
       {engagement.scopeEntries && engagement.scopeEntries.length > 0 && (
         <>
           <Divider />
@@ -706,10 +757,13 @@ export function EngagementDetailSheet({
             loading={feedbackLoading}
             loadingMore={feedbackLoadingMore}
             error={feedbackError}
+            operator={operator}
+            nonconformitiesByFeedbackId={nonconformitiesByFeedbackId}
             onRetry={refreshLedger}
             onLoadOlder={() => void loadOlderFeedback()}
             onInspectSelection={inspectFeedbackTarget}
             onOpenFollowUp={onOpenFollowUp}
+            onRaiseNonconformity={(entry) => setRaisingException(entry)}
           />
         </>
       )}
@@ -800,9 +854,14 @@ export function EngagementDetailSheet({
           heldPolicyIds={heldPolicyIds}
           heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}
+          heldInternalAuditIds={(detail.internalAudits ?? []).map((item) => item.id)}
+          heldManagementReviewIds={(detail.managementReviews ?? []).map((item) => item.id)}
+          heldNonconformityIds={(detail.nonconformities ?? []).map((item) => item.id)}
           heldCount={totalEvidenceCount
             + heldPolicyIds.length + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
-            + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)}
+            + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)
+            + (detail.internalAudits?.length ?? 0) + (detail.managementReviews?.length ?? 0)
+            + (detail.nonconformities?.length ?? 0)}
           onAdded={(added) => {
             setAddingEvidence(false);
             refreshDetail();
@@ -845,6 +904,30 @@ export function EngagementDetailSheet({
               }
             });
           }}
+        />
+      )}
+
+      {operator && raisingException && (
+        <ExceptionToNonconformityDrawer
+          access={access}
+          engagementId={engagement.id}
+          engagementTitle={engagement.title}
+          entry={raisingException}
+          selectionLabel={formatSelectionLabel(raisingException.selection, titles)}
+          onCreated={(created) => {
+            setRaisingException(null);
+            void queryClient.invalidateQueries({
+              queryKey: governanceKeys.engagementNonconformities(access, engagement.id),
+              exact: true,
+            });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+            void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
+            void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
+            void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+            toast.done("Nonconformity raised", { href: nonconformityHref(created.nonconformity.id) });
+          }}
+          onClose={() => setRaisingException(null)}
+          onAccessChange={onAuthFailure}
         />
       )}
 

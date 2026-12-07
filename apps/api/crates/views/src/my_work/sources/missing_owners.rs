@@ -51,6 +51,17 @@ pub(super) const REMEDIATIONS: Source = Source {
     items: remediations,
 };
 
+/// Open nonconformities whose owner may no longer own a corrective action: the owner left, is no
+/// longer an operator, or holds no preset that does assigned work. Every member who manages the
+/// program is asked to assign a new owner, by the corrective action's due date.
+pub(super) const CORRECTIVE_ACTIONS: Source = Source {
+    kind: WorkKind::CorrectiveAction,
+    action: WorkAction::AssignOwner,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: corrective_actions,
+};
+
 /// SQL: whether `owner` is a current operator of the workspace (`$1`).
 fn current_operator(owner: &str) -> String {
     format!(
@@ -97,9 +108,35 @@ fn requests() -> String {
 }
 
 fn remediations() -> String {
-    // A recorded fix waits for its verification, not for an owner.
+    // A recorded fix waits for its verification, not for an owner. Nonconformity-backed tasks
+    // surface via `CORRECTIVE_ACTIONS` so they never duplicate as `remediation_task`.
     remediation_tasks::open(&format!(
-        "NOT {} AND task.fixed_at IS NULL",
+        "NOT {} AND task.fixed_at IS NULL AND task.source_kind<>'nonconformity'",
         member_admitted(REMEDIATION_OWNERS)
     ))
+}
+
+fn corrective_actions() -> String {
+    let may_own = REMEDIATION_OWNERS.member_sql("member");
+    format!(
+        "SELECT nc.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
+                NULL::text AS check_id, NULL::text AS evidence_revision_digest,
+                latest.title AS title, NULL::text AS detail,
+                latest.due_on AS due_on, NULL::date AS waiting_since
+         FROM nonconformities nc
+         JOIN LATERAL (
+             SELECT revision, title, due_on, status, owner_member_id
+             FROM nonconformity_revisions rev
+             WHERE (rev.workspace_id, rev.nonconformity_id) = (nc.workspace_id, nc.id)
+             ORDER BY rev.revision DESC LIMIT 1
+         ) latest ON TRUE
+         WHERE nc.workspace_id = $1
+           AND latest.status <> 'closed'
+           AND NOT EXISTS (
+               SELECT 1 FROM workspace_members member
+               WHERE member.workspace_id = $1
+                 AND member.member_id = latest.owner_member_id
+                 AND {may_own}
+           )"
+    )
 }
