@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Datelike, NaiveDateTime, SecondsFormat, Utc};
 use open_compliance_google_workspace::{BACKOFF_DOUBLINGS, BACKOFF_UNIT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header, redirect};
 use serde::{Deserialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::Url;
@@ -89,7 +89,6 @@ struct ResultInfo {
 
 #[derive(Deserialize)]
 struct Envelope<T> {
-    #[serde(default)]
     result: Option<T>,
     #[serde(default)]
     result_info: Option<ResultInfo>,
@@ -463,7 +462,7 @@ impl Cloudflare {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
         let client = Client::builder()
             .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
+            .redirect(redirect::Policy::none())
             .timeout(open_compliance_google_workspace::REQUEST_TIMEOUT)
             .user_agent("Open Compliance")
             .build()

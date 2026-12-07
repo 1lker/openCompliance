@@ -2253,14 +2253,16 @@ fn evaluate_database_backups(workspace: &str, inputs: &Inputs) -> CheckResult {
                                 .is_some_and(|s| s.trim().eq_ignore_ascii_case("PENDING"))
                         })
                         .collect();
-                    let backup_key = |entry: &BackupEntry| {
+                    fn backup_key(
+                        entry: &BackupEntry,
+                    ) -> (Option<DateTime<Utc>>, Option<&str>, Option<i64>) {
                         let parsed = entry
                             .inserted_at
                             .as_deref()
                             .and_then(|ts| DateTime::parse_from_rfc3339(ts).ok())
                             .map(|ts| ts.with_timezone(&Utc));
                         (parsed, entry.inserted_at.as_deref(), entry.id)
-                    };
+                    }
                     non_pending.sort_by(|a, b| backup_key(a).cmp(&backup_key(b)));
                     let completed_count = non_pending
                         .iter()
