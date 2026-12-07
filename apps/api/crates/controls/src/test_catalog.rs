@@ -238,6 +238,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
         }],
     },
+    slack::LEAVERS_DEACTIVATED_CATALOG,
     crate::email_domain::CATALOG[0],
     crate::email_domain::CATALOG[1],
     crate::email_domain::CATALOG[2],
@@ -405,6 +406,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::rippling::rules::RULE_V1,
     ])
     .chain([crate::rippling::leavers::END_DATE_RULE])
+    .chain([slack::LEAVERS_DEACTIVATED])
     .chain(github_tests::rules::REPOSITORY_RULES)
     .chain(github_tests::rules::JUDGED_RULES)
     .chain(github_tests::rules::ORGANIZATION_RULES)
@@ -420,6 +422,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain([
             google_directory::LEAVERS_PARAMETERS,
             crate::rippling::rules::PARAMETERS,
+            slack::LEAVERS_PARAMETERS,
         ])
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
@@ -441,6 +444,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain([
             google_directory::LEAVERS_JUDGE,
             crate::rippling::rules::JUDGE,
+            slack::LEAVERS_JUDGE,
         ])
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)

@@ -758,6 +758,7 @@ mod tests {
             "aws-config-recorder-enabled",
             "github.code-scanning-enabled",
             "google-workspace.leavers-suspended",
+            "slack.leavers-deactivated",
             "google-cloud.no-default-network",
         ] {
             assert!(codes_in(excluded, "uk-gdpr").is_empty(), "{excluded}");
@@ -822,6 +823,7 @@ mod tests {
                 "ado-users-linked-to-current-people",
                 "bitbucket-accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
             ])
         );
         assert_eq!(
@@ -1053,6 +1055,7 @@ mod tests {
                 "ado-users-linked-to-current-people",
                 "bitbucket-accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
             ])
         );
         assert_eq!(
@@ -1280,6 +1283,7 @@ mod tests {
                 "ado-users-linked-to-current-people",
                 "bitbucket-accounts-linked-to-current-people",
                 "google-workspace.leavers-suspended",
+                "slack.leavers-deactivated",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")
