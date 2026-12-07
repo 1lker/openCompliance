@@ -560,9 +560,9 @@ pub async fn decide_repository(
         return Ok(false);
     };
 
-    let (result, clear_pr_state) = match decision {
+    let (updated, clear_pr_state) = match decision {
         RepositoryDecision::Selected => {
-            let result = sqlx::query(
+            let updated_branch = sqlx::query_scalar::<_, Option<String>>(
                 "UPDATE bitbucket_repositories
                  SET decision = 'selected',
                      decided_name = full_name,
@@ -570,18 +570,21 @@ pub async fn decide_repository(
                      out_of_scope_reason = NULL,
                      decided_by_member_id = $4,
                      decided_at = statement_timestamp()
-                 WHERE workspace_id = $1 AND repository_uuid = $2",
+                 WHERE workspace_id = $1 AND repository_uuid = $2
+                 RETURNING production_branch",
             )
             .bind(&member.workspace_id)
             .bind(repository_uuid)
             .bind(production_branch)
             .bind(&member.member_id)
-            .execute(&mut *conn)
+            .fetch_optional(&mut *conn)
             .await?;
-            let branch_changed = production_branch.is_some_and(|new_branch| {
-                previous_branch.as_deref().map(str::trim) != Some(new_branch.trim())
-            });
-            (result, branch_changed)
+            let Some(new_branch) = updated_branch else {
+                return Ok(false);
+            };
+            let branch_changed =
+                previous_branch.as_deref().map(str::trim) != new_branch.as_deref().map(str::trim);
+            (true, branch_changed)
         }
         RepositoryDecision::OutOfScope => {
             let result = sqlx::query(
@@ -599,7 +602,7 @@ pub async fn decide_repository(
             .bind(&member.member_id)
             .execute(&mut *conn)
             .await?;
-            (result, true)
+            (result.rows_affected() == 1, true)
         }
     };
     if clear_pr_state {
@@ -620,7 +623,7 @@ pub async fn decide_repository(
         .execute(&mut *conn)
         .await?;
     }
-    Ok(result.rows_affected() == 1)
+    Ok(updated)
 }
 
 /// Checks whether a repository UUID exists in this workspace.
