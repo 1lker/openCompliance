@@ -254,7 +254,7 @@ async fn create_control(
         "nextReviewOn": "2035-01-01",
     });
     if let Some(rule) = automated_rule {
-        body["evidenceCadence"] = json!("automated");
+        body["evidenceCadence"] = json!("continuous_automated");
         body["automatedRule"] = json!(rule);
     }
     let (status, created) = send_json(app, Method::POST, CONTROLS, cookie, Some(body)).await;
@@ -401,9 +401,7 @@ fn synthetic_300_report(account: &str, base: DateTime<Utc>, canary: &str) -> Vec
         let region = regions[idx % regions.len()];
         let (check_id, service) = checks[idx % checks.len()];
         let muted = idx % 20 == 0;
-        let status_code = if muted {
-            "FAIL"
-        } else if idx % 7 == 0 {
+        let status_code = if muted || idx % 7 == 0 {
             "FAIL"
         } else if idx % 13 == 0 {
             "MANUAL"
@@ -1465,14 +1463,20 @@ async fn imports_muted_finding_as_failed_until_covered_by_approved_check_excepti
     .await;
     assert_eq!(status, StatusCode::OK, "{check_detail}");
     assert_eq!(check_detail["check"]["status"], "failed");
-    let obs_keys: BTreeSet<&str> = check_detail["check"]["observations"]
+    let obs_ids: BTreeSet<&str> = check_detail["check"]["observations"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|obs| obs["key"].as_str().unwrap())
+        .map(|obs| obs["id"].as_str().unwrap())
         .collect();
-    assert!(obs_keys.contains("finding"), "{obs_keys:?}");
-    assert!(obs_keys.contains("scanner-suppression"), "{obs_keys:?}");
+    assert!(
+        obs_ids.contains(format!("{check1}:finding").as_str()),
+        "{obs_ids:?}"
+    );
+    assert!(
+        obs_ids.contains(format!("{check1}:scanner-suppression").as_str()),
+        "{obs_ids:?}"
+    );
 
     // Read review digest to propose IAN-101 exceptions.
     let (status, review) = send_json(
@@ -2325,7 +2329,7 @@ async fn keeps_native_aws_test_catalog_overview_and_remediation_disconnect_isola
         .as_array()
         .unwrap()
         .iter()
-        .find(|entry| entry["id"] == "aws-s3-account-public-access-block")
+        .find(|entry| entry["ruleId"] == "aws-s3-account-public-access-block")
         .unwrap();
     assert_eq!(s3_rule["state"], "never_run", "{s3_rule}");
     assert!(
