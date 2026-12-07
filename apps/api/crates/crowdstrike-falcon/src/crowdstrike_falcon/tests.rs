@@ -2439,7 +2439,11 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     let zero_serial_inputs = Inputs {
         observed_at: observed,
         roster: Some(one_device.clone()),
-        hosts: vec![make_host("aid-1", "SN-1", observed - ChronoDuration::hours(1))],
+        hosts: vec![make_host(
+            "aid-1",
+            "SN-1",
+            observed - ChronoDuration::hours(1),
+        )],
         hosts_error: None,
         missing_scopes: Vec::new(),
     };
@@ -2465,7 +2469,11 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
     let past_zero = Inputs {
         observed_at: observed,
         roster: Some(one_device),
-        hosts: vec![make_host("aid-1", "SN-1", observed - ChronoDuration::seconds(1))],
+        hosts: vec![make_host(
+            "aid-1",
+            "SN-1",
+            observed - ChronoDuration::seconds(1),
+        )],
         hosts_error: None,
         missing_scopes: Vec::new(),
     };
