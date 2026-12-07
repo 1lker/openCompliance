@@ -258,8 +258,7 @@ pub(crate) struct Target {
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
-    pub(crate) jumpcloud:
-        ConnectorSetup<Arc<crate::jumpcloud_connector::Config>, jumpcloud::Issue>,
+    pub(crate) jumpcloud: ConnectorSetup<Arc<crate::jumpcloud_connector::Config>, jumpcloud::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }

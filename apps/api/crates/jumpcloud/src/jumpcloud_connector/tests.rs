@@ -14,9 +14,8 @@ use tracing_subscriber::fmt::MakeWriter;
 use super::{
     ApiKeySeal, Config, Failure, Region,
     client::{
-        API_ORIGIN_EU, API_ORIGIN_IN, API_ORIGIN_US, ApiKey, BACKOFF_DOUBLINGS,
-        INSIGHTS_ORIGIN_EU, INSIGHTS_ORIGIN_IN, INSIGHTS_ORIGIN_US, JumpCloud, MAX_PAGE_LIMIT,
-        valid_jumpcloud_id,
+        API_ORIGIN_EU, API_ORIGIN_IN, API_ORIGIN_US, ApiKey, BACKOFF_DOUBLINGS, INSIGHTS_ORIGIN_EU,
+        INSIGHTS_ORIGIN_IN, INSIGHTS_ORIGIN_US, JumpCloud, MAX_PAGE_LIMIT, valid_jumpcloud_id,
     },
     rules::{
         self, ADMIN_MFA, Administrator, DIRECTORY_INSIGHTS_ENABLED, DIRECTORY_INSIGHTS_SCOPE,
@@ -1061,7 +1060,12 @@ async fn client_handles_huge_retry_after_zero_storm_429_recovery_and_slow_bodies
         // Slow body is cut off at deadline (well before the 3s server stall or 10s REQUEST_TIMEOUT).
         let started = std::time::Instant::now();
         let slow = client
-            .get_organization(&key, ORG_ID, None, Instant::now() + Duration::from_millis(80))
+            .get_organization(
+                &key,
+                ORG_ID,
+                None,
+                Instant::now() + Duration::from_millis(80),
+            )
             .await
             .unwrap_err();
         assert_eq!(slow, SourceError::Unavailable);
@@ -1197,7 +1201,10 @@ async fn client_accepts_equal_dual_ids_and_null_role_names_and_rejects_conflicti
             "results": [{ "_id": ORG_ID, "id": ORG_ID, "displayName": ORG_NAME }]
         })),
     );
-    let orgs = client.list_organizations(&key, None, deadline).await.unwrap();
+    let orgs = client
+        .list_organizations(&key, None, deadline)
+        .await
+        .unwrap();
     assert_eq!(orgs.len(), 1);
     assert_eq!(orgs[0].id, ORG_ID);
 
@@ -1412,9 +1419,7 @@ async fn client_paginates_list_organizations_across_multiple_pages() {
         })
     };
     let page1: Vec<_> = (0..MAX_PAGE_LIMIT).map(make_org).collect();
-    let page2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 3)
-        .map(make_org)
-        .collect();
+    let page2: Vec<_> = (MAX_PAGE_LIMIT..MAX_PAGE_LIMIT + 3).map(make_org).collect();
     fake.set(
         &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip=0"),
         Reply::ok(json!({ "results": page1 })),
@@ -1424,7 +1429,10 @@ async fn client_paginates_list_organizations_across_multiple_pages() {
         Reply::ok(json!({ "results": page2 })),
     );
 
-    let orgs = client.list_organizations(&key, None, deadline).await.unwrap();
+    let orgs = client
+        .list_organizations(&key, None, deadline)
+        .await
+        .unwrap();
     assert_eq!(orgs.len(), MAX_PAGE_LIMIT + 3);
     assert_eq!(orgs[0].id, "org-000");
     assert_eq!(
@@ -1432,9 +1440,8 @@ async fn client_paginates_list_organizations_across_multiple_pages() {
         format!("org-{:03}", MAX_PAGE_LIMIT + 2)
     );
     assert!(
-        fake.api_hits()
-            .iter()
-            .any(|hit| hit == &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}")),
+        fake.api_hits().iter().any(|hit| hit
+            == &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}")),
         "list_organizations must request page 2"
     );
 
@@ -1443,7 +1450,10 @@ async fn client_paginates_list_organizations_across_multiple_pages() {
         &format!("/api/organizations?limit={MAX_PAGE_LIMIT}&skip={MAX_PAGE_LIMIT}"),
         Reply::ok(json!({ "results": [] })),
     );
-    let exact = client.list_organizations(&key, None, deadline).await.unwrap();
+    let exact = client
+        .list_organizations(&key, None, deadline)
+        .await
+        .unwrap();
     assert_eq!(exact.len(), MAX_PAGE_LIMIT);
 
     // Repeated full page fails closed with PaginationGap.
@@ -1545,10 +1555,17 @@ async fn fake_jumpcloud_validates_method_insights_body_split_origins_and_429_rec
         .send()
         .await
         .unwrap();
-    assert_eq!(wrong_method_insights.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(
+        wrong_method_insights.status(),
+        StatusCode::METHOD_NOT_ALLOWED
+    );
 
     let wrong_method_api = raw
-        .post(fake.origin.join(&format!("api/organizations/{ORG_ID}")).unwrap())
+        .post(
+            fake.origin
+                .join(&format!("api/organizations/{ORG_ID}"))
+                .unwrap(),
+        )
         .header("x-api-key", SYNTHETIC_API_KEY)
         .header("x-org-id", ORG_ID)
         .send()
@@ -1576,7 +1593,11 @@ async fn fake_jumpcloud_validates_method_insights_body_split_origins_and_429_rec
     assert_eq!(bad_insights_body.status(), StatusCode::BAD_REQUEST);
 
     let cross_origin_insights = raw
-        .post(fake.origin.join("insights/directory/v1/events/count").unwrap())
+        .post(
+            fake.origin
+                .join("insights/directory/v1/events/count")
+                .unwrap(),
+        )
         .header("x-api-key", SYNTHETIC_API_KEY)
         .header("x-org-id", ORG_ID)
         .json(&json!({
@@ -2171,9 +2192,8 @@ fn users_mfa_judged_fits_portable_export_with_three_thousand_24_char_ids_and_exc
     let fail_bundle = portable::export(WORKSPACE, fail_res).unwrap();
     let fail_bytes = serde_json::to_vec(&fail_bundle).unwrap();
     let fail_digest = format!("sha256:{}", sha256_hex(&fail_bytes));
-    let verified =
-        portable::verify_judged(fail_bytes.as_slice(), &fail_digest, RULES, &JUDGES)
-            .expect("portable::verify_judged must accept trimmed 3,000-user bundle");
+    let verified = portable::verify_judged(fail_bytes.as_slice(), &fail_digest, RULES, &JUDGES)
+        .expect("portable::verify_judged must accept trimmed 3,000-user bundle");
     assert_eq!(verified.outcome, ContractOutcome::Failed);
 
     let kept_failing = fail_bundle.record["judged"]["failing"].as_array().unwrap();
@@ -2563,13 +2583,14 @@ fn offline_replay_rejects_unknown_receipt_version_and_tampered_judged_inputs() {
             "adminListingComplete": false
         });
     });
-    assert!(forged_single_org_pass.replay_judged(RULES, &JUDGES).is_err());
+    assert!(
+        forged_single_org_pass
+            .replay_judged(RULES, &JUDGES)
+            .is_err()
+    );
 
     // Direct judge_admin_mfa assertions for both tampered payloads.
-    let judge_admin = JUDGES
-        .iter()
-        .find(|j| j.rule_id == ADMIN_MFA.id)
-        .unwrap();
+    let judge_admin = JUDGES.iter().find(|j| j.rule_id == ADMIN_MFA.id).unwrap();
     let bad_admin_counts = json!({
         "requireAdminMfa": true,
         "providerTenant": true,

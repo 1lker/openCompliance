@@ -1471,7 +1471,9 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         return full;
     }
     if portable::fits(workspace, &build(0, trimmable_judged)) {
-        return fit_rows(workspace, user_rows.len(), |kept| build(kept, trimmable_judged));
+        return fit_rows(workspace, user_rows.len(), |kept| {
+            build(kept, trimmable_judged)
+        });
     }
     fit_rows(workspace, trimmable_judged, |kept| build(0, kept))
 }

@@ -270,7 +270,9 @@ async fn operator_connects_runs_exports_replays_pins_to_access_control_and_never
         "Directory Insights probe must target insights_origin"
     );
     assert!(
-        fake.api_hits().iter().all(|hit| !hit.starts_with("/insights/")),
+        fake.api_hits()
+            .iter()
+            .all(|hit| !hit.starts_with("/insights/")),
         "Directory Insights requests must never hit api_origin"
     );
 
@@ -971,19 +973,39 @@ async fn healthy_single_org_without_hr_is_complete_in_ops_metrics_and_inventory(
 
     // Per-check coverage stays strictly incomplete where JumpCloud/HR data is absent.
     assert_eq!(
-        check_coverage(&schema.pool, &workspace, checks[0]["checkId"].as_str().unwrap()).await,
+        check_coverage(
+            &schema.pool,
+            &workspace,
+            checks[0]["checkId"].as_str().unwrap()
+        )
+        .await,
         "partial"
     );
     assert_eq!(
-        check_coverage(&schema.pool, &workspace, checks[1]["checkId"].as_str().unwrap()).await,
+        check_coverage(
+            &schema.pool,
+            &workspace,
+            checks[1]["checkId"].as_str().unwrap()
+        )
+        .await,
         "complete"
     );
     assert_eq!(
-        check_coverage(&schema.pool, &workspace, checks[2]["checkId"].as_str().unwrap()).await,
+        check_coverage(
+            &schema.pool,
+            &workspace,
+            checks[2]["checkId"].as_str().unwrap()
+        )
+        .await,
         "unknown"
     );
     assert_eq!(
-        check_coverage(&schema.pool, &workspace, checks[3]["checkId"].as_str().unwrap()).await,
+        check_coverage(
+            &schema.pool,
+            &workspace,
+            checks[3]["checkId"].as_str().unwrap()
+        )
+        .await,
         "complete"
     );
 
@@ -1019,8 +1041,7 @@ async fn healthy_single_org_without_hr_is_complete_in_ops_metrics_and_inventory(
         "/api/systemusers?limit=100&skip=0",
         Reply::status(StatusCode::FORBIDDEN),
     );
-    let (status, degraded) =
-        post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+    let (status, degraded) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{degraded}");
     assert_eq!(degraded["latestRun"]["complete"], false);
     let item_after = inventory_jumpcloud(&router, &operator).await;
@@ -1309,13 +1330,12 @@ async fn disconnect_parity_and_inventory_disconnect_guards_connect_and_verify() 
     let (status, err) = verify_task.await.unwrap();
     assert_eq!(status, StatusCode::CONFLICT, "{err}");
     assert_eq!(err["error"], "connector_disconnected");
-    let org_name: String = sqlx::query_scalar(
-        "SELECT org_name FROM jumpcloud_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let org_name: String =
+        sqlx::query_scalar("SELECT org_name FROM jumpcloud_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(org_name, ORG_NAME);
     assert_eq!(
         count(
@@ -1407,7 +1427,8 @@ async fn repeated_verifies_and_runs_in_same_health_state_write_one_health_event(
 /// checks, `jumpcloud_runs`, org names, health events, or `access_events`.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn connection_fence_blocks_stale_in_flight_run_verify_and_schedule_on_disconnect_and_reconnect() {
+async fn connection_fence_blocks_stale_in_flight_run_verify_and_schedule_on_disconnect_and_reconnect()
+ {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
     let fake = FakeJumpCloud::start().await;
@@ -1456,7 +1477,12 @@ async fn connection_fence_blocks_stale_in_flight_run_verify_and_schedule_on_disc
     let (status, _) = run_task.await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM checks WHERE workspace_id = $1", &workspace).await,
+        count(
+            &pool,
+            "SELECT count(*) FROM checks WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
         0
     );
     assert_eq!(
@@ -1530,7 +1556,12 @@ async fn connection_fence_blocks_stale_in_flight_run_verify_and_schedule_on_disc
     let (status, _) = run_task.await.unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM checks WHERE workspace_id = $1", &workspace).await,
+        count(
+            &pool,
+            "SELECT count(*) FROM checks WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
         0
     );
     assert_eq!(
@@ -1593,17 +1624,19 @@ async fn connection_fence_blocks_stale_in_flight_run_verify_and_schedule_on_disc
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reconnected}");
-    assert_eq!(reconnected["connection"]["orgName"], "Fresh Reconnected Org");
+    assert_eq!(
+        reconnected["connection"]["orgName"],
+        "Fresh Reconnected Org"
+    );
     hold_verify.release.notify_one();
     let (status, _) = verify_task.await.unwrap();
     assert_eq!(status, StatusCode::OK);
-    let org_name: String = sqlx::query_scalar(
-        "SELECT org_name FROM jumpcloud_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let org_name: String =
+        sqlx::query_scalar("SELECT org_name FROM jumpcloud_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(org_name, "Fresh Reconnected Org");
 
     // 3b. Stale 401 from an in-flight verify must not mark a freshly reconnected connection Revoked.
@@ -1694,7 +1727,12 @@ async fn connection_fence_blocks_stale_in_flight_run_verify_and_schedule_on_disc
     hold_sched.release.notify_one();
     assert_eq!(sched_task.await.unwrap(), Err(RunError::NotConnected));
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM checks WHERE workspace_id = $1", &workspace).await,
+        count(
+            &pool,
+            "SELECT count(*) FROM checks WHERE workspace_id = $1",
+            &workspace
+        )
+        .await,
         0
     );
     assert_eq!(
@@ -1762,29 +1800,26 @@ async fn manual_and_scheduled_runs_coordinate_lease_and_claim_fence() {
         "manual run must surface running: true while holding lease"
     );
 
-    let (status, conflict) =
-        post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+    let (status, conflict) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
     assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
     assert_eq!(conflict["error"], "jumpcloud_run_in_progress");
 
-    let due_before: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT next_due_at FROM jumpcloud_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let due_before: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT next_due_at FROM jumpcloud_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(
         !schedule::run_once(&pool, &config).await.unwrap(),
         "scheduled run must not claim while manual run holds lease"
     );
-    let due_after: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT next_due_at FROM jumpcloud_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let due_after: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT next_due_at FROM jumpcloud_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(due_after, due_before);
 
     hold_manual.release.notify_one();
@@ -1814,8 +1849,7 @@ async fn manual_and_scheduled_runs_coordinate_lease_and_claim_fence() {
     let (status, mid_sched) = get(&router, "/api/connectors/jumpcloud", &operator).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(mid_sched["connection"]["running"], true);
-    let (status, conflict) =
-        post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
+    let (status, conflict) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
     assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
     assert_eq!(conflict["error"], "jumpcloud_run_in_progress");
 
@@ -1831,13 +1865,12 @@ async fn manual_and_scheduled_runs_coordinate_lease_and_claim_fence() {
     tokio::time::timeout(Duration::from_secs(5), hold_stale.reached.notified())
         .await
         .expect("stale run reached systemusers");
-    let fence_before: i64 = sqlx::query_scalar(
-        "SELECT claim_fence FROM jumpcloud_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let fence_before: i64 =
+        sqlx::query_scalar("SELECT claim_fence FROM jumpcloud_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
     // Expire the stale run's lease and start a newer scheduled run that pauses at systemusers too.
     sqlx::query(
@@ -1869,13 +1902,12 @@ async fn manual_and_scheduled_runs_coordinate_lease_and_claim_fence() {
     tokio::time::timeout(Duration::from_secs(5), hold_newer.reached.notified())
         .await
         .expect("newer scheduled run reached systemusers");
-    let fence_after: i64 = sqlx::query_scalar(
-        "SELECT claim_fence FROM jumpcloud_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let fence_after: i64 =
+        sqlx::query_scalar("SELECT claim_fence FROM jumpcloud_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(
         fence_after > fence_before,
         "claim_due must advance claim_fence ({fence_before} -> {fence_after})"

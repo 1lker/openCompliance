@@ -10023,7 +10023,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud the stored sealed API key is deleted. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -10450,6 +10450,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10523,7 +10533,17 @@
             }
           },
           "409": {
-            "description": "API key file unreadable, API key refused (401), missing organizations.readonly scope without orgId, or organisation could not be resolved",
+            "description": "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The API key could not be sealed or the connection could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -10554,7 +10574,7 @@
         "operationId": "disconnectJumpcloud",
         "responses": {
           "200": {
-            "description": "JumpCloud disconnected: sealed API key deleted and collection stopped; earlier runs and receipts remain readable",
+            "description": "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable",
             "content": {
               "application/json": {
                 "schema": {
@@ -10585,6 +10605,16 @@
           },
           "404": {
             "description": "No JumpCloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -10645,7 +10675,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected in the inventory",
+            "description": "A run is already in progress (jumpcloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10744,6 +10774,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -10797,7 +10837,17 @@
             }
           },
           "409": {
-            "description": "API key refused (401), missing organizations.readonly scope (403), or connector disconnected",
+            "description": "The connector is disconnected in the inventory (connector_disconnected), sealed API key could not be opened (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing (jumpcloud_missing_scope), or the organisation was not found (jumpcloud_organization_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be verified or saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -63313,7 +63363,7 @@
               "integer",
               "null"
             ],
-            "description": "Event count returned by `POST /insights/directory/v1/events` over the 90-day window.",
+            "description": "Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window.",
             "minimum": 0
           },
           "leaversSettings": {
@@ -63492,7 +63542,7 @@
       },
       "JumpcloudRegion": {
         "type": "string",
-        "description": "JumpCloud API region from the live JumpCloud v1 OpenAPI spec\n(`https://docs.jumpcloud.com/api/1.0/index.yaml`).",
+        "description": "JumpCloud API region from JumpCloud's OpenAPI specifications:\n- v1 (`https://docs.jumpcloud.com/api/1.0/index.yaml`, `servers`)\n- v2 (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `servers`)\n- Directory Insights 1.0 (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,\n  `servers`: `us` -> `https://api.jumpcloud.com/insights/directory/v1`,\n  `eu` -> `https://api.eu.jumpcloud.com/insights/directory/v1`,\n  `in` -> `https://api.in.jumpcloud.com/insights/directory/v1`)",
         "enum": [
           "us",
           "eu",
@@ -70130,6 +70180,8 @@
           "okta_workspace",
           "rippling_connection",
           "rippling_workspace",
+          "jumpcloud_connection",
+          "jumpcloud_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",

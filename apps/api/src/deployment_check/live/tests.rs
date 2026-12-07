@@ -1616,7 +1616,11 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
             ("OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE", "northwind"),
             ("OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE", key_file),
         ]),
-        || Err(io::Error::other("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is invalid")),
+        || {
+            Err(io::Error::other(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is invalid",
+            ))
+        },
     );
     assert_probe(
         &jumpcloud::probes(&unreadable_secret, Scope::Workspace("northwind")).await[0],
@@ -1723,7 +1727,10 @@ async fn jumpcloud_probe_reports_configured_missing_setting_unreadable_and_works
     .await;
     let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
     for secret in [sentinel, "jc-setup-check-bad-sentinel"] {
-        assert!(!output.contains(secret), "probe output leaked a JumpCloud key");
+        assert!(
+            !output.contains(secret),
+            "probe output leaked a JumpCloud key"
+        );
         assert!(!logs.contains(secret), "a log line leaked a JumpCloud key");
     }
 

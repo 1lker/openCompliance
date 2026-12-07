@@ -1034,7 +1034,10 @@ fn jumpcloud_deployment_check_validates_key_file_and_live_probes_without_leaking
                 "cli-jumpcloud-bad-key-sentinel",
                 encryption_sentinel,
             ] {
-                assert!(!output.contains(secret), "secret leaked into check-deployment output");
+                assert!(
+                    !output.contains(secret),
+                    "secret leaked into check-deployment output"
+                );
             }
         }
         (

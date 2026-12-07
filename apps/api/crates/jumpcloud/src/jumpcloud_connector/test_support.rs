@@ -408,7 +408,9 @@ fn validate_insights_count_body(bytes: &[u8]) -> Result<Value, &'static str> {
         .as_object()
         .ok_or("Directory Insights request body must be a JSON object")?;
     if object.len() != 3 {
-        return Err("Directory Insights count query must contain only service, start_time and end_time");
+        return Err(
+            "Directory Insights count query must contain only service, start_time and end_time",
+        );
     }
     if object.get("service") != Some(&json!(["all"])) {
         return Err("Directory Insights count query must set service to [\"all\"]");

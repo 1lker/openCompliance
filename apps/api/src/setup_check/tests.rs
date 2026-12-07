@@ -455,16 +455,11 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
-            jumpcloud: live::jumpcloud::load_with(
-                &policy,
-                true,
-                find(&jumpcloud_entries),
-                || {
-                    Ok(Some(
-                        open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7; 32]),
-                    ))
-                },
-            ),
+            jumpcloud: live::jumpcloud::load_with(&policy, true, find(&jumpcloud_entries), || {
+                Ok(Some(
+                    open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7; 32]),
+                ))
+            }),
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }

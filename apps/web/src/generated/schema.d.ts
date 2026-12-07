@@ -12110,7 +12110,7 @@ export interface components {
             administratorsError: null | components["schemas"]["JumpcloudSourceError"];
             hrRoster: null | components["schemas"]["JumpcloudPeopleRoster"];
             insightsError: null | components["schemas"]["JumpcloudSourceError"];
-            /** @description Event count returned by `POST /insights/directory/v1/events` over the 90-day window. */
+            /** @description Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window. */
             insightsEventCount: number | null;
             /** @description Snapshot of `jumpcloud.leavers-suspended` operator settings at run start. */
             leaversSettings: components["schemas"]["TestSetting"][];
@@ -12158,8 +12158,13 @@ export interface components {
             receiptVersion: string;
         };
         /**
-         * @description JumpCloud API region from the live JumpCloud v1 OpenAPI spec
-         *     (`https://docs.jumpcloud.com/api/1.0/index.yaml`).
+         * @description JumpCloud API region from JumpCloud's OpenAPI specifications:
+         *     - v1 (`https://docs.jumpcloud.com/api/1.0/index.yaml`, `servers`)
+         *     - v2 (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `servers`)
+         *     - Directory Insights 1.0 (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,
+         *       `servers`: `us` -> `https://api.jumpcloud.com/insights/directory/v1`,
+         *       `eu` -> `https://api.eu.jumpcloud.com/insights/directory/v1`,
+         *       `in` -> `https://api.in.jumpcloud.com/insights/directory/v1`)
          * @enum {string}
          */
         JumpcloudRegion: "us" | "eu" | "in";
@@ -14048,7 +14053,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -26255,7 +26260,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable */
+            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud the stored sealed API key is deleted. Every earlier run, check and receipt stays readable and exportable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26609,6 +26614,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The connection could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     connectJumpcloud: {
@@ -26669,8 +26683,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description API key file unreadable, API key refused (401), missing organizations.readonly scope without orgId, or organisation could not be resolved */
+            /** @description The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The API key could not be sealed or the connection could not be saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26698,7 +26721,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description JumpCloud disconnected: sealed API key deleted and collection stopped; earlier runs and receipts remain readable */
+            /** @description JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26727,6 +26750,15 @@ export interface operations {
             };
             /** @description No JumpCloud connection in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be disconnected */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26781,7 +26813,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected in the inventory */
+            /** @description A run is already in progress (jumpcloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26868,6 +26900,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The schedule could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     verifyJumpcloudConnection: {
@@ -26915,8 +26956,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description API key refused (401), missing organizations.readonly scope (403), or connector disconnected */
+            /** @description The connector is disconnected in the inventory (connector_disconnected), sealed API key could not be opened (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing (jumpcloud_missing_scope), or the organisation was not found (jumpcloud_organization_not_found) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connection could not be verified or saved */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
