@@ -665,6 +665,9 @@ fn stored_provider_coverage_and_reason_values_read_back_to_their_variant() {
         Provider::GoogleWorkspace,
         Provider::GoogleCloud,
         Provider::Azure,
+        Provider::AzureDevops,
+        Provider::Bitbucket,
+        Provider::Gitlab,
     ] {
         assert_eq!(Provider::parse(provider.as_str()), Some(provider));
     }
@@ -684,5 +687,5 @@ fn stored_provider_coverage_and_reason_values_read_back_to_their_variant() {
     ] {
         assert_eq!(CoverageReason::parse(reason.as_str()), Some(reason));
     }
-    assert_eq!(Provider::parse("gitlab"), None);
+    assert_eq!(Provider::parse("unknown_host"), None);
 }

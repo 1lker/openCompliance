@@ -104,7 +104,11 @@ async fn bitbucket_router_enforces_roles_demo_mode_and_auth() {
             "/api/connectors/bitbucket/disconnect".to_owned(),
             None,
         ),
-        (Method::POST, "/api/connectors/bitbucket/runs".to_owned(), None),
+        (
+            Method::POST,
+            "/api/connectors/bitbucket/runs".to_owned(),
+            None,
+        ),
         (
             Method::POST,
             "/api/connectors/bitbucket/schedule".to_owned(),

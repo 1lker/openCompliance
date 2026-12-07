@@ -94,7 +94,11 @@ async fn azure_devops_router_enforces_roles_demo_mode_and_auth() {
             "/api/connectors/azure-devops/connect",
             Some(json!({})),
         ),
-        (Method::POST, "/api/connectors/azure-devops/disconnect", None),
+        (
+            Method::POST,
+            "/api/connectors/azure-devops/disconnect",
+            None,
+        ),
         (Method::POST, "/api/connectors/azure-devops/runs", None),
         (
             Method::POST,

@@ -357,15 +357,27 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/azure-devops/disconnect"),
         (Method::POST, "/api/connectors/azure-devops/runs"),
         (Method::POST, "/api/connectors/azure-devops/schedule"),
-        (Method::POST, "/api/connectors/azure-devops/repositories/repo-1"),
-        (Method::POST, "/api/connectors/azure-devops/retrospective-approvals"),
+        (
+            Method::POST,
+            "/api/connectors/azure-devops/repositories/repo-1",
+        ),
+        (
+            Method::POST,
+            "/api/connectors/azure-devops/retrospective-approvals",
+        ),
         (Method::GET, "/api/connectors/bitbucket"),
         (Method::POST, "/api/connectors/bitbucket/connect"),
         (Method::POST, "/api/connectors/bitbucket/disconnect"),
         (Method::POST, "/api/connectors/bitbucket/runs"),
         (Method::POST, "/api/connectors/bitbucket/schedule"),
-        (Method::POST, "/api/connectors/bitbucket/repositories/repo-uuid-1"),
-        (Method::POST, "/api/connectors/bitbucket/retrospective-approvals"),
+        (
+            Method::POST,
+            "/api/connectors/bitbucket/repositories/repo-uuid-1",
+        ),
+        (
+            Method::POST,
+            "/api/connectors/bitbucket/retrospective-approvals",
+        ),
         (Method::POST, "/api/connectors/bitbucket/manual-evidence"),
         (Method::GET, "/api/connectors/gitlab"),
         (Method::POST, "/api/connectors/gitlab/connect"),
@@ -373,7 +385,10 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/gitlab/runs"),
         (Method::POST, "/api/connectors/gitlab/schedule"),
         (Method::POST, "/api/connectors/gitlab/projects/42"),
-        (Method::POST, "/api/connectors/gitlab/retrospective-approvals"),
+        (
+            Method::POST,
+            "/api/connectors/gitlab/retrospective-approvals",
+        ),
         (Method::GET, "/api/members"),
         (Method::POST, "/api/members"),
         (Method::GET, "/api/audit-engagements"),
@@ -968,7 +983,12 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 74] = [
     (Preset::Contributor, "GET", RIPPLING, Pinned::Refused),
     // And Azure DevOps.
     (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
-    (Preset::ComplianceManager, "GET", AZURE_DEVOPS, Pinned::Refused),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        AZURE_DEVOPS,
+        Pinned::Refused,
+    ),
     (Preset::Contributor, "GET", AZURE_DEVOPS, Pinned::Refused),
     // And Bitbucket Cloud.
     (Preset::Administrator, "GET", BITBUCKET, Pinned::Admitted),
