@@ -1204,7 +1204,10 @@ async fn collect_single_project(
     mr_settings: &test_settings::Settings,
     rule_settings: &test_settings::Settings,
 ) -> ProjectCollectionOutcome {
-    let live = match client.get_project(token, project.project_id, Some(deadline)).await {
+    let live = match client
+        .get_project(token, project.project_id, Some(deadline))
+        .await
+    {
         Ok(live) => live,
         Err(error) => {
             let finished_at = Utc::now().trunc_subsecs(6);

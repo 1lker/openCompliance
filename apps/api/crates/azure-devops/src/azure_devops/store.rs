@@ -696,10 +696,7 @@ pub async fn retrospective_approvals(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<BTreeMap<(String, i64), RetrospectiveApproval>, sqlx::Error> {
-    let rows = sqlx::query_as::<
-        _,
-        (String, i64, String, Option<String>, DateTime<Utc>, String),
-    >(
+    let rows = sqlx::query_as::<_, (String, i64, String, Option<String>, DateTime<Utc>, String)>(
         "SELECT repository_id, pull_request_id, approver_member_id, approver_ado_id,
                 approved_at, reason
          FROM azure_devops_retrospective_approvals
@@ -810,14 +807,12 @@ pub async fn record_activity(
     member_id: &str,
     kind: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)",
-    )
-    .bind(workspace)
-    .bind(member_id)
-    .bind(kind)
-    .execute(conn)
-    .await?;
+    sqlx::query("INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)")
+        .bind(workspace)
+        .bind(member_id)
+        .bind(kind)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

@@ -5,7 +5,9 @@
 
 pub mod azure_devops;
 
-use open_compliance_connectors::{connector_contract, connector_inventory, hr_roster, test_settings};
+use open_compliance_connectors::{
+    connector_contract, connector_inventory, hr_roster, test_settings,
+};
 use open_compliance_core::{
     ApiError, ApiFailure, AppState, access, api_error, limits, people, server_secret,
 };

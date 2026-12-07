@@ -55,7 +55,10 @@ impl ApiToken {
         &self,
         account_email: Option<&str>,
     ) -> Result<header::HeaderValue, SourceError> {
-        let raw = match account_email.map(str::trim).filter(|email| !email.is_empty()) {
+        let raw = match account_email
+            .map(str::trim)
+            .filter(|email| !email.is_empty())
+        {
             Some(email) => format!("Basic {}", STANDARD.encode(format!("{email}:{}", self.0))),
             None => format!("Bearer {}", self.0),
         };
@@ -1188,7 +1191,13 @@ impl BitbucketClient {
     ) -> Result<PullRequestDetail, CallFailure> {
         let pr_id = pull_request_id.to_string();
         let url = self.endpoint(
-            &["repositories", bb_workspace, repo_slug, "pullrequests", &pr_id],
+            &[
+                "repositories",
+                bb_workspace,
+                repo_slug,
+                "pullrequests",
+                &pr_id,
+            ],
             &[],
         )?;
         let raw: RawPullRequest = self

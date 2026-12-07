@@ -17,9 +17,7 @@ use super::{
         AccountRef, ApiToken, ApprovalEvent, CallFailure, ParticipantRecord, SourceError,
         UpdateEvent, validate_api_base_url,
     },
-    constants::{
-        API_ORIGIN, SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
-    },
+    constants::{API_ORIGIN, SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ},
     fixture_seal,
     rules::{
         self, ACCOUNTS_LINKED_TO_PEOPLE, APPROVALS_REQUIRED_TO_MERGE, APPROVED_PUBLIC_REPOSITORIES,
@@ -32,10 +30,10 @@ use super::{
     },
     schedule::{ObservationContext, budget, observe},
     test_support::{
-        FakeBitbucket, Page, REPO_CORE_UUID, REPO_DOCS_UUID, TEST_ACCOUNT_EMAIL,
-        TEST_BB_WORKSPACE, TEST_TOKEN, TEST_WORKSPACE_ID, USER_ANA_UUID, USER_BEN_UUID,
-        USER_BOT_UUID, USER_CLEO_UUID, northwind_hr_roster, northwind_manual_evidence,
-        northwind_settings, northwind_stored_repositories, retro_approval, with_param,
+        FakeBitbucket, Page, REPO_CORE_UUID, REPO_DOCS_UUID, TEST_ACCOUNT_EMAIL, TEST_BB_WORKSPACE,
+        TEST_TOKEN, TEST_WORKSPACE_ID, USER_ANA_UUID, USER_BEN_UUID, USER_BOT_UUID, USER_CLEO_UUID,
+        northwind_hr_roster, northwind_manual_evidence, northwind_settings,
+        northwind_stored_repositories, retro_approval, with_param,
     },
 };
 use crate::{
@@ -167,8 +165,7 @@ async fn northwind_all_nine_critical_tests_pass_and_replay_offline() {
     assert_eq!(tampered.replay(), Err(ReplayError::OutcomeMismatch));
 
     // Mutating a portable bundle's recorded JSON breaks replay.
-    let mut bundle =
-        portable::export(TEST_WORKSPACE_ID, &collected.evaluated.results[0]).unwrap();
+    let mut bundle = portable::export(TEST_WORKSPACE_ID, &collected.evaluated.results[0]).unwrap();
     bundle.record["outcome"] = json!("failed");
     assert!(bundle.replay_judged(RULES, &JUDGES).is_err());
 }
@@ -288,7 +285,10 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
     pr_before.approvals[0].date = Some(ts("2026-12-01T09:30:00Z")); // before 10:00 commit
     let (res, _) = eval_single_pr(pr_before, &settings, eval_inside_window);
     assert_eq!(res.outcome(), Outcome::Failed);
-    assert!(res.description().contains("before its last source commit change"));
+    assert!(
+        res.description()
+            .contains("before its last source commit change")
+    );
 
     // 3. Author-only approval -> Failed
     let mut pr_author_only = base_pr(3, "Self approved PR");
@@ -318,7 +318,10 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
     pr_withdrawn.participants[0].state = None;
     let (res, _) = eval_single_pr(pr_withdrawn, &settings, eval_inside_window);
     assert_eq!(res.outcome(), Outcome::Failed);
-    assert!(res.description().contains("no longer active in participants"));
+    assert!(
+        res.description()
+            .contains("no longer active in participants")
+    );
 
     // 6. Emergency change inside retrospective approval window -> NEVER a pass (InsufficientEvidence)
     let mut pr_emerg = base_pr(6, "[emergency] Restore checkout webhook");
@@ -333,7 +336,10 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
     // 7. Emergency change past window without retrospective approval -> Failed
     let (res, _) = eval_single_pr(pr_emerg.clone(), &settings, eval_past_window);
     assert_eq!(res.outcome(), Outcome::Failed);
-    assert!(res.description().contains("passed its retrospective approval deadline"));
+    assert!(
+        res.description()
+            .contains("passed its retrospective approval deadline")
+    );
 
     // 8. Emergency change with independent retrospective approval within window -> Passed
     let mut pr_emerg_ok = pr_emerg.clone();
@@ -347,7 +353,9 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
     let (res, rec) = eval_single_pr(pr_emerg_ok, &settings, eval_past_window);
     assert_eq!(res.outcome(), Outcome::Passed);
     assert_eq!(
-        rec.retrospective_approval.as_ref().map(|r| r.approver_member_id.as_str()),
+        rec.retrospective_approval
+            .as_ref()
+            .map(|r| r.approver_member_id.as_str()),
         Some("member-ben")
     );
 
@@ -402,7 +410,11 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
         &RETROSPECTIVE_WINDOW_DAYS,
         SettingValue::Days { days: 7 },
     );
-    let (res, _) = eval_single_pr(base_pr(10, "Marker unset"), &unset_marker, eval_inside_window);
+    let (res, _) = eval_single_pr(
+        base_pr(10, "Marker unset"),
+        &unset_marker,
+        eval_inside_window,
+    );
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
 
     let unset_window = with_param(
@@ -412,7 +424,11 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
             label: "[EMERGENCY]".to_owned(),
         },
     );
-    let (res, _) = eval_single_pr(base_pr(11, "Window unset"), &unset_window, eval_inside_window);
+    let (res, _) = eval_single_pr(
+        base_pr(11, "Window unset"),
+        &unset_window,
+        eval_inside_window,
+    );
     assert_eq!(res.outcome(), Outcome::InsufficientEvidence);
 }
 
@@ -442,9 +458,27 @@ fn manual_evidence_rules_cover_pass_fail_expired_wrong_branch_missing_and_unset(
     let mut records = northwind_manual_evidence(today, now);
     // Test each of the 3 manual rules: pass, fail, expired, missing, unset.
     for (rule, requires_branch, target, branch, rec_idx) in [
-        (PRODUCTION_BRANCH_RESTRICTED, true, repo_target.clone(), Some("main"), 0usize),
-        (APPROVALS_REQUIRED_TO_MERGE, true, repo_target.clone(), Some("main"), 1usize),
-        (WORKSPACE_2FA_REQUIRED, false, ws_target.clone(), None, 4usize),
+        (
+            PRODUCTION_BRANCH_RESTRICTED,
+            true,
+            repo_target.clone(),
+            Some("main"),
+            0usize,
+        ),
+        (
+            APPROVALS_REQUIRED_TO_MERGE,
+            true,
+            repo_target.clone(),
+            Some("main"),
+            1usize,
+        ),
+        (
+            WORKSPACE_2FA_REQUIRED,
+            false,
+            ws_target.clone(),
+            None,
+            4usize,
+        ),
     ] {
         // Pass
         let pass = rules::manual::evaluate_manual_rule(
@@ -457,7 +491,12 @@ fn manual_evidence_rules_cover_pass_fail_expired_wrong_branch_missing_and_unset(
             now,
             now,
         );
-        assert_eq!(pass.outcome(), Outcome::Passed, "pass failed for {}", rule.id);
+        assert_eq!(
+            pass.outcome(),
+            Outcome::Passed,
+            "pass failed for {}",
+            rule.id
+        );
 
         // Fail
         let mut failed_rec = records[rec_idx].clone();
@@ -472,7 +511,12 @@ fn manual_evidence_rules_cover_pass_fail_expired_wrong_branch_missing_and_unset(
             now,
             now,
         );
-        assert_eq!(fail.outcome(), Outcome::Failed, "fail failed for {}", rule.id);
+        assert_eq!(
+            fail.outcome(),
+            Outcome::Failed,
+            "fail failed for {}",
+            rule.id
+        );
 
         // Expired -> InsufficientEvidence
         let mut expired_rec = records[rec_idx].clone();
@@ -615,7 +659,11 @@ async fn members_2fa_and_workspace_admins_fail_and_report_non_admin_403() {
         Outcome::Failed
     );
     assert_eq!(
-        find_checks(&collected_fail.evaluated.results, WORKSPACE_ADMINS_APPROVED.id)[0].outcome(),
+        find_checks(
+            &collected_fail.evaluated.results,
+            WORKSPACE_ADMINS_APPROVED.id
+        )[0]
+        .outcome(),
         Outcome::Failed
     );
     collected_fail.evaluated.receipt.replay().unwrap();
@@ -659,8 +707,11 @@ async fn members_2fa_and_workspace_admins_fail_and_report_non_admin_403() {
         Outcome::InsufficientEvidence
     );
     assert_eq!(
-        find_checks(&collected_missing.evaluated.results, WORKSPACE_ADMINS_APPROVED.id)[0]
-            .outcome(),
+        find_checks(
+            &collected_missing.evaluated.results,
+            WORKSPACE_ADMINS_APPROVED.id
+        )[0]
+        .outcome(),
         Outcome::InsufficientEvidence
     );
     collected_missing.evaluated.receipt.replay().unwrap();
@@ -751,7 +802,11 @@ async fn accounts_linked_handles_no_hr_roster_leaver_unmatched_and_missing_email
     )
     .await;
     assert_eq!(
-        find_checks(&unmatched_run.evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0].outcome(),
+        find_checks(
+            &unmatched_run.evaluated.results,
+            ACCOUNTS_LINKED_TO_PEOPLE.id
+        )[0]
+        .outcome(),
         Outcome::Failed
     );
     unmatched_run.evaluated.receipt.replay().unwrap();
@@ -776,7 +831,11 @@ async fn accounts_linked_handles_no_hr_roster_leaver_unmatched_and_missing_email
     )
     .await;
     assert_eq!(
-        find_checks(&incomplete_run.evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0].outcome(),
+        find_checks(
+            &incomplete_run.evaluated.results,
+            ACCOUNTS_LINKED_TO_PEOPLE.id
+        )[0]
+        .outcome(),
         Outcome::InsufficientEvidence
     );
     incomplete_run.evaluated.receipt.replay().unwrap();
@@ -815,7 +874,11 @@ async fn accounts_linked_handles_no_hr_roster_leaver_unmatched_and_missing_email
     )
     .await;
     assert_eq!(
-        find_checks(&no_email_run.evaluated.results, ACCOUNTS_LINKED_TO_PEOPLE.id)[0].outcome(),
+        find_checks(
+            &no_email_run.evaluated.results,
+            ACCOUNTS_LINKED_TO_PEOPLE.id
+        )[0]
+        .outcome(),
         Outcome::InsufficientEvidence
     );
     no_email_run.evaluated.receipt.replay().unwrap();
@@ -846,7 +909,10 @@ async fn visibility_and_in_scope_coverage_cover_fail_not_listed_undecided_rename
         Instant::now() + budget(),
     )
     .await;
-    let vis_checks = find_checks(&run_unset.evaluated.results, REPOSITORY_VISIBILITY_APPROVED.id);
+    let vis_checks = find_checks(
+        &run_unset.evaluated.results,
+        REPOSITORY_VISIBILITY_APPROVED.id,
+    );
     assert_eq!(vis_checks.len(), 2);
     assert_eq!(
         vis_checks
@@ -889,10 +955,13 @@ async fn visibility_and_in_scope_coverage_cover_fail_not_listed_undecided_rename
         Instant::now() + budget(),
     )
     .await;
-    let docs_vis = find_checks(&run_fail_vis.evaluated.results, REPOSITORY_VISIBILITY_APPROVED.id)
-        .into_iter()
-        .find(|c| c.collection().target.id == REPO_DOCS_UUID)
-        .unwrap();
+    let docs_vis = find_checks(
+        &run_fail_vis.evaluated.results,
+        REPOSITORY_VISIBILITY_APPROVED.id,
+    )
+    .into_iter()
+    .find(|c| c.collection().target.id == REPO_DOCS_UUID)
+    .unwrap();
     assert_eq!(docs_vis.outcome(), Outcome::Failed);
     run_fail_vis.evaluated.receipt.replay().unwrap();
 
@@ -936,7 +1005,11 @@ async fn visibility_and_in_scope_coverage_cover_fail_not_listed_undecided_rename
         e.change == NotCoveredChange::NotListedForToken
             && e.detail.contains("not listed for this token")
     }));
-    assert!(not_covered.iter().any(|e| e.change == NotCoveredChange::Undecided));
+    assert!(
+        not_covered
+            .iter()
+            .any(|e| e.change == NotCoveredChange::Undecided)
+    );
     assert!(not_covered.iter().any(|e| {
         e.change == NotCoveredChange::Renamed
             && e.previous_name.as_deref() == Some("northwind/legacy-core-api")
@@ -947,7 +1020,10 @@ async fn visibility_and_in_scope_coverage_cover_fail_not_listed_undecided_rename
     let fake_cut = FakeBitbucket::start().await;
     fake_cut.set(
         "/2.0/repositories/northwind?pagelen=100&page=2",
-        Page::status(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": {"message": "boom"}})),
+        Page::status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error": {"message": "boom"}}),
+        ),
     );
     let run_cut = observe(
         &fake_cut.client(),
@@ -1037,17 +1113,30 @@ async fn classifies_401_403_missing_scope_and_429_rate_limit_distinctly() {
     fake_repo_scope.revoke_scope(SCOPE_REPOSITORY_READ);
     let repos = fake_repo_scope
         .client()
-        .repositories(&fake_repo_scope.token(), None, TEST_BB_WORKSPACE, Instant::now() + budget())
+        .repositories(
+            &fake_repo_scope.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            Instant::now() + budget(),
+        )
         .await;
     let repo_fail = repos.failure.unwrap();
     assert_eq!(repo_fail.error, SourceError::ScopeDenied);
-    assert_eq!(repo_fail.missing_scope.as_deref(), Some(SCOPE_REPOSITORY_READ));
+    assert_eq!(
+        repo_fail.missing_scope.as_deref(),
+        Some(SCOPE_REPOSITORY_READ)
+    );
 
     let fake_ws_scope = FakeBitbucket::start().await;
     fake_ws_scope.revoke_scope(SCOPE_WORKSPACE_READ);
     let ws_err = fake_ws_scope
         .client()
-        .workspace(&fake_ws_scope.token(), None, TEST_BB_WORKSPACE, Instant::now() + budget())
+        .workspace(
+            &fake_ws_scope.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            Instant::now() + budget(),
+        )
         .await
         .unwrap_err();
     assert_eq!(ws_err.error, SourceError::ScopeDenied);
@@ -1064,7 +1153,12 @@ async fn classifies_401_403_missing_scope_and_429_rate_limit_distinctly() {
     );
     let rl_listing = fake_429
         .client()
-        .repositories(&fake_429.token(), None, TEST_BB_WORKSPACE, Instant::now() + budget())
+        .repositories(
+            &fake_429.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            Instant::now() + budget(),
+        )
         .await;
     let rl_fail = rl_listing.failure.unwrap();
     assert_eq!(rl_fail.error, SourceError::RateLimited);
@@ -1082,7 +1176,12 @@ async fn classifies_401_403_missing_scope_and_429_rate_limit_distinctly() {
     );
     let cross_listing = fake_cross
         .client()
-        .repositories(&fake_cross.token(), None, TEST_BB_WORKSPACE, Instant::now() + budget())
+        .repositories(
+            &fake_cross.token(),
+            None,
+            TEST_BB_WORKSPACE,
+            Instant::now() + budget(),
+        )
         .await;
     assert_eq!(
         cross_listing.failure.unwrap().error,

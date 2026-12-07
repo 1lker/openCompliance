@@ -36,9 +36,7 @@ use super::{
         JudgedMinReviewers, JudgedProjectVisibility, JudgedRepoCoverage, MERGED_PR_APPROVED,
         MIN_REVIEWERS_POLICY, PARAMETERS, PUBLIC_PROJECTS_APPROVED, RULES, Receipt,
         ReceiptCheckEntry, ReplayError, USERS_LINKED_TO_CURRENT_PEOPLE,
-        pr_approval::{
-            self, JudgedRepoPrs, ObservedPullRequest, PrVerdict, RetrospectiveApproval,
-        },
+        pr_approval::{self, JudgedRepoPrs, ObservedPullRequest, PrVerdict, RetrospectiveApproval},
     },
     store::{
         NotCoveredReason, RepositoryDecision, StoredRepository, not_covered_repositories,
@@ -101,8 +99,14 @@ fn base_pr(
         pull_request_id: pr_id,
         title: Some(format!("PR #{pr_id}")),
         status: Some("completed".to_owned()),
-        created_by: Some(identity(creator_id, &format!("{creator_id}@northwind.example"))),
-        closed_by: Some(identity(creator_id, &format!("{creator_id}@northwind.example"))),
+        created_by: Some(identity(
+            creator_id,
+            &format!("{creator_id}@northwind.example"),
+        )),
+        closed_by: Some(identity(
+            creator_id,
+            &format!("{creator_id}@northwind.example"),
+        )),
         closed_date: Some(closed_at),
         target_ref_name: Some("refs/heads/main".to_owned()),
         last_merge_source_commit: Some("src111".to_owned()),
@@ -126,7 +130,10 @@ fn pr_settings(label: Option<&str>, retro_days: Option<u16>) -> Settings {
         );
     }
     if let Some(d) = retro_days {
-        s = s.with(pr_approval::PARAM_RETRO_DAYS.key, ParamValue::Days { days: d });
+        s = s.with(
+            pr_approval::PARAM_RETRO_DAYS.key,
+            ParamValue::Days { days: d },
+        );
     }
     s
 }
@@ -315,7 +322,13 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
             107,
             "alice",
             now - Duration::days(3),
-            vec![reviewer("bob", VOTE_WAITING_FOR_AUTHOR, false, false, vec![])],
+            vec![reviewer(
+                "bob",
+                VOTE_WAITING_FOR_AUTHOR,
+                false,
+                false,
+                vec![],
+            )],
         ),
         labels: Some(vec!["emergency".to_owned()]),
         retrospective_approval: None,
@@ -382,7 +395,13 @@ fn ado_merged_pr_approved_covers_every_acceptance_case_and_replays_offline() {
 
     // Case 7b: Unset emergency label setting -> InsufficientEvidence
     let no_label_setting = pr_settings(None, Some(2));
-    let r = pr_approval::evaluate_pr(REPO_ID, REPO_NAME, &emergency_inside, &no_label_setting, now);
+    let r = pr_approval::evaluate_pr(
+        REPO_ID,
+        REPO_NAME,
+        &emergency_inside,
+        &no_label_setting,
+        now,
+    );
     assert_eq!(r.verdict, PrVerdict::MissingEmergencyLabelSetting);
     assert_eq!(r.verdict.outcome(), Outcome::InsufficientEvidence);
 
@@ -938,30 +957,27 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
     assert_portable_replay(&pub_unset, Outcome::InsufficientEvidence);
 
     // In-scope repositories covered + "not covered" list
-    let mk_repo = |id: &str,
-                   name: &str,
-                   decision: Option<&str>,
-                   accessible: bool,
-                   branch: Option<&str>| {
-        StoredRepository {
-            repository_id: id.to_owned(),
-            project_id: "proj-1".to_owned(),
-            project_name: "Core".to_owned(),
-            name: name.to_owned(),
-            default_branch: Some("refs/heads/main".to_owned()),
-            production_branch: branch.map(str::to_owned),
-            is_disabled: Some(false),
-            is_fork: Some(false),
-            is_in_maintenance: Some(false),
-            web_url: None,
-            accessible,
-            decision: decision.map(str::to_owned),
-            decided_name: Some(format!("Core/{name}")),
-            out_of_scope_reason: None,
-            decided_at: Some(now),
-            last_seen_at: now,
-        }
-    };
+    let mk_repo =
+        |id: &str, name: &str, decision: Option<&str>, accessible: bool, branch: Option<&str>| {
+            StoredRepository {
+                repository_id: id.to_owned(),
+                project_id: "proj-1".to_owned(),
+                project_name: "Core".to_owned(),
+                name: name.to_owned(),
+                default_branch: Some("refs/heads/main".to_owned()),
+                production_branch: branch.map(str::to_owned),
+                is_disabled: Some(false),
+                is_fork: Some(false),
+                is_in_maintenance: Some(false),
+                web_url: None,
+                accessible,
+                decision: decision.map(str::to_owned),
+                decided_name: Some(format!("Core/{name}")),
+                out_of_scope_reason: None,
+                decided_at: Some(now),
+                last_seen_at: now,
+            }
+        };
     let org_target = Target {
         id: ORG.to_owned(),
         name: ORG.to_owned(),
@@ -976,7 +992,13 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
             true,
             Some("refs/heads/main"),
         ),
-        mk_repo("r2", "sandbox", Some(RepositoryDecision::OutOfScope.as_str()), true, None),
+        mk_repo(
+            "r2",
+            "sandbox",
+            Some(RepositoryDecision::OutOfScope.as_str()),
+            true,
+            None,
+        ),
     ];
     assert!(not_covered_repositories(&repos_ok).is_empty());
     let cov_pass = rules::repos_covered_check(
@@ -990,13 +1012,25 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
     assert_portable_replay(&cov_pass, Outcome::Passed);
 
     // FAIL (undecided repo + renamed selected repo reported in not_covered)
-    let mut renamed = mk_repo("r1", "payments-v2", Some("selected"), true, Some("refs/heads/main"));
+    let mut renamed = mk_repo(
+        "r1",
+        "payments-v2",
+        Some("selected"),
+        true,
+        Some("refs/heads/main"),
+    );
     renamed.decided_name = Some("Core/payments".to_owned());
     let undecided = mk_repo("r3", "new-service", None, true, None);
     let nc = not_covered_repositories(&[renamed.clone(), undecided.clone()]);
     assert_eq!(nc.len(), 2);
-    assert!(nc.iter().any(|r| r.reasons.contains(&NotCoveredReason::Renamed)));
-    assert!(nc.iter().any(|r| r.reasons.contains(&NotCoveredReason::Undecided)));
+    assert!(
+        nc.iter()
+            .any(|r| r.reasons.contains(&NotCoveredReason::Renamed))
+    );
+    assert!(
+        nc.iter()
+            .any(|r| r.reasons.contains(&NotCoveredReason::Undecided))
+    );
     let cov_fail = rules::repos_covered_check(
         WORKSPACE,
         org_target.clone(),
@@ -1038,10 +1072,18 @@ fn ado_advsec_three_rules_treat_unlicensed_and_null_as_insufficient_never_fail()
     };
     let scan_settings = Settings::defaults(rules::ADVSEC_SCANNING_PARAMS.parameters);
     let vuln_settings = Settings::defaults(rules::ADVSEC_VULNS_PARAMS.parameters)
-        .with(rules::PARAM_ADVSEC_CRITICAL_DAYS.key, ParamValue::Days { days: 7 })
-        .with(rules::PARAM_ADVSEC_HIGH_DAYS.key, ParamValue::Days { days: 30 });
-    let secret_settings = Settings::defaults(rules::ADVSEC_SECRETS_PARAMS.parameters)
-        .with(rules::PARAM_ADVSEC_SECRET_DAYS.key, ParamValue::Days { days: 1 });
+        .with(
+            rules::PARAM_ADVSEC_CRITICAL_DAYS.key,
+            ParamValue::Days { days: 7 },
+        )
+        .with(
+            rules::PARAM_ADVSEC_HIGH_DAYS.key,
+            ParamValue::Days { days: 30 },
+        );
+    let secret_settings = Settings::defaults(rules::ADVSEC_SECRETS_PARAMS.parameters).with(
+        rules::PARAM_ADVSEC_SECRET_DAYS.key,
+        ParamValue::Days { days: 1 },
+    );
 
     // --- Rule 9: ado-advsec-scanning-enabled ---
     // PASS
@@ -1249,7 +1291,10 @@ fn ado_advsec_three_rules_treat_unlicensed_and_null_as_insufficient_never_fail()
     assert_eq!(MIN_REVIEWERS_POLICY.id, "ado-min-reviewers-policy");
     assert_eq!(CREATOR_VOTE_NOT_COUNTED.id, "ado-creator-vote-not-counted");
     assert_eq!(AUDITING_ON.id, "ado-auditing-on");
-    assert_eq!(COLLECTION_ADMINS_APPROVED.id, "ado-collection-admins-approved");
+    assert_eq!(
+        COLLECTION_ADMINS_APPROVED.id,
+        "ado-collection-admins-approved"
+    );
     assert_eq!(
         USERS_LINKED_TO_CURRENT_PEOPLE.id,
         "ado-users-linked-to-current-people"
@@ -1277,14 +1322,23 @@ async fn mock_server_classifies_401_203_403_429_and_retries_within_30s() {
         projects_path,
         ScriptedResponse::status_json(StatusCode::UNAUTHORIZED, json!({})),
     );
-    assert_eq!(client.projects().await.unwrap_err(), SourceError::Authentication);
+    assert_eq!(
+        client.projects().await.unwrap_err(),
+        SourceError::Authentication
+    );
 
     // 203 HTML sign-in page (Azure DevOps expired PAT behavior) -> Authentication
     fake.enqueue_path(
         projects_path,
-        ScriptedResponse::html(StatusCode::NON_AUTHORITATIVE_INFORMATION, "<html>Sign in</html>"),
+        ScriptedResponse::html(
+            StatusCode::NON_AUTHORITATIVE_INFORMATION,
+            "<html>Sign in</html>",
+        ),
     );
-    assert_eq!(client.projects().await.unwrap_err(), SourceError::Authentication);
+    assert_eq!(
+        client.projects().await.unwrap_err(),
+        SourceError::Authentication
+    );
 
     // 403 -> MissingPermission naming the exact missing scope!
     fake.enqueue_path(
@@ -1311,7 +1365,10 @@ async fn mock_server_classifies_401_203_403_429_and_retries_within_30s() {
             "value": [{"id": "p1", "name": "Core", "visibility": "private", "state": "wellFormed"}]
         })),
     );
-    let projects = client.projects().await.expect("429 with Retry-After 0 retries and succeeds");
+    let projects = client
+        .projects()
+        .await
+        .expect("429 with Retry-After 0 retries and succeeds");
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].name, "Core");
 
@@ -1334,7 +1391,10 @@ async fn mock_server_classifies_401_203_403_429_and_retries_within_30s() {
         SourceError::AdvSecNotEnabled
     );
     assert_eq!(
-        client.audit_log_sample(fixed_time() - Duration::days(7), fixed_time()).await.unwrap_err(),
+        client
+            .audit_log_sample(fixed_time() - Duration::days(7), fixed_time())
+            .await
+            .unwrap_err(),
         SourceError::AuditingUnavailable
     );
 
@@ -1426,7 +1486,10 @@ async fn mock_server_supports_managed_identity_pat_pagination_and_secret_alert_f
             "totalCount": 2
         })),
     );
-    let listing = mi_client.user_entitlements().await.expect("2 pages read cleanly");
+    let listing = mi_client
+        .user_entitlements()
+        .await
+        .expect("2 pages read cleanly");
     assert_eq!(listing.users.len(), 2);
     assert_eq!(listing.total_count, Some(2));
 
@@ -1501,7 +1564,10 @@ async fn mock_server_supports_managed_identity_pat_pagination_and_secret_alert_f
             "mailAddress": "alice@northwind.example"
         })),
     );
-    let exp = mi_client.expand_collection_admins().await.expect("PCA expansion succeeds");
+    let exp = mi_client
+        .expand_collection_admins()
+        .await
+        .expect("PCA expansion succeeds");
     assert_eq!(exp.members.len(), 1);
     assert_eq!(exp.unexpanded_groups.len(), 1);
     assert_eq!(exp.unexpanded_groups[0].descriptor, "aadgp.secops");
@@ -1569,7 +1635,15 @@ fn no_secret_key_or_token_appears_in_debug_responses_receipts_or_logs() {
         .with_ansi(false)
         .finish();
     tracing::subscriber::with_default(subscriber, || {
-        tracing::info!(?secret, ?bearer, ?basic, ?seal, ?creds, ?req, "audit log check");
+        tracing::info!(
+            ?secret,
+            ?bearer,
+            ?basic,
+            ?seal,
+            ?creds,
+            ?req,
+            "audit log check"
+        );
     });
 
     let captured = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
@@ -1624,10 +1698,7 @@ fn thumbprint_validation_normalization_and_checked_arithmetic_guards() {
     assert_eq!(
         norm,
         ParamValue::Names {
-            names: vec![
-                "alice@example.com".to_owned(),
-                "bob@example.com".to_owned(),
-            ]
+            names: vec!["alice@example.com".to_owned(), "bob@example.com".to_owned(),]
         }
     );
 

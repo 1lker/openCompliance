@@ -597,15 +597,16 @@ fn evaluate_complete_pull_request(
             saw_author_approval = true;
             continue;
         }
-        let active_in_participants = participants_by_uuid
-            .get(&reviewer_uuid)
-            .is_some_and(|participant| {
-                participant.approved
-                    && !participant
-                        .state
-                        .as_deref()
-                        .is_some_and(|state| state.eq_ignore_ascii_case("changes_requested"))
-            });
+        let active_in_participants =
+            participants_by_uuid
+                .get(&reviewer_uuid)
+                .is_some_and(|participant| {
+                    participant.approved
+                        && !participant
+                            .state
+                            .as_deref()
+                            .is_some_and(|state| state.eq_ignore_ascii_case("changes_requested"))
+                });
         if approved_at > last_change_at && approved_at < merged_at {
             if active_in_participants {
                 has_valid_independent_approval = true;
@@ -804,8 +805,10 @@ pub fn evaluate_repository(
 
     if let Some(failure) = &repo.listing_failure {
         let detail = describe_failure(failure);
-        let coverage =
-            Coverage::interrupted(!repo.pull_requests.is_empty(), failure.error.coverage_reason());
+        let coverage = Coverage::interrupted(
+            !repo.pull_requests.is_empty(),
+            failure.error.coverage_reason(),
+        );
         let mut results = Vec::new();
         let mut receipts = Vec::new();
         // Still evaluate any pull requests read before the listing failed so failures observed in
@@ -825,7 +828,10 @@ pub fn evaluate_repository(
                 rule: RULE,
                 target,
                 run: CollectionRun {
-                    requested_scope: vec![format!("{}@{production_branch}", repo.repository_full_name)],
+                    requested_scope: vec![format!(
+                        "{}@{production_branch}",
+                        repo.repository_full_name
+                    )],
                     window_from: None,
                     as_of: finished_at,
                     collector_version: COLLECTOR_VERSION,
@@ -867,7 +873,10 @@ pub fn evaluate_repository(
                 rule: RULE,
                 target,
                 run: CollectionRun {
-                    requested_scope: vec![format!("{}@{production_branch}", repo.repository_full_name)],
+                    requested_scope: vec![format!(
+                        "{}@{production_branch}",
+                        repo.repository_full_name
+                    )],
                     window_from: None,
                     as_of: finished_at,
                     collector_version: COLLECTOR_VERSION,
@@ -944,12 +953,7 @@ fn build_pr_check(
             detail: pr
                 .author
                 .as_ref()
-                .and_then(|author| {
-                    author
-                        .display_name
-                        .as_deref()
-                        .or(author.uuid.as_deref())
-                })
+                .and_then(|author| author.display_name.as_deref().or(author.uuid.as_deref()))
                 .unwrap_or("unknown")
                 .to_owned(),
             source: SOURCE_PULLREQUESTS.to_owned(),
@@ -1009,7 +1013,10 @@ fn build_pr_check(
                 name: pr.repository_full_name.clone(),
             },
             run: CollectionRun {
-                requested_scope: vec![format!("{}#{}", pr.repository_full_name, pr.pull_request_id)],
+                requested_scope: vec![format!(
+                    "{}#{}",
+                    pr.repository_full_name, pr.pull_request_id
+                )],
                 window_from: None,
                 as_of: finished_at,
                 collector_version: COLLECTOR_VERSION,

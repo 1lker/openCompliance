@@ -130,10 +130,7 @@ pub async fn upsert_connection(
 
 /// Disconnects Bitbucket Cloud: wipes `sealed_token`, disables the schedule, clears any lease,
 /// bumps `claim_fence` so in-flight runs stop recording, and preserves historical runs/checks.
-pub async fn disconnect(
-    conn: &mut PgConnection,
-    member: &Member,
-) -> Result<bool, sqlx::Error> {
+pub async fn disconnect(conn: &mut PgConnection, member: &Member) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE bitbucket_connections
          SET sealed_token = NULL,
@@ -227,18 +224,17 @@ pub async fn claim_due(conn: &mut PgConnection) -> Result<Option<LeaseClaim>, sq
     .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(conn)
     .await?;
-    Ok(row.map(|(workspace_id, claim_fence, lease_until)| LeaseClaim {
-        workspace_id,
-        claim_fence,
-        lease_until,
-    }))
+    Ok(
+        row.map(|(workspace_id, claim_fence, lease_until)| LeaseClaim {
+            workspace_id,
+            claim_fence,
+            lease_until,
+        }),
+    )
 }
 
 /// Releases only the exact lease taken by `claim`.
-pub async fn release_lease(
-    conn: &mut PgConnection,
-    claim: &LeaseClaim,
-) -> Result<(), sqlx::Error> {
+pub async fn release_lease(conn: &mut PgConnection, claim: &LeaseClaim) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE bitbucket_connections
          SET lease_until = NULL
@@ -687,7 +683,10 @@ pub async fn latest_manual_evidence(
     .bind(workspace)
     .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().map(ManualEvidenceRow::into_record).collect())
+    Ok(rows
+        .into_iter()
+        .map(ManualEvidenceRow::into_record)
+        .collect())
 }
 
 // ============================================================================

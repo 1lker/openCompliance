@@ -267,8 +267,8 @@ fn evaluate_manual_judged(
         }
     }
 
-    let max_date = (evaluated_at + TimeDelta::seconds(i64::from(LATEST_UTC_OFFSET_SECONDS)))
-        .date_naive();
+    let max_date =
+        (evaluated_at + TimeDelta::seconds(i64::from(LATEST_UTC_OFFSET_SECONDS))).date_naive();
     if record.evidence_date > max_date {
         return (
             Outcome::InsufficientEvidence,

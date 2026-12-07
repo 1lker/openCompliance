@@ -114,10 +114,7 @@ pub enum SourceError {
     /// Expired or rejected credential (HTTP 401, or Azure DevOps HTTP 203/302 sign-in redirect).
     Authentication,
     /// Authenticated, but lacking a required scope or fine-grained permission (HTTP 403).
-    MissingPermission {
-        scope: &'static str,
-        detail: String,
-    },
+    MissingPermission { scope: &'static str, detail: String },
     /// Rate limit (HTTP 429) remained after retry budget or `Retry-After` exceeded 30 seconds.
     RateLimited { retry_after: Option<u64> },
     /// Advanced Security is not enabled or licensed for the repository/project.
@@ -210,12 +207,7 @@ impl AdoClient {
     }
 
     /// Creates a client directly from an already-resolved [`AuthHeader`].
-    pub fn from_auth(
-        http: Client,
-        hosts: Hosts,
-        organization: String,
-        auth: AuthHeader,
-    ) -> Self {
+    pub fn from_auth(http: Client, hosts: Hosts, organization: String, auth: AuthHeader) -> Self {
         Self {
             http,
             hosts,
@@ -314,8 +306,7 @@ impl AdoClient {
                 });
             }
 
-            if status == StatusCode::BAD_REQUEST && matches!(not_found_mode, NotFoundMode::AdvSec)
-            {
+            if status == StatusCode::BAD_REQUEST && matches!(not_found_mode, NotFoundMode::AdvSec) {
                 let body = response.text().await.unwrap_or_default();
                 let lower = body.to_ascii_lowercase();
                 if lower.contains("advanced security")
@@ -635,7 +626,11 @@ impl AdoClient {
     /// Lists policy types for `project` to verify the "Minimum approval count" GUID.
     pub async fn policy_types(&self, project: &str) -> Result<Vec<PolicyType>, SourceError> {
         let query = vec![("api-version", API_VERSION_7_1.to_owned())];
-        let url = self.build_url(&self.hosts.dev, &[project, "_apis", "policy", "types"], &query);
+        let url = self.build_url(
+            &self.hosts.dev,
+            &[project, "_apis", "policy", "types"],
+            &query,
+        );
         let (envelope, _): (ValueList<RawPolicyType>, Option<String>) = self
             .get_json(url, SCOPE_CODE, NotFoundMode::Standard)
             .await?;
@@ -769,8 +764,9 @@ impl AdoClient {
                 ("api-version", API_VERSION_7_1.to_owned()),
             ],
         );
-        let (perm_list, _): (ValueList<bool>, Option<String>) =
-            self.get_json(perm_url, scope, NotFoundMode::Standard).await?;
+        let (perm_list, _): (ValueList<bool>, Option<String>) = self
+            .get_json(perm_url, scope, NotFoundMode::Standard)
+            .await?;
         Ok(perm_list.value.into_iter().next())
     }
 
@@ -988,8 +984,9 @@ impl AdoClient {
                             descriptor: member_desc,
                             display_name: nested_name,
                             origin: nested_group.origin.clone(),
-                            reason: "nested Microsoft Entra group is not expanded by Azure DevOps Graph"
-                                .to_owned(),
+                            reason:
+                                "nested Microsoft Entra group is not expanded by Azure DevOps Graph"
+                                    .to_owned(),
                         });
                         continue;
                     }
@@ -1936,9 +1933,7 @@ impl RawUserEntitlement {
             origin: subject.as_ref().and_then(|m| m.origin.clone()),
             subject_kind: subject.as_ref().and_then(|m| m.subject_kind.clone()),
             access_level_status: self.access_level.as_ref().and_then(|a| a.status.clone()),
-            license_display_name: self
-                .access_level
-                .and_then(|a| a.license_display_name),
+            license_display_name: self.access_level.and_then(|a| a.license_display_name),
             last_accessed_date: self.last_accessed_date,
         }
     }

@@ -31,9 +31,7 @@ use super::{
         RetrospectiveApprovalRecord, WORKSPACE_2FA_REQUIRED, compute_not_covered,
     },
     schedule::{self, RunError, TriggerContext},
-    store::{
-        self, NewConnection, NewManualEvidence, RepositoryView, RunSummary, StoredConnection,
-    },
+    store::{self, NewConnection, NewManualEvidence, RepositoryView, RunSummary, StoredConnection},
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
@@ -54,9 +52,8 @@ fn invalid() -> ApiFailure {
 }
 
 fn require_seal(seal: Option<Extension<Arc<TokenSeal>>>) -> Result<Arc<TokenSeal>, ApiFailure> {
-    seal.map(|Extension(seal)| seal).ok_or_else(|| {
-        api_error(StatusCode::CONFLICT, "encryption_secret_required")
-    })
+    seal.map(|Extension(seal)| seal)
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "encryption_secret_required"))
 }
 
 fn clean_text(raw: &str, max_chars: usize) -> Option<String> {
@@ -452,9 +449,14 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    store::sync_repositories(&mut tx, &member.workspace_id, &repos.items, repos.complete())
-        .await
-        .map_err(access::unavailable)?;
+    store::sync_repositories(
+        &mut tx,
+        &member.workspace_id,
+        &repos.items,
+        repos.complete(),
+    )
+    .await
+    .map_err(access::unavailable)?;
     health::record(
         &mut tx,
         &member.workspace_id,
@@ -568,9 +570,10 @@ pub async fn run_now(
     .map_err(|error| match error {
         RunError::NotConnected => hidden(),
         RunError::Refused(status, code) => api_error(status, code),
-        RunError::Database => {
-            api_error(StatusCode::INTERNAL_SERVER_ERROR, "bitbucket_run_unavailable")
-        }
+        RunError::Database => api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "bitbucket_run_unavailable",
+        ),
     })?;
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
@@ -822,8 +825,8 @@ pub async fn record_manual_evidence(
         None | Some("") => None,
         Some(value) => Some(clean_text(value, MAX_REASON_CHARS).ok_or_else(invalid)?),
     };
-    let latest_today = (Utc::now() + TimeDelta::seconds(i64::from(LATEST_UTC_OFFSET_SECONDS)))
-        .date_naive();
+    let latest_today =
+        (Utc::now() + TimeDelta::seconds(i64::from(LATEST_UTC_OFFSET_SECONDS))).date_naive();
     if input.evidence_date > latest_today {
         return Err(invalid());
     }

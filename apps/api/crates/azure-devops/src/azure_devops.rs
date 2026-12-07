@@ -13,11 +13,7 @@ pub mod test_support;
 #[cfg(test)]
 mod tests;
 
-use std::{
-    collections::BTreeMap,
-    fmt, io,
-    sync::Arc,
-};
+use std::{collections::BTreeMap, fmt, io, sync::Arc};
 
 use chrono::{DateTime, Duration, Utc};
 use ring::aead::LessSafeKey;
@@ -240,9 +236,10 @@ async fn observe(
 ) -> ObservedRun {
     let projects = client.projects().await;
 
-    let mut discovered_repos: Result<Vec<Repository>, SourceError> = Err(SourceError::Unavailable {
-        detail: "projects listing failed before repositories could be discovered".to_owned(),
-    });
+    let mut discovered_repos: Result<Vec<Repository>, SourceError> =
+        Err(SourceError::Unavailable {
+            detail: "projects listing failed before repositories could be discovered".to_owned(),
+        });
     let mut project_enablements: BTreeMap<String, AdvSecEnablement> = BTreeMap::new();
     let mut project_enablement_errors: BTreeMap<String, SourceError> = BTreeMap::new();
 
@@ -352,19 +349,18 @@ async fn observe(
                     Err(err) => Err(err),
                 };
 
-                let pt_verified = if let Some(&cached) =
-                    verified_policy_types_by_project.get(&project_name)
-                {
-                    cached
-                } else {
-                    let verified = client.policy_types(&project_name).await.ok().map(|types| {
-                        types
-                            .iter()
-                            .any(|t| t.id.eq_ignore_ascii_case(MIN_APPROVAL_COUNT_POLICY_TYPE_ID))
-                    });
-                    verified_policy_types_by_project.insert(project_name.clone(), verified);
-                    verified
-                };
+                let pt_verified =
+                    if let Some(&cached) = verified_policy_types_by_project.get(&project_name) {
+                        cached
+                    } else {
+                        let verified = client.policy_types(&project_name).await.ok().map(|types| {
+                            types.iter().any(|t| {
+                                t.id.eq_ignore_ascii_case(MIN_APPROVAL_COUNT_POLICY_TYPE_ID)
+                            })
+                        });
+                        verified_policy_types_by_project.insert(project_name.clone(), verified);
+                        verified
+                    };
 
                 let policies = client
                     .min_reviewer_policies(&project_name, &repo.repository_id, target_ref)
@@ -1132,8 +1128,16 @@ pub async fn run(
                 .advsec_enablement
                 .as_ref()
                 .err()
-                .or_else(|| obs.advsec_dep_alerts.as_ref().and_then(|r| r.as_ref().err()))
-                .or_else(|| obs.advsec_code_alerts.as_ref().and_then(|r| r.as_ref().err()));
+                .or_else(|| {
+                    obs.advsec_dep_alerts
+                        .as_ref()
+                        .and_then(|r| r.as_ref().err())
+                })
+                .or_else(|| {
+                    obs.advsec_code_alerts
+                        .as_ref()
+                        .and_then(|r| r.as_ref().err())
+                });
             let res = attach_permission_observation(
                 rules::advsec_vulns_check(
                     &claim.workspace_id,
@@ -1179,15 +1183,11 @@ pub async fn run(
                 secret_alerts,
             };
             let judged_val = serde_json::to_value(&judged).expect("JudgedAdvSecSecrets serializes");
-            let perm_err = obs
-                .advsec_enablement
-                .as_ref()
-                .err()
-                .or_else(|| {
-                    obs.advsec_secret_alerts
-                        .as_ref()
-                        .and_then(|r| r.as_ref().err())
-                });
+            let perm_err = obs.advsec_enablement.as_ref().err().or_else(|| {
+                obs.advsec_secret_alerts
+                    .as_ref()
+                    .and_then(|r| r.as_ref().err())
+            });
             let res = attach_permission_observation(
                 rules::advsec_secrets_check(
                     &claim.workspace_id,
@@ -1256,8 +1256,13 @@ pub async fn run(
     .await?;
 
     if let Some(member_id) = requested_by {
-        store::record_activity(&mut tx, &claim.workspace_id, member_id, store::EVENT_COLLECTED)
-            .await?;
+        store::record_activity(
+            &mut tx,
+            &claim.workspace_id,
+            member_id,
+            store::EVENT_COLLECTED,
+        )
+        .await?;
     }
 
     store::release_lease(&mut tx, claim).await?;

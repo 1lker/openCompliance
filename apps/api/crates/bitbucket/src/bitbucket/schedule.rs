@@ -137,8 +137,7 @@ pub async fn observe(
     };
     let finished_at = Utc::now().max(started_at);
     let health = rules::health(&inputs, failure);
-    let evaluated =
-        rules::evaluate_run(&workspace_id, inputs, &settings, started_at, finished_at);
+    let evaluated = rules::evaluate_run(&workspace_id, inputs, &settings, started_at, finished_at);
     CollectedRun {
         started_at,
         finished_at,
@@ -267,12 +266,7 @@ async fn collect_with_token(
         let mut target_prs: Vec<_> = prs_listing
             .items
             .into_iter()
-            .filter(|pr| {
-                pr.destination_branch
-                    .as_deref()
-                    .map(str::trim)
-                    == Some(production_branch)
-            })
+            .filter(|pr| pr.destination_branch.as_deref().map(str::trim) == Some(production_branch))
             .collect();
         target_prs.sort_by_key(|pr| pr.id);
 
@@ -298,9 +292,8 @@ async fn collect_with_token(
                     deadline,
                 )
                 .await;
-            let retrospective_approval = retro_by_key
-                .get(&(norm_uuid.clone(), summary.id))
-                .cloned();
+            let retrospective_approval =
+                retro_by_key.get(&(norm_uuid.clone(), summary.id)).cloned();
             match detail {
                 Ok(detail) => {
                     let participants_complete = detail.participants.is_some();
@@ -543,7 +536,8 @@ pub async fn run_for_workspace(
     };
 
     if !store::still_connected(&mut tx, workspace_id, stored.claim_fence).await?
-        || connector_inventory::disconnected_held(&mut tx, workspace_id, Provider::Bitbucket).await?
+        || connector_inventory::disconnected_held(&mut tx, workspace_id, Provider::Bitbucket)
+            .await?
     {
         return Err(RunError::NotConnected);
     }
@@ -578,8 +572,8 @@ pub async fn run_for_workspace(
 
     health::record_change(&mut tx, workspace_id, Provider::Bitbucket, collected.health).await?;
 
-    let complete = collected.failure.is_none()
-        && collected.evaluated.receipt.inputs.first_failure().is_none();
+    let complete =
+        collected.failure.is_none() && collected.evaluated.receipt.inputs.first_failure().is_none();
     let run_id = store::record_run(
         &mut tx,
         workspace_id,
@@ -599,7 +593,14 @@ pub async fn run_for_workspace(
 
     if let Some(member_id) = requested_by {
         let run_ref = run_id.to_string();
-        access::event(&mut tx, workspace_id, member_id, EVENT_COLLECTED, Some(&run_ref)).await?;
+        access::event(
+            &mut tx,
+            workspace_id,
+            member_id,
+            EVENT_COLLECTED,
+            Some(&run_ref),
+        )
+        .await?;
     }
 
     tx.commit().await?;

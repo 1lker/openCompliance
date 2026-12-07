@@ -18,9 +18,7 @@ use super::{
     TokenSeal,
     client::{AccessToken, DEFAULT_BASE_URL, GitLabClient, REQUIRED_SCOPE, SourceError},
     rules::{self, RetrospectiveApprovalReceipt, TokenExpiryWarning},
-    store::{
-        self, ConnectInput, ExplicitWindow, RunError, RunSummary, StoredProject, Trigger,
-    },
+    store::{self, ConnectInput, ExplicitWindow, RunError, RunSummary, StoredProject, Trigger},
 };
 use crate::{
     ApiFailure, AppState, access, api_error,
@@ -51,15 +49,11 @@ fn map_source_error(error: SourceError) -> ApiFailure {
         SourceError::ProjectUnreachable => {
             api_error(StatusCode::FORBIDDEN, "gitlab_project_unreachable")
         }
-        SourceError::PlanUnavailable => {
-            api_error(StatusCode::FORBIDDEN, "gitlab_plan_unavailable")
+        SourceError::PlanUnavailable => api_error(StatusCode::FORBIDDEN, "gitlab_plan_unavailable"),
+        SourceError::RateLimited => api_error(StatusCode::TOO_MANY_REQUESTS, "gitlab_rate_limited"),
+        SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
+            api_error(StatusCode::BAD_GATEWAY, "gitlab_unavailable")
         }
-        SourceError::RateLimited => {
-            api_error(StatusCode::TOO_MANY_REQUESTS, "gitlab_rate_limited")
-        }
-        SourceError::PaginationGap
-        | SourceError::Unavailable
-        | SourceError::InvalidResponse => api_error(StatusCode::BAD_GATEWAY, "gitlab_unavailable"),
     }
 }
 
@@ -326,7 +320,8 @@ pub async fn connect(
         request.schedule_enabled,
         request.token_expiry_warning_days,
     )?;
-    let token = AccessToken::parse(&request.token).ok_or_else(|| invalid("invalid_gitlab_token"))?;
+    let token =
+        AccessToken::parse(&request.token).ok_or_else(|| invalid("invalid_gitlab_token"))?;
     let raw_base = request
         .base_url
         .as_deref()
@@ -640,9 +635,7 @@ pub async fn record_retrospective_approval(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(request) = payload.map_err(|_| invalid("invalid_retrospective_approval"))?;
-    if request.project_id <= 0
-        || request.merge_request_iid <= 0
-        || request.reason.trim().is_empty()
+    if request.project_id <= 0 || request.merge_request_iid <= 0 || request.reason.trim().is_empty()
     {
         return Err(invalid("invalid_retrospective_approval"));
     }

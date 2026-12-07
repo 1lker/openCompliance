@@ -440,7 +440,11 @@ impl GitLabClient {
             )
             .await;
         Listing {
-            items: raw.items.into_iter().map(GitLabApprovalRule::from).collect(),
+            items: raw
+                .items
+                .into_iter()
+                .map(GitLabApprovalRule::from)
+                .collect(),
             error: raw.error,
         }
     }
@@ -508,8 +512,10 @@ impl GitLabClient {
                     // A failure after at least one page was read is an unfinished listing unless
                     // it carries a more specific auth/rate/plan/scope classification.
                     let classified = if !items.is_empty()
-                        && matches!(error, SourceError::Unavailable | SourceError::InvalidResponse)
-                    {
+                        && matches!(
+                            error,
+                            SourceError::Unavailable | SourceError::InvalidResponse
+                        ) {
                         SourceError::PaginationGap
                     } else {
                         error

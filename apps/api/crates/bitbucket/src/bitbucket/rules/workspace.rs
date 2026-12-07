@@ -35,7 +35,8 @@ use crate::{
 
 const SOURCE_MEMBERS: &str = "Bitbucket Cloud REST 2.0 workspaces/members";
 const SOURCE_WS_PERMISSIONS: &str = "Bitbucket Cloud REST 2.0 workspaces/permissions";
-const SOURCE_REPO_PERMISSIONS: &str = "Bitbucket Cloud REST 2.0 workspaces/permissions/repositories";
+const SOURCE_REPO_PERMISSIONS: &str =
+    "Bitbucket Cloud REST 2.0 workspaces/permissions/repositories";
 const SOURCE_REPOSITORIES: &str = "Bitbucket Cloud REST 2.0 repositories";
 const SOURCE_HR_ROSTER: &str = "Open Compliance HR people roster";
 const SOURCE_SETTINGS: &str = "Open Compliance test settings";
@@ -442,7 +443,10 @@ pub fn evaluate_members_2fa(
         coverage = coverage.and(!members.is_empty(), failure.error.coverage_reason());
     }
     if let Some(failure) = repo_permissions_failure {
-        coverage = coverage.and(!repo_permissions.is_empty(), failure.error.coverage_reason());
+        coverage = coverage.and(
+            !repo_permissions.is_empty(),
+            failure.error.coverage_reason(),
+        );
     }
 
     let mut perm_2fa: BTreeMap<String, (Option<String>, Member2faState)> = BTreeMap::new();
@@ -691,7 +695,10 @@ fn evaluate_workspace_admins_judged(
     for owner in &payload.owners {
         if !principal_in_list(
             &approved,
-            &[Some(owner.user_uuid.as_str()), owner.display_name.as_deref()],
+            &[
+                Some(owner.user_uuid.as_str()),
+                owner.display_name.as_deref(),
+            ],
         ) {
             unapproved.push(owner.clone());
         }
@@ -706,7 +713,10 @@ fn evaluate_workspace_admins_judged(
 }
 
 fn judge_workspace_admins(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged.settings.conforms(WORKSPACE_ADMINS_PARAMETERS.parameters) {
+    if !judged
+        .settings
+        .conforms(WORKSPACE_ADMINS_PARAMETERS.parameters)
+    {
         return None;
     }
     let payload: WorkspaceAdminsJudged = serde_json::from_value(judged.judged.clone()).ok()?;
@@ -1133,7 +1143,10 @@ fn evaluate_accounts_linked_judged(
 }
 
 fn judge_accounts_linked(judged: &Judged<'_>) -> Option<Outcome> {
-    if !judged.settings.conforms(ACCOUNTS_LINKED_PARAMETERS.parameters) {
+    if !judged
+        .settings
+        .conforms(ACCOUNTS_LINKED_PARAMETERS.parameters)
+    {
         return None;
     }
     let payload: AccountsLinkedJudged = serde_json::from_value(judged.judged.clone()).ok()?;
@@ -1433,7 +1446,10 @@ pub fn evaluate_repository_visibility(
                 Coverage::interrupted(true, CoverageReason::SourceUnavailable),
                 None,
                 true,
-                format!("Bitbucket did not return is_private for {}.", repo.full_name),
+                format!(
+                    "Bitbucket did not return is_private for {}.",
+                    repo.full_name
+                ),
             ),
         },
         (None, Some(failure)) => (
@@ -1472,10 +1488,7 @@ pub fn evaluate_repository_visibility(
     if is_private == Some(false)
         && let Some(names) = &approved_list
     {
-        let on_list = principal_in_list(
-            names,
-            &[Some(current_name), Some(repository_uuid)],
-        );
+        let on_list = principal_in_list(names, &[Some(current_name), Some(repository_uuid)]);
         observations.push(Observation {
             key: "approved-public".to_owned(),
             label: "Approved to be public".to_owned(),
@@ -1809,7 +1822,10 @@ pub fn evaluate_in_scope_covered(
                     describe_failure(failure)
                 )
             } else {
-                format!("Repository coverage for {} could not be verified.", bb_workspace)
+                format!(
+                    "Repository coverage for {} could not be verified.",
+                    bb_workspace
+                )
             }
         }
     };

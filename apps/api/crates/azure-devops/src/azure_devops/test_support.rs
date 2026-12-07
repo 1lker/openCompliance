@@ -220,15 +220,10 @@ async fn handle(
     // Microsoft Entra v2.0 client_credentials token endpoint
     if method == Method::POST && path == "/oauth2/v2.0/token" {
         if let Some(status) = inner.token_status {
-            return (
-                status,
-                axum::Json(json!({"error": "invalid_client"})),
-            )
-                .into_response();
+            return (status, axum::Json(json!({"error": "invalid_client"}))).into_response();
         }
-        let form: HashMap<String, String> = url::form_urlencoded::parse(&body)
-            .into_owned()
-            .collect();
+        let form: HashMap<String, String> =
+            url::form_urlencoded::parse(&body).into_owned().collect();
         let grant_ok = form.get("grant_type").map(String::as_str) == Some("client_credentials");
         let scope_ok = form.get("scope").map(String::as_str) == Some(ADO_ENTRA_SCOPE);
         let cred_ok = form.get("client_secret").is_some_and(|s| !s.is_empty())
@@ -259,10 +254,13 @@ async fn handle(
             .is_some_and(|v| v.eq_ignore_ascii_case("true"));
         let query: HashMap<String, String> = uri
             .query()
-            .map(|q| url::form_urlencoded::parse(q.as_bytes()).into_owned().collect())
+            .map(|q| {
+                url::form_urlencoded::parse(q.as_bytes())
+                    .into_owned()
+                    .collect()
+            })
             .unwrap_or_default();
-        let resource_ok =
-            query.get("resource").map(String::as_str) == Some(ADO_ENTRA_RESOURCE_ID);
+        let resource_ok = query.get("resource").map(String::as_str) == Some(ADO_ENTRA_RESOURCE_ID);
         if !(has_metadata && resource_ok) {
             return (
                 StatusCode::BAD_REQUEST,

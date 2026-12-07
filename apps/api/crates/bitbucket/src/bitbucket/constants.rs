@@ -127,9 +127,7 @@ pub fn valid_repo_name_or_uuid(value: &str) -> bool {
 /// display name without control characters).
 pub fn valid_principal_name(value: &str) -> bool {
     let value = value.trim();
-    !value.is_empty()
-        && value.chars().count() <= 256
-        && !value.chars().any(char::is_control)
+    !value.is_empty() && value.chars().count() <= 256 && !value.chars().any(char::is_control)
 }
 
 /// Validates a Git branch name for Bitbucket (non-empty, bounded, no control chars or spaces).

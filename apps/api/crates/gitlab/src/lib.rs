@@ -5,6 +5,4 @@
 pub mod gitlab;
 
 use open_compliance_connectors::{connector_contract, test_settings};
-use open_compliance_core::{
-    ApiFailure, AppState, access, api_error, oidc_provider, server_secret,
-};
+use open_compliance_core::{ApiFailure, AppState, access, api_error, oidc_provider, server_secret};

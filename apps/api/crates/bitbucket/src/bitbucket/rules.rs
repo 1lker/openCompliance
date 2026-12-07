@@ -308,9 +308,7 @@ impl RunInputs {
                 self.merged_pr_repositories.iter().find_map(|repo| {
                     repo.listing_failure.as_ref().or_else(|| {
                         repo.pull_requests.iter().find_map(|pr| {
-                            pr.detail_failure
-                                .as_ref()
-                                .or(pr.activity_failure.as_ref())
+                            pr.detail_failure.as_ref().or(pr.activity_failure.as_ref())
                         })
                     })
                 })
@@ -494,7 +492,10 @@ pub fn evaluate_run(
 
     // 4. bitbucket-workspace-2fa-required (manual evidence, per organisation)
     let ws_2fa_record = manual_by_key
-        .get(&(WORKSPACE_2FA_REQUIRED.id, normalize_id(&inputs.bb_workspace)))
+        .get(&(
+            WORKSPACE_2FA_REQUIRED.id,
+            normalize_id(&inputs.bb_workspace),
+        ))
         .copied();
     results.push(manual::evaluate_manual_rule(
         WORKSPACE_2FA_REQUIRED,

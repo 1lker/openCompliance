@@ -41,9 +41,7 @@ pub const SOURCE_NAME: &str = "Azure DevOps Services REST API";
 
 pub(crate) fn valid_short_text(value: &str) -> bool {
     let trimmed = value.trim();
-    !trimmed.is_empty()
-        && trimmed.len() <= 256
-        && !trimmed.chars().any(char::is_control)
+    !trimmed.is_empty() && trimmed.len() <= 256 && !trimmed.chars().any(char::is_control)
 }
 
 pub(crate) fn valid_product_name(value: &str) -> bool {
@@ -1423,7 +1421,10 @@ pub fn evaluate_users_linked(
             }
             HrUserMatch::Ambiguous => {
                 insufficient_count = insufficient_count.checked_add(1)?;
-                findings.push((label, "matches more than one person on the HR roster".to_owned()));
+                findings.push((
+                    label,
+                    "matches more than one person on the HR roster".to_owned(),
+                ));
             }
             HrUserMatch::OtherStatus { person_id } => {
                 insufficient_count = insufficient_count.checked_add(1)?;
@@ -1475,12 +1476,11 @@ pub fn users_linked_check(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let (outcome, findings, detail) =
-        evaluate_users_linked(judged, settings).unwrap_or((
-            Outcome::InsufficientEvidence,
-            Vec::new(),
-            "user count arithmetic overflowed".to_owned(),
-        ));
+    let (outcome, findings, detail) = evaluate_users_linked(judged, settings).unwrap_or((
+        Outcome::InsufficientEvidence,
+        Vec::new(),
+        "user count arithmetic overflowed".to_owned(),
+    ));
     let judged_value = serde_json::to_value(judged).expect("JudgedUsersLinked serializes");
     let total_named = findings.len();
 
@@ -1756,19 +1756,31 @@ pub fn repos_covered_check(
     let judged_value = serde_json::to_value(judged).expect("JudgedRepoCoverage serializes");
     let mut items: Vec<(String, String)> = Vec::new();
     for repo in &judged.missing_selected {
-        items.push((repo.clone(), "selected repository is no longer reachable".to_owned()));
+        items.push((
+            repo.clone(),
+            "selected repository is no longer reachable".to_owned(),
+        ));
     }
     for repo in &judged.disabled_selected {
         items.push((repo.clone(), "selected repository is disabled".to_owned()));
     }
     for repo in &judged.in_maintenance_selected {
-        items.push((repo.clone(), "selected repository is in maintenance".to_owned()));
+        items.push((
+            repo.clone(),
+            "selected repository is in maintenance".to_owned(),
+        ));
     }
     for repo in &judged.undecided {
-        items.push((repo.clone(), "listed repository has no scope decision yet".to_owned()));
+        items.push((
+            repo.clone(),
+            "listed repository has no scope decision yet".to_owned(),
+        ));
     }
     for repo in &judged.no_production_branch {
-        items.push((repo.clone(), "selected repository has no production branch set".to_owned()));
+        items.push((
+            repo.clone(),
+            "selected repository has no production branch set".to_owned(),
+        ));
     }
     let total_named = items.len();
 
@@ -1817,7 +1829,10 @@ pub fn repos_covered_check(
             },
             outcome,
             observations,
-            format!("{} on {}.", IN_SCOPE_REPOSITORIES_COVERED.title, target.name),
+            format!(
+                "{} on {}.",
+                IN_SCOPE_REPOSITORIES_COVERED.title, target.name
+            ),
         )
         .with_judged(judged_value.clone())
     })
@@ -1900,10 +1915,7 @@ pub fn evaluate_advsec_scanning(
     }
 
     let required: Vec<String> = match settings.names(PARAM_ADVSEC_REQUIRED_PRODUCTS.key) {
-        None => vec![
-            "code_security".to_owned(),
-            "secret_protection".to_owned(),
-        ],
+        None => vec!["code_security".to_owned(), "secret_protection".to_owned()],
         Some(list) if list.is_empty() => {
             return (
                 Outcome::InsufficientEvidence,
@@ -2162,8 +2174,8 @@ pub fn advsec_vulns_check(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let (outcome, overdue, detail) =
-        evaluate_advsec_vulns(judged, settings, finished_at).unwrap_or((
+    let (outcome, overdue, detail) = evaluate_advsec_vulns(judged, settings, finished_at)
+        .unwrap_or((
             Outcome::InsufficientEvidence,
             Vec::new(),
             "alert SLA arithmetic overflowed".to_owned(),
@@ -2311,8 +2323,8 @@ pub fn advsec_secrets_check(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let (outcome, overdue, detail) =
-        evaluate_advsec_secrets(judged, settings, finished_at).unwrap_or((
+    let (outcome, overdue, detail) = evaluate_advsec_secrets(judged, settings, finished_at)
+        .unwrap_or((
             Outcome::InsufficientEvidence,
             Vec::new(),
             "secret alert SLA arithmetic overflowed".to_owned(),

@@ -435,9 +435,12 @@ pub fn evaluate_pr(
     };
     receipt.retrospective_deadline = Some(deadline);
 
-    let valid_retro = observed.retrospective_approval.as_ref().is_some_and(|retro| {
-        !retro_approver_is_creator(creator, retro) && retro.approved_at <= deadline
-    });
+    let valid_retro = observed
+        .retrospective_approval
+        .as_ref()
+        .is_some_and(|retro| {
+            !retro_approver_is_creator(creator, retro) && retro.approved_at <= deadline
+        });
 
     receipt.verdict = if valid_retro {
         PrVerdict::EmergencyRetroApproved
@@ -509,9 +512,7 @@ pub fn evaluate_repo(
         .checked_add(insufficient_count)?;
 
     let detail = if !judged.listing_complete && failed_count == 0 {
-        format!(
-            "pull request listing was incomplete or truncated ({total} pull requests observed)"
-        )
+        format!("pull request listing was incomplete or truncated ({total} pull requests observed)")
     } else {
         format!(
             "{total} completed pull requests checked: {passed_count} passed, {failed_count} failed, {insufficient_count} insufficient evidence"
@@ -577,7 +578,11 @@ pub fn check_result(
         let mut observations = Vec::with_capacity(kept.saturating_add(2));
         observations.push(summary_obs.clone());
         for receipt in ordered.iter().take(kept) {
-            let mut detail = format!("PR #{}: {}", receipt.pull_request_id, receipt.verdict.summary());
+            let mut detail = format!(
+                "PR #{}: {}",
+                receipt.pull_request_id,
+                receipt.verdict.summary()
+            );
             if let Some(ref label) = receipt.emergency_label_matched {
                 detail.push_str(&format!(" (emergency label: {label})"));
             }

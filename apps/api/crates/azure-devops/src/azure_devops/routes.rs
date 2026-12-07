@@ -130,7 +130,9 @@ async fn build_view(
     let health = health::current(tx, workspace, Provider::AzureDevops).await?;
 
     let connection = stored.map(|row| {
-        let auth_kind = row.parsed_auth_kind().unwrap_or(AuthKind::EntraClientSecret);
+        let auth_kind = row
+            .parsed_auth_kind()
+            .unwrap_or(AuthKind::EntraClientSecret);
         let schedule = row.interval_hours.map(|interval_hours| Schedule {
             enabled: row.schedule_enabled,
             interval_hours,
@@ -378,8 +380,7 @@ pub async fn connect(
     if req.schedule_enabled && req.interval_hours.is_none() {
         return Err(invalid("invalid_schedule_interval"));
     }
-    let auditing_confirmed =
-        validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
+    let auditing_confirmed = validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
 
     let allow_loopback = !state.access.secure();
     let api_base = parse_loopback_override(req.api_base_url.as_deref(), allow_loopback)?;

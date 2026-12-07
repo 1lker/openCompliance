@@ -17,20 +17,18 @@ use super::{
     fixture_seal,
     routes::ConnectRequest,
     rules::{
-        self, APPROVAL_RULE_ON_PRODUCTION_BRANCH, APPROVAL_RULE_PARAMETERS, APPROVALS_RESET_ON_PUSH,
-        AUTHOR_AND_COMMITTERS_CANNOT_APPROVE, ApprovalRuleReading, EMERGENCY_LABEL, JUDGES,
-        MERGED_MR_APPROVED, MERGED_MR_PARAMETERS, MergedMrWindowReading, MrApprovalReceipt,
-        MrReceipt, PLAN_UNAVAILABLE_DETAIL, ProjectApprovalsReading, REQUIRED_APPROVALS_RANGE,
-        RETROSPECTIVE_APPROVAL_DAYS, RULES, RetrospectiveApprovalReceipt,
+        self, APPROVAL_RULE_ON_PRODUCTION_BRANCH, APPROVAL_RULE_PARAMETERS,
+        APPROVALS_RESET_ON_PUSH, AUTHOR_AND_COMMITTERS_CANNOT_APPROVE, ApprovalRuleReading,
+        EMERGENCY_LABEL, JUDGES, MERGED_MR_APPROVED, MERGED_MR_PARAMETERS, MergedMrWindowReading,
+        MrApprovalReceipt, MrReceipt, PLAN_UNAVAILABLE_DETAIL, ProjectApprovalsReading,
+        REQUIRED_APPROVALS_RANGE, RETROSPECTIVE_APPROVAL_DAYS, RULES, RetrospectiveApprovalReceipt,
     },
     store::{self, ConnectInput, ExplicitWindow, RunError, Trigger},
     test_support::{FakeGitLab, FakePage, FakeTlsGitLab},
 };
 use crate::{
     access,
-    connector_contract::{
-        CheckResult, CoverageReason, CoverageState, Outcome, portable,
-    },
+    connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, portable},
     test_settings::{Settings, Value as SettingValue},
 };
 
@@ -109,7 +107,10 @@ fn merged_mr_independent_approval_on_head_passes_and_replays_deterministically()
     let result = rules::evaluate_merged_mr_approved(&reading, settings);
 
     let bundle = assert_replays(&result, Outcome::Passed);
-    assert_eq!(result.collection().coverage.state(), CoverageState::Complete);
+    assert_eq!(
+        result.collection().coverage.state(),
+        CoverageState::Complete
+    );
     assert_eq!(result.collection().rule.id, MERGED_MR_APPROVED.id);
 
     // Receipt carries required audit fields for deterministic offline replay.
@@ -249,8 +250,7 @@ fn merged_mr_emergency_label_lifecycle_and_unset_settings() {
     // 1. Inside retro-approval window (1 day after merge, deadline is 2 days): NEVER a pass!
     let mut inside_window = base_window(vec![emergency_mr.clone()]);
     inside_window.finished_at = ts("2026-12-02T12:00:00Z");
-    let res_inside =
-        rules::evaluate_merged_mr_approved(&inside_window, emergency_settings.clone());
+    let res_inside = rules::evaluate_merged_mr_approved(&inside_window, emergency_settings.clone());
     assert_replays(&res_inside, Outcome::InsufficientEvidence);
 
     // 2. Past retro-approval window without retro approval -> Failed.
@@ -516,16 +516,15 @@ async fn approval_rule_on_production_branch_and_free_tier_plan_limit() {
 
 #[test]
 fn author_committers_and_reset_on_push_rules_cover_pass_fail_and_free_tier() {
-    let make_reading = |approvals: Result<GitLabProjectApprovals, SourceError>| {
-        ProjectApprovalsReading {
+    let make_reading =
+        |approvals: Result<GitLabProjectApprovals, SourceError>| ProjectApprovalsReading {
             project_id: 101,
             project_path: "northwind/api".to_owned(),
             started_at: ts("2026-12-01T12:00:00Z"),
             finished_at: ts("2026-12-01T12:01:00Z"),
             project_error: None,
             approvals,
-        }
-    };
+        };
 
     let good = make_reading(Ok(GitLabProjectApprovals {
         reset_approvals_on_push: true,
@@ -541,7 +540,10 @@ fn author_committers_and_reset_on_push_rules_cover_pass_fail_and_free_tier() {
     );
     assert_replays(&r_author_pass, Outcome::Passed);
     let r_reset_pass = rules::evaluate_approvals_reset_on_push(&good);
-    assert_eq!(r_reset_pass.collection().rule.id, APPROVALS_RESET_ON_PUSH.id);
+    assert_eq!(
+        r_reset_pass.collection().rule.id,
+        APPROVALS_RESET_ON_PUSH.id
+    );
     assert_replays(&r_reset_pass, Outcome::Passed);
 
     // Author allowed -> fail; selective_code_owner_removals alone -> fail.
@@ -801,7 +803,9 @@ async fn token_never_appears_in_debug_receipts_observations_or_logs() {
     let secret = "glpat-SYNTHETIC-SECRET-NEVER-LEAK-987654321";
     let token = AccessToken::parse(secret).unwrap();
     let seal = fixture_seal();
-    let sealed = seal.seal("northwind", "https://gitlab.example", &token).unwrap();
+    let sealed = seal
+        .seal("northwind", "https://gitlab.example", &token)
+        .unwrap();
     assert!(!sealed.windows(secret.len()).any(|w| w == secret.as_bytes()));
 
     let connect_req: ConnectRequest = serde_json::from_value(json!({
@@ -1013,9 +1017,10 @@ async fn db_window_rerun_is_idempotent_with_no_duplicate_checks() {
         until: ts("2026-12-02T00:00:00Z"),
     };
 
-    let first = store::collect_workspace(&pool, &seal, &workspace, Trigger::Scheduled, Some(window))
-        .await
-        .unwrap();
+    let first =
+        store::collect_workspace(&pool, &seal, &workspace, Trigger::Scheduled, Some(window))
+            .await
+            .unwrap();
     assert_eq!(first.checks.len(), 4);
     assert!(first.checks.iter().all(|c| !c.reused_window));
     assert!(first.checks.iter().all(|c| c.outcome == "passed"));
@@ -1165,10 +1170,22 @@ async fn db_project_scope_isolation_records_unreachable_project_b() {
         store::collect_workspace(&pool, &seal, &workspace, Trigger::Scheduled, Some(window))
             .await
             .unwrap();
-    let checks_a: Vec<_> = summary.checks.iter().filter(|c| c.project_id == 101).collect();
-    let checks_b: Vec<_> = summary.checks.iter().filter(|c| c.project_id == 202).collect();
+    let checks_a: Vec<_> = summary
+        .checks
+        .iter()
+        .filter(|c| c.project_id == 101)
+        .collect();
+    let checks_b: Vec<_> = summary
+        .checks
+        .iter()
+        .filter(|c| c.project_id == 202)
+        .collect();
     assert_eq!(checks_a.len(), 4);
     assert!(checks_a.iter().all(|c| c.outcome == "passed"));
     assert_eq!(checks_b.len(), 4);
-    assert!(checks_b.iter().all(|c| c.outcome == "insufficient_evidence"));
+    assert!(
+        checks_b
+            .iter()
+            .all(|c| c.outcome == "insufficient_evidence")
+    );
 }

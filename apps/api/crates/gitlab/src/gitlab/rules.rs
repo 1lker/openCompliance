@@ -694,8 +694,12 @@ impl MergedMrJudged {
         let mut failed: u32 = 0;
         let mut insufficient: u32 = 0;
         for mr in &self.merge_requests {
-            match evaluate_single_mr(mr, self.project_reset_approvals_on_push, params, observed_at)?
-            {
+            match evaluate_single_mr(
+                mr,
+                self.project_reset_approvals_on_push,
+                params,
+                observed_at,
+            )? {
                 MrVerdict::Passed(_) => passed = passed.checked_add(1)?,
                 MrVerdict::Failed(_) => failed = failed.checked_add(1)?,
                 MrVerdict::Insufficient(_) => insufficient = insufficient.checked_add(1)?,
@@ -707,10 +711,7 @@ impl MergedMrJudged {
         }
         if failed > 0 {
             Some(Outcome::Failed)
-        } else if self.project_error.is_some()
-            || self.listing_error.is_some()
-            || insufficient > 0
-        {
+        } else if self.project_error.is_some() || self.listing_error.is_some() || insufficient > 0 {
             Some(Outcome::InsufficientEvidence)
         } else {
             Some(Outcome::Passed)
