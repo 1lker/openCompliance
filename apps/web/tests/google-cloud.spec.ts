@@ -91,6 +91,14 @@ const verification: Verification = {
   projectsComplete: true,
 };
 
+function pageHeader(page: Page) {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+}
+
+function fact(page: Page, label: string) {
+  return page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
 async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -109,8 +117,20 @@ async function open(page: Page, connection: Connection) {
 }
 
 test.describe("Google Cloud connection", () => {
-  test("shows each test's result per project, with Run now in the page header", { tag: "@matrix" }, async ({ page }) => {
+  test("shows health beside the title, facts strip, Tests table, Projects tables, and Run again in the header", { tag: "@matrix" }, async ({ page }) => {
     const reads = await open(page, connected);
+    const header = pageHeader(page);
+    await expect(header.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(header.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
+    await expect(header.locator(".oc-page-header-description")).toHaveCount(1);
+
+    await expect(fact(page, "Projects")).toHaveText("2 projects");
+    await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
+
+    const summary = page.getByRole("table", { name: "Google Cloud tests", exact: true });
+    await expect(summary.getByRole("row")).toHaveCount(tests.length + 1);
+    await expect(summary.getByRole("link", { name: tests[0]!.title })).toHaveAttribute("href", /\/tests\?rule=google-cloud\.iam-basic-roles-not-used/);
+
     await expect(page.getByRole("heading", { name: "Northwind production", level: 3 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Northwind data platform", level: 3 })).toBeVisible();
     const production = page.getByRole("table", { name: "Google Cloud tests for Northwind production" });
@@ -120,16 +140,15 @@ test.describe("Google Cloud connection", () => {
     await expect(data.getByText("Insufficient evidence")).toHaveCount(1);
     await expect(data.getByText("The source was unavailable")).toBeVisible();
     await expect(data.getByText("Not run", { exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: tests[0]!.title }).first()).toHaveAttribute("href", /\/tests\?rule=google-cloud\.iam-basic-roles-not-used/);
-    await expect(page.locator("main").getByRole("button", { name: "Run now" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(1);
+    await expect(page.locator("main").getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
+    await expect(header.getByRole("button", { name: "Run again", exact: true })).toHaveCount(1);
     expect(await violationsOnPage(page, "Google Cloud")).toEqual([]);
     expect(reads()).toBe(1);
     const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });
 
-  test("Verify connection names the missing permission per project", async ({ page }) => {
+  test("Verify connection names the missing permission per project under Access", async ({ page }) => {
     await open(page, connected);
     let posts = 0;
     await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) => {
@@ -137,7 +156,7 @@ test.describe("Google Cloud connection", () => {
       expect(route.request().method()).toBe("POST");
       return route.fulfill({ json: verification });
     });
-    await page.getByRole("button", { name: "Verify connection" }).click();
+    await page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" }).click();
     const missing = page.getByRole("list", { name: "Projects with missing access" });
     await expect(missing.getByRole("listitem")).toHaveCount(1);
     await expect(missing).toContainText("Northwind data platform");
@@ -159,43 +178,67 @@ test.describe("Google Cloud connection", () => {
     await expect(page).toHaveURL(/\/setup-check(?:\?|$)/);
   });
 
-  test("the schedule opens in the shared drawer with a day prefilled and starts when saved", async ({ page }) => {
-    const unscheduled: Connection = { ...connected, schedule: null };
-    await open(page, unscheduled);
-    let body: unknown;
+  test("enables and disables the schedule from the header actions and menu using the shared dialog", async ({ page }) => {
+    let state: Connection = { ...connected, schedule: null, lastRun: null };
+    await open(page, state);
+    await page.unroute(connectionPath);
+    await page.route(connectionPath, (route) => route.fulfill({ json: state }));
+    const bodies: unknown[] = [];
     await page.route(/\/api\/connectors\/google-cloud\/schedule$/, (route) => {
       expect(route.request().method()).toBe("PUT");
-      body = route.request().postDataJSON();
-      return route.fulfill({ json: { ...connected, schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T09:10:00Z" } } });
+      const sent = route.request().postDataJSON() as { intervalHours: number; enabled: boolean };
+      bodies.push(sent);
+      state = {
+        ...state,
+        schedule: { enabled: sent.enabled, intervalHours: sent.intervalHours, nextRunAt: sent.enabled ? "2026-12-05T09:10:00Z" : null },
+      };
+      return route.fulfill({ json: state });
     });
-    await page.getByRole("button", { name: "Enable schedule" }).click();
-    const drawer = page.getByRole("dialog", { name: "Enable schedule" });
-    await expect(drawer.getByRole("textbox", { name: "Interval (hours)" })).toHaveValue("24");
-    await drawer.getByRole("button", { name: "Enable schedule" }).click();
-    await expect(drawer).toHaveCount(0);
-    expect(body).toEqual({ intervalHours: 24, enabled: true });
-    await expect(page.getByRole("button", { name: "Edit schedule" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Disable schedule" })).toBeVisible();
+
+    const header = pageHeader(page);
+    await expect(header.getByRole("button", { name: "Run now", exact: true })).toBeVisible();
+    await header.getByRole("button", { name: "Enable schedule", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Enable schedule" });
+    await expect(dialog.getByRole("textbox", { name: "Interval (hours)" })).toHaveValue("24");
+    await dialog.getByRole("button", { name: "Enable schedule" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(header.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
+    await expect(fact(page, "Schedule")).toHaveText("Every 24 hours");
     await expectOneToastOnly(page);
+
+    await header.getByRole("button", { name: "Google Cloud actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Open Setup check" })).toHaveAttribute("href", "/setup-check");
+    await expect(page.getByRole("menuitem", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
+    await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Disable schedule" }).click();
+    await expect(fact(page, "Schedule")).toHaveText("Off");
+    await expect(header.getByRole("button", { name: "Enable schedule", exact: true })).toBeVisible();
+    expect(bodies).toEqual([
+      { intervalHours: 24, enabled: true },
+      { intervalHours: 24, enabled: false },
+    ]);
   });
 
-  test("Run now starts one run and confirms it with a toast", async ({ page }) => {
+  test("Run again starts one run and confirms it with a toast", async ({ page }) => {
     const reads = await open(page, connected);
     let posts = 0;
     await page.route(/\/api\/connectors\/google-cloud\/runs$/, (route) => {
       posts += 1;
       return route.fulfill({ status: 202, json: { access: operator, runId: "42" } });
     });
-    await page.getByRole("button", { name: "Run now" }).click();
+    await pageHeader(page).getByRole("button", { name: "Run again", exact: true }).click();
     await expectOneToastOnly(page);
     expect(posts).toBe(1);
     await expect.poll(reads).toBe(2);
   });
 
-  test("shows Not set up when the server has no Google Cloud connection", async ({ page }) => {
+  test("shows Not set up without repeating the page title when the server has no Google Cloud connection", async ({ page }) => {
     await open(page, notConfigured);
-    await expectNotSetUp(page.getByRole("group", { name: "Google Cloud" }), { isOperator: true });
-    await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    const group = page.getByRole("group", { name: "Google Cloud", exact: true });
+    await expectNotSetUp(group, { isOperator: true });
+    await expect(group.getByRole("heading")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Run (now|again)/ })).toHaveCount(0);
   });
 
   test("is in operator navigation only and reviewers never read the connection", async ({ page }) => {

@@ -2208,8 +2208,8 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(parentDetail).toBeVisible();
 
   // When a search matches neither parent nor child, DORA-ART-6 is cleared from the URL and detail.
-  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025&requirement=DORA-ART-6&q=turnover");
-  await expect(page).toHaveURL(/q=turnover/);
+  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025&requirement=DORA-ART-6&q=fees");
+  await expect(page).toHaveURL(/q=fees/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(parentDetail).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /^DORA-ART-43 / })).toBeVisible();
@@ -2279,8 +2279,8 @@ test("gap view keeps an open non-section parent requirement across filter update
   await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
   await expect(parentDetail).toBeVisible();
 
-  await page.getByRole("textbox", { name: "Search requirements" }).fill("turnover");
-  await expect(page).toHaveURL(/q=turnover/);
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("fees");
+  await expect(page).toHaveURL(/q=fees/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(parentDetail).toHaveCount(0);
 

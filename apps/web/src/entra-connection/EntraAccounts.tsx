@@ -272,10 +272,14 @@ function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
 }
 
 /** The selected accounts and the outcome of each, with the time each fact was read. */
-export function EntraAccounts({ accounts, lagHours }: { accounts: EntraAccount[]; lagHours: number }) {
+export function EntraAccounts({ accounts, lagHours, summary }: {
+  accounts: EntraAccount[];
+  lagHours: number;
+  summary?: ReactNode;
+}) {
   return (
     <Region
-      level={3}
+      level={2}
       title="Selected accounts"
       meta={accounts.length === 1 ? "1 account" : `${accounts.length} accounts`}
       description={`Each fact shows when it was read. Registration details can lag a change by up to ${lagHours} hours, as Microsoft documents, so a recent change may not show yet.`}
@@ -283,12 +287,15 @@ export function EntraAccounts({ accounts, lagHours }: { accounts: EntraAccount[]
       {accounts.length === 0 ? (
         <EmptyState
           isCompact
-          headingLevel={4}
+          headingLevel={3}
           title="No selected account was read"
           description="The server's Microsoft Entra ID settings name the accounts this test evaluates. The administrator of the server selects them."
         />
       ) : (
-        <AccountsTable accounts={accounts} />
+        <VStack gap={4}>
+          {summary}
+          <AccountsTable accounts={accounts} />
+        </VStack>
       )}
     </Region>
   );
@@ -298,7 +305,7 @@ export function EntraAccounts({ accounts, lagHours }: { accounts: EntraAccount[]
 export function EntraOtherHolders({ holders }: { holders: EntraRoleHolder[] }) {
   return (
     <Region
-      level={3}
+      level={2}
       title="Other role holders, not evaluated"
       meta={holders.length === 1 ? "1 holder" : `${holders.length} holders`}
       description="Guests, service principals and accounts that are not selected hold these roles. They are listed so nothing is hidden, and the result does not depend on them."
@@ -306,7 +313,7 @@ export function EntraOtherHolders({ holders }: { holders: EntraRoleHolder[] }) {
       {holders.length === 0 ? (
         <EmptyState
           isCompact
-          headingLevel={4}
+          headingLevel={3}
           title="No other role holders"
           description="No guest, service principal or unselected account was found holding a role in this run."
         />

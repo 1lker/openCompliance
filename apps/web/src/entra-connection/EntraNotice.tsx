@@ -54,7 +54,7 @@ function someNotObserved(reads: NotObservedRead[]) {
   ].filter(Boolean);
   return {
     title: "Some facts were not observed",
-    description: `${sentences.join(" ")} Results that depend on them are insufficient evidence, not failures. The Permissions list says which permission and licence each read needs.`,
+    description: `${sentences.join(" ")} Results that depend on them are insufficient evidence, not failures. The Access list says which permission and licence each read needs.`,
   };
 }
 

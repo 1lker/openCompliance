@@ -318,6 +318,12 @@ test.describe("not set up", { tag: "@matrix" }, () => {
       await expectNotSetUp(page.getByTestId("not-set-up-operator").getByRole("group", { name: "Document storage" }), { isOperator: true });
       await expect(page.getByTestId("not-set-up-operator").getByRole("heading", { name: "Document storage", level: 3 })).toBeVisible();
       await expectNotSetUp(page.getByTestId("not-set-up-member").getByRole("group", { name: "Follow-up drafting" }), { isOperator: false });
+      const labelled = page.getByTestId("not-set-up-labelled-by");
+      const labelledGroup = labelled.getByRole("group", { name: "Rippling" });
+      await expectNotSetUp(labelledGroup, { isOperator: true });
+      await expect(labelledGroup.getByRole("heading")).toHaveCount(0);
+      await expect(labelledGroup).not.toContainText("Rippling");
+      await expect(labelledGroup).toHaveAttribute("aria-labelledby", "gallery-not-set-up-heading");
       const results = await scanAccessibility(page, (axe) => axe.include('[data-testid^="not-set-up"]'));
       expect(results.violations).toEqual([]);
     }

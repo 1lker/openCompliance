@@ -3,7 +3,7 @@ use sqlx::PgPool;
 
 use crate::access::DEMO_WORKSPACE;
 
-use super::{Probe, ProbeId, Scope, Setup, Target, Threshold};
+use super::{ConnectorSetup, Probe, ProbeId, Scope, Setup, Target, Threshold};
 
 const MILLISECONDS_PER_SECOND: i64 = 1000;
 
@@ -144,12 +144,27 @@ pub(super) async fn connector_workspaces(
         Setup::Ready(config) => Some(config.workspace.as_str()),
         _ => None,
     };
+    let entra = match &target.entra {
+        ConnectorSetup::Ready(config) => Some(config.workspace.as_str()),
+        _ => None,
+    };
+    let okta = match &target.okta {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let rippling = match &target.rippling {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
         (ProbeId::GoogleWorkspace, google),
         (ProbeId::ProwlerWorkspace, prowler),
         (ProbeId::AzureWorkspace, azure),
+        (ProbeId::EntraWorkspace, entra),
+        (ProbeId::OktaWorkspace, okta),
+        (ProbeId::RipplingWorkspace, rippling),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);
