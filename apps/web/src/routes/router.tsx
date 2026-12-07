@@ -140,7 +140,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const findingsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.findings,
-    validateSearch: searchParams("finding"),
+    validateSearch: searchParams("finding", "peek", "tab", "q", "status", "after"),
     ...screenOptions("findings", () => import("./screens/FindingsScreen")),
   });
   const controlsRoute = createRoute({

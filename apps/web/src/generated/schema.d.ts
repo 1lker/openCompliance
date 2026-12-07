@@ -3705,6 +3705,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/{id}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendBackRemediationFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/{id}/verify": {
         parameters: {
             query?: never;
@@ -7943,6 +7959,7 @@ export interface components {
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
+            latestOutcome?: null | components["schemas"]["ReportOutcome"];
             /** @description The remediation owner by display name. */
             remediationOwner: components["schemas"]["PersonRef"];
             remediationOwnerMemberId: string;
@@ -8759,7 +8776,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "fixed" | "verified";
+        HistoryKind: "assigned" | "fixed" | "returned" | "verified";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -10920,8 +10937,9 @@ export interface components {
             /** Format: date */
             dueOn?: string | null;
             dueReason?: string | null;
+            fixDocument?: null | components["schemas"]["FixDocument"];
             kind: components["schemas"]["HistoryKind"];
-            /** @description On a closure by decision: the note recorded with it. */
+            /** @description On a returned fix or a closure by decision: the reason or note recorded with it. */
             note?: string | null;
             owner?: null | components["schemas"]["RemediationPerson"];
             /** Format: date-time */
@@ -12085,6 +12103,12 @@ export interface components {
             ruleId: string;
             ruleTitle: string;
             tokenName: string;
+        };
+        SendBackRemediationFix: {
+            memberId: string;
+            /** @description Why the recorded fix is sent back to the assignee, up to 2,000 characters. */
+            reason: string;
+            workspaceId: string;
         };
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
@@ -33045,7 +33069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload */
+            /** @description The task closes by a passing run or a decision, is already verified, the member is not the task's assignee, or the request ID belongs to a different upload */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -33108,7 +33132,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it */
+            /** @description Fix recorded or replaced with its evidence document, or replayed with the same version; the task stays open until program management verifies it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -33153,7 +33177,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix) */
+            /** @description The source closes only by a later complete passing run, the task was already verified with other evidence, or the member is not the task's assignee (who records the fix) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -33163,6 +33187,87 @@ export interface operations {
                 };
             };
             /** @description Fix could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendBackRemediationFix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendBackRemediationFix"];
+            };
+        };
+        responses: {
+            /** @description The recorded fix sent back with its reason; the task returns to open while history keeps the returned fix */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request or a missing reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or program management refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No fix is recorded yet, the task is already verified, or the source closes by a passing run or a decision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Send-back could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

@@ -55,7 +55,6 @@ const moduleCss = {
   "src/auditor-review/auditor-review.css": ["src/auditor-review/AuditorReview.tsx"],
   "src/check-drafts/check-drafts.css": ["src/check-drafts/FollowUpDraft.tsx"],
   "src/check-exceptions/check-exceptions.css": ["src/check-exceptions/ExceptionGovernance.tsx"],
-  "src/external-findings/external-findings.css": ["src/ExternalFindings.tsx"],
   "src/framework-packs/framework-packs.css": [
     "src/framework-packs/FrameworkPacks.tsx",
     "src/framework-packs/GapView.tsx",
@@ -66,7 +65,6 @@ const moduleCss = {
   "src/my-work/my-work.css": ["src/my-work/MyWork.tsx"],
   "src/notifications/notifications.css": ["src/notifications/NotificationsView.tsx"],
   "src/policies/policies.css": ["src/policies/PolicyLibrary.tsx"],
-  "src/program-scope/program-scope.css": ["src/program-scope/ProgramScope.tsx"],
   "src/remediation/remediation.css": [
     "src/remediation/EvidenceRemediationWorkflow.tsx",
     "src/remediation/OverviewRemediationSection.tsx",

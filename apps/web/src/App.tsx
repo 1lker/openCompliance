@@ -208,6 +208,7 @@ function WorkspaceApp({
         || (view === "risk-register" && access?.role === "operator")
         || (view === "frameworks" && access?.role === "operator")
         || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
+        || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
         || (view === "github" && access?.role === "operator")
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
       ))

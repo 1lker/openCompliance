@@ -819,13 +819,14 @@ const CUSTOM_RULE: &str = "/api/custom-rules/backups.restore-tested";
 const TEST_SETTING: &str =
     "/api/test-catalog/google-workspace.super-admin-count/settings/super_admin_range";
 const VERIFY_FIX: &str = "/api/remediations/1/verify";
+const SEND_BACK_FIX: &str = "/api/remediations/1/send-back";
 const CHECK_SUMMARIES: &str = "/api/check-summaries";
 const CHECK_REVIEW: &str = "/api/checks/absent/review";
 
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 61] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 65] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1022,7 +1023,7 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 61] = [
     ),
     (Preset::ControlOwner, "PUT", TEST_SETTING, Pinned::Refused),
     (Preset::Contributor, "PUT", TEST_SETTING, Pinned::Refused),
-    // Program management verifies the fix an assignee recorded, which closes the task.
+    // Program management verifies or sends back the fix an assignee recorded.
     (Preset::Administrator, "POST", VERIFY_FIX, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1032,6 +1033,20 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 61] = [
     ),
     (Preset::ControlOwner, "POST", VERIFY_FIX, Pinned::Refused),
     (Preset::Contributor, "POST", VERIFY_FIX, Pinned::Refused),
+    (
+        Preset::Administrator,
+        "POST",
+        SEND_BACK_FIX,
+        Pinned::Refused,
+    ),
+    (
+        Preset::ComplianceManager,
+        "POST",
+        SEND_BACK_FIX,
+        Pinned::Admitted,
+    ),
+    (Preset::ControlOwner, "POST", SEND_BACK_FIX, Pinned::Refused),
+    (Preset::Contributor, "POST", SEND_BACK_FIX, Pinned::Refused),
     // An assignee reads the checks their open tasks name; the route admits them and the check
     // itself decides (an unnamed check reads as not found).
     (
@@ -1307,7 +1322,7 @@ async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the
     state.evidence_store = Some(EvidenceStore::open(root.path().to_path_buf()).unwrap());
     let app = crate::app(state, Path::new("unused"));
     let workspace = access::random_token().unwrap();
-    sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    let priya = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
     let mut cookies = std::collections::HashMap::new();
     for (member, preset) in [
         ("cara", Preset::Contributor),
@@ -1393,7 +1408,27 @@ async fn a_contributor_reads_their_task_uploads_its_fix_document_and_records_the
         fixed["fixDocument"]["title"], "Branch protection settings",
         "{fixed}"
     );
-    // A task whose fix is recorded takes no further document.
+    // Until program management verifies the fix, the assignee can upload and record a replacement.
+    let (status, replacement) = upload_file(&app, &upload(&own, "replacement"), cara, bytes).await;
+    assert_eq!(status, StatusCode::CREATED, "{replacement}");
+    let (status, replaced) = call(
+        &app,
+        Method::POST,
+        &format!("/api/remediations/{own}/fix"),
+        cara,
+        Some(json!({"workspaceId":workspace,"memberId":"cara",
+            "documentId":replacement["document"]["id"],
+            "documentVersion":replacement["version"]["version"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replaced}");
+    assert_eq!(
+        replaced["fixDocument"]["id"], replacement["document"]["id"],
+        "{replaced}"
+    );
+    // Once program management verifies the fix, the task takes no further document.
+    let (status, verified) = verify_fix(&app, &workspace, &own, ("priya", &priya)).await;
+    assert_eq!(status, StatusCode::OK, "{verified}");
     assert_eq!(
         upload_file(&app, &upload(&own, "again"), cara, bytes).await,
         (
@@ -1664,6 +1699,23 @@ async fn verify_fix(
         &format!("/api/remediations/{task}/verify"),
         member.1,
         Some(json!({"workspaceId":workspace,"memberId":member.0})),
+    )
+    .await
+}
+
+async fn send_back_fix(
+    app: &Router,
+    workspace: &str,
+    task: &str,
+    member: (&str, &str),
+    reason: &str,
+) -> (StatusCode, Value) {
+    call(
+        app,
+        Method::POST,
+        &format!("/api/remediations/{task}/send-back"),
+        member.1,
+        Some(json!({"workspaceId":workspace,"memberId":member.0,"reason":reason})),
     )
     .await
 }

@@ -111,6 +111,15 @@ pub struct VerifyRemediationFix {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SendBackRemediationFix {
+    workspace_id: String,
+    member_id: String,
+    /// Why the recorded fix is sent back to the assignee, up to 2,000 characters.
+    reason: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloseRemediationTask {
     workspace_id: String,
     member_id: String,
@@ -270,12 +279,12 @@ pub async fn due_dates(
     params(("id" = String, Path, description = "Remediation task ID")),
     request_body = RecordRemediationFix,
     responses(
-        (status = 200, description = "Fix recorded with its evidence document, or replayed with the same version; the task stays open until program management verifies it", body = RemediationTask),
+        (status = 200, description = "Fix recorded or replaced with its evidence document, or replayed with the same version; the task stays open until program management verifies it", body = RemediationTask),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Task or document version unavailable in this workspace, or the task is assigned to another member", body = ApiError),
-        (status = 409, description = "The source closes only by a later complete passing run, the task's fix was recorded with other evidence, or the member is not the task's assignee (who records the fix)", body = ApiError),
+        (status = 409, description = "The source closes only by a later complete passing run, the task was already verified with other evidence, or the member is not the task's assignee (who records the fix)", body = ApiError),
         (status = 500, description = "Fix could not be recorded", body = ApiError)
     )
 )]
@@ -332,6 +341,38 @@ pub async fn verify(
 }
 
 #[utoipa::path(
+    post, path = "/api/remediations/{id}/send-back", operation_id = "sendBackRemediationFix",
+    params(("id" = String, Path, description = "Remediation task ID")),
+    request_body = SendBackRemediationFix,
+    responses(
+        (status = 200, description = "The recorded fix sent back with its reason; the task returns to open while history keeps the returned fix", body = RemediationTask),
+        (status = 400, description = "Invalid request or a missing reason", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session or program management refused", body = ApiError),
+        (status = 404, description = "Task unavailable in this workspace", body = ApiError),
+        (status = 409, description = "No fix is recorded yet, the task is already verified, or the source closes by a passing run or a decision", body = ApiError),
+        (status = 500, description = "Send-back could not be recorded", body = ApiError)
+    )
+)]
+pub async fn send_back(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    input: Result<Json<SendBackRemediationFix>, JsonRejection>,
+) -> Result<Json<RemediationTask>, ApiFailure> {
+    let Json(input) = input.map_err(|_| invalid_request())?;
+    let id = positive_id(&id)?;
+    let reason = text(&input.reason, TEXT_MAX)?;
+    let (mut tx, member) =
+        mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
+    let task = store::send_back(&mut tx, &member, id, &reason)
+        .await
+        .map_err(store_error)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(task))
+}
+
+#[utoipa::path(
     get, path = "/api/remediations/{id}", operation_id = "readRemediationTask",
     params(("id" = String, Path, description = "Remediation task ID")),
     responses(
@@ -378,7 +419,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Task unavailable in this workspace, or assigned to another member", body = ApiError),
-        (status = 409, description = "The task closes by a passing run or a decision, already has a fix, the member is not the task's assignee, or the request ID belongs to a different upload", body = ApiError),
+        (status = 409, description = "The task closes by a passing run or a decision, is already verified, the member is not the task's assignee, or the request ID belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
         (status = 500, description = "Document could not be stored", body = ApiError),

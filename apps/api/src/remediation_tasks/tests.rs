@@ -929,14 +929,19 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
     assert_eq!(fixed["verifiedBy"], Value::Null);
     assert_eq!(fixed["history"][1]["kind"], "fixed");
     assert_eq!(
+        fixed["history"][1]["fixDocument"]["id"],
+        document.to_string()
+    );
+    assert_eq!(
         f.call(&route, &operator, Some(fix(&w, &document.to_string(), 1)))
             .await,
         (StatusCode::OK, fixed.clone())
     );
+    // Until verified, a missing version still answers not found; once verified, another version is refused.
     let (status, _) = f
         .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
         .await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let verify = format!("/api/remediations/{id}/verify");
     let verifying = json!({"workspaceId":w,"memberId":"operator"});
     let (status, closed) = f.call(&verify, &operator, Some(verifying.clone())).await;
@@ -949,9 +954,17 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
     assert_eq!(closed["selfVerified"], true);
     assert_eq!(closed["history"][2]["kind"], "verified");
     assert_eq!(
+        closed["history"][2]["fixDocument"]["id"],
+        document.to_string()
+    );
+    assert_eq!(
         f.call(&verify, &operator, Some(verifying)).await,
         (StatusCode::OK, closed.clone())
     );
+    let (status, _) = f
+        .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
 
     // An auditor's "exception noted" disposition gets a task; an accepted check does not.
     let noted = f
