@@ -2660,6 +2660,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHealthReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -2718,6 +2750,27 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["changeMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public-listener metrics endpoint. Returns `404 not_found` unless explicitly opted in via
+         *     `OPEN_COMPLIANCE_METRICS_PUBLIC=true` with a token file; when opted in, requires the
+         *     configured Bearer token and never accepts browser session cookies.
+         */
+        get: operations["getMetrics"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5289,6 +5342,8 @@ export interface components {
             accountId: string | null;
             /** @description Whether this workspace has an AWS account connected in the deployment settings. */
             configured: boolean;
+            /** @description True when the connector was disconnected on the Connectors screen. */
+            disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             latestRun: null | components["schemas"]["AwsRun"];
             /** @description The selected Regions; empty means every Region enabled for the account. */
@@ -5342,7 +5397,7 @@ export interface components {
             intervalHours: number;
             /**
              * Format: date-time
-             * @description Null while the schedule is off.
+             * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
         };
@@ -6932,6 +6987,8 @@ export interface components {
                 [key: string]: components["schemas"]["Tier"];
             };
         };
+        /** @enum {string} */
+        DatabaseCheck: "ok" | "unavailable";
         DecideCheckDraft: components["schemas"]["DraftBinding"] & {
             decision: components["schemas"]["DraftDecision"];
             /** @description Required to edit; optional when approving with changes. */
@@ -7654,6 +7711,8 @@ export interface components {
              */
             validUntil?: string | null;
         };
+        /** @enum {string} */
+        EvidenceDirectoryCheck: "ok" | "not_configured" | "unavailable";
         /**
          * @description Calendar-aligned collection intervals: months, quarters, half years and years.
          * @enum {string}
@@ -9409,6 +9468,8 @@ export interface components {
             presets?: components["schemas"]["Preset"][];
             role: null | components["schemas"]["Role"];
         };
+        /** @enum {string} */
+        MigrationCheck: "ok" | "pending" | "dirty" | "incompatible" | "unavailable";
         /** @description Record counts shared by previews and persisted import reports. */
         MigrationCounts: {
             /** Format: int64 */
@@ -10650,7 +10711,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */
@@ -10992,6 +11053,11 @@ export interface components {
         Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
+        ReadinessChecks: {
+            database: components["schemas"]["DatabaseCheck"];
+            evidenceDirectory: components["schemas"]["EvidenceDirectoryCheck"];
+            migrations: components["schemas"]["MigrationCheck"];
+        };
         /** @description The one readiness figure of a framework: requirements met out of those that apply. */
         ReadinessFigure: {
             /**
@@ -11022,11 +11088,17 @@ export interface components {
              */
             percent: number | null;
         };
+        ReadinessResponse: {
+            checks: components["schemas"]["ReadinessChecks"];
+            status: components["schemas"]["ReadinessState"];
+        };
         ReadinessScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
             name: string;
         };
+        /** @enum {string} */
+        ReadinessState: "ok" | "not_ready";
         ReadinessView: {
             access: components["schemas"]["Member"];
             /**
@@ -11912,7 +11984,7 @@ export interface components {
              * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
-            /** @description The check's operator parameters from the deployment settings; null where unset. */
+            /** @description The check's operator parameters from the test's settings; null where unset. */
             parameters: components["schemas"]["RipplingParameters"];
             roster: null | components["schemas"]["HrRoster"];
             /** @description Whether a run is in progress; its result replaces the latest run when it ends. */
@@ -11952,7 +12024,7 @@ export interface components {
         /** @enum {string} */
         RipplingOutcome: "passed" | "failed" | "insufficient_evidence";
         /**
-         * @description The operator parameters of the check, as the deployment settings give them. `None` is a
+         * @description The operator parameters of the check, as the test's settings give them. `None` is a
          *     parameter the operator has not set: the research states no value for either.
          */
         RipplingParameters: {
@@ -12616,6 +12688,10 @@ export interface components {
         };
         SignIn: {
             code: string;
+            /** @description Optional member target for per-member sign-in throttling. */
+            memberId?: string | null;
+            /** @description Optional workspace target for per-member sign-in throttling. */
+            workspaceId?: string | null;
         };
         /** @enum {string} */
         SignInMethod: "accessCode" | "oidc";
@@ -27556,7 +27632,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Application and database are ready */
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    getHealthLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application HTTP server is running */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27565,13 +27670,33 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            /** @description Database is unavailable */
+        };
+    };
+    getHealthReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application, database, migrations and evidence directory are ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description One or more readiness checks failed */
             503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["ReadinessResponse"];
                 };
             };
         };
@@ -27956,6 +28081,53 @@ export interface operations {
             };
             /** @description Role could not be changed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operational metrics in Prometheus text exposition format when explicitly enabled on the public listener with a token file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A valid metrics bearer token is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics are disabled on the public listener */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Metrics could not be collected */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35162,6 +35334,15 @@ export interface operations {
             };
             /** @description Access-code sign-in is unavailable in this mode */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many failed sign-in attempts; Retry-After says when to try again */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

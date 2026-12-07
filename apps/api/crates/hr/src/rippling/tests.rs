@@ -12,27 +12,29 @@ use super::{
     client::{Rippling, Token, retry_after},
     observe,
     rules::{
-        self, DEPARTMENTS_SCOPE, DEVICES_SCOPE, Device, Inputs, Outcome, PLATFORMS_PARAMETER,
-        Parameters, Platform, Receipt, SYNC_WINDOW_PARAMETER, SourceError, Standing, WORKERS_SCOPE,
-        assess,
+        self, DEPARTMENTS_SCOPE, DEVICES_SCOPE, Device, Inputs, MAX_DAYS_SINCE_MDM_SYNC, Outcome,
+        PARAMETERS, PLATFORMS_IN_SCOPE, PLATFORMS_PARAMETER, Parameters, Receipt,
+        SYNC_WINDOW_PARAMETER, SourceError, Standing, WORKERS_SCOPE, assess,
     },
     test_support::{
         ANA, BEN, CLEO, ENCRYPTED, FakeRippling, NULL_STATE, PHONE, Page, STALE_SYNC, TOKEN,
-        UNENCRYPTED, UNMANAGED, device, listing, parameters, token_file, worker,
+        UNENCRYPTED, UNMANAGED, device, listing, parameters, settings_from, test_settings,
+        token_file, worker,
     },
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{CoverageReason, CoverageState, health::HealthState, portable},
     hr_roster::Status,
+    test_settings::{Settings, State as SettingState, Value as SettingValue},
 };
 
 const WORKSPACE: &str = "northwind";
 
 async fn collect(fake: &FakeRippling, parameters: Parameters) -> super::Collected {
     let (_directory, file) = token_file();
-    let config = Config::fixture(WORKSPACE, fake.origin.clone(), file, parameters);
-    observe(&config, super::deadline()).await
+    let config = Config::fixture(WORKSPACE, fake.origin.clone(), file);
+    observe(&config, &settings_from(&parameters), super::deadline()).await
 }
 
 fn standings(receipt: &Receipt) -> BTreeMap<String, Standing> {
@@ -245,9 +247,8 @@ async fn an_unreadable_token_file_reads_nothing() {
         WORKSPACE,
         fake.origin.clone(),
         directory.path().join("missing"),
-        parameters(),
     );
-    let collected = observe(&config, super::deadline()).await;
+    let collected = observe(&config, &test_settings(), super::deadline()).await;
     assert_eq!(collected.failure, Some(Failure::TokenUnreadable));
     assert_eq!(fake.hits("/workers/?limit=100"), 0);
 }
@@ -337,17 +338,32 @@ async fn a_stored_receipt_replays_offline_to_the_outcome_it_recorded() {
         assert_eq!(stored.replay(), Some(receipt.assessment.outcome));
         stored.assessment.outcome = receipt.assessment.outcome;
         let started = receipt.inputs.observed_at;
-        let check = rules::result(WORKSPACE, &stored.inputs, &stored.assessment, started);
+        let check = rules::result(
+            WORKSPACE,
+            &stored.inputs,
+            &stored.assessment,
+            &settings_from(&stored.inputs.parameters),
+            started,
+        );
         assert_eq!(
             rules::Outcome::from_contract(check.outcome()),
             receipt.assessment.outcome
         );
+        let verified = portable::export(WORKSPACE, &check)
+            .unwrap()
+            .replay_judged([rules::RULE], &[rules::JUDGE])
+            .unwrap();
+        assert_eq!(verified.outcome, check.outcome());
+        assert_eq!(verified.settings.len(), 2);
     }
     assert_eq!(
         recorded,
         BTreeSet::from(["passed", "failed", "insufficient_evidence"])
     );
     let receipt = collect(&fake, parameters()).await.receipt;
+    let mut v1 = receipt.clone();
+    v1.rule_version = rules::RULE_V1_VERSION.to_owned();
+    assert_eq!(v1.replay(), Some(receipt.assessment.outcome));
     let mut unknown = receipt.clone();
     unknown.rule_version = "rippling.device-disk-encryption@0".to_owned();
     assert_eq!(unknown.replay(), None);
@@ -367,7 +383,7 @@ fn settings(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
 }
 
 #[test]
-fn the_settings_leave_unset_parameters_undecided_and_refuse_bad_values() {
+fn deployment_settings_only_read_workspace_and_token_file_and_ignore_removed_parameter_vars() {
     let policy = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
     let base = [
         ("OPEN_COMPLIANCE_RIPPLING_WORKSPACE", "northwind"),
@@ -381,41 +397,286 @@ fn the_settings_leave_unset_parameters_undecided_and_refuse_bad_values() {
             .unwrap()
             .is_none()
     );
+    // Removed env vars alone do not configure the connector.
+    assert!(
+        Config::from_settings(
+            &policy,
+            true,
+            settings(&[
+                ("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", "MACOS"),
+                ("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "14"),
+            ])
+        )
+        .unwrap()
+        .is_none()
+    );
     let config = Config::from_settings(&policy, true, settings(&base))
         .unwrap()
         .unwrap();
-    assert_eq!(config.parameters(), &Parameters::default());
-    let mut set = base.to_vec();
-    set.push(("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", "windows, MACOS,macos"));
-    set.push(("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "14"));
-    let config = Config::from_settings(&policy, true, settings(&set))
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        config.parameters(),
-        &Parameters {
-            platforms: Some(vec![Platform::Macos, Platform::Windows]),
-            max_days_since_mdm_sync: Some(14),
-        }
+    assert_eq!(config.workspace(), "northwind");
+    // Removed env vars are completely ignored even if set to malformed values.
+    let mut with_removed = base.to_vec();
+    with_removed.push(("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", "LINUX"));
+    with_removed.push(("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "0"));
+    assert!(
+        Config::from_settings(&policy, true, settings(&with_removed))
+            .unwrap()
+            .is_some()
     );
-    for (key, value) in [
-        ("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", "LINUX"),
-        ("OPEN_COMPLIANCE_RIPPLING_PLATFORMS", " , "),
-        ("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "0"),
-        ("OPEN_COMPLIANCE_RIPPLING_MAX_DAYS_SINCE_MDM_SYNC", "a week"),
-    ] {
-        let mut bad = base.to_vec();
-        bad.push((key, value));
-        assert!(
-            Config::from_settings(&policy, true, settings(&bad)).is_err(),
-            "{key}={value}"
-        );
-    }
     assert!(Config::from_settings(&policy, false, settings(&base)).is_err());
     let demo = AccessPolicy::new("http://localhost:3000", true, true).unwrap();
     assert!(Config::from_settings(&demo, true, settings(&base)).is_err());
     let debug = format!("{config:?}");
     assert!(!debug.contains("/run/secrets"));
+}
+
+#[test]
+fn test_setting_parameters_have_no_default_and_validate_platforms_and_days() {
+    assert!(PLATFORMS_IN_SCOPE.default.is_none());
+    assert!(MAX_DAYS_SINCE_MDM_SYNC.default.is_none());
+    let unset = Settings::defaults(PARAMETERS.parameters);
+    assert!(unset.conforms(PARAMETERS.parameters));
+    assert_eq!(
+        Parameters::from_settings(&unset),
+        Parameters {
+            platforms: None,
+            max_days_since_mdm_sync: None,
+        }
+    );
+    assert!(!Parameters::from_settings(&unset).decided());
+    assert_eq!(
+        Parameters::from_settings(&unset).missing(),
+        [PLATFORMS_PARAMETER, SYNC_WINDOW_PARAMETER]
+    );
+
+    assert!(PLATFORMS_IN_SCOPE.accepts(&SettingValue::Names {
+        names: vec![
+            "windows".into(),
+            "MACOS".into(),
+            "iOS".into(),
+            "iPadOS".into()
+        ],
+    }));
+    assert!(!PLATFORMS_IN_SCOPE.accepts(&SettingValue::Names {
+        names: vec!["LINUX".into()],
+    }));
+    assert!(!PLATFORMS_IN_SCOPE.accepts(&SettingValue::Names {
+        names: vec!["  ".into()],
+    }));
+    assert!(!PLATFORMS_IN_SCOPE.accepts(&SettingValue::Days { days: 7 }));
+    assert_eq!(
+        PLATFORMS_IN_SCOPE.normalized(SettingValue::Names {
+            names: vec![" Windows ".into(), "MACOS".into(), "macos".into()],
+        }),
+        SettingValue::Names {
+            names: vec!["macos".into(), "windows".into()],
+        }
+    );
+
+    assert!(MAX_DAYS_SINCE_MDM_SYNC.accepts(&SettingValue::Days { days: 0 }));
+    assert!(MAX_DAYS_SINCE_MDM_SYNC.accepts(&SettingValue::Days { days: 14 }));
+    assert!(!MAX_DAYS_SINCE_MDM_SYNC.accepts(&SettingValue::Names { names: vec![] }));
+
+    let none_platforms = Settings::defaults(PARAMETERS.parameters)
+        .with(
+            PLATFORMS_IN_SCOPE.key,
+            SettingValue::Names { names: vec![] },
+        )
+        .with(MAX_DAYS_SINCE_MDM_SYNC.key, SettingValue::Days { days: 7 });
+    assert!(none_platforms.conforms(PARAMETERS.parameters));
+    assert_eq!(
+        none_platforms.get(PLATFORMS_IN_SCOPE.key).unwrap().state,
+        SettingState::None
+    );
+    let parsed = Parameters::from_settings(&none_platforms);
+    assert_eq!(parsed.platforms, Some(Vec::new()));
+    assert!(!parsed.decided());
+    assert_eq!(
+        assess(&read(vec![computer("encrypted")], parsed)).outcome,
+        Outcome::InsufficientEvidence
+    );
+}
+
+fn exported_for(
+    rule: crate::connector_contract::RuleIdentity,
+    document: serde_json::Value,
+) -> portable::Bundle {
+    let mut canonical = document.clone();
+    canonical.sort_all_objects();
+    let digest = open_compliance_google_workspace::portable::digest(
+        &serde_json::to_vec(&canonical).unwrap(),
+    );
+    let hex = digest.strip_prefix("sha256:").unwrap();
+    portable::Bundle {
+        format: portable::FORMAT.to_owned(),
+        workspace_id: WORKSPACE.to_owned(),
+        check_id: format!("{}-{hex}", rule.check_prefix),
+        record: document,
+    }
+}
+
+#[test]
+fn recorded_check_replays_from_its_recorded_settings_and_refuses_tampering() {
+    let mut unencrypted = computer("win-unencrypted");
+    unencrypted.platform = Some("WINDOWS".to_owned());
+    unencrypted.is_encrypted = Some(false);
+    let mut stale = computer("mac-stale");
+    stale.last_mdm_sync_at = Some(Utc::now() - Duration::days(15));
+    let devices = vec![computer("mac-encrypted"), unencrypted, stale];
+
+    let mac_and_win = test_settings();
+    let only_mac_30_days = Settings::defaults(PARAMETERS.parameters)
+        .with(
+            PLATFORMS_IN_SCOPE.key,
+            PLATFORMS_IN_SCOPE.normalized(SettingValue::Names {
+                names: vec!["MACOS".into()],
+            }),
+        )
+        .with(MAX_DAYS_SINCE_MDM_SYNC.key, SettingValue::Days { days: 30 });
+    let only_mac_0_days = Settings::defaults(PARAMETERS.parameters)
+        .with(
+            PLATFORMS_IN_SCOPE.key,
+            PLATFORMS_IN_SCOPE.normalized(SettingValue::Names {
+                names: vec!["MACOS".into()],
+            }),
+        )
+        .with(MAX_DAYS_SINCE_MDM_SYNC.key, SettingValue::Days { days: 0 });
+    let none_platforms = Settings::defaults(PARAMETERS.parameters)
+        .with(
+            PLATFORMS_IN_SCOPE.key,
+            SettingValue::Names { names: vec![] },
+        )
+        .with(MAX_DAYS_SINCE_MDM_SYNC.key, SettingValue::Days { days: 30 });
+    let unset = Settings::defaults(PARAMETERS.parameters);
+
+    let rules = [rules::RULE, rules::RULE_V1];
+    let judges = [rules::JUDGE];
+
+    for (current, expected) in [
+        (&mac_and_win, Outcome::Failed),
+        (&only_mac_30_days, Outcome::Passed),
+        (&only_mac_0_days, Outcome::InsufficientEvidence),
+        (&none_platforms, Outcome::InsufficientEvidence),
+        (&unset, Outcome::InsufficientEvidence),
+    ] {
+        let inputs = read(devices.clone(), Parameters::from_settings(current));
+        let assessment = assess(&inputs);
+        assert_eq!(assessment.outcome, expected, "{current:?}");
+        let check = rules::result(WORKSPACE, &inputs, &assessment, current, inputs.observed_at);
+        let verified = portable::export(WORKSPACE, &check)
+            .unwrap()
+            .replay_judged(rules, &judges)
+            .unwrap();
+        assert_eq!(verified.outcome, expected.contract(), "{current:?}");
+        assert_eq!(verified.settings, current.all(), "{current:?}");
+    }
+
+    // Tampering with recorded settings so they would give another outcome fails replay.
+    let inputs = read(devices.clone(), Parameters::from_settings(&mac_and_win));
+    let assessment = assess(&inputs);
+    let check = rules::result(
+        WORKSPACE,
+        &inputs,
+        &assessment,
+        &mac_and_win,
+        inputs.observed_at,
+    );
+    let base_record = portable::export(WORKSPACE, &check).unwrap().record;
+
+    let mut swapped_settings = base_record.clone();
+    swapped_settings["settings"] = serde_json::to_value(only_mac_30_days.all()).unwrap();
+    assert!(
+        exported_for(rules::RULE, swapped_settings)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
+
+    // Unnormalized case, invalid platform name, wrong label, bogus default, or missing judged fail.
+    let mut unnormalized = base_record.clone();
+    unnormalized["settings"][0]["value"]["names"] = json!(["MACOS", "WINDOWS"]);
+    assert!(
+        exported_for(rules::RULE, unnormalized)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
+
+    let mut invalid_platform = base_record.clone();
+    invalid_platform["settings"][0]["value"]["names"] = json!(["linux"]);
+    assert!(
+        exported_for(rules::RULE, invalid_platform)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
+
+    let mut wrong_label = base_record.clone();
+    wrong_label["settings"][0]["label"] = json!("Wrong");
+    assert!(
+        exported_for(rules::RULE, wrong_label)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
+
+    let mut bogus_default = base_record.clone();
+    bogus_default["settings"][1] = json!({
+        "key": MAX_DAYS_SINCE_MDM_SYNC.key,
+        "label": MAX_DAYS_SINCE_MDM_SYNC.label,
+        "state": "default",
+        "value": {"kind": "days", "days": 7},
+        "source": "invented",
+        "version": "1",
+    });
+    assert!(
+        exported_for(rules::RULE, bogus_default)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
+
+    let mut missing_judged = base_record.clone();
+    missing_judged.as_object_mut().unwrap().remove("judged");
+    assert!(
+        exported_for(rules::RULE, missing_judged)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
+
+    let mut inconsistent_judged = base_record.clone();
+    inconsistent_judged["judged"] = json!({
+        "unknownPlatform": 0,
+        "platforms": {
+            "MACOS": {
+                "encrypted": 1,
+                "oldestEncryptedSyncAt": null,
+                "notEncrypted": 0,
+                "newestNotEncryptedSyncAt": null,
+                "undecided": 0
+            }
+        }
+    });
+    assert!(
+        exported_for(rules::RULE, inconsistent_judged)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
+
+    // An earlier @1 record without settings or judged inputs still replays; one with judged does not.
+    assert_eq!(rules::RULE.version, "rippling.device-disk-encryption@2");
+    let mut v1_record = base_record.clone();
+    v1_record["rule"]["version"] = json!(rules::RULE_V1_VERSION);
+    v1_record.as_object_mut().unwrap().remove("settings");
+    v1_record.as_object_mut().unwrap().remove("judged");
+    assert_eq!(
+        exported_for(rules::RULE_V1, v1_record.clone())
+            .replay_judged(rules, &judges)
+            .unwrap()
+            .outcome,
+        Outcome::Failed.contract()
+    );
+    v1_record["judged"] = base_record["judged"].clone();
+    assert!(
+        exported_for(rules::RULE_V1, v1_record)
+            .replay_judged(rules, &judges)
+            .is_err()
+    );
 }
 
 /// A managed, active macOS computer that reports its disk encrypted and synced a day ago.
@@ -875,6 +1136,7 @@ async fn a_record_served_on_two_pages_counts_once_as_last_read() {
         WORKSPACE,
         &receipt.inputs,
         &receipt.assessment,
+        &test_settings(),
         receipt.inputs.observed_at,
     );
     let keys: Vec<&str> = check
@@ -909,8 +1171,19 @@ fn a_company_with_many_devices_records_a_result_that_still_exports() {
     let inputs = read(devices, parameters());
     let assessment = assess(&inputs);
     assert_eq!(assessment.in_scope, 800);
-    let check = rules::result(WORKSPACE, &inputs, &assessment, inputs.observed_at);
+    let check = rules::result(
+        WORKSPACE,
+        &inputs,
+        &assessment,
+        &test_settings(),
+        inputs.observed_at,
+    );
     assert!(portable::fits(WORKSPACE, &check));
+    let verified = portable::export(WORKSPACE, &check)
+        .unwrap()
+        .replay_judged([rules::RULE, rules::RULE_V1], &[rules::JUDGE])
+        .unwrap();
+    assert_eq!(verified.outcome, Outcome::Failed.contract());
     let keys: Vec<&str> = check
         .observations()
         .iter()

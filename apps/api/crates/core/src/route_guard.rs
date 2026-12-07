@@ -655,8 +655,24 @@ impl ApiRoutes {
     /// The application: the declared routes under `/api`, and the web app's files on every
     /// other path.
     pub fn into_app(self, state: AppState, web_dist: &Path) -> Router {
+        let default_throttle = crate::signin_throttle::SignInThrottle::default();
         let api = self
             .router
+            .layer(middleware::from_fn(
+                move |mut request: Request, next: Next| {
+                    let default_throttle = default_throttle.clone();
+                    async move {
+                        if request
+                            .extensions()
+                            .get::<crate::signin_throttle::SignInThrottle>()
+                            .is_none()
+                        {
+                            request.extensions_mut().insert(default_throttle);
+                        }
+                        next.run(request).await
+                    }
+                },
+            ))
             .layer(Extension(state.clone()))
             .fallback(api_not_found)
             .layer(SetResponseHeaderLayer::overriding(
@@ -672,6 +688,7 @@ impl ApiRoutes {
             .fallback_service(
                 ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
             )
+            .layer(middleware::from_fn(crate::request_id::middleware))
     }
 }
 
