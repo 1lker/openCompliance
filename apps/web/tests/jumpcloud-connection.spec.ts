@@ -208,15 +208,16 @@ test("connects single-org and MSP JumpCloud tenants without sending an API key a
   await drawer.getByLabel("Organization ID").fill("");
 
   // Single-org connect sends empty object; 409 jumpcloud_org_id_required shows an alert without raw code.
+  const drawerAlert = drawer.locator('[role="alert"]:not([data-astryx-modal-live-region])');
   await drawer.getByRole("button", { name: "Connect JumpCloud" }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawerAlert).toBeVisible();
   await expect(drawer).not.toContainText("jumpcloud_org_id_required");
 
   // Multi-tenant MSP connect sends orgId and providerId; 502 shows retryable alert.
   await drawer.getByLabel("Organization ID").fill("64d1f2a01234567890abcdef");
   await drawer.getByLabel("Provider ID").fill("prov-01");
   await drawer.getByRole("button", { name: "Connect JumpCloud" }).click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawerAlert).toBeVisible();
   await expect(drawer).not.toContainText("jumpcloud_unavailable");
 
   // Third submit succeeds and transitions to the connected view.
