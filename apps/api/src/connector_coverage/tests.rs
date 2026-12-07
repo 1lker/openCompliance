@@ -2990,7 +2990,13 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
     .execute(&pool)
     .await
     .unwrap();
-    record_health(&pool, &workspace, Provider::AzureDevops, HealthState::Verified).await;
+    record_health(
+        &pool,
+        &workspace,
+        Provider::AzureDevops,
+        HealthState::Verified,
+    )
+    .await;
     record_target_result(
         &pool,
         &workspace,
@@ -3037,7 +3043,13 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
     .execute(&pool)
     .await
     .unwrap();
-    record_health(&pool, &workspace, Provider::Bitbucket, HealthState::Verified).await;
+    record_health(
+        &pool,
+        &workspace,
+        Provider::Bitbucket,
+        HealthState::Verified,
+    )
+    .await;
     record_target_result(
         &pool,
         &workspace,
@@ -3091,7 +3103,10 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
     let (status, view) = get(&configured, ENDPOINT, &operator).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     assert_eq!(connector(&view, "azure_devops")["state"], "healthy");
-    assert_eq!(test_of(&view, "azure_devops", "ado-auditing-on")["covers"], true);
+    assert_eq!(
+        test_of(&view, "azure_devops", "ado-auditing-on")["covers"],
+        true
+    );
     assert_eq!(
         test_of(&view, "azure_devops", "ado-merged-pr-approved")["covers"],
         true
@@ -3179,8 +3194,7 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
     assert!(!listed.contains(&"azure_devops"));
     assert!(!listed.contains(&"bitbucket"));
     assert!(!listed.contains(&"gitlab"));
-    let (status, checklist_plain) =
-        get(&plain, "/api/workspace/setup-checklist", &operator).await;
+    let (status, checklist_plain) = get(&plain, "/api/workspace/setup-checklist", &operator).await;
     assert_eq!(status, StatusCode::OK, "{checklist_plain}");
     let (status, checklist_cfg) =
         get(&configured, "/api/workspace/setup-checklist", &operator).await;
@@ -3198,6 +3212,10 @@ async fn code_host_connectors_resolve_scopes_including_repo_less_ado_projects_an
             count["total"].as_i64().unwrap(),
         )
     };
-    assert_eq!(connectors_done(&checklist_plain), (0, 0), "{checklist_plain}");
+    assert_eq!(
+        connectors_done(&checklist_plain),
+        (0, 0),
+        "{checklist_plain}"
+    );
     assert_eq!(connectors_done(&checklist_cfg), (3, 3), "{checklist_cfg}");
 }

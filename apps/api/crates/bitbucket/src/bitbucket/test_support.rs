@@ -210,9 +210,9 @@ impl FakeBitbucket {
             format!("/2.0/workspaces/{bb_workspace}/members?pagelen=100"),
             Page::ok(json!({ "values": values })),
         );
-        guard
-            .pages
-            .remove(&format!("/2.0/workspaces/{bb_workspace}/members?pagelen=100&page=2"));
+        guard.pages.remove(&format!(
+            "/2.0/workspaces/{bb_workspace}/members?pagelen=100&page=2"
+        ));
         guard
             .members_by_workspace
             .insert(bb_workspace.to_owned(), members);
@@ -746,7 +746,11 @@ async fn handle(
     // Enforce documented Bitbucket Cloud pagelen limits (<= 50 on PR list & PR activity, <= 100
     // on other paginated endpoints).
     if let Some(raw_pagelen) = params.get("pagelen") {
-        let max_pagelen: u32 = if path.contains("/pullrequests") { 50 } else { 100 };
+        let max_pagelen: u32 = if path.contains("/pullrequests") {
+            50
+        } else {
+            100
+        };
         let valid = raw_pagelen
             .parse::<u32>()
             .ok()
@@ -837,9 +841,11 @@ async fn handle(
             )
                 .into_response();
         }
-        let include_email = params
-            .get("fields")
-            .is_some_and(|fields| fields.split(',').any(|item| item.trim() == "+values.user.email"));
+        let include_email = params.get("fields").is_some_and(|fields| {
+            fields
+                .split(',')
+                .any(|item| item.trim() == "+values.user.email")
+        });
         let Some(bb_ws) = workspace_slug_from_members_path(path) else {
             return StatusCode::NOT_FOUND.into_response();
         };
@@ -899,8 +905,8 @@ async fn handle(
                     let Some(updated_raw) = pr.get("updated_on").and_then(Value::as_str) else {
                         return true;
                     };
-                    let Ok(updated) = DateTime::parse_from_rfc3339(updated_raw)
-                        .map(|dt| dt.with_timezone(&Utc))
+                    let Ok(updated) =
+                        DateTime::parse_from_rfc3339(updated_raw).map(|dt| dt.with_timezone(&Utc))
                     else {
                         return true;
                     };

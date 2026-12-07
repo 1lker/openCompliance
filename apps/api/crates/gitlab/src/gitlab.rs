@@ -60,11 +60,21 @@ impl TokenSeal {
         Self(secret.key(Purpose::GitlabToken))
     }
 
-    pub(crate) fn seal(&self, workspace: &str, base_url: &str, token: &AccessToken) -> Option<Vec<u8>> {
+    pub(crate) fn seal(
+        &self,
+        workspace: &str,
+        base_url: &str,
+        token: &AccessToken,
+    ) -> Option<Vec<u8>> {
         server_secret::seal(&self.0, &aad(workspace, base_url), token.sealable()).ok()
     }
 
-    pub(crate) fn open(&self, workspace: &str, base_url: &str, sealed: &[u8]) -> Option<AccessToken> {
+    pub(crate) fn open(
+        &self,
+        workspace: &str,
+        base_url: &str,
+        sealed: &[u8],
+    ) -> Option<AccessToken> {
         server_secret::open(
             &self.0,
             &aad(workspace, base_url),

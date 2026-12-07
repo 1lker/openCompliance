@@ -121,9 +121,17 @@ pub fn valid_tenant_id(value: &str) -> bool {
     }
     trimmed.split('.').all(|label| {
         (1..=MAX_ENTRA_DOMAIN_LABEL_LEN).contains(&label.len())
-            && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            && label.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-            && label.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric)
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && label
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+            && label
+                .as_bytes()
+                .last()
+                .is_some_and(u8::is_ascii_alphanumeric)
     })
 }
 

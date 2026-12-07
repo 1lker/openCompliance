@@ -1314,7 +1314,9 @@ async fn start_holding_http(
     )
 }
 
-async fn start_holding_tls_gitlab(hold_path: Option<&'static str>) -> (String, String, CodeHostHold) {
+async fn start_holding_tls_gitlab(
+    hold_path: Option<&'static str>,
+) -> (String, String, CodeHostHold) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     let mut ca_params = rcgen::CertificateParams::new(Vec::new()).unwrap();
@@ -1330,9 +1332,7 @@ async fn start_holding_tls_gitlab(hold_path: Option<&'static str>) -> (String, S
             std::net::Ipv4Addr::LOCALHOST,
         )));
     let leaf_key = rcgen::KeyPair::generate().unwrap();
-    let leaf_cert = leaf_params
-        .signed_by(&leaf_key, &ca_cert, &ca_key)
-        .unwrap();
+    let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
 
     let server_config = rustls::ServerConfig::builder()
         .with_no_client_auth()
@@ -1496,10 +1496,9 @@ async fn verify_code_host_held_network_writers(pool: &sqlx::PgPool, failures: &m
                 ado_pat.to_str().unwrap(),
             ),
         ];
-        let cfg =
-            crate::azure_devops::Config::load_with(&policy, true, &find(&ado_entries), enc)
-                .unwrap()
-                .unwrap();
+        let cfg = crate::azure_devops::Config::load_with(&policy, true, &find(&ado_entries), enc)
+            .unwrap()
+            .unwrap();
         let app = router(pool, None).layer(Extension(cfg));
         let (base_url, hold) = start_holding_http(Some("_apis/projects"), ado_mock_body).await;
         let request = tokio::spawn({
@@ -1636,9 +1635,11 @@ async fn verify_code_host_held_network_writers(pool: &sqlx::PgPool, failures: &m
             .unwrap()
             .unwrap();
         let app = router(pool, None).layer(Extension(cfg));
-        let (base_url, hold) =
-            start_holding_http(Some("/2.0/workspaces/northwind/members"), bitbucket_mock_body)
-                .await;
+        let (base_url, hold) = start_holding_http(
+            Some("/2.0/workspaces/northwind/members"),
+            bitbucket_mock_body,
+        )
+        .await;
         let (connect_status, _) = request_fixture(
             &app,
             &cookie,
@@ -1818,9 +1819,8 @@ async fn verify_code_host_held_network_writers(pool: &sqlx::PgPool, failures: &m
                 .await
                 .is_err()
             {
-                failures.push(
-                    "decide GitLab project: did not reach upstream HTTPS call".to_owned(),
-                );
+                failures
+                    .push("decide GitLab project: did not reach upstream HTTPS call".to_owned());
                 hold.release.notify_one();
                 let _ = request.await;
             } else {
@@ -1928,13 +1928,12 @@ async fn verify_code_host_held_network_writers(pool: &sqlx::PgPool, failures: &m
                         "run GitLab: answered {status} instead of 401 after mode change during HTTPS"
                     ));
                 }
-                let count: i64 = sqlx::query_scalar(
-                    "SELECT count(*) FROM gitlab_runs WHERE workspace_id = $1",
-                )
-                .bind(&workspace)
-                .fetch_one(pool)
-                .await
-                .unwrap();
+                let count: i64 =
+                    sqlx::query_scalar("SELECT count(*) FROM gitlab_runs WHERE workspace_id = $1")
+                        .bind(&workspace)
+                        .fetch_one(pool)
+                        .await
+                        .unwrap();
                 if count != 0 {
                     failures.push(format!(
                         "run GitLab: persisted {count} run row(s) after mode change"

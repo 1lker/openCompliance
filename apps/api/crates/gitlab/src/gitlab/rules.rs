@@ -240,10 +240,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
 /// - Free-tier `PlanUnavailable` does not degrade connection health.
 /// - An active token expiry warning records `HealthState::Degraded` with `reason: None` so
 ///   Connector Inventory and My work surface it without changing check outcomes.
-pub(crate) fn health_change(
-    error: Option<SourceError>,
-    has_expiry_warning: bool,
-) -> HealthChange {
+pub(crate) fn health_change(error: Option<SourceError>, has_expiry_warning: bool) -> HealthChange {
     match error {
         Some(SourceError::Authentication) => HealthChange {
             state: HealthState::Revoked,
@@ -296,8 +293,8 @@ pub(crate) fn token_expiry_warning(
     now: DateTime<Utc>,
 ) -> Option<TokenExpiryWarning> {
     let expires_at = expires_at?;
-    let threshold = warning_threshold_days
-        .filter(|days| (0..=MAX_TOKEN_EXPIRY_WARNING_DAYS).contains(days));
+    let threshold =
+        warning_threshold_days.filter(|days| (0..=MAX_TOKEN_EXPIRY_WARNING_DAYS).contains(days));
     let remaining = expires_at.signed_duration_since(now);
     let already_expired = remaining <= Duration::zero();
     let within_threshold = threshold.is_some_and(|days| {
@@ -700,7 +697,8 @@ impl MergedMrJudged {
     }
 
     fn total_passed(&self) -> Option<u32> {
-        self.passed_pre_merge.checked_add(self.passed_emergency_retro)
+        self.passed_pre_merge
+            .checked_add(self.passed_emergency_retro)
     }
 
     fn total_failed(&self) -> Option<u32> {
@@ -1428,16 +1426,16 @@ pub(crate) fn evaluate_merged_mr_approved(
     }
 
     // Evaluate each MR and order keep-first: failed -> insufficient -> passed, then by mr_iid.
-    let mut mr_entries: Vec<(u8, i64, CompactMrReceipt, Observation)> = Vec::with_capacity(mrs.len());
+    let mut mr_entries: Vec<(u8, i64, CompactMrReceipt, Observation)> =
+        Vec::with_capacity(mrs.len());
     for mr in &mrs {
-        let evaluated_mr = evaluate_single_mr(mr, &params, reading.finished_at).unwrap_or_else(
-            || EvaluatedMr {
+        let evaluated_mr =
+            evaluate_single_mr(mr, &params, reading.finished_at).unwrap_or_else(|| EvaluatedMr {
                 bucket: MrBucket::InsufficientSubError,
                 detail: format!("MR !{}: arithmetic or timestamp overflow", mr.mr_iid),
                 approvers: Vec::new(),
                 approved_commit_sha: None,
-            },
-        );
+            });
         let _ = judged.increment(evaluated_mr.bucket);
         let compact = CompactMrReceipt {
             mr_iid: mr.mr_iid,
@@ -1460,7 +1458,12 @@ pub(crate) fn evaluate_merged_mr_approved(
             ),
             observed_at: mr.observed_at.min(reading.finished_at),
         };
-        mr_entries.push((evaluated_mr.bucket.priority(), mr.mr_iid, compact, observation));
+        mr_entries.push((
+            evaluated_mr.bucket.priority(),
+            mr.mr_iid,
+            compact,
+            observation,
+        ));
     }
     mr_entries.sort_by_key(|(priority, iid, _, _)| (*priority, *iid));
 

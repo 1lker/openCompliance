@@ -439,9 +439,10 @@ impl AdoClient {
             .filter(|value| !value.is_empty())
             .map(str::to_owned);
         let bytes = read_body_capped(response, self.max_response_bytes, deadline).await?;
-        let parsed = serde_json::from_slice::<T>(&bytes).map_err(|_| SourceError::InvalidResponse {
-            detail: "Azure DevOps response body was not valid JSON".to_owned(),
-        })?;
+        let parsed =
+            serde_json::from_slice::<T>(&bytes).map_err(|_| SourceError::InvalidResponse {
+                detail: "Azure DevOps response body was not valid JSON".to_owned(),
+            })?;
         Ok((parsed, continuation))
     }
 
@@ -843,7 +844,12 @@ impl AdoClient {
             &[("api-version", API_VERSION_7_1.to_owned())],
         );
         let (ns_list, _): (ValueList<RawSecurityNamespace>, Option<String>) = self
-            .get_json(ns_url, SCOPE_AUDIT_LOG_READ, NotFoundMode::Standard, deadline)
+            .get_json(
+                ns_url,
+                SCOPE_AUDIT_LOG_READ,
+                NotFoundMode::Standard,
+                deadline,
+            )
             .await?;
         let Some(bit) = ns_list
             .value
@@ -1033,8 +1039,7 @@ impl AdoClient {
             .cloned()
             .map(|g| (g.descriptor.clone(), g))
             .collect();
-        let expected_pca_principal =
-            format!("[{}]{PCA_PRINCIPAL_NAME_SUFFIX}", self.organization);
+        let expected_pca_principal = format!("[{}]{PCA_PRINCIPAL_NAME_SUFFIX}", self.organization);
         let pca_matches: Vec<&GraphGroup> = groups
             .iter()
             .filter(|group| {
@@ -1448,7 +1453,12 @@ impl AdoClient {
                 &query,
             );
             let (envelope, next_token): (ValueList<RawAdvSecAlert>, Option<String>) = self
-                .get_json(url, SCOPE_ADVSEC_ALERTS_READ, NotFoundMode::AdvSec, deadline)
+                .get_json(
+                    url,
+                    SCOPE_ADVSEC_ALERTS_READ,
+                    NotFoundMode::AdvSec,
+                    deadline,
+                )
                 .await?;
             for raw in envelope.value {
                 if seen_ids.insert(raw.alert_id) {
@@ -1508,7 +1518,10 @@ async fn read_body_capped(
             Ok(Ok(None)) => return Ok(body),
             Ok(Err(err)) => {
                 return Err(SourceError::Unavailable {
-                    detail: format!("Azure DevOps response read failed: {}", sanitize_error(&err)),
+                    detail: format!(
+                        "Azure DevOps response read failed: {}",
+                        sanitize_error(&err)
+                    ),
                 });
             }
             Err(_) => {

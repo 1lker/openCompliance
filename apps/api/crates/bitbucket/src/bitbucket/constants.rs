@@ -238,7 +238,8 @@ pub fn valid_email(value: &str) -> bool {
         && domain.contains('.')
         && value.len() <= 254
         && value.bytes().all(|byte| {
-            byte.is_ascii_graphic() && !matches!(byte, b':' | b' ' | b'"' | b'\\' | b',' | b'(' | b')')
+            byte.is_ascii_graphic()
+                && !matches!(byte, b':' | b' ' | b'"' | b'\\' | b',' | b'(' | b')')
         })
 }
 

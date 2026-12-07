@@ -296,9 +296,9 @@ pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, Conf
                 || lower.contains("%2e")
                 || lower.contains("%2f")
                 || lower.contains("%5c")
-                || !segment.bytes().all(|byte| {
-                    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
-                })
+                || !segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
             {
                 return Err(ConfigError::InvalidBaseUrl);
             }
@@ -337,8 +337,7 @@ pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, Conf
             Host::Ipv4(ip) => ip.is_loopback(),
             Host::Ipv6(ip) => ip.is_loopback(),
         };
-        let scheme_ok =
-            parsed.scheme() == "https" || (parsed.scheme() == "http" && is_loopback);
+        let scheme_ok = parsed.scheme() == "https" || (parsed.scheme() == "http" && is_loopback);
         if !scheme_ok {
             return Err(ConfigError::InvalidBaseUrl);
         }
@@ -462,14 +461,12 @@ impl GitLabClient {
 
         if secure && let Some(Host::Domain(domain)) = parsed.host() {
             let port = parsed.port_or_known_default().unwrap_or(443);
-            let addrs: Vec<SocketAddr> = tokio::time::timeout(
-                REQUEST_TIMEOUT,
-                tokio::net::lookup_host((domain, port)),
-            )
-            .await
-            .map_err(|_| ConfigError::InvalidBaseUrl)?
-            .map_err(|_| ConfigError::InvalidBaseUrl)?
-            .collect();
+            let addrs: Vec<SocketAddr> =
+                tokio::time::timeout(REQUEST_TIMEOUT, tokio::net::lookup_host((domain, port)))
+                    .await
+                    .map_err(|_| ConfigError::InvalidBaseUrl)?
+                    .map_err(|_| ConfigError::InvalidBaseUrl)?
+                    .collect();
             validate_resolved_ips(&addrs)?;
             // Pin the exact validated addresses so DNS rebinding cannot redirect the connection.
             builder = builder.resolve_to_addrs(domain, &addrs);
@@ -1184,7 +1181,10 @@ pub(crate) fn next_page_number(
     Ok(None)
 }
 
-pub(crate) fn link_next_page(headers: &HeaderMap, expected_origin: &str) -> Result<Option<usize>, ()> {
+pub(crate) fn link_next_page(
+    headers: &HeaderMap,
+    expected_origin: &str,
+) -> Result<Option<usize>, ()> {
     for header_value in headers.get_all(header::LINK) {
         let text = header_value.to_str().map_err(|_| ())?;
         for part in text.split(',') {

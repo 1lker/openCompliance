@@ -89,7 +89,14 @@ pub async fn finish_disconnect(
             },
         )
         .await?;
-        access::event(connection, workspace, member_id, "gitlab_disconnected", None).await?;
+        access::event(
+            connection,
+            workspace,
+            member_id,
+            "gitlab_disconnected",
+            None,
+        )
+        .await?;
     }
     Ok(changed)
 }
@@ -347,7 +354,9 @@ async fn view(
         token_expiry_warning: expiry_warning,
         interval_hours: row.interval_hours,
         schedule_enabled: row.schedule_enabled,
-        next_run_at: row.next_due_at.filter(|_| connected && row.schedule_enabled),
+        next_run_at: row
+            .next_due_at
+            .filter(|_| connected && row.schedule_enabled),
         connected_at: row.connected_at,
         disconnected_at: row.disconnected_at,
         connected_by: row.connected_by.0,
@@ -453,8 +462,8 @@ pub async fn connect(
     let config =
         require_config(&config, &member.workspace_id).map_err(IntoResponse::into_response)?;
 
-    let Json(request) = payload
-        .map_err(|_| invalid("invalid_gitlab_connection").into_response())?;
+    let Json(request) =
+        payload.map_err(|_| invalid("invalid_gitlab_connection").into_response())?;
     validate_schedule_fields(
         request.interval_hours,
         request.schedule_enabled,
@@ -477,9 +486,7 @@ pub async fn connect(
     let client = GitLabClient::connect_validated(raw_base, ca_pem, config.secure())
         .await
         .map_err(|err| match err {
-            ConfigError::ForbiddenAddress => {
-                invalid("gitlab_base_url_forbidden").into_response()
-            }
+            ConfigError::ForbiddenAddress => invalid("gitlab_base_url_forbidden").into_response(),
             _ => invalid("invalid_gitlab_connection").into_response(),
         })?;
 
@@ -850,7 +857,11 @@ pub async fn decide_project(
     let token = stored
         .sealed_token
         .as_deref()
-        .and_then(|bytes| config.seal().open(&member.workspace_id, &stored.base_url, bytes))
+        .and_then(|bytes| {
+            config
+                .seal()
+                .open(&member.workspace_id, &stored.base_url, bytes)
+        })
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "gitlab_token_unreadable"))?;
     let client = GitLabClient::connect_validated(
         &stored.base_url,

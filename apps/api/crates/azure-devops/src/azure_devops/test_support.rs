@@ -236,10 +236,7 @@ impl FakeAdo {
 }
 
 fn validate_ado_query(path: &str, query: &HashMap<String, String>) -> Result<(), &'static str> {
-    if query
-        .get("api-version")
-        .is_none_or(|v| v.trim().is_empty())
-    {
+    if query.get("api-version").is_none_or(|v| v.trim().is_empty()) {
         return Err("missing required api-version query parameter");
     }
     if path.ends_with("/pullrequests") {
@@ -379,7 +376,11 @@ async fn handle(
 
     // Verify required Microsoft Learn query parameters on every ADO endpoint.
     if let Err(reason) = validate_ado_query(&path, &query) {
-        return (StatusCode::BAD_REQUEST, axum::Json(json!({"message": reason}))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            axum::Json(json!({"message": reason})),
+        )
+            .into_response();
     }
 
     // Verify Authorization header when configured.

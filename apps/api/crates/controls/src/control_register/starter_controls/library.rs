@@ -830,7 +830,11 @@ mod tests {
         );
 
         let security_testing = tests_of("security-testing");
-        assert!(security_testing.iter().any(|r| r == "ado-advsec-scanning-enabled@1"));
+        assert!(
+            security_testing
+                .iter()
+                .any(|r| r == "ado-advsec-scanning-enabled@1")
+        );
         assert!(
             security_testing
                 .iter()
@@ -838,7 +842,11 @@ mod tests {
         );
 
         let vulnerability = tests_of("vulnerability-management");
-        assert!(vulnerability.iter().any(|r| r == "ado-advsec-scanning-enabled@1"));
+        assert!(
+            vulnerability
+                .iter()
+                .any(|r| r == "ado-advsec-scanning-enabled@1")
+        );
         assert!(
             vulnerability
                 .iter()

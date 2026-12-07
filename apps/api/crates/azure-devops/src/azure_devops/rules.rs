@@ -883,7 +883,9 @@ impl JudgedCreatorVote {
             production_branch,
             policies_complete,
             active_policy_count: active.len(),
-            any_creator_vote_counts_true: active.iter().any(|p| p.creator_vote_counts == Some(true)),
+            any_creator_vote_counts_true: active
+                .iter()
+                .any(|p| p.creator_vote_counts == Some(true)),
             any_missing_creator_vote_counts: active.iter().any(|p| p.creator_vote_counts.is_none()),
         }
     }
@@ -1540,11 +1542,7 @@ fn match_user_to_roster(user: &UserEntitlement, roster: &Roster) -> HrUserMatch 
     HrUserMatch::Unmatched
 }
 
-fn user_label(
-    principal_name: Option<&str>,
-    mail_address: Option<&str>,
-    id: &str,
-) -> String {
+fn user_label(principal_name: Option<&str>, mail_address: Option<&str>, id: &str) -> String {
     non_empty(principal_name)
         .or_else(|| non_empty(mail_address))
         .or_else(|| non_empty(Some(id)))
@@ -1789,11 +1787,8 @@ pub fn users_linked_check(
             Vec::new(),
             "user count arithmetic overflowed".to_owned(),
         ));
-    let mut findings: Vec<(String, String)> = Vec::with_capacity(
-        hr_findings
-            .len()
-            .saturating_add(unmatched_findings.len()),
-    );
+    let mut findings: Vec<(String, String)> =
+        Vec::with_capacity(hr_findings.len().saturating_add(unmatched_findings.len()));
     findings.extend(hr_findings.iter().cloned());
     findings.extend(unmatched_findings);
     let total_named = findings.len();
@@ -2451,8 +2446,7 @@ impl AlertGroupSummary {
         for alert in alerts {
             match alert.first_seen_date {
                 Some(ts) => {
-                    oldest_first_seen =
-                        Some(oldest_first_seen.map_or(ts, |prev| prev.min(ts)));
+                    oldest_first_seen = Some(oldest_first_seen.map_or(ts, |prev| prev.min(ts)));
                 }
                 None => missing_date_count = missing_date_count.saturating_add(1),
             }
@@ -2869,8 +2863,7 @@ fn judge_advsec_secrets(input: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let judged: JudgedAdvSecSecrets = serde_json::from_value(input.judged.clone()).ok()?;
-    evaluate_advsec_secrets(&judged, &input.settings, input.finished_at)
-        .map(|(outcome, _)| outcome)
+    evaluate_advsec_secrets(&judged, &input.settings, input.finished_at).map(|(outcome, _)| outcome)
 }
 
 // =============================================================================

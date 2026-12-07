@@ -19,8 +19,7 @@ use rustix::fs::{FileType, Mode, OFlags};
 /// Maximum bytes read from an operator-managed credential file, traced to the existing 64 KiB
 /// `portable::MAX_BYTES` constant on `main` (holds tokens, client secrets, and RSA private-key +
 /// X.509 certificate PEM bundles without unbounded reads).
-pub const MAX_CREDENTIAL_FILE_BYTES: u64 =
-    crate::connector_contract::portable::MAX_BYTES as u64;
+pub const MAX_CREDENTIAL_FILE_BYTES: u64 = crate::connector_contract::portable::MAX_BYTES as u64;
 
 /// Overwrites every byte in `bytes` with zero using volatile writes and a compiler fence so the
 /// optimizer cannot eliminate the wipe on `Drop` or error paths.
@@ -226,7 +225,13 @@ mod tests {
         );
 
         let fifo = dir.path().join("fifo");
-        assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        assert!(
+            Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || tx.send(read_blocking(&fifo)).unwrap());
         assert_eq!(

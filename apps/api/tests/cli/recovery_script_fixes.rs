@@ -538,6 +538,7 @@ fn looks_like_secret_var(name: &str) -> bool {
         || name.contains("EXTERNAL_ID")
         || name.contains("TLS_KEY")
         || name.contains("TLS_CERT")
+        || name.ends_with("_PAT_FILE")
 }
 
 fn extract_quoted_literals(code: &str) -> Vec<String> {

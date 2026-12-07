@@ -548,14 +548,19 @@ async fn serve_tls_http(
     let mut parts = request_line.split_whitespace();
     let method = parts.next().unwrap_or_default();
     let path = parts.next().unwrap_or_default();
-    let (path_only, query) = path.split_once('?').map_or((path, None), |(p, q)| (p, Some(q)));
+    let (path_only, query) = path
+        .split_once('?')
+        .map_or((path, None), |(p, q)| (p, Some(q)));
     let token_ok = lines.any(|line| {
         line.split_once(':').is_some_and(|(name, value)| {
             name.eq_ignore_ascii_case("private-token") && value.trim() == expected_token
         })
     });
     let (status, body) = if method != "GET" {
-        (405, json!({"message": "405 Method Not Allowed"}).to_string())
+        (
+            405,
+            json!({"message": "405 Method Not Allowed"}).to_string(),
+        )
     } else if !token_ok {
         (401, json!({"message": "401 Unauthorized"}).to_string())
     } else if let Err(reason) = validate_gitlab_query(path_only, query) {

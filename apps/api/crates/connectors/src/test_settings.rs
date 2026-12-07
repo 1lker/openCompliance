@@ -170,9 +170,7 @@ impl Parameter {
             Value::Names { names } => names
                 .iter()
                 .all(|name| !name.trim().is_empty() && (self.valid_name)(name.trim())),
-            Value::Range { min, max } => {
-                min <= max && vendor_range_accepts(self.key, *min, *max)
-            }
+            Value::Range { min, max } => min <= max && vendor_range_accepts(self.key, *min, *max),
             Value::Label { label } => {
                 !label.trim().is_empty() && !label.chars().any(char::is_control)
             }

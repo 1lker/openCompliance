@@ -258,8 +258,16 @@ fn catalog_rules_and_judges_cover_all_11_critical_tests_with_no_write_or_token_a
     // No silent fallback default descriptions on minimum_approver_count or required_products.
     assert!(rules::PARAM_MIN_REVIEWERS_RANGE.default.is_none());
     assert!(rules::PARAM_ADVSEC_REQUIRED_PRODUCTS.default.is_none());
-    assert!(!rules::PARAM_MIN_REVIEWERS_RANGE.description.contains("when unset"));
-    assert!(!rules::PARAM_ADVSEC_REQUIRED_PRODUCTS.description.contains("When unset"));
+    assert!(
+        !rules::PARAM_MIN_REVIEWERS_RANGE
+            .description
+            .contains("when unset")
+    );
+    assert!(
+        !rules::PARAM_ADVSEC_REQUIRED_PRODUCTS
+            .description
+            .contains("When unset")
+    );
 
     // NEVER request vso.tokenadministration or any write/manage scope.
     for scope in ALL_READ_ONLY_SCOPES {
@@ -312,10 +320,22 @@ fn config_load_validates_credential_sources_secret_files_and_secretless_managed_
     ];
     assert!(Config::load_with(&demo_policy, true, &lookup_from(&valid_pat_env), with_enc).is_err());
     assert!(
-        Config::load_with(&example_policy, true, &lookup_from(&valid_pat_env), with_enc).is_err()
+        Config::load_with(
+            &example_policy,
+            true,
+            &lookup_from(&valid_pat_env),
+            with_enc
+        )
+        .is_err()
     );
     assert!(
-        Config::load_with(&private_policy, false, &lookup_from(&valid_pat_env), with_enc).is_err()
+        Config::load_with(
+            &private_policy,
+            false,
+            &lookup_from(&valid_pat_env),
+            with_enc
+        )
+        .is_err()
     );
 
     // Invalid workspace ("demo" or missing) -> refused
@@ -351,7 +371,11 @@ fn config_load_validates_credential_sources_secret_files_and_secretless_managed_
     let empty_file = dir.path().join("empty.txt");
     fs::write(&empty_file, "   \n").unwrap();
     let big_file = dir.path().join("oversized.txt");
-    fs::write(&big_file, vec![b'a'; MAX_CREDENTIAL_FILE_BYTES as usize + 1]).unwrap();
+    fs::write(
+        &big_file,
+        vec![b'a'; MAX_CREDENTIAL_FILE_BYTES as usize + 1],
+    )
+    .unwrap();
     for bad_path in [&missing, dir.path(), &link, &empty_file, &big_file] {
         let env = [
             (ENV_WORKSPACE, WORKSPACE),
@@ -377,12 +401,22 @@ fn config_load_validates_credential_sources_secret_files_and_secretless_managed_
 
     // File-based auth requires OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE
     assert!(
-        Config::load_with(&private_policy, true, &lookup_from(&valid_pat_env), without_enc)
-            .is_err()
+        Config::load_with(
+            &private_policy,
+            true,
+            &lookup_from(&valid_pat_env),
+            without_enc
+        )
+        .is_err()
     );
-    let pat_cfg = Config::load_with(&private_policy, true, &lookup_from(&valid_pat_env), with_enc)
-        .unwrap()
-        .expect("valid PAT config loads");
+    let pat_cfg = Config::load_with(
+        &private_policy,
+        true,
+        &lookup_from(&valid_pat_env),
+        with_enc,
+    )
+    .unwrap()
+    .expect("valid PAT config loads");
     assert_eq!(pat_cfg.workspace(), WORKSPACE);
     assert_eq!(pat_cfg.auth_kind(), AuthKind::Pat);
     assert_eq!(pat_cfg.secret_file(), Some(pat_file.as_path()));
@@ -401,7 +435,13 @@ fn config_load_validates_credential_sources_secret_files_and_secretless_managed_
         (ENV_CLIENT_ID, "not-a-guid"),
     ];
     assert!(
-        Config::load_with(&private_policy, true, &lookup_from(&bad_mi_cid), without_enc).is_err()
+        Config::load_with(
+            &private_policy,
+            true,
+            &lookup_from(&bad_mi_cid),
+            without_enc
+        )
+        .is_err()
     );
 
     // Secretless managed identity works WITHOUT OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE!
@@ -897,9 +937,11 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
         now,
     );
     assert_portable_replay(&unset_res, Outcome::InsufficientEvidence);
-    assert!(unset_res.observations()[0]
-        .detail
-        .contains("minimum_approver_count"));
+    assert!(
+        unset_res.observations()[0]
+            .detail
+            .contains("minimum_approver_count")
+    );
 
     // Invalid min=0 is NOT coerced to 1 -> InsufficientEvidence naming the parameter (325-22)
     let zero_res = rules::min_reviewers_check(
@@ -912,9 +954,11 @@ fn ado_min_reviewers_and_creator_vote_rules_enforce_range_bounds_and_policy_type
         now,
     );
     assert_eq!(zero_res.outcome(), Outcome::InsufficientEvidence);
-    assert!(zero_res.observations()[0]
-        .detail
-        .contains("minimum_approver_count"));
+    assert!(
+        zero_res.observations()[0]
+            .detail
+            .contains("minimum_approver_count")
+    );
 
     // Within [2, 3] -> PASS
     let pass_res = rules::min_reviewers_check(
@@ -1264,8 +1308,8 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
             ],
         },
     };
-    let mk_user = |id: &str, principal: Option<&str>, mail: Option<&str>, status: &str| {
-        UserEntitlement {
+    let mk_user =
+        |id: &str, principal: Option<&str>, mail: Option<&str>, status: &str| UserEntitlement {
             id: id.to_owned(),
             descriptor: Some(format!("aad.{id}")),
             principal_name: principal.map(str::to_owned),
@@ -1276,8 +1320,7 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
             access_level_status: Some(status.to_owned()),
             license_display_name: Some("Basic".to_owned()),
             last_accessed_date: Some(now),
-        }
-    };
+        };
     let alice = mk_user(
         "u-alice",
         Some("alice@northwind.example"),
@@ -1381,10 +1424,12 @@ fn ado_users_linked_covers_every_account_user_status_and_empty_principal() {
         now,
     );
     assert_portable_replay(&no_hr, Outcome::InsufficientEvidence);
-    assert!(no_hr
-        .observations()
-        .iter()
-        .any(|o| o.detail.contains("no HR people connector")));
+    assert!(
+        no_hr
+            .observations()
+            .iter()
+            .any(|o| o.detail.contains("no HR people connector"))
+    );
 }
 
 #[test]
@@ -1498,14 +1543,24 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
     );
     assert_portable_replay(&cov_pass, Outcome::Passed);
 
-    let mut renamed = mk_repo("r1", "payments-v2", Some("selected"), true, Some(PROD_BRANCH));
+    let mut renamed = mk_repo(
+        "r1",
+        "payments-v2",
+        Some("selected"),
+        true,
+        Some(PROD_BRANCH),
+    );
     renamed.decided_name = Some("Core/payments".to_owned());
     let undecided = mk_repo("r3", "new-service", None, true, None);
     let nc = not_covered_repositories(&[renamed.clone(), undecided.clone()]);
-    assert!(nc.iter().any(|r| r.reasons.contains(&NotCoveredReason::Renamed)));
-    assert!(nc
-        .iter()
-        .any(|r| r.reasons.contains(&NotCoveredReason::Undecided)));
+    assert!(
+        nc.iter()
+            .any(|r| r.reasons.contains(&NotCoveredReason::Renamed))
+    );
+    assert!(
+        nc.iter()
+            .any(|r| r.reasons.contains(&NotCoveredReason::Undecided))
+    );
     let (judged_fail, details_fail) = repo_coverage_judged(&[renamed, undecided], true);
     let cov_fail = rules::repos_covered_check(
         WORKSPACE,
@@ -1587,9 +1642,11 @@ fn ado_advsec_three_rules_require_products_and_treat_unlicensed_and_null_as_insu
         now,
     );
     assert_portable_replay(&scan_unset, Outcome::InsufficientEvidence);
-    assert!(scan_unset.observations()[0]
-        .detail
-        .contains("required_products"));
+    assert!(
+        scan_unset.observations()[0]
+            .detail
+            .contains("required_products")
+    );
 
     // PASS
     let scan_pass = rules::advsec_scanning_check(
@@ -2072,7 +2129,10 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
 
     // RFC 9110 Retry-After parser: delay-seconds, IMF-fixdate, RFC 850, asctime, and past date
     let base = Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap();
-    assert_eq!(parse_retry_after("15", base), Some(StdDuration::from_secs(15)));
+    assert_eq!(
+        parse_retry_after("15", base),
+        Some(StdDuration::from_secs(15))
+    );
     assert_eq!(
         parse_retry_after("Mon, 07 Dec 2026 12:00:12 GMT", base),
         Some(StdDuration::from_secs(12))
@@ -2174,7 +2234,13 @@ async fn mock_server_classifies_401_203_403_429_body_cap_and_rfc9110_retry_after
     let small_cap_client = client.clone().with_max_response_bytes(64);
     fake.enqueue_path(
         projects_path,
-        ScriptedResponse::raw_json(format!(r#"{{"value":[{{"id":"p1","name":"{}"}}]}}"#, "x".repeat(200)).into_bytes()),
+        ScriptedResponse::raw_json(
+            format!(
+                r#"{{"value":[{{"id":"p1","name":"{}"}}]}}"#,
+                "x".repeat(200)
+            )
+            .into_bytes(),
+        ),
     );
     assert!(matches!(
         small_cap_client.projects(deadline).await.unwrap_err(),
@@ -2459,7 +2525,10 @@ async fn mock_server_covers_real_rsa_cert_ps256_pat_all_endpoints_null_arrays_an
         ScriptedResponse::ok_json(json!({"value": [{"actions": null}]})),
     );
     assert_eq!(
-        cert_client.audit_log_read_permission(deadline).await.unwrap(),
+        cert_client
+            .audit_log_read_permission(deadline)
+            .await
+            .unwrap(),
         None
     );
     fake.set_path(
@@ -2471,7 +2540,10 @@ async fn mock_server_covers_real_rsa_cert_ps256_pat_all_endpoints_null_arrays_an
         ScriptedResponse::ok_json(json!({"value": [true]})),
     );
     assert_eq!(
-        cert_client.audit_log_read_permission(deadline).await.unwrap(),
+        cert_client
+            .audit_log_read_permission(deadline)
+            .await
+            .unwrap(),
         Some(true)
     );
 
@@ -2497,11 +2569,13 @@ async fn mock_server_covers_real_rsa_cert_ps256_pat_all_endpoints_null_arrays_an
         "/northwind/Core/_apis/management/enablement",
         ScriptedResponse::ok_json(json!({"reposEnablementStatus": null})),
     );
-    assert!(cert_client
-        .project_advsec_enablement("Core", deadline)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        cert_client
+            .project_advsec_enablement("Core", deadline)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     fake.set_path(
         "/northwind/Core/_apis/management/repositories/r1/enablement",
         ScriptedResponse::ok_json(json!({
@@ -2537,9 +2611,11 @@ async fn mock_server_covers_real_rsa_cert_ps256_pat_all_endpoints_null_arrays_an
         .advsec_alerts("Core", "r1", AdvSecAlertType::Secret, deadline)
         .await
         .unwrap();
-    assert!(!serde_json::to_string(&alerts)
-        .unwrap()
-        .contains("SHOULD_NEVER_BE_KEPT"));
+    assert!(
+        !serde_json::to_string(&alerts)
+            .unwrap()
+            .contains("SHOULD_NEVER_BE_KEPT")
+    );
 
     // 5. PCA expansion: strict org-scoped vsts match, aadsp. service principal resolution,
     //    ambiguity detection, and 403 error propagation (325-24, 325-25)!
@@ -2590,10 +2666,10 @@ async fn mock_server_covers_real_rsa_cert_ps256_pat_all_endpoints_null_arrays_an
     assert!(!exp.pca_ambiguous);
     assert_eq!(exp.pca_group_descriptor.as_deref(), Some("vssgp.pca"));
     assert_eq!(exp.members.len(), 2);
-    assert!(exp
-        .members
-        .iter()
-        .any(|m| m.descriptor == "aadsp.deployer" && m.application_id.as_deref() == Some(TEST_CLIENT_ID)));
+    assert!(
+        exp.members.iter().any(|m| m.descriptor == "aadsp.deployer"
+            && m.application_id.as_deref() == Some(TEST_CLIENT_ID))
+    );
     assert_eq!(exp.unexpanded_groups.len(), 1);
 
     // HTTP 403 from graph_user / graph_service_principal / graph_memberships propagates (325-24)!
@@ -2685,7 +2761,10 @@ fn endpoint_validation_normalization_health_dto_denial_and_secret_scrubbing() {
     assert!(parse_base_url("http://evil.example.com", true).is_none());
 
     // normalize_ref_name bounds & bare prefix rejection (325-44)
-    assert_eq!(normalize_ref_name("main").as_deref(), Some("refs/heads/main"));
+    assert_eq!(
+        normalize_ref_name("main").as_deref(),
+        Some("refs/heads/main")
+    );
     assert_eq!(
         normalize_ref_name("refs/heads/release/v1").as_deref(),
         Some("refs/heads/release/v1")
@@ -2717,25 +2796,31 @@ fn endpoint_validation_normalization_health_dto_denial_and_secret_scrubbing() {
     );
 
     // ConnectRequest refuses raw `secret` and `authKind` (325-1)
-    assert!(serde_json::from_value::<ConnectRequest>(json!({
-        "organization": ORG,
-        "secret": "should-never-be-accepted"
-    }))
-    .is_err());
-    assert!(serde_json::from_value::<ConnectRequest>(json!({
-        "organization": ORG,
-        "authKind": "entra_managed_identity"
-    }))
-    .is_err());
+    assert!(
+        serde_json::from_value::<ConnectRequest>(json!({
+            "organization": ORG,
+            "secret": "should-never-be-accepted"
+        }))
+        .is_err()
+    );
+    assert!(
+        serde_json::from_value::<ConnectRequest>(json!({
+            "organization": ORG,
+            "authKind": "entra_managed_identity"
+        }))
+        .is_err()
+    );
 
     // RetrospectiveApprovalRequest refuses client-supplied `approvedAt` (325-3)
-    assert!(serde_json::from_value::<RetrospectiveApprovalRequest>(json!({
-        "repositoryId": REPO_ID,
-        "pullRequestId": 1,
-        "approvedAt": "2020-01-01T00:00:00Z",
-        "reason": "Backdate attempt"
-    }))
-    .is_err());
+    assert!(
+        serde_json::from_value::<RetrospectiveApprovalRequest>(json!({
+            "repositoryId": REPO_ID,
+            "pullRequestId": 1,
+            "approvedAt": "2020-01-01T00:00:00Z",
+            "reason": "Backdate attempt"
+        }))
+        .is_err()
+    );
 
     // ScheduleRequest distinguishes omitted (preserve), explicit null (clear), and "off" (set)
     let sched_omitted: ScheduleRequest = serde_json::from_value(json!({

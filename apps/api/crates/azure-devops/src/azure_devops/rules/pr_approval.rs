@@ -587,8 +587,16 @@ fn evaluate_pr_with_compact(
         }
         if !has_declined && (vote == VOTE_APPROVED || vote == VOTE_APPROVED_WITH_SUGGESTIONS) {
             let same_unique = match (
-                reviewer.unique_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-                creator.unique_name.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+                reviewer
+                    .unique_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+                creator
+                    .unique_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
             ) {
                 (Some(rev_u), Some(cr_u)) => rev_u.eq_ignore_ascii_case(cr_u),
                 _ => false,
@@ -623,14 +631,15 @@ fn evaluate_pr_with_compact(
         return (receipt, None);
     }
 
-    let compact_retro = observed
-        .retrospective_approval
-        .as_ref()
-        .map(|retro| CompactRetroApproval {
-            approver_member_id: retro.approver_member_id.clone(),
-            approver_ado_id: retro.approver_ado_id.clone(),
-            approved_at: retro.approved_at,
-        });
+    let compact_retro =
+        observed
+            .retrospective_approval
+            .as_ref()
+            .map(|retro| CompactRetroApproval {
+                approver_member_id: retro.approver_member_id.clone(),
+                approver_ado_id: retro.approver_ado_id.clone(),
+                approved_at: retro.approved_at,
+            });
 
     let (verdict, matched_label, deadline) = evaluate_unapproved_path(
         &creator.id,
@@ -723,7 +732,13 @@ pub fn evaluate_repo(
         )
     };
 
-    Some((outcome, passed_count, failed_count, insufficient_count, detail))
+    Some((
+        outcome,
+        passed_count,
+        failed_count,
+        insufficient_count,
+        detail,
+    ))
 }
 
 /// Evaluates observed pull requests into both full [`PrReceipt`]s and compact [`JudgedRepoPrs`].
@@ -973,7 +988,9 @@ pub fn check_result(
     };
 
     // Phase 1: keep all `unapproved_prs` in `judged` and trim named observations to fit 64 KiB.
-    let first_pass = fitting(workspace, total_named, |kept| build_with(kept, &base_judged));
+    let first_pass = fitting(workspace, total_named, |kept| {
+        build_with(kept, &base_judged)
+    });
     let (result, final_judged) = if portable::fits(workspace, &first_pass) {
         (first_pass, base_judged)
     } else {

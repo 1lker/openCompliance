@@ -1086,10 +1086,7 @@ fn check_deployment_validates_encryption_secret_and_code_host_connectors() {
     ]);
     assert_eq!(mi_report["encryptionSecret"], "disabled");
     assert_eq!(mi_report["azureDevops"], "configured");
-    assert_eq!(
-        probe(&mi_report, "azure_devops_connection")["status"],
-        "ok"
-    );
+    assert_eq!(probe(&mi_report, "azure_devops_connection")["status"], "ok");
     assert_eq!(
         probe(&mi_report, "azure_devops_connection")["code"],
         "managed_identity_configured"

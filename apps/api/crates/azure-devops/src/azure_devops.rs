@@ -1191,8 +1191,13 @@ pub async fn run(
     };
     let auth_kind = credentials.auth_kind;
 
-    let client = match AdoClient::connect(hosts, stored.organization.clone(), &credentials, deadline)
-        .await
+    let client = match AdoClient::connect(
+        hosts,
+        stored.organization.clone(),
+        &credentials,
+        deadline,
+    )
+    .await
     {
         Ok(client) => client,
         Err(err) => {

@@ -338,17 +338,18 @@ pub async fn claim_manual(
     if leased {
         return Ok(ManualClaim::Busy);
     }
-    let (workspace_id, claim_fence, lease_until) = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
-        "UPDATE bitbucket_connections
+    let (workspace_id, claim_fence, lease_until) =
+        sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
+            "UPDATE bitbucket_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),
              claim_fence = claim_fence + 1
          WHERE workspace_id = $1
          RETURNING workspace_id, claim_fence, lease_until",
-    )
-    .bind(workspace)
-    .bind(f64::from(LEASE_SECONDS))
-    .fetch_one(conn)
-    .await?;
+        )
+        .bind(workspace)
+        .bind(f64::from(LEASE_SECONDS))
+        .fetch_one(conn)
+        .await?;
     Ok(ManualClaim::Claimed(LeaseClaim {
         workspace_id,
         claim_fence,

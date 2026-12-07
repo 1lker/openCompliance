@@ -488,7 +488,8 @@ async fn bitbucket_unified_disconnect_inventory_and_due_schedule_gating() {
     assert_eq!(bb_inv["disconnected"], Value::Null);
 
     // Path A: Per-provider disconnect updates BOTH bitbucket_connections AND connector_inventory.
-    let (status, disconnected) = post_empty(&app, "/api/connectors/bitbucket/disconnect", &op).await;
+    let (status, disconnected) =
+        post_empty(&app, "/api/connectors/bitbucket/disconnect", &op).await;
     assert_eq!(status, StatusCode::OK, "{disconnected}");
     assert_eq!(disconnected["connection"]["connected"], false);
 
@@ -550,12 +551,8 @@ async fn bitbucket_unified_disconnect_inventory_and_due_schedule_gating() {
     assert_eq!(bb_inv["disconnected"], Value::Null);
 
     // Path B: Central inventory disconnect wipes sealed_token, stops schedule, and blocks runs.
-    let (status, inv_disc) = post_empty(
-        &app,
-        "/api/connectors/inventory/bitbucket/disconnect",
-        &op,
-    )
-    .await;
+    let (status, inv_disc) =
+        post_empty(&app, "/api/connectors/inventory/bitbucket/disconnect", &op).await;
     assert_eq!(status, StatusCode::OK, "{inv_disc}");
     assert_eq!(inv_disc["connector"]["collection"], "disconnected");
 
@@ -566,7 +563,10 @@ async fn bitbucket_unified_disconnect_inventory_and_due_schedule_gating() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(sealed.is_none(), "inventory disconnect must wipe sealed_token");
+    assert!(
+        sealed.is_none(),
+        "inventory disconnect must wipe sealed_token"
+    );
     assert!(!schedule_enabled, "inventory disconnect must stop schedule");
 
     let (status, view_after_inv) = get(&app, "/api/connectors/bitbucket", &op).await;
@@ -690,13 +690,12 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
             .fetch_one(&pool)
             .await
             .unwrap();
-    let historical_checks_before: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let historical_checks_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(historical_runs_before, 1);
     assert!(historical_checks_before > 0);
 
@@ -757,13 +756,12 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
             .fetch_one(&pool)
             .await
             .unwrap();
-    let historical_checks_after: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let historical_checks_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM connector_check_records WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(historical_runs_after, historical_runs_before);
     assert_eq!(historical_checks_after, historical_checks_before);
 }

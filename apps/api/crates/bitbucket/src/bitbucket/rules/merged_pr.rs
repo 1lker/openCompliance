@@ -848,7 +848,11 @@ pub(crate) fn evaluate_repository(
     settings: &Settings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
-) -> (CheckResult, Vec<PullRequestReceipt>, Vec<PullRequestObserved>) {
+) -> (
+    CheckResult,
+    Vec<PullRequestReceipt>,
+    Vec<PullRequestObserved>,
+) {
     let target = Target {
         id: repo.repository_uuid.clone(),
         name: repo.repository_full_name.clone(),
@@ -1103,10 +1107,7 @@ pub(crate) fn evaluate_repository(
             rule: RULE,
             target,
             run: CollectionRun {
-                requested_scope: vec![format!(
-                    "{}@{production_branch}",
-                    repo.repository_full_name
-                )],
+                requested_scope: vec![format!("{}@{production_branch}", repo.repository_full_name)],
                 window_from: repo.window_from,
                 as_of: finished_at,
                 collector_version: COLLECTOR_VERSION,

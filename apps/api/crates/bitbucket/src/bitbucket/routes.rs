@@ -264,15 +264,11 @@ async fn build_view(
     let stored = store::connection(conn, workspace, false)
         .await
         .map_err(access::unavailable)?;
-    let inventory_disconnected = connector_inventory::collection_state(
-        conn,
-        workspace,
-        Provider::Bitbucket,
-        configured,
-    )
-    .await
-    .map_err(access::unavailable)?
-        == connector_inventory::CollectionState::Disconnected;
+    let inventory_disconnected =
+        connector_inventory::collection_state(conn, workspace, Provider::Bitbucket, configured)
+            .await
+            .map_err(access::unavailable)?
+            == connector_inventory::CollectionState::Disconnected;
     let repositories = store::list_repositories(conn, workspace)
         .await
         .map_err(access::unavailable)?;
@@ -1090,7 +1086,11 @@ pub async fn record_manual_evidence(
                 return Err(hidden());
             };
             let expected = format!("sha256:{content_digest}");
-            if let Some(raw_digest) = input.digest.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            if let Some(raw_digest) = input
+                .digest
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
             {
                 let Some(parsed) = parse_sha256_digest(raw_digest) else {
                     return Err(invalid());

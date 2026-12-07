@@ -109,8 +109,9 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::GitlabConnection;
     if token_readable(config.token_file()).await {
-        Probe::ok(id, "configured")
-            .with_hint("Reads the GitLab read_api access token from OPEN_COMPLIANCE_GITLAB_TOKEN_FILE.")
+        Probe::ok(id, "configured").with_hint(
+            "Reads the GitLab read_api access token from OPEN_COMPLIANCE_GITLAB_TOKEN_FILE.",
+        )
     } else {
         Probe::failed(
             id,

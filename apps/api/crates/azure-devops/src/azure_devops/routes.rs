@@ -29,9 +29,7 @@ use super::{
     Config, Trigger,
     auth::{self, AuthError, AuthKind, Credentials, SecretMaterial},
     client::{AdoClient, Hosts, RetryBudget, SourceError, valid_organization},
-    constants::{
-        MAX_ENTRA_DOMAIN_LEN, MAX_REF_NAME_LEN, MAX_RETRY_AFTER_SECONDS, SCOPE_PURPOSES,
-    },
+    constants::{MAX_ENTRA_DOMAIN_LEN, MAX_REF_NAME_LEN, MAX_RETRY_AFTER_SECONDS, SCOPE_PURPOSES},
     rules::{normalize_ref_name, pr_approval::RetrospectiveApproval},
     store::{
         self, NotCoveredRepository, RepositoryDecision, RepositoryDecisionUpdate, StoredRepository,
@@ -403,8 +401,8 @@ fn parse_loopback_override(
     if !allow_loopback_override {
         return Err(invalid("custom_endpoint_not_allowed"));
     }
-    let url = super::client::parse_base_url(raw, true)
-        .ok_or_else(|| invalid("invalid_endpoint_url"))?;
+    let url =
+        super::client::parse_base_url(raw, true).ok_or_else(|| invalid("invalid_endpoint_url"))?;
     match url.host_str() {
         Some("127.0.0.1" | "localhost" | "::1" | "[::1]") => Ok(Some(url)),
         _ => Err(invalid("custom_endpoint_not_allowed")),
@@ -498,10 +496,7 @@ pub async fn connect(
             if req_tenant_id.is_some() || req_client_id.is_some() {
                 return Err(invalid("managed_identity_config_is_operator_only").into());
             }
-            (
-                None,
-                config.managed_identity_client_id().map(str::to_owned),
-            )
+            (None, config.managed_identity_client_id().map(str::to_owned))
         }
         AuthKind::Pat | AuthKind::DelegatedToken => {
             if let Some(ref tid) = req_tenant_id
@@ -526,8 +521,7 @@ pub async fn connect(
     if req.schedule_enabled && req.interval_hours.is_none() {
         return Err(invalid("invalid_schedule_interval").into());
     }
-    let auditing_confirmed =
-        validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
+    let auditing_confirmed = validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
 
     // Read credential material from the operator-configured regular secret file (or none for MI).
     let secret = if auth_kind.requires_secret() {
@@ -572,7 +566,10 @@ pub async fn connect(
             && !existing.is_disconnected()
             && !existing.organization.eq_ignore_ascii_case(&organization)
         {
-            return Err(different_org_conflict(&existing.organization, &organization));
+            return Err(different_org_conflict(
+                &existing.organization,
+                &organization,
+            ));
         }
         connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::AzureDevops)
             .await
@@ -612,19 +609,16 @@ pub async fn connect(
         .with_retry_budget(RetryBudget::connect());
     drop(credentials);
 
-    let projects = client
-        .projects(deadline)
-        .await
-        .map_err(|err| match err {
-            SourceError::Authentication => invalid("credential_refused"),
-            SourceError::MissingPermission { .. } => {
-                api_error(StatusCode::CONFLICT, "missing_permission")
-            }
-            SourceError::RateLimited { .. } => {
-                api_error(StatusCode::TOO_MANY_REQUESTS, "azure_devops_rate_limited")
-            }
-            _ => api_error(StatusCode::BAD_GATEWAY, "azure_devops_unavailable"),
-        })?;
+    let projects = client.projects(deadline).await.map_err(|err| match err {
+        SourceError::Authentication => invalid("credential_refused"),
+        SourceError::MissingPermission { .. } => {
+            api_error(StatusCode::CONFLICT, "missing_permission")
+        }
+        SourceError::RateLimited { .. } => {
+            api_error(StatusCode::TOO_MANY_REQUESTS, "azure_devops_rate_limited")
+        }
+        _ => api_error(StatusCode::BAD_GATEWAY, "azure_devops_unavailable"),
+    })?;
 
     // Best-effort initial repository discovery so operators can select repositories right away.
     let mut discovered_repos = Vec::new();
@@ -674,7 +668,10 @@ pub async fn connect(
         && !existing.organization.eq_ignore_ascii_case(&organization)
     {
         if !existing.is_disconnected() {
-            return Err(different_org_conflict(&existing.organization, &organization));
+            return Err(different_org_conflict(
+                &existing.organization,
+                &organization,
+            ));
         }
         // Reconnecting after disconnect to a different org purges old org's operational tables
         // while preserving historical checks and runs.
@@ -786,10 +783,13 @@ pub async fn disconnect(
         .await
         .map_err(access::unavailable)?
         .ok_or_else(not_found)?;
-    let inv_disconnected =
-        connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::AzureDevops)
-            .await
-            .map_err(access::unavailable)?;
+    let inv_disconnected = connector_inventory::disconnected_held(
+        &mut tx,
+        &member.workspace_id,
+        Provider::AzureDevops,
+    )
+    .await
+    .map_err(access::unavailable)?;
     if stored.is_disconnected() && inv_disconnected {
         return Err(not_found());
     }

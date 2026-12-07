@@ -69,7 +69,12 @@ impl TokenSeal {
         server_secret::seal(&self.0, &aad(workspace, bb_workspace), token.sealable()).ok()
     }
 
-    pub(crate) fn open(&self, workspace: &str, bb_workspace: &str, sealed: &[u8]) -> Option<ApiToken> {
+    pub(crate) fn open(
+        &self,
+        workspace: &str,
+        bb_workspace: &str,
+        sealed: &[u8],
+    ) -> Option<ApiToken> {
         server_secret::open(
             &self.0,
             &aad(workspace, bb_workspace),
@@ -195,9 +200,7 @@ impl Config {
                 secret_file::SecretFileError::NotRegularOrTooLarge => {
                     "must name a regular file within the credential size limit"
                 }
-                secret_file::SecretFileError::Unreadable => {
-                    "could not be read or is empty"
-                }
+                secret_file::SecretFileError::Unreadable => "could not be read or is empty",
             };
             invalid_config(TOKEN_FILE_ENV, reason)
         })?;

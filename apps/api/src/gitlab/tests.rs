@@ -273,7 +273,8 @@ async fn gitlab_router_enforces_roles_demo_mode_and_auth() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_checks_status_shape() {
+async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_checks_status_shape()
+{
     let pool = database().await;
     let ws_a = access::random_token().unwrap();
     let ws_b = access::random_token().unwrap();
@@ -465,7 +466,8 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_disconnect_and_settings() {
+async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_disconnect_and_settings()
+ {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
     let token = "glpat-router-e2e-secret-5591";
@@ -546,7 +548,10 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     // 1..=101 with 400 invalid_required_approvals, and accepts 1..=100.
     let setting_url =
         "/api/test-catalog/gitlab-approval-rule-on-production-branch/settings/required_approvals";
-    for bad in [json!({"kind": "range", "min": 0, "max": 0}), json!({"kind": "range", "min": 1, "max": 101})] {
+    for bad in [
+        json!({"kind": "range", "min": 0, "max": 0}),
+        json!({"kind": "range", "min": 1, "max": 101}),
+    ] {
         let (status, body) = put_json(
             &app,
             setting_url,
@@ -640,7 +645,10 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{sched_clear}");
-    assert_eq!(sched_clear["connection"]["tokenExpiryWarningDays"], Value::Null);
+    assert_eq!(
+        sched_clear["connection"]["tokenExpiryWarningDays"],
+        Value::Null
+    );
 
     // 325-3: POST /retrospective-approvals rejects client approvedAt, stamps server UTC time,
     // preserves approverEmail, and rejects duplicates with 409.
@@ -688,7 +696,10 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{retro_dup}");
-    assert_eq!(retro_dup["error"], "retrospective_approval_already_recorded");
+    assert_eq!(
+        retro_dup["error"],
+        "retrospective_approval_already_recorded"
+    );
 
     // 325-5: POST /connect to a DIFFERENT baseUrl while connected -> 409 naming both targets.
     let (status, conflict) = post_json(
@@ -773,7 +784,10 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(retro_count, 0, "target switch must purge old retro approvals");
+    assert_eq!(
+        retro_count, 0,
+        "target switch must purge old retro approvals"
+    );
     let checks_kept: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM checks WHERE workspace_id = $1")
             .bind(&workspace)

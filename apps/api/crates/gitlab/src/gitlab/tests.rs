@@ -36,7 +36,9 @@ use super::{
         REQUIRED_APPROVALS_RANGE, RETROSPECTIVE_APPROVAL_DAYS, RULES, RetrospectiveApprovalReceipt,
     },
     store::{self, ClaimedLease, ConnectInput, ExplicitWindow, RunError, TargetConflict, Trigger},
-    test_support::{FakeGitLab, FakePage, FakeRawHttpServer, FakeTlsGitLab, RawStreamMode, user_basic},
+    test_support::{
+        FakeGitLab, FakePage, FakeRawHttpServer, FakeTlsGitLab, RawStreamMode, user_basic,
+    },
 };
 use crate::{
     access::{self, AccessPolicy},
@@ -46,8 +48,7 @@ use crate::{
         portable,
         schedule::LEASE_SECONDS,
     },
-    connector_inventory,
-    secret_file,
+    connector_inventory, secret_file,
     server_secret::EncryptionSecret,
     test_settings::{self, Change as SettingChange, Refusal, Settings, Value as SettingValue},
 };
@@ -281,7 +282,8 @@ fn connect_request_rejects_raw_token_and_retro_request_rejects_approved_at() {
 // ---- 325-4: Production endpoint SSRF/IP/relative-URL validation ----
 
 #[tokio::test]
-async fn production_base_url_blocks_loopback_unspecified_and_link_local_while_allowing_private_rfc1918() {
+async fn production_base_url_blocks_loopback_unspecified_and_link_local_while_allowing_private_rfc1918()
+ {
     // Plain HTTP, credentials, query, fragment, traversal -> InvalidBaseUrl.
     for bad_syntax in [
         "http://gitlab.corp.example",
@@ -323,7 +325,10 @@ async fn production_base_url_blocks_loopback_unspecified_and_link_local_while_al
     // SaaS, relative URL path, and RFC 1918 / IPv6 ULA private addresses stay allowed.
     for allowed in [
         ("https://gitlab.com/", "https://gitlab.com"),
-        ("https://gitlab.corp.example/gitlab/", "https://gitlab.corp.example/gitlab"),
+        (
+            "https://gitlab.corp.example/gitlab/",
+            "https://gitlab.corp.example/gitlab",
+        ),
         ("https://10.1.2.3", "https://10.1.2.3"),
         ("https://172.16.0.5:8443", "https://172.16.0.5:8443"),
         ("https://192.168.1.10", "https://192.168.1.10"),
@@ -338,11 +343,17 @@ async fn production_base_url_blocks_loopback_unspecified_and_link_local_while_al
     }
 
     // Direct IP checks and resolved-address checks (mixed good + IMDS IP must be rejected).
-    assert!(is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254))));
+    assert!(is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::new(
+        169, 254, 169, 254
+    ))));
     assert!(is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::LOCALHOST)));
     assert!(is_forbidden_production_ip(IpAddr::V6(Ipv6Addr::LOCALHOST)));
-    assert!(!is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::new(10, 20, 30, 40))));
-    assert!(!is_forbidden_production_ip(IpAddr::V6("fd12:3456::1".parse().unwrap())));
+    assert!(!is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::new(
+        10, 20, 30, 40
+    ))));
+    assert!(!is_forbidden_production_ip(IpAddr::V6(
+        "fd12:3456::1".parse().unwrap()
+    )));
 
     let good_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 1, 5)), 443);
     let imds_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)), 443);
@@ -504,11 +515,12 @@ async fn live_gitlab_v4_wire_payloads_with_extra_fields_and_nulls_decode_cleanly
     assert!(mr_approvals.approved_by.is_empty());
     assert_eq!(mr_approvals.merge_request_approvers_available, Some(true));
 
-    let versions = client
-        .merge_request_versions(&token, 101, 17, None)
-        .await;
+    let versions = client.merge_request_versions(&token, 101, 17, None).await;
     assert_eq!(versions.error, None);
-    assert_eq!(versions.items[0].head_commit_sha.as_deref(), Some("abc123head"));
+    assert_eq!(
+        versions.items[0].head_commit_sha.as_deref(),
+        Some("abc123head")
+    );
 
     let notes = client
         .merge_request_system_notes(&token, 101, 17, None)
@@ -529,7 +541,10 @@ async fn live_gitlab_v4_wire_payloads_with_extra_fields_and_nulls_decode_cleanly
     assert_eq!(protected.items[0].name, "main");
 
     // Non-array top-level payload on array endpoint fails with InvalidResponse.
-    fake.set("/api/v4/projects/101/protected_branches", FakePage::ok(json!({"unexpected": true})));
+    fake.set(
+        "/api/v4/projects/101/protected_branches",
+        FakePage::ok(json!({"unexpected": true})),
+    );
     let bad = client.project_protected_branches(&token, 101, None).await;
     assert_eq!(bad.error, Some(SourceError::InvalidResponse));
 
@@ -673,7 +688,8 @@ fn merged_mr_self_stale_post_merge_reset_and_missing_timestamp_verdicts() {
         approved_at: Some(ts("2026-12-01T11:00:00Z")),
         approved_commit_sha: Some("abc123head".to_owned()),
     }];
-    let res_self = rules::evaluate_merged_mr_approved(&base_window(vec![self_mr]), defaults.clone());
+    let res_self =
+        rules::evaluate_merged_mr_approved(&base_window(vec![self_mr]), defaults.clone());
     assert_replays(&res_self, Outcome::Failed);
     assert!(
         res_self
@@ -734,7 +750,8 @@ fn merged_mr_self_stale_post_merge_reset_and_missing_timestamp_verdicts() {
 }
 
 #[test]
-fn approval_rules_overwritten_fails_even_with_valid_approvals_and_unverifiable_counts_return_insufficient() {
+fn approval_rules_overwritten_fails_even_with_valid_approvals_and_unverifiable_counts_return_insufficient()
+ {
     let defaults = Settings::defaults(&MERGED_MR_PARAMETERS);
 
     // 325-37: approval_rules_overwritten == true MUST fail even when valid independent approval
@@ -943,7 +960,8 @@ fn large_population_exports_fit_portable_max_bytes_and_replay_all_four_rules() {
             mr
         })
         .collect();
-    let res_pass = rules::evaluate_merged_mr_approved(&base_window(many_passing.clone()), defaults.clone());
+    let res_pass =
+        rules::evaluate_merged_mr_approved(&base_window(many_passing.clone()), defaults.clone());
     assert_replays(&res_pass, Outcome::Passed);
     assert!(
         res_pass
@@ -1124,7 +1142,10 @@ async fn pagination_enforces_sequential_pages_and_same_origin_link_header() {
 
     // End-to-end Link header pagination against FakeGitLab.
     let fake = FakeGitLab::start("glpat-link-pages").await;
-    let next_link = format!("<{}/api/v4/projects?membership=true&per_page=100&page=2>; rel=\"next\"", fake.origin);
+    let next_link = format!(
+        "<{}/api/v4/projects?membership=true&per_page=100&page=2>; rel=\"next\"",
+        fake.origin
+    );
     fake.set(
         "/api/v4/projects?membership=true&per_page=100&page=1",
         FakePage::ok(json!([{
@@ -1417,7 +1438,10 @@ fn author_committers_and_reset_on_push_rules_cover_pass_fail_and_free_tier() {
         &rules::evaluate_author_and_committers_cannot_approve(&good),
         Outcome::Passed,
     );
-    assert_replays(&rules::evaluate_approvals_reset_on_push(&good), Outcome::Passed);
+    assert_replays(
+        &rules::evaluate_approvals_reset_on_push(&good),
+        Outcome::Passed,
+    );
 
     let bad = make_reading(Ok(GitLabProjectApprovals {
         reset_approvals_on_push: false,
@@ -1496,13 +1520,9 @@ fn token_expiry_warning_covers_threshold_and_next_due_without_changing_check_out
     );
 
     // 325-34: Unset threshold STILL warns when expires_at <= next_due_at.
-    let before_next = rules::token_expiry_warning(
-        expires_in_3_days,
-        None,
-        Some(now + Duration::days(7)),
-        now,
-    )
-    .unwrap();
+    let before_next =
+        rules::token_expiry_warning(expires_in_3_days, None, Some(now + Duration::days(7)), now)
+            .unwrap();
     assert!(before_next.expires_before_next_run);
     assert_eq!(before_next.warning_threshold_days, None);
 
@@ -1657,7 +1677,13 @@ async fn http_errors_distinguish_401_403_and_429_and_reject_write_scopes() {
 
     fake.clear_forced_response();
     fake.set_token_self(2, "overprivileged", &["api"], None, true, false);
-    assert!(!client.inspect_token(&token, None).await.unwrap().has_only_read_api());
+    assert!(
+        !client
+            .inspect_token(&token, None)
+            .await
+            .unwrap()
+            .has_only_read_api()
+    );
 
     fake.set_token_self(
         3,
@@ -1667,10 +1693,22 @@ async fn http_errors_distinguish_401_403_and_429_and_reject_write_scopes() {
         true,
         false,
     );
-    assert!(!client.inspect_token(&token, None).await.unwrap().has_only_read_api());
+    assert!(
+        !client
+            .inspect_token(&token, None)
+            .await
+            .unwrap()
+            .has_only_read_api()
+    );
 
     fake.set_token_self(4, "least-priv", &["read_api"], None, true, false);
-    assert!(client.inspect_token(&token, None).await.unwrap().has_only_read_api());
+    assert!(
+        client
+            .inspect_token(&token, None)
+            .await
+            .unwrap()
+            .has_only_read_api()
+    );
 }
 
 #[derive(Clone, Default)]
@@ -1723,7 +1761,13 @@ async fn token_never_appears_in_debug_receipts_observations_or_logs() {
         .finish();
 
     async {
-        tracing::info!(?token, ?seal, ?config, ?connect_req, "testing gitlab redaction");
+        tracing::info!(
+            ?token,
+            ?seal,
+            ?config,
+            ?connect_req,
+            "testing gitlab redaction"
+        );
     }
     .with_subscriber(subscriber)
     .await;
@@ -2015,8 +2059,17 @@ async fn db_window_rerun_reuses_mr_check_while_refreshing_as_of_project_config_c
     let token_file = write_token_file(token_str);
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake = setup_full_fake_gitlab(token_str).await;
-    connect_and_select_project(&pool, &config, &member, &fake, token_str, Some(14), Some(24), true)
-        .await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        Some(14),
+        Some(24),
+        true,
+    )
+    .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
     let window = ExplicitWindow {
@@ -2100,8 +2153,17 @@ async fn db_disconnect_stops_collection_wipes_token_records_not_configured_and_i
     let token_file = write_token_file(token_str);
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake = setup_full_fake_gitlab(token_str).await;
-    connect_and_select_project(&pool, &config, &member, &fake, token_str, None, Some(24), true)
-        .await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        true,
+    )
+    .await;
 
     let mut tx = pool.begin().await.unwrap();
     connector_inventory::store::lock(
@@ -2179,8 +2241,17 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake_a = setup_full_fake_gitlab(token_str).await;
     let fake_b = setup_full_fake_gitlab(token_str).await;
-    connect_and_select_project(&pool, &config, &member, &fake_a, token_str, None, Some(24), false)
-        .await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake_a,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
     // Run once on target A and record a retrospective approval so all child tables have rows.
@@ -2241,7 +2312,11 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
 
     // Disconnect then switch to target B: purges instance-bound tables while preserving historical
     // `checks` and `gitlab_runs`.
-    assert!(store::disconnect_by_ids(&mut tx, &workspace, "op-1").await.unwrap());
+    assert!(
+        store::disconnect_by_ids(&mut tx, &workspace, "op-1")
+            .await
+            .unwrap()
+    );
     store::save_connection(
         &mut tx,
         &member,
@@ -2266,12 +2341,13 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
         "gitlab_collection_windows",
         "gitlab_retrospective_approvals",
     ] {
-        let count: i64 =
-            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE workspace_id = $1"))
-                .bind(&workspace)
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+        let count: i64 = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM {table} WHERE workspace_id = $1"
+        ))
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         assert_eq!(count, 0, "target switch must purge {table}");
     }
     let checks_kept: i64 =
@@ -2347,8 +2423,17 @@ async fn db_429_and_401_stop_immediately_reflect_in_completeness_and_revoked_has
     let token_file = write_token_file(token_str);
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake = setup_full_fake_gitlab(token_str).await;
-    connect_and_select_project(&pool, &config, &member, &fake, token_str, None, Some(24), false)
-        .await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
     let window = ExplicitWindow {
@@ -2358,10 +2443,16 @@ async fn db_429_and_401_stop_immediately_reflect_in_completeness_and_revoked_has
 
     // 1. 325-13: merge_requests returns [] while /approval_rules returns 429 -> run.complete == false,
     //    health Degraded(RateLimit), top_error preserved.
-    fake.set("/api/v4/projects/101/merge_requests", FakePage::ok(json!([])));
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
     fake.set(
         "/api/v4/projects/101/approval_rules",
-        FakePage::status(StatusCode::TOO_MANY_REQUESTS, json!({"message": "Retry later"})),
+        FakePage::status(
+            StatusCode::TOO_MANY_REQUESTS,
+            json!({"message": "Retry later"}),
+        ),
     );
     let claim1 = claim_test_lease(&pool, &workspace).await;
     let run_429 = store::collect_workspace(
@@ -2373,7 +2464,10 @@ async fn db_429_and_401_stop_immediately_reflect_in_completeness_and_revoked_has
     )
     .await
     .unwrap();
-    assert!(!run_429.complete, "429 on approval_rules must mark run incomplete");
+    assert!(
+        !run_429.complete,
+        "429 on approval_rules must mark run incomplete"
+    );
     assert!(
         run_429
             .failure
@@ -2421,7 +2515,10 @@ async fn db_429_and_401_stop_immediately_reflect_in_completeness_and_revoked_has
     fake.clear_forced_response();
     fake.set(
         "/api/v4/projects/101",
-        FakePage::status(StatusCode::UNAUTHORIZED, json!({"message": "401 Unauthorized"})),
+        FakePage::status(
+            StatusCode::UNAUTHORIZED,
+            json!({"message": "401 Unauthorized"}),
+        ),
     );
     let claim_mid_401 = claim_test_lease(&pool, &workspace).await;
     let run_mid_401 = store::collect_workspace(
@@ -2470,8 +2567,17 @@ async fn db_open_emergency_mr_advances_checkpoint_and_null_default_branch_skips_
     let token_file = write_token_file(token_str);
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake = setup_full_fake_gitlab(token_str).await;
-    connect_and_select_project(&pool, &config, &member, &fake, token_str, None, Some(24), false)
-        .await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
     // Configure emergency_label + retrospective_approval_days = 7 and place an unapproved emergency
@@ -2662,10 +2768,21 @@ async fn db_token_expiry_warning_records_degraded_health_and_schedule_preserves_
     let token_file = write_token_file(token_str);
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake = setup_full_fake_gitlab(token_str).await;
-    let soon = (Utc::now() + Duration::days(2)).format("%Y-%m-%d").to_string();
+    let soon = (Utc::now() + Duration::days(2))
+        .format("%Y-%m-%d")
+        .to_string();
     fake.set_token_self(5, "expiring-soon", &["read_api"], Some(&soon), true, false);
-    connect_and_select_project(&pool, &config, &member, &fake, token_str, Some(14), Some(24), true)
-        .await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        Some(14),
+        Some(24),
+        true,
+    )
+    .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
     // Collection run succeeds with passed checks AND records Degraded (reason: None) for expiry.
@@ -2728,15 +2845,28 @@ async fn db_token_expiry_warning_records_degraded_health_and_schedule_preserves_
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn db_run_due_schedules_claims_skips_inventory_disconnected_preserves_other_lease_and_splits_catch_up() {
+async fn db_run_due_schedules_claims_skips_inventory_disconnected_preserves_other_lease_and_splits_catch_up()
+ {
     let (pool, workspace, member) = db_pool_and_workspace("scheduler").await;
     let token_str = "glpat-db-sched";
     let token_file = write_token_file(token_str);
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake = setup_full_fake_gitlab(token_str).await;
-    fake.set("/api/v4/projects/101/merge_requests", FakePage::ok(json!([])));
-    connect_and_select_project(&pool, &config, &member, &fake, token_str, None, Some(24), true)
-        .await;
+    fake.set(
+        "/api/v4/projects/101/merge_requests",
+        FakePage::ok(json!([])),
+    );
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        true,
+    )
+    .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
     // 325-39: Place checkpoint 60h behind now with 24h interval and due next_due_at ->
@@ -2782,7 +2912,10 @@ async fn db_run_due_schedules_claims_skips_inventory_disconnected_preserves_othe
         .await
         .unwrap()
         .unwrap();
-    assert!(after.lease_until.is_none(), "completed run must release its lease");
+    assert!(
+        after.lease_until.is_none(),
+        "completed run must release its lease"
+    );
 
     // 325-39: Stale claim_fence cannot clobber an active worker's lease.
     let active_lease = claim_test_lease(&pool, &workspace).await;
@@ -2967,14 +3100,24 @@ async fn db_project_scope_isolation_and_vendor_parameter_bounds() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn db_free_tier_bare_403_keeps_run_complete_and_healthy_while_premium_flag_refines_to_scope_denied() {
+async fn db_free_tier_bare_403_keeps_run_complete_and_healthy_while_premium_flag_refines_to_scope_denied()
+ {
     let (pool, workspace, member) = db_pool_and_workspace("free-tier-db").await;
     let token_str = "glpat-db-free-tier";
     let token_file = write_token_file(token_str);
     let config = Config::fixture(&workspace, token_file.path().to_path_buf());
     let fake = setup_full_fake_gitlab(token_str).await;
-    connect_and_select_project(&pool, &config, &member, &fake, token_str, None, Some(24), false)
-        .await;
+    connect_and_select_project(
+        &pool,
+        &config,
+        &member,
+        &fake,
+        token_str,
+        None,
+        Some(24),
+        false,
+    )
+    .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
     // 1. Free-tier project: MR /approvals reports merge_request_approvers_available = false,

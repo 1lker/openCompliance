@@ -1230,8 +1230,8 @@ pub(crate) fn evaluate_accounts_linked(
             .iter()
             .any(|person| person.key(MatchKey::WorkEmail).is_some())
     });
-    let email_lookup_complete =
-        member_emails_failure.is_none() && (hr_roster_state != HrRosterState::Ready || hr_has_any_email);
+    let email_lookup_complete = member_emails_failure.is_none()
+        && (hr_roster_state != HrRosterState::Ready || hr_has_any_email);
 
     let service_accounts = settings.names(APPROVED_SERVICE_ACCOUNTS.key);
     let mut active_count: u64 = 0;

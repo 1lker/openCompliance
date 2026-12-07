@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
+pub(crate) use self::workspace::compute_not_covered;
 pub use self::{
     manual::{
         APPROVALS_REQUIRED_PARAMETERS, APPROVALS_REQUIRED_TO_MERGE, BRANCH_RESTRICTED_PARAMETERS,
@@ -31,7 +32,6 @@ pub use self::{
         WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS,
     },
 };
-pub(crate) use self::workspace::compute_not_covered;
 use crate::{
     bitbucket::{
         RunFailure,

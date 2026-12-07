@@ -21,9 +21,7 @@ use super::{
 };
 use crate::{
     AppState, access,
-    collection_catch_up::{
-        CatchUpSettings, Resume, RunBudget, Step, WindowCollector, catch_up,
-    },
+    collection_catch_up::{CatchUpSettings, Resume, RunBudget, Step, WindowCollector, catch_up},
     connector_contract::{
         CheckResult, CoverageState, Provider,
         health::{self, HealthState},
@@ -785,7 +783,10 @@ fn error_priority(error: SourceError) -> u8 {
     }
 }
 
-fn merge_error(current: Option<SourceError>, candidate: Option<SourceError>) -> Option<SourceError> {
+fn merge_error(
+    current: Option<SourceError>,
+    candidate: Option<SourceError>,
+) -> Option<SourceError> {
     match (current, candidate) {
         (None, other) | (other, None) => other,
         (Some(a), Some(b)) => Some(if error_priority(a) <= error_priority(b) {
@@ -797,7 +798,10 @@ fn merge_error(current: Option<SourceError>, candidate: Option<SourceError>) -> 
 }
 
 fn is_abort_error(error: SourceError) -> bool {
-    matches!(error, SourceError::RateLimited | SourceError::Authentication)
+    matches!(
+        error,
+        SourceError::RateLimited | SourceError::Authentication
+    )
 }
 
 /// One collected MR window for a project (kept strictly separate from as-of project config checks).
@@ -985,7 +989,10 @@ pub(crate) async fn collect_workspace(
             for project in selected {
                 let (win_from, win_until) = default_single_window(
                     explicit_window,
-                    checkpoints_by_project.get(&project.project_id).copied().flatten(),
+                    checkpoints_by_project
+                        .get(&project.project_id)
+                        .copied()
+                        .flatten(),
                     interval_hours,
                     started_at,
                 );
@@ -1007,7 +1014,10 @@ pub(crate) async fn collect_workspace(
             for project in selected {
                 let (win_from, win_until) = default_single_window(
                     explicit_window,
-                    checkpoints_by_project.get(&project.project_id).copied().flatten(),
+                    checkpoints_by_project
+                        .get(&project.project_id)
+                        .copied()
+                        .flatten(),
                     interval_hours,
                     started_at,
                 );
@@ -1265,8 +1275,7 @@ pub(crate) async fn collect_workspace(
                             project_id,
                             project_path: project_path.clone(),
                             outcome: status,
-                            coverage: CoverageState::parse(&cov)
-                                .unwrap_or(CoverageState::Unknown),
+                            coverage: CoverageState::parse(&cov).unwrap_or(CoverageState::Unknown),
                             reused_window: true,
                         });
                     }
@@ -1555,9 +1564,14 @@ impl WindowCollector for ProjectWindowCollector<'_> {
             });
         }
         let mut conn = self.pool.acquire().await?;
-        let existing =
-            completed_window_check_ids(&mut conn, self.workspace, self.project.project_id, from, until)
-                .await?;
+        let existing = completed_window_check_ids(
+            &mut conn,
+            self.workspace,
+            self.project.project_id,
+            from,
+            until,
+        )
+        .await?;
         drop(conn);
 
         if let Some(ids) = existing {
@@ -1634,7 +1648,13 @@ async fn collect_mr_window(
     approvers_available_hint: &mut Option<bool>,
 ) -> (MrWindowOutcome, Option<SourceError>, Option<SourceError>) {
     let mr_listing = client
-        .list_merged_merge_requests(token, project_id, production_branch, window_from, Some(deadline))
+        .list_merged_merge_requests(
+            token,
+            project_id,
+            production_branch,
+            window_from,
+            Some(deadline),
+        )
         .await;
     let mut first_error = mr_listing.error;
     let mut abort_error = mr_listing.error.filter(|err| is_abort_error(*err));
@@ -1986,9 +2006,14 @@ async fn collect_single_project(
                     total: budget_duration,
                     attempt: REQUEST_TIMEOUT,
                 };
-                if let Some(progress) =
-                    catch_up(&mut collector, from, started_at, &catch_up_settings, &run_budget)
-                        .await?
+                if let Some(progress) = catch_up(
+                    &mut collector,
+                    from,
+                    started_at,
+                    &catch_up_settings,
+                    &run_budget,
+                )
+                .await?
                 {
                     resume = progress.resume;
                 }
@@ -2203,7 +2228,10 @@ fn project_error_outcome(
 /// Claims and runs the due scheduled GitLab connection for `config.workspace()` (at most one pass
 /// per scheduler tick), respecting installation-level collection pause, `disconnected_at IS NULL`,
 /// central `connector_inventory` disconnect state, `lease_until`, and exact `claim_fence` bumping.
-pub(crate) async fn run_due_schedules(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Error> {
+pub(crate) async fn run_due_schedules(
+    pool: &PgPool,
+    config: &Config,
+) -> Result<usize, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(0);

@@ -1220,10 +1220,8 @@ impl BitbucketClient {
             ));
         }
         let filter = (!clauses.is_empty()).then(|| clauses.join(" AND "));
-        let mut query: Vec<(&str, &str)> = vec![
-            ("state", "MERGED"),
-            ("pagelen", PAGELEN_PULLREQUEST_MAX),
-        ];
+        let mut query: Vec<(&str, &str)> =
+            vec![("state", "MERGED"), ("pagelen", PAGELEN_PULLREQUEST_MAX)];
         if let Some(q) = filter.as_deref() {
             query.push(("q", q));
         }

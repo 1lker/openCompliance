@@ -383,7 +383,10 @@ fn merged_pr_covers_every_acceptance_case_and_replays_deterministically() {
     // 7. Emergency change past window without retrospective approval -> Failed
     let (res, rec) = eval_single_pr(pr_emerg.clone(), &settings, eval_past_window);
     assert_eq!(res.outcome(), Outcome::Failed);
-    assert!(rec.reason.contains("passed its retrospective approval deadline"));
+    assert!(
+        rec.reason
+            .contains("passed its retrospective approval deadline")
+    );
 
     // 8. Emergency change with independent retrospective approval within window -> Passed
     let mut pr_emerg_ok = pr_emerg.clone();
@@ -997,7 +1000,10 @@ async fn accounts_linked_handles_email_batching_leaver_unmatched_and_immutable_i
         .into_iter()
         .filter(|r| r.contains("/members?") && r.contains("q=user.email"))
         .count();
-    assert_eq!(email_batch_calls, 3, "195 emails must split into 3 batches of <= 90");
+    assert_eq!(
+        email_batch_calls, 3,
+        "195 emails must split into 3 batches of <= 90"
+    );
 }
 
 #[tokio::test]
@@ -1266,7 +1272,10 @@ async fn classifies_401_403_string_detail_dual_scope_and_429_short_circuit() {
         .await;
     let perm_fail = repo_perms.failure.unwrap();
     assert_eq!(perm_fail.error, SourceError::ScopeDenied);
-    assert_eq!(perm_fail.missing_scope.as_deref(), Some(SCOPE_WORKSPACE_READ));
+    assert_eq!(
+        perm_fail.missing_scope.as_deref(),
+        Some(SCOPE_WORKSPACE_READ)
+    );
 
     let fake_dual_repo = FakeBitbucket::start().await;
     fake_dual_repo.revoke_scope(SCOPE_REPOSITORY_READ);
@@ -1386,7 +1395,14 @@ async fn classifies_401_403_string_detail_dual_scope_and_429_short_circuit() {
         Instant::now() + budget(),
     )
     .await;
-    assert!(run_ws_500.evaluated.receipt.inputs.workspace_failure.is_some());
+    assert!(
+        run_ws_500
+            .evaluated
+            .receipt
+            .inputs
+            .workspace_failure
+            .is_some()
+    );
     assert_eq!(run_ws_500.failure, Some(RunFailure::Unavailable));
 
     // Cross-origin `next` link is refused as InvalidResponse (prevents credential exfiltration).
@@ -1567,13 +1583,7 @@ fn large_population_exports_stay_under_64_kib_and_replay_across_all_nine_rules()
         manual_evidence: northwind_manual_evidence(today, now),
     };
 
-    let evaluated = rules::evaluate_run(
-        TEST_WORKSPACE_ID,
-        inputs,
-        &northwind_settings(),
-        now,
-        now,
-    );
+    let evaluated = rules::evaluate_run(TEST_WORKSPACE_ID, inputs, &northwind_settings(), now, now);
     assert_eq!(evaluated.results.len(), 9);
     assert_portable_replays(&evaluated.results);
     evaluated.receipt.replay().unwrap();
@@ -1605,7 +1615,11 @@ fn config_load_enforces_regular_token_file_encryption_secret_and_deployment_mode
     };
 
     // Unconfigured -> Ok(None)
-    assert!(Config::load_with(&policy, true, &lookup(&[]), enc).unwrap().is_none());
+    assert!(
+        Config::load_with(&policy, true, &lookup(&[]), enc)
+            .unwrap()
+            .is_none()
+    );
 
     // Valid config loads cleanly and preserves secure flag.
     let valid_entries = [
@@ -1625,7 +1639,8 @@ fn config_load_enforces_regular_token_file_encryption_secret_and_deployment_mode
     // Public demo, approval example, and missing shared OIDC refused.
     let demo_policy = AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     assert!(Config::load_with(&demo_policy, true, &lookup(&valid_entries), enc).is_err());
-    let mut approval_policy = AccessPolicy::new("https://compliance.example", false, false).unwrap();
+    let mut approval_policy =
+        AccessPolicy::new("https://compliance.example", false, false).unwrap();
     approval_policy.approval_example = true;
     assert!(Config::load_with(&approval_policy, true, &lookup(&valid_entries), enc).is_err());
     assert!(Config::load_with(&policy, false, &lookup(&valid_entries), enc).is_err());
@@ -1884,7 +1899,9 @@ fn token_seal_ssrf_workspace_slug_and_parameter_invariants() {
     // Workspace slug validation (325-4).
     assert!(valid_workspace_slug("northwind"));
     assert!(valid_workspace_slug("north_wind-01"));
-    assert!(valid_workspace_slug("{99999999-9999-9999-9999-999999999999}"));
+    assert!(valid_workspace_slug(
+        "{99999999-9999-9999-9999-999999999999}"
+    ));
     assert!(!valid_workspace_slug("../other"));
     assert!(!valid_workspace_slug("north.wind"));
     assert!(!valid_workspace_slug("NorthWind"));
@@ -1901,9 +1918,10 @@ fn token_seal_ssrf_workspace_slug_and_parameter_invariants() {
                 param.key
             );
             assert!(
-                defaults
-                    .get(param.key)
-                    .is_some_and(|setting| matches!(setting.state, crate::test_settings::State::Unset)),
+                defaults.get(param.key).is_some_and(|setting| matches!(
+                    setting.state,
+                    crate::test_settings::State::Unset
+                )),
                 "parameter {} default setting must start unset",
                 param.key
             );
@@ -1936,10 +1954,7 @@ fn token_seal_ssrf_workspace_slug_and_parameter_invariants() {
     assert_eq!(
         normalized,
         SettingValue::Names {
-            names: vec![
-                "ana@northwind.example".to_owned(),
-                USER_BOT_UUID.to_owned()
-            ]
+            names: vec!["ana@northwind.example".to_owned(), USER_BOT_UUID.to_owned()]
         }
     );
 }

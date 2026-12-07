@@ -229,8 +229,13 @@ async fn azure_devops_credentials_isolation_access_view_repoless_projects_and_se
         json!({"organization": "northwind", "authKind": "entra_managed_identity", "apiBaseUrl": fake.origin.as_str()}),
         json!({"organization": "northwind", "auditingPolicyConfirmed": "on", "apiBaseUrl": fake.origin.as_str()}),
     ] {
-        let (status, err) =
-            post_json(&app, "/api/connectors/azure-devops/connect", &op_a, bad_body).await;
+        let (status, err) = post_json(
+            &app,
+            "/api/connectors/azure-devops/connect",
+            &op_a,
+            bad_body,
+        )
+        .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
     }
     let stored_rows: i64 =
@@ -558,9 +563,15 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
         let mut conn = pool.acquire().await.unwrap();
         store::claim_now(&mut conn, &ws).await.unwrap().unwrap()
     };
-    super::run(&pool, &cfg, &claim_before_disconnect, Trigger::Manual, Some("op-ado"))
-        .await
-        .unwrap();
+    super::run(
+        &pool,
+        &cfg,
+        &claim_before_disconnect,
+        Trigger::Manual,
+        Some("op-ado"),
+    )
+    .await
+    .unwrap();
 
     // Disconnect via per-provider endpoint -> BOTH provider & inventory disconnected (325-2)!
     let (status, disc) = post_empty(&app, "/api/connectors/azure-devops/disconnect", &op).await;
@@ -627,8 +638,12 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
     assert_eq!(ado_inv2["collection"], "connected");
 
     // Disconnect via INVENTORY endpoint -> wipes sealed_secret & disconnects ADO row too (325-2)!
-    let (status, inv_disc) =
-        post_empty(&app, "/api/connectors/inventory/azure_devops/disconnect", &op).await;
+    let (status, inv_disc) = post_empty(
+        &app,
+        "/api/connectors/inventory/azure_devops/disconnect",
+        &op,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{inv_disc}");
     assert_eq!(inv_disc["connector"]["collection"], "disconnected");
     let (status, ado_view) = get(&app, "/api/connectors/azure-devops", &op).await;
@@ -678,13 +693,12 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
     .fetch_one(&pool)
     .await
     .unwrap();
-    let projects_after: Vec<String> = sqlx::query_scalar(
-        "SELECT project_id FROM azure_devops_projects WHERE workspace_id = $1",
-    )
-    .bind(&ws)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let projects_after: Vec<String> =
+        sqlx::query_scalar("SELECT project_id FROM azure_devops_projects WHERE workspace_id = $1")
+            .bind(&ws)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     let runs_after: i64 =
         sqlx::query_scalar("SELECT count(*) FROM azure_devops_runs WHERE workspace_id = $1")
             .bind(&ws)
@@ -942,7 +956,10 @@ async fn azure_devops_end_to_end_run_checkpoints_emergency_carry_forward_health_
         store::latest_run(&mut conn, &ws).await.unwrap().unwrap()
     };
     // 325-18: OutOfLicence GHAS + Entra SP auditing 403 keep runs.complete == true & HealthState::Verified!
-    assert!(run1.complete, "expected runs.complete = true on GHAS OutOfLicence + SP auditing 403");
+    assert!(
+        run1.complete,
+        "expected runs.complete = true on GHAS OutOfLicence + SP auditing 403"
+    );
     let health1: String = sqlx::query_scalar(
         "SELECT state FROM connector_health_events WHERE workspace_id = $1 AND provider = 'azure_devops' ORDER BY id DESC LIMIT 1",
     )
@@ -966,10 +983,15 @@ async fn azure_devops_end_to_end_run_checkpoints_emergency_carry_forward_health_
     );
 
     // Offline Receipt::replay() succeeds & secret never appears anywhere in receipt!
-    run1.receipt.0.replay().expect("Run 1 receipt replays offline");
-    assert!(!serde_json::to_string(&run1.receipt.0)
-        .unwrap()
-        .contains(sp_secret));
+    run1.receipt
+        .0
+        .replay()
+        .expect("Run 1 receipt replays offline");
+    assert!(
+        !serde_json::to_string(&run1.receipt.0)
+            .unwrap()
+            .contains(sp_secret)
+    );
 
     // 325-6: PR checkpoint uses run1.started_at (never finished_at) and emergency PR #11 is retained!
     let cp1: DateTime<Utc> = sqlx::query_scalar(
@@ -1055,7 +1077,10 @@ async fn azure_devops_end_to_end_run_checkpoints_emergency_carry_forward_health_
         let mut conn = pool.acquire().await.unwrap();
         store::latest_run(&mut conn, &ws).await.unwrap().unwrap()
     };
-    run2.receipt.0.replay().expect("Run 2 receipt replays offline");
+    run2.receipt
+        .0
+        .replay()
+        .expect("Run 2 receipt replays offline");
     let pr_entry2 = run2
         .receipt
         .0
@@ -1072,7 +1097,10 @@ async fn azure_devops_end_to_end_run_checkpoints_emergency_carry_forward_health_
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(open_count2, 0, "resolved emergency PR removed from carry-forward");
+    assert_eq!(
+        open_count2, 0,
+        "resolved emergency PR removed from carry-forward"
+    );
 
     // Run 3 (325-24 & 325-6): pull_request_labels returns 403 -> propagated into Coverage,
     // all_complete = false, and repo1 PR checkpoint does NOT advance!

@@ -957,8 +957,12 @@ async fn execute_claimed_run(
                 .await?;
             }
         }
-        store::sync_open_emergency_prs(&mut tx, workspace_id, &collected.evaluated.open_emergency_prs)
-            .await?;
+        store::sync_open_emergency_prs(
+            &mut tx,
+            workspace_id,
+            &collected.evaluated.open_emergency_prs,
+        )
+        .await?;
     }
 
     let run_id = store::record_run(
