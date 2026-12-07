@@ -287,7 +287,7 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 12] = [
+const SHIPPED: [(&str, &str); 22] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
@@ -300,6 +300,16 @@ const SHIPPED: [(&str, &str); 12] = [
     shipped_pack!("eu-cra-2024-2847.json"),
     shipped_pack!("uk-gdpr-2016-679-uk-2026-09-30.json"),
     shipped_pack!("uk-cyber-essentials-v3.3.json"),
+    shipped_pack!("nist-csf-2.0.json"),
+    shipped_pack!("nist-sp-800-53-r5-5.2.0.json"),
+    shipped_pack!("nist-sp-800-171-r3.json"),
+    shipped_pack!("cmmc-2.0-32cfr170.json"),
+    shipped_pack!("fedramp-cr26-v33.json"),
+    shipped_pack!("nist-ai-rmf-1.0.json"),
+    shipped_pack!("hipaa-security-rule-45cfr164c-2020.json"),
+    shipped_pack!("ccpa-cpra-2026.json"),
+    shipped_pack!("nydfs-500-23nycrr500-2023.json"),
+    shipped_pack!("ftc-safeguards-16cfr314-2024.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -346,7 +356,7 @@ mod tests {
 
     /// Packs whose policies no shipped template fits yet: a template written for another law would
     /// contradict theirs, so they list no required policies until templates of their own ship.
-    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 1] = ["tr-kvkk"];
+    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 2] = ["tr-kvkk", "ccpa-cpra"];
 
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
@@ -525,6 +535,66 @@ mod tests {
                     "a053a6ef539de5fcc21fe79bed030d799ea4d25c1eb75dc6a57e9d614e6d6a76",
                     40
                 ),
+                (
+                    "nist-csf",
+                    "2.0",
+                    "612e5c110f1ce34f9f38305d8dab7e4125719f57b69a2151318d22100067e83c",
+                    106
+                ),
+                (
+                    "nist-sp-800-53",
+                    "r5-5.2.0",
+                    "0f9d72e8980ca3b22bbeb88fd82849a13e57ccf2a9334f144879e404130cafd9",
+                    1014
+                ),
+                (
+                    "nist-sp-800-171",
+                    "r3",
+                    "c421d3adb4d0b15796038208dcacde253578162a9b480bd5c6b2fb8b55fd3093",
+                    97
+                ),
+                (
+                    "cmmc",
+                    "2.0-32cfr170",
+                    "c11ce6d10ea1dc9c94ffb5929e1c472f23e6af46c162010e33c16178135d71e6",
+                    149
+                ),
+                (
+                    "fedramp",
+                    "cr26-v33",
+                    "8301e6fea69d803c22c58cd2ae06337ee34102225fd8bc58ca8ff1c83714857a",
+                    289
+                ),
+                (
+                    "nist-ai-rmf",
+                    "1.0",
+                    "8df6bd19c29593b67c62faddac2d18a09e3f813414526aa2046dcb5f0252d2c5",
+                    72
+                ),
+                (
+                    "hipaa-security-rule",
+                    "45cfr164c-2020",
+                    "5af847faa804ceff15c8401088ce4339e6924344760a652fd1b03f2efc1d055f",
+                    74
+                ),
+                (
+                    "ccpa-cpra",
+                    "2026",
+                    "d0c7d351c09638fef40b05a3378d8abd15201fb242bb593c73c416d423f1bf5d",
+                    67
+                ),
+                (
+                    "nydfs-500",
+                    "23nycrr500-2023",
+                    "94bfdfde3d53610517f3011d8acdc41a1a006ef0f2749e0a3b3e26f1015f6cb9",
+                    75
+                ),
+                (
+                    "ftc-safeguards",
+                    "16cfr314-2024",
+                    "ae20c1edbe736f5c2b56d01e8d580325630ff90964fdd66eb7fc131981223ff1",
+                    43
+                ),
             ]
         );
     }
@@ -656,6 +726,291 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_us_packs_load_with_their_counts_edition_and_licence_credit() {
+        let expected: [(&str, usize, i64, &[&str]); 10] = [
+            (
+                "nist-csf",
+                134,
+                106,
+                &[
+                    "National Institute of Standards and Technology",
+                    "17 U.S.C.",
+                    "Republished courtesy of the National Institute of Standards and Technology.",
+                ],
+            ),
+            (
+                "nist-sp-800-53",
+                1034,
+                1014,
+                &[
+                    "National Institute of Standards and Technology",
+                    "17 U.S.C.",
+                    "CC0 1.0 Universal",
+                    "Republished courtesy of the National Institute of Standards and Technology.",
+                ],
+            ),
+            (
+                "nist-sp-800-171",
+                114,
+                97,
+                &[
+                    "National Institute of Standards and Technology",
+                    "17 U.S.C.",
+                    "Republished courtesy of the National Institute of Standards and Technology.",
+                ],
+            ),
+            (
+                "cmmc",
+                166,
+                149,
+                &[
+                    "32 CFR Part 170",
+                    "17 U.S.C.",
+                    "Republished courtesy of the National Institute of Standards and Technology.",
+                ],
+            ),
+            (
+                "fedramp",
+                318,
+                289,
+                &[
+                    "General Services Administration",
+                    "17 U.S.C.",
+                    "public domain",
+                    "https://www.fedramp.gov/2026/",
+                ],
+            ),
+            (
+                "nist-ai-rmf",
+                95,
+                72,
+                &[
+                    "National Institute of Standards and Technology",
+                    "17 U.S.C.",
+                    "CC0 1.0 Universal",
+                    "Republished courtesy of the National Institute of Standards and Technology.",
+                ],
+            ),
+            (
+                "hipaa-security-rule",
+                86,
+                74,
+                &["45 CFR Part 164, Subpart C", "17 U.S.C.", "public domain"],
+            ),
+            (
+                "ccpa-cpra",
+                81,
+                67,
+                &["cppa.ca.gov/regulations/", "Barclays", "Westlaw"],
+            ),
+            (
+                "nydfs-500",
+                91,
+                75,
+                &["23 NYCRR Part 500", "NYDFS", "Westlaw"],
+            ),
+            (
+                "ftc-safeguards",
+                56,
+                43,
+                &["16 CFR Part 314", "17 U.S.C.", "public domain"],
+            ),
+        ];
+        for (framework, entries, requirements, credits) in expected {
+            let pack = pack_of(framework);
+            assert_eq!(pack.file.requirements.len(), entries, "{framework}");
+            assert_eq!(pack.requirement_count(), requirements, "{framework}");
+            assert!(pack.file.source_edition.is_some(), "{framework}");
+            for note in [&pack.file.source_note, &pack.file.licence_note] {
+                let lower = note.to_ascii_lowercase();
+                for forbidden in [
+                    "written for this project",
+                    "project-written",
+                    "own words",
+                    "paraphrased",
+                ] {
+                    assert!(
+                        !lower.contains(forbidden),
+                        "{framework} note claims {forbidden}"
+                    );
+                }
+            }
+            for credit in credits {
+                assert!(
+                    pack.file.licence_note.contains(credit),
+                    "{framework} licence note lacks {credit}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_us_levelled_and_baseline_packs_preserve_their_baselines_levels_and_classes() {
+        // NIST SP 800-53 Rev. 5: 300 active base controls (165 parenting enhancements, all marked
+        // section: false) + 714 active enhancements = 1,014 mappable requirements, with verified
+        // SP 800-53B baseline memberships.
+        let sp80053 = pack_of("nist-sp-800-53");
+        let sp_mappable = sp80053.mappable();
+        let sp_parents: HashSet<&str> = sp80053
+            .file
+            .requirements
+            .iter()
+            .filter_map(|requirement| requirement.parent.as_deref())
+            .collect();
+        let mappable_parents = sp80053
+            .file
+            .requirements
+            .iter()
+            .filter(|requirement| {
+                sp_parents.contains(requirement.identifier.as_str())
+                    && sp_mappable.contains(requirement.identifier.as_str())
+            })
+            .count();
+        assert_eq!(mappable_parents, 165);
+        let mut baseline_counts = std::collections::HashMap::new();
+        for requirement in mappable_requirements(sp80053) {
+            assert!(
+                detail(requirement, "oscalId").is_some(),
+                "{} lacks oscalId",
+                requirement.identifier
+            );
+            let baselines: Vec<String> = detail(requirement, "baselines")
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_else(|| panic!("{} lacks baselines", requirement.identifier));
+            for baseline in baselines {
+                *baseline_counts.entry(baseline).or_insert(0usize) += 1;
+            }
+        }
+        assert_eq!(baseline_counts.get("low"), Some(&149));
+        assert_eq!(baseline_counts.get("moderate"), Some(&287));
+        assert_eq!(baseline_counts.get("high"), Some(&370));
+        assert_eq!(baseline_counts.get("privacy"), Some(&96));
+
+        // CMMC 2.0: 15 L1 + 110 L2 + 24 L3 mappable leaves; sections carry no level.
+        let cmmc = pack_of("cmmc");
+        let cmmc_mappable = cmmc.mappable();
+        let mut level_counts = std::collections::HashMap::new();
+        for requirement in &cmmc.file.requirements {
+            let level =
+                detail(requirement, "level").and_then(|value| value.as_str().map(str::to_owned));
+            if cmmc_mappable.contains(requirement.identifier.as_str()) {
+                let level =
+                    level.unwrap_or_else(|| panic!("{} lacks level", requirement.identifier));
+                *level_counts.entry(level).or_insert(0usize) += 1;
+            } else {
+                assert!(
+                    level.is_none(),
+                    "section {} states a level",
+                    requirement.identifier
+                );
+            }
+        }
+        assert_eq!(level_counts.get("L1"), Some(&15));
+        assert_eq!(level_counts.get("L2"), Some(&110));
+        assert_eq!(level_counts.get("L3"), Some(&24));
+
+        // FedRAMP CR26 v33 (audited): 46 KSIs + 243 FRRs = 289 leaves, including the 31 audited
+        // class-varying Provider FRRs and corrected riskClass designations.
+        let fedramp = pack_of("fedramp");
+        let fedramp_mappable = mappable_requirements(fedramp);
+        assert_eq!(
+            fedramp_mappable
+                .iter()
+                .filter(|requirement| requirement.identifier.starts_with("KSI-"))
+                .count(),
+            46
+        );
+        assert_eq!(fedramp_mappable.len(), 289);
+        for requirement in &fedramp_mappable {
+            assert!(
+                detail(requirement, "role").is_some()
+                    && detail(requirement, "riskClass").is_some()
+                    && detail(requirement, "appliesFrom").is_some(),
+                "{} lacks role/riskClass/appliesFrom",
+                requirement.identifier
+            );
+        }
+        let find_req = |pack: &'static ValidPack, id: &str| {
+            pack.file
+                .requirements
+                .iter()
+                .find(|requirement| requirement.identifier == id)
+                .unwrap_or_else(|| panic!("{} missing {id}", pack.file.framework))
+        };
+        assert_eq!(
+            detail(find_req(fedramp, "IVV-CSF-PCA"), "riskClass"),
+            Some(serde_json::json!("Rev5 (B,C,D)"))
+        );
+        assert_eq!(
+            detail(find_req(fedramp, "REC-IAS-ACC"), "riskClass"),
+            Some(serde_json::json!("Program-wide (no CSO class)"))
+        );
+        assert!(
+            fedramp_mappable
+                .iter()
+                .any(|r| r.identifier == "CMU-CSO-UVM")
+        );
+
+        // HIPAA Security Rule: 15 parent Standards mappable, 5 non-operative leaves marked section.
+        let hipaa = pack_of("hipaa-security-rule");
+        let hipaa_mappable = hipaa.mappable();
+        assert!(hipaa_mappable.contains("164.308(a)(1)(i)"));
+        assert!(hipaa_mappable.contains("164.312(a)(1)"));
+        assert!(hipaa_mappable.contains("164.316(b)(1)"));
+        for non_operative in [
+            "164.302",
+            "164.304",
+            "164.318(a)",
+            "164.318(b)",
+            "164.318(c)",
+        ] {
+            assert!(
+                !hipaa_mappable.contains(non_operative),
+                "HIPAA {non_operative} should be a non-mappable section"
+            );
+        }
+
+        // NYDFS Part 500: 500.4(a) mappable and all 5 Class A duties carry role = class_a_company.
+        let nydfs = pack_of("nydfs-500");
+        assert!(nydfs.mappable().contains("500.4(a)"));
+        let class_a: HashSet<&str> = nydfs
+            .file
+            .requirements
+            .iter()
+            .filter(|r| detail(r, "role") == Some(serde_json::json!("class_a_company")))
+            .map(|r| r.identifier.as_str())
+            .collect();
+        assert_eq!(
+            class_a,
+            HashSet::from([
+                "500.2(c)",
+                "500.7(c)(1)",
+                "500.7(c)(2)",
+                "500.14(b)(1)",
+                "500.14(b)(2)",
+            ])
+        );
+
+        // FTC Safeguards Rule (audited): 314.4(a) and 314.4(d)(2) mappable, 314.4(c)(3) keeps
+        // the audited "infeasible" precondition, and 314.4(j) carries appliesFrom 2024-05-13.
+        let ftc = pack_of("ftc-safeguards");
+        assert!(ftc.mappable().contains("314.4(a)"));
+        assert!(ftc.mappable().contains("314.4(d)(2)"));
+        let c3 = find_req(ftc, "314.4(c)(3)");
+        assert!(
+            c3.title.contains("infeasible")
+                || c3
+                    .description
+                    .as_deref()
+                    .is_some_and(|text| text.contains("infeasible"))
+        );
+        assert_eq!(
+            detail(find_req(ftc, "314.4(j)(1)"), "appliesFrom"),
+            Some(serde_json::json!("2024-05-13"))
+        );
     }
 
     #[test]

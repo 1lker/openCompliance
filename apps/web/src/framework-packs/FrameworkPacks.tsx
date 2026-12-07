@@ -345,8 +345,16 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
         headingId="frameworks-register-heading"
         actions={<Link href={workspaceHref("connector-coverage")} hasUnderline>What each connector would test</Link>}
       >
-        <FilterBar count={resultCount(rows.length, all.length)}>
-          <TextInput label="Search frameworks" value={query} onChange={setQuery} />
+        <FilterBar label="Filter frameworks" count={resultCount(rows.length, all.length)}>
+          <TextInput
+            label="Search frameworks"
+            isLabelHidden
+            placeholder="Search frameworks"
+            startIcon="search"
+            hasClear
+            value={query}
+            onChange={setQuery}
+          />
           <SegmentedControl label="Framework status" value={stateFilter} onChange={(value) => setStateFilter(value as StateFilter)}>
             <SegmentedControlItem value="all" label="All" />
             <SegmentedControlItem value="active" label="Active" />
