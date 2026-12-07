@@ -48,10 +48,27 @@ fn shipped_catalog_passes_require_valid() {
     assert_eq!(catalog.format_version, FORMAT_VERSION);
     assert_eq!(catalog.catalog_version, "2026-12-07.1");
     assert!(!catalog.note.contains('\u{2014}'));
-    assert!(catalog.entries.iter().any(|e| e.service == LifecycleService::AwsSsm));
-    assert!(catalog.entries.iter().any(|e| e.service == LifecycleService::GoogleCloudVm));
-    assert!(catalog.entries.iter().any(|e| e.service == LifecycleService::GoogleCloudRuntime));
-    let al2023 = catalog.entry("aws-ssm-amazon-linux-2023").expect("AL2023 entry present");
+    assert!(
+        catalog
+            .entries
+            .iter()
+            .any(|e| e.service == LifecycleService::AwsSsm)
+    );
+    assert!(
+        catalog
+            .entries
+            .iter()
+            .any(|e| e.service == LifecycleService::GoogleCloudVm)
+    );
+    assert!(
+        catalog
+            .entries
+            .iter()
+            .any(|e| e.service == LifecycleService::GoogleCloudRuntime)
+    );
+    let al2023 = catalog
+        .entry("aws-ssm-amazon-linux-2023")
+        .expect("AL2023 entry present");
     assert_eq!(al2023.end_of_support_date, Some(date(2029, 6, 30)));
 }
 
@@ -124,7 +141,10 @@ fn rejects_third_party_and_malformed_source_urls() {
     for url in bad_urls {
         let mut doc = minimal_catalog_json();
         doc["entries"][0]["sourceUrl"] = json!(url);
-        assert!(parse_json(&doc).is_err(), "sourceUrl {url:?} must be rejected");
+        assert!(
+            parse_json(&doc).is_err(),
+            "sourceUrl {url:?} must be rejected"
+        );
     }
 
     let mut valid_subdomain = minimal_catalog_json();
@@ -186,7 +206,12 @@ fn rejects_future_date_read_invalid_dates_em_dashes_and_duplicates() {
     assert!(parse_json(&em_dash_note).is_err());
 
     let mut bad_catalog_ver = minimal_catalog_json();
-    for bad in ["2026-12-07", "2026-12-07.0", "2026-12-07.01", "2026-02-30.1"] {
+    for bad in [
+        "2026-12-07",
+        "2026-12-07.0",
+        "2026-12-07.01",
+        "2026-02-30.1",
+    ] {
         bad_catalog_ver["catalogVersion"] = json!(bad);
         assert!(parse_json(&bad_catalog_ver).is_err(), "{bad} must fail");
     }
@@ -219,7 +244,10 @@ fn rejects_future_date_read_invalid_dates_em_dashes_and_duplicates() {
     let mut second_lic = overlap_lic["entries"][0].clone();
     second_lic["id"] = json!("gcp-vm-ubuntu-24-04-overlap");
     second_lic["licenses"] = json!(["shared-lic", "other-lic"]);
-    overlap_lic["entries"].as_array_mut().unwrap().push(second_lic);
+    overlap_lic["entries"]
+        .as_array_mut()
+        .unwrap()
+        .push(second_lic);
     let lic_err = parse_json(&overlap_lic).expect_err("overlapping license token must fail");
     assert!(lic_err.message().contains("ambiguous duplicate key"));
 
@@ -335,9 +363,18 @@ fn prefix_version_match_requires_dot_or_hyphen_boundary() {
 #[test]
 fn status_for_date_is_inclusive_on_end_of_support_day() {
     let eos = date(2027, 5, 31);
-    assert_eq!(status_for_date(eos, date(2027, 5, 30)), SupportStatus::Supported);
-    assert_eq!(status_for_date(eos, date(2027, 5, 31)), SupportStatus::Supported);
-    assert_eq!(status_for_date(eos, date(2027, 6, 1)), SupportStatus::Unsupported);
+    assert_eq!(
+        status_for_date(eos, date(2027, 5, 30)),
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        status_for_date(eos, date(2027, 5, 31)),
+        SupportStatus::Supported
+    );
+    assert_eq!(
+        status_for_date(eos, date(2027, 6, 1)),
+        SupportStatus::Unsupported
+    );
 }
 
 #[test]
@@ -364,8 +401,16 @@ fn evaluate_aws_ssm_catalog_boundaries_overrides_no_date_and_unknown() {
 
     let past_eos = catalog.evaluate_aws_ssm("Amazon Linux", "2023", date(2029, 7, 1), &empty);
     assert_eq!(past_eos.status, SupportStatus::Unsupported);
-    assert!(past_eos.provenance_summary().contains("lifecycle catalog v2026-12-07.1"));
-    assert!(past_eos.provenance_summary().contains("aws-ssm-amazon-linux-2023"));
+    assert!(
+        past_eos
+            .provenance_summary()
+            .contains("lifecycle catalog v2026-12-07.1")
+    );
+    assert!(
+        past_eos
+            .provenance_summary()
+            .contains("aws-ssm-amazon-linux-2023")
+    );
 
     // Windows Server Standard & Datacenter SSM PlatformName + build version matching.
     let win2022 = catalog.evaluate_aws_ssm(
@@ -467,13 +512,20 @@ fn evaluate_gcp_vm_ubuntu_pro_license_precedence_and_inplace_upgrade_safety() {
         &empty,
     );
     assert_eq!(pro_2204.status, SupportStatus::Supported);
-    assert_eq!(pro_2204.matched_license.as_deref(), Some("ubuntu-pro-2204-lts"));
+    assert_eq!(
+        pro_2204.matched_license.as_deref(),
+        Some("ubuntu-pro-2204-lts")
+    );
     assert!(matches!(
         pro_2204.provenance,
         DecisionProvenance::LifecycleCatalog { ref entry_id, .. }
             if entry_id == "gcp-vm-ubuntu-pro-22-04"
     ));
-    assert!(pro_2204.provenance_summary().contains("[license: ubuntu-pro-2204-lts]"));
+    assert!(
+        pro_2204
+            .provenance_summary()
+            .contains("[license: ubuntu-pro-2204-lts]")
+    );
 
     // Mixed-case `/Licenses/` path segment normalizes cleanly to the Pro license token.
     let mixed_case_url =
@@ -487,7 +539,10 @@ fn evaluate_gcp_vm_ubuntu_pro_license_precedence_and_inplace_upgrade_safety() {
         &empty,
     );
     assert_eq!(pro_mixed.status, SupportStatus::Supported);
-    assert_eq!(pro_mixed.matched_license.as_deref(), Some("ubuntu-pro-2204-lts"));
+    assert_eq!(
+        pro_mixed.matched_license.as_deref(),
+        Some("ubuntu-pro-2204-lts")
+    );
 
     let pro_2204_expired = catalog.evaluate_gcp_vm(
         "ubuntu",
@@ -673,4 +728,30 @@ fn evaluate_gcp_runtime_service_disambiguation_gke_and_overrides() {
             end_of_support_date: date(2027, 6, 12),
         }
     );
+
+    // Whitespace after `gke:` prefix is trimmed so catalog and override lookups match.
+    let gke_ws = catalog.evaluate_gcp_runtime("gke", "gke: 1.35.2-gke.1100", run_date, &empty);
+    assert_eq!(gke_ws.status, SupportStatus::Supported);
+    assert!(matches!(
+        gke_ws.provenance,
+        DecisionProvenance::LifecycleCatalog { ref entry_id, .. } if entry_id == "gcp-gke-1-35"
+    ));
+
+    let gke_minor_ws = catalog.evaluate_gcp_runtime("gke", "gke: 1.35", run_date, &empty);
+    assert_eq!(gke_minor_ws.status, SupportStatus::Supported);
+
+    gke_overrides.insert("gke:1.35".to_owned(), date(2025, 1, 1));
+    let gke_ws_ovr =
+        catalog.evaluate_gcp_runtime("gke", "gke: 1.35.2-gke.1100", run_date, &gke_overrides);
+    assert_eq!(gke_ws_ovr.status, SupportStatus::Unsupported);
+    assert_eq!(
+        gke_ws_ovr.provenance,
+        DecisionProvenance::WorkspaceOverride {
+            key: "gke:1.35".to_owned(),
+            end_of_support_date: date(2025, 1, 1),
+        }
+    );
+
+    let gke_blank = catalog.evaluate_gcp_runtime("gke", "gke:   ", run_date, &empty);
+    assert_eq!(gke_blank.status, SupportStatus::Unknown);
 }

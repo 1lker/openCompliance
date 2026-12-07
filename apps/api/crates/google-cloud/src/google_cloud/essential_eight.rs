@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -21,10 +21,11 @@ use super::{
         DAILY_WEB_SCANNER_MAX_INTERVAL_DAYS, FORTNIGHTLY_SCAN_INTERVAL_DAYS,
         ONE_MONTH_REMEDIATION_DAYS, SECONDS_PER_HOUR, TWO_WEEKS_REMEDIATION_DAYS,
         TimestampRelation, days_to_seconds, extract_os_policy_assignment_id, extract_zone,
-        hours_to_seconds, normalize_enum_upper, normalize_gke_version_keys,
+        hours_to_seconds, log_window_bounds, normalize_enum_upper, normalize_gke_version_keys,
         normalize_iam_principal, normalize_os_release, normalize_token_lower,
         parse_protobuf_duration_seconds, parse_retention_seconds, resource_location,
-        timestamp_relation, valid_gcp_iam_principal, valid_gcp_location_id, valid_gcs_bucket_name,
+        timestamp_relation, valid_gcp_iam_principal, valid_gcp_location_id,
+        valid_gcp_runtime_override_entry, valid_gcp_vm_override_entry, valid_gcs_bucket_name,
         valid_os_policy_assignment_id_or_path,
     },
     rules::{
@@ -700,7 +701,7 @@ pub const VM_OS_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     description: "Optional per-workspace end-of-support date overrides (<shortName>:<version>=<YYYY-MM-DD> or <license-token>=<YYYY-MM-DD>) taking precedence over the shipped lifecycle catalog.",
     kind: Kind::Names,
     default: None,
-    valid_name: test_settings::valid_override_entry,
+    valid_name: valid_gcp_vm_override_entry,
     name_hint: "<shortName>:<version>=<YYYY-MM-DD> or <license-token>=<YYYY-MM-DD>",
     ignore_case: true,
 };
@@ -810,8 +811,8 @@ pub const RUNTIME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     description: "Optional per-workspace end-of-support date overrides (<service>:<runtime>=<YYYY-MM-DD> or <runtime>=<YYYY-MM-DD>) taking precedence over the shipped lifecycle catalog.",
     kind: Kind::Names,
     default: None,
-    valid_name: test_settings::valid_override_entry,
-    name_hint: "<service>:<runtime>=<YYYY-MM-DD> or <runtime>=<YYYY-MM-DD> (e.g. cloud-functions:python310=2027-06-30, gke:1.33=2027-08-12)",
+    valid_name: valid_gcp_runtime_override_entry,
+    name_hint: "<service>:<runtime>=<YYYY-MM-DD> (cloud-functions, app-engine, or gke) or <runtime>=<YYYY-MM-DD> without spaces",
     ignore_case: true,
 };
 
@@ -1226,7 +1227,12 @@ struct UnreadableReason {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum JudgedPayload<T> {
     Evaluated(T),
     Unreadable(UnreadableReason),
@@ -1307,7 +1313,10 @@ pub(crate) fn unread_check(
     let observations = vec![Observation {
         key: "not-read-0".to_owned(),
         label: "Not read".to_owned(),
-        detail: format!("Part of the project could not be read: {}.", error.describe()),
+        detail: format!(
+            "Part of the project could not be read: {}.",
+            error.describe()
+        ),
         source: format!("{source}, project {}", project.id),
         observed_at: finished_at,
     }];
@@ -2417,10 +2426,7 @@ impl OsConfigAppControlInputs {
                     && is_strictly_sorted(&profile.reports)
                     && profile.reports.iter().all(|report| {
                         !report.assignment_id.is_empty()
-                            && !report
-                                .assignment_id
-                                .bytes()
-                                .any(|b| b.is_ascii_uppercase())
+                            && !report.assignment_id.bytes().any(|b| b.is_ascii_uppercase())
                     })
             })
     }
@@ -2435,10 +2441,7 @@ fn configured_app_control_ids(settings: &Settings) -> Option<BTreeSet<String>> {
     (!ids.is_empty()).then_some(ids)
 }
 
-fn osconfig_app_control_outcome(
-    inputs: &OsConfigAppControlInputs,
-    settings: &Settings,
-) -> Outcome {
+fn osconfig_app_control_outcome(inputs: &OsConfigAppControlInputs, settings: &Settings) -> Outcome {
     let Some(configured_ids) = configured_app_control_ids(settings) else {
         return Outcome::InsufficientEvidence;
     };
@@ -2970,7 +2973,10 @@ fn vm_os_version_and_eol(
 ) -> RuleEvaluation {
     let mut gaps = snapshot.compute_instances.gaps.clone();
     push_unique_gaps(&mut gaps, &snapshot.osconfig_inventories.gaps);
-    let mut facts = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
+    let gap_observations = gap_facts(OS_CONFIG_INVENTORY_SOURCE, &gaps);
+    let mut failure_facts = Vec::new();
+    let mut indeterminate_facts = Vec::new();
+    let mut supported_facts = Vec::new();
     let vms = running_vms(snapshot);
     let observed_any = !snapshot.compute_instances.items.is_empty()
         || !snapshot.osconfig_inventories.items.is_empty();
@@ -2991,7 +2997,7 @@ fn vm_os_version_and_eol(
             find_instance_record(&snapshot.osconfig_inventories.items, &vm_zone, &ids)
         else {
             missing_inventory_count = missing_inventory_count.saturating_add(1);
-            facts.push(Fact {
+            indeterminate_facts.push(Fact {
                 key: format!("missing-os-inventory-{vm_index}"),
                 label: "OS inventory missing",
                 detail: format!(
@@ -3010,7 +3016,7 @@ fn vm_os_version_and_eol(
         let version_norm = lifecycle_catalog::normalize_identifier(version);
         if short_norm.is_empty() || (version_norm.is_empty() && boot_licenses.is_empty()) {
             unreadable_os_info_count = unreadable_os_info_count.saturating_add(1);
-            facts.push(Fact {
+            indeterminate_facts.push(Fact {
                 key: format!("missing-os-info-{vm_index}"),
                 label: "OS release unreadable",
                 detail: format!("VM {vm_name} inventory omits osInfo.shortName or osInfo.version."),
@@ -3022,19 +3028,16 @@ fn vm_os_version_and_eol(
         let decision =
             catalog.evaluate_gcp_vm(short, version, &boot_licenses, run_date, &overrides);
         let provenance = decision.provenance_summary();
-        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
-            if matches!(decision.provenance, DecisionProvenance::WorkspaceOverride { .. }) {
-                let baseline = catalog.evaluate_gcp_vm(
-                    short,
-                    version,
-                    &boot_licenses,
-                    run_date,
-                    &no_overrides,
-                );
-                catalog_metadata_from_decision(&baseline)
-            } else {
-                catalog_metadata_from_decision(&decision)
-            };
+        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) = if matches!(
+            decision.provenance,
+            DecisionProvenance::WorkspaceOverride { .. }
+        ) {
+            let baseline =
+                catalog.evaluate_gcp_vm(short, version, &boot_licenses, run_date, &no_overrides);
+            catalog_metadata_from_decision(&baseline)
+        } else {
+            catalog_metadata_from_decision(&decision)
+        };
 
         judged_items.insert(VmOsJudgedItem {
             short_name: short_norm,
@@ -3047,7 +3050,7 @@ fn vm_os_version_and_eol(
 
         match decision.status {
             SupportStatus::Supported => {
-                facts.push(Fact {
+                supported_facts.push(Fact {
                     key: format!("supported-os-{vm_index}"),
                     label: "Supported OS release",
                     detail: format!(
@@ -3057,7 +3060,7 @@ fn vm_os_version_and_eol(
                 });
             }
             SupportStatus::Unsupported => {
-                facts.push(Fact {
+                failure_facts.push(Fact {
                     key: format!("unsupported-os-{vm_index}"),
                     label: "Unsupported OS release",
                     detail: format!(
@@ -3067,7 +3070,7 @@ fn vm_os_version_and_eol(
                 });
             }
             SupportStatus::NoPublishedEndDate => {
-                facts.push(Fact {
+                indeterminate_facts.push(Fact {
                     key: format!("no-published-eos-os-{vm_index}"),
                     label: "OS end-of-support date not published",
                     detail: format!(
@@ -3077,7 +3080,7 @@ fn vm_os_version_and_eol(
                 });
             }
             SupportStatus::Unknown => {
-                facts.push(Fact {
+                indeterminate_facts.push(Fact {
                     key: format!("unmapped-os-{vm_index}"),
                     label: "Unmapped OS release",
                     detail: format!(
@@ -3088,6 +3091,17 @@ fn vm_os_version_and_eol(
             }
         }
     }
+
+    let mut facts = Vec::with_capacity(
+        failure_facts.len()
+            + indeterminate_facts.len()
+            + gap_observations.len()
+            + supported_facts.len(),
+    );
+    facts.extend(failure_facts);
+    facts.extend(indeterminate_facts);
+    facts.extend(gap_observations);
+    facts.extend(supported_facts);
 
     let inputs = VmOsVersionInputs {
         catalog_version: catalog.catalog_version.clone(),
@@ -3127,8 +3141,20 @@ impl BackupPlanCoverageInputs {
                 && !self.has_invalid_succeeded_backup_time
                 && self.oldest_succeeded_backup_time.is_none();
         }
-        self.oldest_succeeded_backup_time
-            .is_none_or(|ts| ts <= finished_at)
+        let retention_accounted = self.min_observed_retention_days.is_some()
+            || self.has_missing_plan_or_rules_config
+            || self.has_empty_plan_rules
+            || self.has_plan_rule_missing_retention;
+        let backup_time_accounted = self.oldest_succeeded_backup_time.is_some()
+            || self.unconditional_failure
+            || self.has_missing_plan_or_rules_config
+            || self.has_pending_or_unknown_backup_state
+            || self.has_invalid_succeeded_backup_time;
+        retention_accounted
+            && backup_time_accounted
+            && self
+                .oldest_succeeded_backup_time
+                .is_none_or(|ts| ts.timestamp() <= finished_at.timestamp())
     }
 }
 
@@ -3209,13 +3235,16 @@ fn backupdr_plan_coverage_and_jobs(
     let observed_any = !snapshot.backup_plans.items.is_empty()
         || !snapshot.backup_plan_associations.items.is_empty();
 
-    if snapshot.backup_plan_associations.items.is_empty() && gaps.is_empty() {
-        facts.push(Fact {
-            key: "no-backup-associations".to_owned(),
-            label: "No backup plan associations",
-            detail: "No Backup and DR backup plan associations exist in the project.".to_owned(),
-            source: BACKUP_DR_PLAN_SOURCE,
-        });
+    if snapshot.backup_plan_associations.items.is_empty() {
+        if gaps.is_empty() {
+            facts.push(Fact {
+                key: "no-backup-associations".to_owned(),
+                label: "No backup plan associations",
+                detail: "No Backup and DR backup plan associations exist in the project."
+                    .to_owned(),
+                source: BACKUP_DR_PLAN_SOURCE,
+            });
+        }
         let inputs = BackupPlanCoverageInputs {
             no_associations: true,
             unconditional_failure: false,
@@ -3291,9 +3320,8 @@ fn backupdr_plan_coverage_and_jobs(
                         let days = backup_rule["backupRetentionDays"].as_i64();
                         match days {
                             Some(d) => {
-                                min_observed_retention_days = Some(
-                                    min_observed_retention_days.map_or(d, |cur| cur.min(d)),
-                                );
+                                min_observed_retention_days =
+                                    Some(min_observed_retention_days.map_or(d, |cur| cur.min(d)));
                             }
                             None => has_plan_rule_missing_retention = true,
                         }
@@ -3379,9 +3407,8 @@ fn backupdr_plan_coverage_and_jobs(
                         .and_then(|ts| timestamp_relation(ts, now));
                     match (parsed_ts, relation) {
                         (Some(ts), Some(TimestampRelation::ElapsedSeconds(elapsed))) => {
-                            oldest_succeeded_backup_time = Some(
-                                oldest_succeeded_backup_time.map_or(ts, |cur| cur.min(ts)),
-                            );
+                            oldest_succeeded_backup_time =
+                                Some(oldest_succeeded_backup_time.map_or(ts, |cur| cur.min(ts)));
                             if let Some(limit_secs) = max_age_secs
                                 && elapsed > limit_secs
                             {
@@ -3454,7 +3481,7 @@ fn backupdr_plan_coverage_and_jobs(
     }
 
     let inputs = BackupPlanCoverageInputs {
-        no_associations: false,
+        no_associations: snapshot.backup_plan_associations.items.is_empty(),
         unconditional_failure,
         has_empty_plan_rules,
         has_plan_rule_missing_retention,
@@ -3481,10 +3508,10 @@ struct BackupRestoreOpsInputs {
 impl BackupRestoreOpsInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         self.latest_succeeded_restore
-            .is_none_or(|ts| ts <= finished_at)
+            .is_none_or(|ts| ts.timestamp() <= finished_at.timestamp())
             && self
                 .latest_failed_restore
-                .is_none_or(|ts| ts <= finished_at)
+                .is_none_or(|ts| ts.timestamp() <= finished_at.timestamp())
     }
 }
 
@@ -3653,7 +3680,15 @@ impl BackupVaultLockInputs {
                 && self.min_enforced_retention_seconds.is_none()
                 && self.latest_effective_time.is_none();
         }
-        self.min_enforced_retention_seconds.is_none_or(|s| s > 0)
+        let retention_accounted = self.min_enforced_retention_seconds.is_some()
+            || self.has_missing_or_zero_retention
+            || self.has_unparseable_fields;
+        let lock_time_accounted = self.latest_effective_time.is_some()
+            || self.has_missing_effective_time
+            || self.has_unparseable_fields;
+        retention_accounted
+            && lock_time_accounted
+            && self.min_enforced_retention_seconds.is_none_or(|s| s > 0)
     }
 }
 
@@ -3788,9 +3823,8 @@ fn backupdr_vault_immutability_lock(
                     });
                 }
                 Some(secs) => {
-                    min_enforced_retention_seconds = Some(
-                        min_enforced_retention_seconds.map_or(secs, |cur| cur.min(secs)),
-                    );
+                    min_enforced_retention_seconds =
+                        Some(min_enforced_retention_seconds.map_or(secs, |cur| cur.min(secs)));
                     if let Some(min_secs) = min_retention_secs
                         && secs < min_secs
                     {
@@ -3901,7 +3935,8 @@ impl BackupVaultResilienceInputs {
                 && !self.any_vault_unknown_location
                 && self.vault_locations.is_empty();
         }
-        is_strictly_sorted(&self.vault_locations)
+        (!self.vault_locations.is_empty() || self.any_vault_unknown_location)
+            && is_strictly_sorted(&self.vault_locations)
             && self
                 .vault_locations
                 .iter()
@@ -3916,8 +3951,7 @@ fn backupdr_vault_resilience_outcome(
     if inputs.no_active_vaults {
         return Outcome::InsufficientEvidence;
     }
-    let require_cmek =
-        test_settings::parse_bool_setting(settings, REQUIRE_BACKUP_VAULT_CMEK.key);
+    let require_cmek = test_settings::parse_bool_setting(settings, REQUIRE_BACKUP_VAULT_CMEK.key);
     let allowed_locations = settings
         .names(ALLOWED_BACKUP_VAULT_LOCATIONS.key)
         .filter(|list| !list.is_empty());
@@ -3995,8 +4029,7 @@ fn backupdr_vault_security_and_resilience(
         return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     }
 
-    let require_cmek =
-        test_settings::parse_bool_setting(settings, REQUIRE_BACKUP_VAULT_CMEK.key);
+    let require_cmek = test_settings::parse_bool_setting(settings, REQUIRE_BACKUP_VAULT_CMEK.key);
     let allowed_locations = settings
         .names(ALLOWED_BACKUP_VAULT_LOCATIONS.key)
         .filter(|list| !list.is_empty());
@@ -5053,6 +5086,16 @@ impl CloudLoggingAppControlInputs {
         if self.reference_time > finished_at {
             return false;
         }
+        if !self.sinks_readable && (self.active_routing_sinks > 0 || self.undecidable_sinks > 0) {
+            return false;
+        }
+        if !self.entries_readable
+            && (self.entry_time_invalid
+                || self.latest_allowed_entry_at.is_some()
+                || self.latest_blocked_entry_at.is_some())
+        {
+            return false;
+        }
         let Some(window_end) = DateTime::from_timestamp(self.reference_time.timestamp(), 0) else {
             return false;
         };
@@ -5069,7 +5112,7 @@ fn cloud_logging_app_control_outcome(
     settings: &Settings,
 ) -> Outcome {
     let mut failed = false;
-    let mut undecided = false;
+    let mut undecided = !inputs.sinks_readable || !inputs.entries_readable;
 
     if inputs.sinks_readable && inputs.active_routing_sinks == 0 {
         if inputs.undecidable_sinks == 0 {
@@ -5089,28 +5132,7 @@ fn cloud_logging_app_control_outcome(
         };
     };
 
-    let Some(window_secs) = hours_to_seconds(i64::from(window_hours)) else {
-        return if failed {
-            Outcome::Failed
-        } else {
-            Outcome::InsufficientEvidence
-        };
-    };
-    let Some(window_end) = DateTime::from_timestamp(inputs.reference_time.timestamp(), 0) else {
-        return if failed {
-            Outcome::Failed
-        } else {
-            Outcome::InsufficientEvidence
-        };
-    };
-    let Some(delta) = TimeDelta::try_seconds(window_secs) else {
-        return if failed {
-            Outcome::Failed
-        } else {
-            Outcome::InsufficientEvidence
-        };
-    };
-    let Some(cutoff) = window_end.checked_sub_signed(delta) else {
+    let Some((cutoff, window_end)) = log_window_bounds(inputs.reference_time, window_hours) else {
         return if failed {
             Outcome::Failed
         } else {
@@ -5227,13 +5249,15 @@ fn cloud_logging_app_control_events(
         return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
     };
 
-    let window_bounds = hours_to_seconds(i64::from(window_hours)).and_then(|window_secs| {
-        let window_end = DateTime::from_timestamp(now.timestamp(), 0)?;
-        let delta = TimeDelta::try_seconds(window_secs)?;
-        let cutoff = window_end.checked_sub_signed(delta)?;
-        Some((cutoff, window_end))
-    });
-    let Some((cutoff, window_end)) = window_bounds else {
+    let Some((cutoff, window_end)) = log_window_bounds(now, window_hours) else {
+        facts.push(Fact {
+            key: "invalid-app-control-log-window".to_owned(),
+            label: "Application control log window unreadable",
+            detail: format!(
+                "Could not compute valid UTC lookback bounds for app_control_log_window_hours={window_hours}."
+            ),
+            source: LOGGING_SOURCE,
+        });
         let inputs = CloudLoggingAppControlInputs {
             reference_time: now,
             sinks_readable,
@@ -5251,33 +5275,35 @@ fn cloud_logging_app_control_events(
     let mut entry_time_invalid = false;
     let mut latest_allowed_entry_at: Option<DateTime<Utc>> = None;
     let mut latest_blocked_entry_at: Option<DateTime<Utc>> = None;
-    for (index, entry) in listed(&snapshot.logging_app_control_entries).enumerate() {
-        let Some(timestamp) = entry["timestamp"]
-            .as_str()
-            .and_then(|ts| DateTime::parse_from_rfc3339(ts.trim()).ok())
-            .map(|ts| ts.with_timezone(&Utc))
-        else {
-            entry_time_invalid = true;
-            facts.push(Fact {
-                key: format!("log-entry-time-invalid-{index}"),
-                label: "Log entry timestamp unreadable",
-                detail: "An application control log entry had a missing or invalid timestamp."
-                    .to_owned(),
-                source: LOGGING_SOURCE,
-            });
-            continue;
-        };
-        if timestamp > window_end {
-            continue;
-        }
-        let (allowed, blocked) = classify_app_control_event(entry);
-        if allowed {
-            latest_allowed_entry_at =
-                Some(latest_allowed_entry_at.map_or(timestamp, |cur| cur.max(timestamp)));
-        }
-        if blocked {
-            latest_blocked_entry_at =
-                Some(latest_blocked_entry_at.map_or(timestamp, |cur| cur.max(timestamp)));
+    if entries_readable {
+        for (index, entry) in listed(&snapshot.logging_app_control_entries).enumerate() {
+            let Some(timestamp) = entry["timestamp"]
+                .as_str()
+                .and_then(|ts| DateTime::parse_from_rfc3339(ts.trim()).ok())
+                .map(|ts| ts.with_timezone(&Utc))
+            else {
+                entry_time_invalid = true;
+                facts.push(Fact {
+                    key: format!("log-entry-time-invalid-{index}"),
+                    label: "Log entry timestamp unreadable",
+                    detail: "An application control log entry had a missing or invalid timestamp."
+                        .to_owned(),
+                    source: LOGGING_SOURCE,
+                });
+                continue;
+            };
+            if timestamp > window_end {
+                continue;
+            }
+            let (allowed, blocked) = classify_app_control_event(entry);
+            if allowed {
+                latest_allowed_entry_at =
+                    Some(latest_allowed_entry_at.map_or(timestamp, |cur| cur.max(timestamp)));
+            }
+            if blocked {
+                latest_blocked_entry_at =
+                    Some(latest_blocked_entry_at.map_or(timestamp, |cur| cur.max(timestamp)));
+            }
         }
     }
 
@@ -5587,46 +5613,47 @@ fn storage_bucket_lock_immutability(
                 source: STORAGE_LOCK_SOURCE,
             });
         }
-        let (retention_seconds, has_unparseable_retention) =
-            match parse_retention_seconds(&policy["retentionPeriod"]) {
-                None => {
+        let (retention_seconds, has_unparseable_retention) = match parse_retention_seconds(
+            &policy["retentionPeriod"],
+        ) {
+            None => {
+                facts.push(Fact {
+                    key: format!("bucket-bad-retention-{index}"),
+                    label: "Unparseable retention period",
+                    detail: format!(
+                        "Backup bucket {bucket_name} has an unparseable retentionPeriod."
+                    ),
+                    source: STORAGE_LOCK_SOURCE,
+                });
+                (None, true)
+            }
+            Some(0) => {
+                facts.push(Fact {
+                    key: format!("bucket-zero-retention-{index}"),
+                    label: "Zero retention period",
+                    detail: format!(
+                        "Backup bucket {bucket_name} has a 0-second retentionPeriod (ISM-1708)."
+                    ),
+                    source: STORAGE_LOCK_SOURCE,
+                });
+                (Some(0), false)
+            }
+            Some(secs) => {
+                if let Some(min_secs) = min_retention_secs
+                    && secs < min_secs
+                {
                     facts.push(Fact {
-                        key: format!("bucket-bad-retention-{index}"),
-                        label: "Unparseable retention period",
+                        key: format!("bucket-short-retention-{index}"),
+                        label: "Retention below minimum",
                         detail: format!(
-                            "Backup bucket {bucket_name} has an unparseable retentionPeriod."
+                            "Backup bucket {bucket_name} retentionPeriod is {secs}s; configured minimum is {min_secs}s."
                         ),
                         source: STORAGE_LOCK_SOURCE,
                     });
-                    (None, true)
                 }
-                Some(0) => {
-                    facts.push(Fact {
-                        key: format!("bucket-zero-retention-{index}"),
-                        label: "Zero retention period",
-                        detail: format!(
-                            "Backup bucket {bucket_name} has a 0-second retentionPeriod (ISM-1708)."
-                        ),
-                        source: STORAGE_LOCK_SOURCE,
-                    });
-                    (Some(0), false)
-                }
-                Some(secs) => {
-                    if let Some(min_secs) = min_retention_secs
-                        && secs < min_secs
-                    {
-                        facts.push(Fact {
-                            key: format!("bucket-short-retention-{index}"),
-                            label: "Retention below minimum",
-                            detail: format!(
-                                "Backup bucket {bucket_name} retentionPeriod is {secs}s; configured minimum is {min_secs}s."
-                            ),
-                            source: STORAGE_LOCK_SOURCE,
-                        });
-                    }
-                    (Some(secs), false)
-                }
-            };
+                (Some(secs), false)
+            }
+        };
         let mut effective_time = None;
         let mut has_unparseable_effective_time = false;
         if let Some(raw_time) = policy["effectiveTime"]
@@ -5818,7 +5845,10 @@ fn unsupported_online_service_runtimes(
     push_unique_gaps(&mut gaps, &snapshot.app_engine_services.gaps);
     push_unique_gaps(&mut gaps, &snapshot.app_engine_versions.gaps);
     push_unique_gaps(&mut gaps, &snapshot.gke_clusters.gaps);
-    let mut facts = gap_facts(RUNTIMES_SOURCE, &gaps);
+    let gap_observations = gap_facts(RUNTIMES_SOURCE, &gaps);
+    let mut failure_facts = Vec::new();
+    let mut indeterminate_facts = Vec::new();
+    let mut supported_facts = Vec::new();
     let observed_any = !snapshot.cloud_functions.items.is_empty()
         || !snapshot.app_engine_services.items.is_empty()
         || !snapshot.app_engine_versions.items.is_empty()
@@ -5843,7 +5873,7 @@ fn unsupported_online_service_runtimes(
             .filter(|id| !id.is_empty())
         else {
             missing_runtime_count = missing_runtime_count.saturating_add(1);
-            facts.push(Fact {
+            indeterminate_facts.push(Fact {
                 key: format!("{key_prefix}-missing-{index}"),
                 label: "Runtime unreadable",
                 detail: format!("{resource_label} did not report a runtime or version."),
@@ -5855,18 +5885,16 @@ fn unsupported_online_service_runtimes(
         let decision =
             catalog.evaluate_gcp_runtime(service_slug, &runtime_id, run_date, &overrides);
         let provenance = decision.provenance_summary();
-        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) =
-            if matches!(decision.provenance, DecisionProvenance::WorkspaceOverride { .. }) {
-                let baseline = catalog.evaluate_gcp_runtime(
-                    service_slug,
-                    &runtime_id,
-                    run_date,
-                    &no_overrides,
-                );
-                catalog_metadata_from_decision(&baseline)
-            } else {
-                catalog_metadata_from_decision(&decision)
-            };
+        let (catalog_entry_id, catalog_end_of_support_date, catalog_no_published_end_date) = if matches!(
+            decision.provenance,
+            DecisionProvenance::WorkspaceOverride { .. }
+        ) {
+            let baseline =
+                catalog.evaluate_gcp_runtime(service_slug, &runtime_id, run_date, &no_overrides);
+            catalog_metadata_from_decision(&baseline)
+        } else {
+            catalog_metadata_from_decision(&decision)
+        };
 
         judged_items.insert(RuntimeJudgedItem {
             service: service_slug.to_owned(),
@@ -5878,7 +5906,7 @@ fn unsupported_online_service_runtimes(
 
         match decision.status {
             SupportStatus::Supported => {
-                facts.push(Fact {
+                supported_facts.push(Fact {
                     key: format!("{key_prefix}-supported-{index}"),
                     label: "Supported online service runtime",
                     detail: format!(
@@ -5888,7 +5916,7 @@ fn unsupported_online_service_runtimes(
                 });
             }
             SupportStatus::Unsupported => {
-                facts.push(Fact {
+                failure_facts.push(Fact {
                     key: format!("{key_prefix}-unsupported-{index}"),
                     label: "Unsupported online service runtime",
                     detail: format!(
@@ -5898,7 +5926,7 @@ fn unsupported_online_service_runtimes(
                 });
             }
             SupportStatus::NoPublishedEndDate => {
-                facts.push(Fact {
+                indeterminate_facts.push(Fact {
                     key: format!("{key_prefix}-no-published-eos-{index}"),
                     label: "Runtime end-of-support date not published",
                     detail: format!(
@@ -5908,7 +5936,7 @@ fn unsupported_online_service_runtimes(
                 });
             }
             SupportStatus::Unknown => {
-                facts.push(Fact {
+                indeterminate_facts.push(Fact {
                     key: format!("{key_prefix}-unmapped-{index}"),
                     label: "Unmapped online service runtime",
                     detail: format!(
@@ -6000,6 +6028,17 @@ fn unsupported_online_service_runtimes(
             );
         }
     }
+
+    let mut facts = Vec::with_capacity(
+        failure_facts.len()
+            + indeterminate_facts.len()
+            + gap_observations.len()
+            + supported_facts.len(),
+    );
+    facts.extend(failure_facts);
+    facts.extend(indeterminate_facts);
+    facts.extend(gap_observations);
+    facts.extend(supported_facts);
 
     let inputs = OnlineRuntimeInputs {
         catalog_version: catalog.catalog_version.clone(),

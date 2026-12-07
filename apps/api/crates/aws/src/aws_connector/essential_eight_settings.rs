@@ -1263,7 +1263,8 @@ fn judge_ssm_app_control(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(SSM_APP_CONTROL_PARAMS.parameters) {
         return None;
     }
-    match serde_json::from_value::<JudgedPayload<SsmAppControlInputs>>(judged.judged.clone()).ok()?
+    match serde_json::from_value::<JudgedPayload<SsmAppControlInputs>>(judged.judged.clone())
+        .ok()?
     {
         JudgedPayload::Unreadable { call } => {
             (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
@@ -1352,9 +1353,9 @@ impl SsmOsEolInputs {
                 }
             }
         }
-        self.observed_os
-            .windows(2)
-            .all(|pair| (&pair[0].platform, &pair[0].version) < (&pair[1].platform, &pair[1].version))
+        self.observed_os.windows(2).all(|pair| {
+            (&pair[0].platform, &pair[0].version) < (&pair[1].platform, &pair[1].version)
+        })
     }
 }
 
@@ -1444,8 +1445,15 @@ impl BackupPlanCoverageInputs {
         if self.total_protected == 0 && self.oldest_completed_job.is_some() {
             return false;
         }
-        self.oldest_completed_job
-            .is_none_or(|ts| ts <= finished_at)
+        if self.total_protected > 0
+            && !self.any_list_error
+            && !self.any_gap_or_unproven
+            && self.unconditional_failures == 0
+            && self.oldest_completed_job.is_none()
+        {
+            return false;
+        }
+        self.oldest_completed_job.is_none_or(|ts| ts <= finished_at)
     }
 }
 
@@ -1526,12 +1534,19 @@ pub(crate) struct BackupVaultLockInputs {
 }
 
 impl BackupVaultLockInputs {
-    fn consistent(&self) -> bool {
-        self.total_vaults > 0
-            || (self.latest_lock_date.is_none()
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if self.total_vaults == 0 {
+            return self.latest_lock_date.is_none()
                 && self.min_vault_retention_days.is_none()
                 && !self.any_missing_min_retention
-                && self.unconditional_failures == 0)
+                && self.unconditional_failures == 0;
+        }
+        self.any_list_error
+            || self.any_gap_or_unproven
+            || self.unconditional_failures > 0
+            || self.any_missing_min_retention
+            || self.latest_lock_date.is_some_and(|d| d > finished_at)
+            || self.min_vault_retention_days.is_some()
     }
 }
 
@@ -1575,7 +1590,7 @@ fn judge_backup_vault_lock(judged: &Judged<'_>) -> Option<Outcome> {
             (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
         }
         JudgedPayload::Evaluated(inputs) => inputs
-            .consistent()
+            .consistent(judged.finished_at)
             .then(|| backup_vault_lock_outcome(&inputs, &judged.settings, judged.finished_at)),
     }
 }
@@ -1627,7 +1642,15 @@ pub(crate) struct BackupRestoreTestingInputs {
 
 impl BackupRestoreTestingInputs {
     fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        let mut any_protected_type = false;
+        let mut any_unproven = false;
         for region in &self.regions {
+            if !region.protected_types.is_empty() {
+                any_protected_type = true;
+            }
+            if region.unproven {
+                any_unproven = true;
+            }
             if !region.protected_types.windows(2).all(|p| p[0] < p[1])
                 || region.protected_types.iter().any(String::is_empty)
             {
@@ -1645,7 +1668,13 @@ impl BackupRestoreTestingInputs {
                 }
             }
         }
-        true
+        if self.total_protected > 0 && !any_protected_type && !any_unproven {
+            return false;
+        }
+        if self.total_protected == 0 && any_protected_type {
+            return false;
+        }
+        !self.any_list_error || any_unproven
     }
 }
 
@@ -1658,7 +1687,7 @@ fn backup_restore_testing_outcome(
         return Outcome::InsufficientEvidence;
     };
     let mut any_fail = false;
-    let mut any_unproven = inputs.regions.is_empty();
+    let mut any_unproven = inputs.regions.is_empty() || inputs.any_list_error;
 
     for region in &inputs.regions {
         if region.unproven || !region.jobs_read {
@@ -1667,8 +1696,10 @@ fn backup_restore_testing_outcome(
         if !region.jobs_read {
             continue;
         }
-        let mut latest_finished: BTreeMap<&str, (DateTime<Utc>, DateTime<Utc>, RecordedRestoreKind)> =
-            BTreeMap::new();
+        let mut latest_finished: BTreeMap<
+            &str,
+            (DateTime<Utc>, DateTime<Utc>, RecordedRestoreKind),
+        > = BTreeMap::new();
         let mut in_progress: BTreeSet<&str> = BTreeSet::new();
         for job in &region.jobs {
             match exceeds_days_checked(finished_at, job.created_at, i64::from(interval_days)) {
@@ -1721,7 +1752,7 @@ fn backup_restore_testing_outcome(
 
     if any_fail {
         Outcome::Failed
-    } else if any_unproven || (inputs.total_protected == 0 && !inputs.any_list_error) {
+    } else if any_unproven || inputs.total_protected == 0 {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -1789,6 +1820,14 @@ impl BackupVaultResilienceInputs {
             return false;
         }
         if self.total_plans == 0 && (self.empty_plans > 0 || !self.rule_profiles.is_empty()) {
+            return false;
+        }
+        if self.total_plans > 0
+            && !self.any_list_error
+            && !self.any_gap
+            && self.empty_plans == 0
+            && self.rule_profiles.is_empty()
+        {
             return false;
         }
         self.rule_profiles.windows(2).all(|p| p[0] < p[1])
@@ -1927,10 +1966,8 @@ fn judge_cw_app_control(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(CW_APP_CONTROL_PARAMS.parameters) {
         return None;
     }
-    match serde_json::from_value::<JudgedPayload<CloudWatchAppControlInputs>>(
-        judged.judged.clone(),
-    )
-    .ok()?
+    match serde_json::from_value::<JudgedPayload<CloudWatchAppControlInputs>>(judged.judged.clone())
+        .ok()?
     {
         JudgedPayload::Unreadable { call } => {
             (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
@@ -1992,17 +2029,12 @@ fn judge_s3_object_lock(judged: &Judged<'_>) -> Option<Outcome> {
             (!call.is_empty()).then_some(Outcome::InsufficientEvidence)
         }
         JudgedPayload::Evaluated(inputs) => {
-            match judged
-                .settings
-                .get(S3_BACKUP_BUCKETS.key)
-                .map(|s| &s.state)
-            {
-                Some(State::Unset) | None => {
-                    inputs.buckets.is_empty().then_some(Outcome::InsufficientEvidence)
-                }
-                Some(State::None) => {
-                    inputs.buckets.is_empty().then_some(Outcome::NotApplicable)
-                }
+            match judged.settings.get(S3_BACKUP_BUCKETS.key).map(|s| &s.state) {
+                Some(State::Unset) | None => inputs
+                    .buckets
+                    .is_empty()
+                    .then_some(Outcome::InsufficientEvidence),
+                Some(State::None) => inputs.buckets.is_empty().then_some(Outcome::NotApplicable),
                 Some(State::Operator {
                     value: SettingValue::Names { names },
                 }) => {

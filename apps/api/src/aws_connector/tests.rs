@@ -558,7 +558,8 @@ async fn another_workspace_reads_as_not_configured() {
 /// setting changes.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn aws_run_now_resolves_postgres_test_settings_per_workspace_and_keeps_exported_replay_stable() {
+async fn aws_run_now_resolves_postgres_test_settings_per_workspace_and_keeps_exported_replay_stable()
+ {
     use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
 
     isolated_from_aws();

@@ -1836,8 +1836,12 @@ async fn p1_281_8_gcp_default_setup_script_verifies_healthy_without_opt_in_log_e
         format!("projects/{PROJECT}"),
         Err(SourceError::PermissionDenied),
     );
-    let denied_results =
-        run_with_e8(&log_entries_denied, &Parameters::default(), &full_e8_settings()).await;
+    let denied_results = run_with_e8(
+        &log_entries_denied,
+        &Parameters::default(),
+        &full_e8_settings(),
+    )
+    .await;
     assert!(insufficient(
         &denied_results,
         rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
@@ -3612,8 +3616,12 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
             }
         ] })),
     );
-    let usage_results =
-        run_with_e8(&api_off_via_usage, &Parameters::default(), &full_e8_settings()).await;
+    let usage_results = run_with_e8(
+        &api_off_via_usage,
+        &Parameters::default(),
+        &full_e8_settings(),
+    )
+    .await;
     assert!(insufficient(
         &usage_results,
         rules::FUNCTIONS_NO_PUBLIC_INVOKER,
@@ -7768,10 +7776,11 @@ mod routes {
         let source_a = compliant_now();
         verify_with_parameters(&source_a, &scope, &e8_a).await;
         let probed_a = source_a.sent().iter().any(|req| match req {
-            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => body
-                ["permissions"]
-                .as_array()
-                .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list")),
+            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => {
+                body["permissions"]
+                    .as_array()
+                    .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list"))
+            }
             _ => false,
         });
         assert!(
@@ -7782,10 +7791,11 @@ mod routes {
         let source_b = compliant_now();
         verify_with_parameters(&source_b, &scope, &e8_b).await;
         let probed_b = source_b.sent().iter().any(|req| match req {
-            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => body
-                ["permissions"]
-                .as_array()
-                .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list")),
+            Request::Read { url, body, .. } if url.ends_with(":testIamPermissions") => {
+                body["permissions"]
+                    .as_array()
+                    .is_some_and(|perms| perms.iter().any(|p| p == "logging.logEntries.list"))
+            }
             _ => false,
         });
         assert!(
@@ -7796,7 +7806,8 @@ mod routes {
 
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn gcp_workspace_support_date_overrides_isolate_workspaces_and_keep_offline_replay_stable() {
+    async fn gcp_workspace_support_date_overrides_isolate_workspaces_and_keep_offline_replay_stable()
+     {
         use open_compliance_connectors::{
             lifecycle_catalog,
             test_settings::{self, Change, Value as SettingValue},
@@ -7926,7 +7937,8 @@ mod routes {
             rules::VM_OS_VERSION_AND_EOL.id,
             rules::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
         ] {
-            let (check_a, digest_a, bytes_a) = export_rule(ws_a.clone(), op_a.clone(), rule_id).await;
+            let (check_a, digest_a, bytes_a) =
+                export_rule(ws_a.clone(), op_a.clone(), rule_id).await;
             let raw_a = String::from_utf8_lossy(&bytes_a).to_ascii_lowercase();
             assert!(
                 raw_a.contains("workspace override") && raw_a.contains("2025-01-01"),
@@ -7934,7 +7946,8 @@ mod routes {
             );
             workspace_a_exports.push((rule_id, check_a, digest_a, bytes_a));
 
-            let (check_b, digest_b, bytes_b) = export_rule(ws_b.clone(), op_b.clone(), rule_id).await;
+            let (check_b, digest_b, bytes_b) =
+                export_rule(ws_b.clone(), op_b.clone(), rule_id).await;
             let raw_b = String::from_utf8_lossy(&bytes_b);
             assert!(
                 raw_b.to_ascii_lowercase().contains("lifecycle catalog")

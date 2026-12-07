@@ -1552,13 +1552,13 @@ mod tests {
             fetch.set_graph(USER_3, Ok(member_profile(USER_3, true)));
 
             let snap = snapshot(
-            &fetch,
-            SUB_1,
-            TENANT,
-            &EssentialEightSettings::defaults(),
-            Utc::now(),
-        )
-        .await;
+                &fetch,
+                SUB_1,
+                TENANT,
+                &EssentialEightSettings::defaults(),
+                Utc::now(),
+            )
+            .await;
             assert_eq!(
                 fetch.graph_requests(),
                 vec![graph_user_url(USER_1), graph_user_url(USER_2)],

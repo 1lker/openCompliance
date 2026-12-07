@@ -11,8 +11,10 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::Value;
+
+use crate::test_settings;
 
 pub(crate) const SECONDS_PER_HOUR: i64 = 3_600;
 pub(crate) const SECONDS_PER_DAY: i64 = 86_400;
@@ -83,6 +85,24 @@ pub(crate) fn hours_to_seconds(hours: i64) -> Option<i64> {
         return None;
     }
     hours.checked_mul(SECONDS_PER_HOUR)
+}
+
+/// Computes whole-second `[cutoff, window_end]` UTC bounds for a Cloud Logging lookback window of
+/// `window_hours` ending at `reference_time`, clamping `cutoff` to Unix epoch
+/// (`1970-01-01T00:00:00Z`) so large valid `u32` hour values never emit negative-year RFC 3339
+/// timestamps or fail due to `DateTime::MIN_UTC` underflow.
+pub(crate) fn log_window_bounds(
+    reference_time: DateTime<Utc>,
+    window_hours: u32,
+) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let window_secs = hours_to_seconds(i64::from(window_hours))?;
+    let window_end = DateTime::from_timestamp(reference_time.timestamp(), 0)?;
+    let cutoff = TimeDelta::try_seconds(window_secs)
+        .and_then(|delta| window_end.checked_sub_signed(delta))
+        .filter(|&dt| dt >= DateTime::UNIX_EPOCH)
+        .unwrap_or(DateTime::UNIX_EPOCH)
+        .min(window_end);
+    Some((cutoff, window_end))
 }
 
 /// Parses a Google API protobuf `Duration` string (e.g. `"2592000s"` or `"86400.5s"`) into
@@ -356,4 +376,43 @@ pub(crate) fn valid_gcs_bucket_name(value: &str) -> bool {
     }
     let lower = value.to_ascii_lowercase();
     !lower.starts_with("goog") && !lower.contains("google") && !lower.contains("g00gle")
+}
+
+/// Validates a Google Cloud VM OS `support_date_overrides` entry (`<shortName>:<version>=<YYYY-MM-DD>`
+/// or `<licenseToken>=<YYYY-MM-DD>`): at most one `:`, no spaces in `<shortName>` or
+/// `<licenseToken>`, and a strict 10-char ISO calendar date.
+pub(crate) fn valid_gcp_vm_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    match key.split_once(':') {
+        Some((short_name, version)) => {
+            !short_name.is_empty()
+                && !short_name.contains(' ')
+                && !version.is_empty()
+                && !version.contains(':')
+        }
+        None => !key.contains(' '),
+    }
+}
+
+/// Validates a Google Cloud online-service runtime `support_date_overrides` entry
+/// (`<service>:<runtime>=<YYYY-MM-DD>` where `<service>` is `cloud-functions`, `app-engine`, or
+/// `gke`, or unqualified `<runtime>=<YYYY-MM-DD>`): no spaces, at most one `:`, and a strict
+/// 10-char ISO calendar date.
+pub(crate) fn valid_gcp_runtime_override_entry(value: &str) -> bool {
+    let Some((key, _)) = test_settings::parse_override_entry(value) else {
+        return false;
+    };
+    if key.contains(' ') {
+        return false;
+    }
+    match key.split_once(':') {
+        Some((service, runtime)) => {
+            matches!(service, "cloud-functions" | "app-engine" | "gke")
+                && !runtime.is_empty()
+                && !runtime.contains(':')
+        }
+        None => true,
+    }
 }

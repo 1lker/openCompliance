@@ -1006,7 +1006,12 @@ struct BackupVaultRbacInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum BackupVaultRbacJudged {
     Unreadable,
     Evaluated(BackupVaultRbacInputs),
@@ -1095,7 +1100,12 @@ struct MachineConfigInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum MachineConfigJudged {
     Unreadable,
     Evaluated(MachineConfigInputs),
@@ -1183,21 +1193,34 @@ struct VmOsInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum VmOsJudged {
     Unreadable,
     Evaluated(VmOsInputs),
 }
 
 impl VmOsInputs {
-    fn consistent(&self) -> bool {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let configured = settings
+            .names(SUPPORTED_VM_OS_RELEASES.key)
+            .is_some_and(|list| !list.is_empty());
+        let vm_state_valid = if self.vms_present && configured {
+            !self.observed_os_sets.is_empty() || self.has_unresolved_vm
+        } else {
+            self.observed_os_sets.is_empty() && !self.has_unresolved_vm
+        };
         strictly_sorted_unique(&self.observed_os_sets)
             && self.observed_os_sets.iter().all(|set| {
                 !set.is_empty()
                     && strictly_sorted_unique(set)
                     && set.iter().all(|cand| is_non_empty_lowercase(cand))
             })
-            && (self.vms_present || (self.observed_os_sets.is_empty() && !self.has_unresolved_vm))
+            && vm_state_valid
     }
 }
 
@@ -1224,7 +1247,7 @@ fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
         VmOsJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
         VmOsJudged::Evaluated(inputs) => inputs,
     };
-    if !inputs.consistent() {
+    if !inputs.consistent(&judged.settings) {
         return None;
     }
     if !inputs.vms_present {
@@ -1258,6 +1281,7 @@ fn judge_vm_os(judged: &Judged<'_>) -> Option<Outcome> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BackupCoverageInputs {
     in_scope: bool,
+    protected_items_present: bool,
     has_unconditional_failure: bool,
     has_unconditional_undecided: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1269,21 +1293,37 @@ struct BackupCoverageInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum BackupCoverageJudged {
     Unreadable,
     Evaluated(BackupCoverageInputs),
 }
 
 impl BackupCoverageInputs {
-    fn consistent(&self) -> bool {
-        self.in_scope
-            || (!self.has_unconditional_failure
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
+        if !self.in_scope {
+            return !self.protected_items_present
+                && !self.has_unconditional_failure
                 && !self.has_unconditional_undecided
                 && self.oldest_backup_time.is_none()
                 && !self.any_missing_backup_time
                 && self.min_observed_retention_days.is_none()
-                && !self.any_unresolved_retention)
+                && !self.any_unresolved_retention;
+        }
+        if !self.protected_items_present {
+            return self.oldest_backup_time.is_none()
+                && !self.any_missing_backup_time
+                && self.min_observed_retention_days.is_none()
+                && !self.any_unresolved_retention;
+        }
+        self.oldest_backup_time.is_none_or(|ts| ts <= finished_at)
+            && (self.oldest_backup_time.is_some() || self.any_missing_backup_time)
+            && (self.min_observed_retention_days.is_some() || self.any_unresolved_retention)
     }
 }
 
@@ -1296,7 +1336,7 @@ fn judge_backup_coverage(judged: &Judged<'_>) -> Option<Outcome> {
         BackupCoverageJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
         BackupCoverageJudged::Evaluated(inputs) => inputs,
     };
-    if !inputs.consistent() {
+    if !inputs.consistent(judged.finished_at) {
         return None;
     }
     if !inputs.in_scope {
@@ -1384,20 +1424,27 @@ struct BackupRestoreInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum BackupRestoreJudged {
     Unreadable,
     Evaluated(BackupRestoreInputs),
 }
 
 impl BackupRestoreInputs {
-    fn consistent(&self) -> bool {
+    fn consistent(&self, finished_at: DateTime<Utc>) -> bool {
         self.active_vaults.iter().all(|vault| {
-            vault.newest_restore.as_ref().is_none_or(|job| {
-                vault
-                    .oldest_job_time
-                    .is_some_and(|oldest| oldest <= job.timestamp)
-            })
+            vault.oldest_job_time.is_none_or(|ts| ts <= finished_at)
+                && vault.newest_restore.as_ref().is_none_or(|job| {
+                    job.timestamp <= finished_at
+                        && vault
+                            .oldest_job_time
+                            .is_some_and(|oldest| oldest <= job.timestamp)
+                })
         })
     }
 }
@@ -1411,7 +1458,7 @@ fn judge_backup_restore(judged: &Judged<'_>) -> Option<Outcome> {
         BackupRestoreJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
         BackupRestoreJudged::Evaluated(inputs) => inputs,
     };
-    if !inputs.consistent() {
+    if !inputs.consistent(judged.finished_at) {
         return None;
     }
     if inputs.active_vaults.is_empty() {
@@ -1447,8 +1494,9 @@ fn judge_backup_restore(judged: &Judged<'_>) -> Option<Outcome> {
                 RecordedRestoreOutcome::Completed if !vault.unparseable_restore_ts => {}
                 RecordedRestoreOutcome::Completed => undecided = true,
                 RecordedRestoreOutcome::Failed => failed = true,
-                RecordedRestoreOutcome::CompletedWithWarnings
-                | RecordedRestoreOutcome::Unknown => undecided = true,
+                RecordedRestoreOutcome::CompletedWithWarnings | RecordedRestoreOutcome::Unknown => {
+                    undecided = true
+                }
             },
             None if vault.unparseable_restore_ts || vault.has_jobs_gap => undecided = true,
             None if older_history_present
@@ -1480,7 +1528,12 @@ struct BackupImmutabilityInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum BackupImmutabilityJudged {
     Unreadable,
     Evaluated(BackupImmutabilityInputs),
@@ -1566,7 +1619,12 @@ struct BackupResilienceInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum BackupResilienceJudged {
     Unreadable,
     Evaluated(BackupResilienceInputs),
@@ -1574,17 +1632,22 @@ enum BackupResilienceJudged {
 
 impl BackupResilienceInputs {
     fn consistent(&self) -> bool {
+        let vault_state_valid = if self.vaults_present {
+            (self.min_soft_delete_days.is_some() || self.any_missing_soft_delete_days)
+                && (!self.observed_redundancies.is_empty() || self.has_unconditional_undecided)
+        } else {
+            !self.has_unconditional_failure
+                && !self.has_unconditional_undecided
+                && self.min_soft_delete_days.is_none()
+                && !self.any_missing_soft_delete_days
+                && self.observed_redundancies.is_empty()
+        };
         strictly_sorted_unique(&self.observed_redundancies)
             && self
                 .observed_redundancies
                 .iter()
                 .all(|obs| is_non_empty_lowercase(&obs.tier) && obs.tier != "invalid")
-            && (self.vaults_present
-                || (!self.has_unconditional_failure
-                    && !self.has_unconditional_undecided
-                    && self.min_soft_delete_days.is_none()
-                    && !self.any_missing_soft_delete_days
-                    && self.observed_redundancies.is_empty()))
+            && vault_state_valid
     }
 }
 
@@ -1665,14 +1728,31 @@ struct OnlineRuntimesInputs {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    content = "data",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 enum OnlineRuntimesJudged {
     Unreadable,
     Evaluated(OnlineRuntimesInputs),
 }
 
 impl OnlineRuntimesInputs {
-    fn consistent(&self) -> bool {
+    fn consistent(&self, settings: &Settings) -> bool {
+        let configured = settings
+            .names(SUPPORTED_ONLINE_RUNTIMES.key)
+            .is_some_and(|list| !list.is_empty());
+        let resource_state_valid = if self.apps_or_aks_present && configured {
+            !self.app_service_runtimes.is_empty()
+                || !self.aks_versions.is_empty()
+                || self.has_unresolved_resource
+        } else {
+            self.app_service_runtimes.is_empty()
+                && self.aks_versions.is_empty()
+                && !self.has_unresolved_resource
+        };
         strictly_sorted_unique(&self.app_service_runtimes)
             && self
                 .app_service_runtimes
@@ -1683,10 +1763,7 @@ impl OnlineRuntimesInputs {
                 .aks_versions
                 .iter()
                 .all(|ver| is_non_empty_lowercase(ver))
-            && (self.apps_or_aks_present
-                || (self.app_service_runtimes.is_empty()
-                    && self.aks_versions.is_empty()
-                    && !self.has_unresolved_resource))
+            && resource_state_valid
     }
 }
 
@@ -1699,7 +1776,7 @@ fn judge_online_runtimes(judged: &Judged<'_>) -> Option<Outcome> {
         OnlineRuntimesJudged::Unreadable => return Some(Outcome::InsufficientEvidence),
         OnlineRuntimesJudged::Evaluated(inputs) => inputs,
     };
-    if !inputs.consistent() {
+    if !inputs.consistent(&judged.settings) {
         return None;
     }
     if !inputs.apps_or_aks_present && !inputs.has_unhealthy_eol_assessment && !inputs.has_source_gap
@@ -3359,11 +3436,7 @@ fn collect_windows_vm_packages(
             if !target_matches {
                 continue;
             }
-            let status = match props["complianceStatus"]
-                .as_str()
-                .map(normalize)
-                .as_deref()
-            {
+            let status = match props["complianceStatus"].as_str().map(normalize).as_deref() {
                 Some("compliant") => PackageCompliance::Compliant,
                 Some("noncompliant") => PackageCompliance::NonCompliant,
                 _ => PackageCompliance::Other,
@@ -4763,6 +4836,7 @@ fn backup_coverage_and_jobs(
         eval.judged = Some(to_judged_value(&BackupCoverageJudged::Evaluated(
             BackupCoverageInputs {
                 in_scope: false,
+                protected_items_present: false,
                 has_unconditional_failure: false,
                 has_unconditional_undecided: false,
                 oldest_backup_time: None,
@@ -4825,6 +4899,7 @@ fn backup_coverage_and_jobs(
 
     struct CoverageAccum {
         protected_sources: HashSet<String>,
+        protected_items_present: bool,
         has_unconditional_failure: bool,
         has_unconditional_undecided: bool,
         oldest_backup_time: Option<DateTime<Utc>>,
@@ -4835,6 +4910,7 @@ fn backup_coverage_and_jobs(
 
     let mut acc = CoverageAccum {
         protected_sources: HashSet::new(),
+        protected_items_present: false,
         has_unconditional_failure: false,
         has_unconditional_undecided,
         oldest_backup_time: None,
@@ -4856,6 +4932,7 @@ fn backup_coverage_and_jobs(
                       protection_state: Option<&str>,
                       last_status: Option<&str>,
                       last_time: &Value| {
+        acc.protected_items_present = true;
         match protection_state.map(str::trim).filter(|s| !s.is_empty()) {
             Some(state) if is_active_protection_state(state) => {
                 if let Some(src) = source_id {
@@ -4944,32 +5021,47 @@ fn backup_coverage_and_jobs(
 
         let parsed_time = parse_rfc3339(last_time);
         match parsed_time {
-            Some(ts) => {
-                acc.oldest_backup_time =
-                    Some(acc.oldest_backup_time.map_or(ts, |existing| existing.min(ts)));
+            Some(ts) if ts > as_of => {
+                acc.has_unconditional_undecided = true;
+                acc.any_missing_backup_time = true;
+                eval.undecided();
+                eval.trimmable_fact(
+                    format!("backup-age-{v_key}-{item_key}"),
+                    "Future backup timestamp",
+                    format!(
+                        "{vault_name}/{item_name}: last backup timestamp {} is in the future relative to the run time.",
+                        ts.to_rfc3339()
+                    ),
+                );
             }
-            None => acc.any_missing_backup_time = true,
-        }
-        if let Some(max_hours) = max_age_hours {
-            match (parsed_time, Duration::try_hours(i64::from(max_hours))) {
-                (Some(ts), Some(max_age)) => {
-                    let age = as_of.signed_duration_since(ts);
-                    if age > max_age {
-                        eval.fail();
-                        eval.trimmable_fact(
-                            format!("backup-age-{v_key}-{item_key}"),
-                            "Stale backup",
-                            format!(
-                                "{vault_name}/{item_name}: last backup is {}h old (limit {max_hours}h).",
-                                age.num_hours()
-                            ),
-                        );
+            Some(ts) => {
+                acc.oldest_backup_time = Some(
+                    acc.oldest_backup_time
+                        .map_or(ts, |existing| existing.min(ts)),
+                );
+                if let Some(max_hours) = max_age_hours {
+                    match Duration::try_hours(i64::from(max_hours)) {
+                        Some(max_age) => {
+                            let age = as_of.signed_duration_since(ts);
+                            if age > max_age {
+                                eval.fail();
+                                eval.trimmable_fact(
+                                    format!("backup-age-{v_key}-{item_key}"),
+                                    "Stale backup",
+                                    format!(
+                                        "{vault_name}/{item_name}: last backup is {}h old (limit {max_hours}h).",
+                                        age.num_hours()
+                                    ),
+                                );
+                            }
+                        }
+                        None => eval.undecided(),
                     }
                 }
-                (Some(_), None) => {
-                    eval.undecided();
-                }
-                (None, _) => {
+            }
+            None => {
+                acc.any_missing_backup_time = true;
+                if max_age_hours.is_some() {
                     eval.undecided();
                     eval.trimmable_fact(
                         format!("backup-age-{v_key}-{item_key}"),
@@ -4985,8 +5077,10 @@ fn backup_coverage_and_jobs(
             .and_then(|id| policy_retention.get(&id).copied().flatten());
         match retention {
             Some(days) => {
-                acc.min_observed_retention_days =
-                    Some(acc.min_observed_retention_days.map_or(days, |cur| cur.min(days)));
+                acc.min_observed_retention_days = Some(
+                    acc.min_observed_retention_days
+                        .map_or(days, |cur| cur.min(days)),
+                );
             }
             None => acc.any_unresolved_retention = true,
         }
@@ -5134,6 +5228,7 @@ fn backup_coverage_and_jobs(
     eval.judged = Some(to_judged_value(&BackupCoverageJudged::Evaluated(
         BackupCoverageInputs {
             in_scope: true,
+            protected_items_present: acc.protected_items_present,
             has_unconditional_failure: acc.has_unconditional_failure,
             has_unconditional_undecided: acc.has_unconditional_undecided,
             oldest_backup_time: acc.oldest_backup_time,
@@ -5164,7 +5259,7 @@ impl RestoreOutcome {
     }
 }
 
-fn summarize_restore_vault(jobs: &Listing) -> RecordedRestoreVault {
+fn summarize_restore_vault(jobs: &Listing, as_of: DateTime<Utc>) -> RecordedRestoreVault {
     let mut unparseable_restore_ts = false;
     let mut oldest_job_time: Option<DateTime<Utc>> = None;
     let mut newest_restore: Option<(DateTime<Utc>, RestoreOutcome)> = None;
@@ -5183,6 +5278,12 @@ fn summarize_restore_vault(jobs: &Listing) -> RecordedRestoreVault {
             }
             continue;
         };
+        if ts > as_of {
+            if is_restore {
+                unparseable_restore_ts = true;
+            }
+            continue;
+        }
         oldest_job_time = Some(oldest_job_time.map_or(ts, |existing| existing.min(ts)));
         if !is_restore {
             continue;
@@ -5285,7 +5386,7 @@ fn backup_restore_jobs(
 
     let recorded_vaults: Vec<RecordedRestoreVault> = active_vaults
         .iter()
-        .map(|(_, _, jobs)| summarize_restore_vault(jobs))
+        .map(|(_, _, jobs)| summarize_restore_vault(jobs, as_of))
         .collect();
     eval.judged = Some(to_judged_value(&BackupRestoreJudged::Evaluated(
         BackupRestoreInputs {
@@ -5339,6 +5440,12 @@ fn backup_restore_jobs(
                 }
                 continue;
             };
+            if ts > as_of {
+                if is_restore {
+                    unparseable_restore_ts = true;
+                }
+                continue;
+            }
             let age = as_of.signed_duration_since(ts);
             if age > interval {
                 older_history_present = true;
@@ -5387,7 +5494,7 @@ fn backup_restore_jobs(
                     obs_key,
                     "Unverified restore job timestamp",
                     format!(
-                        "{vault_name}: a Restore job lacked a parseable timestamp, so the newest restore outcome within {interval_days} days could not be verified."
+                        "{vault_name}: a Restore job lacked a valid non-future timestamp, so the newest restore outcome within {interval_days} days could not be verified."
                     ),
                 );
             }
@@ -5428,7 +5535,7 @@ fn backup_restore_jobs(
                         obs_key,
                         "Unverified restore job timestamp",
                         format!(
-                            "{vault_name}: Restore job(s) lacked a parseable timestamp, so restore-test freshness could not be verified."
+                            "{vault_name}: Restore job(s) lacked a valid non-future timestamp, so restore-test freshness could not be verified."
                         ),
                     );
                 }
@@ -6284,12 +6391,14 @@ pub(super) fn evaluate(
         id if id == DEFENDER_VULNERABILITY_SLA.id => {
             Some(defender_vulnerability_sla(snapshot, as_of))
         }
-        id if id == BACKUP_VAULT_RBAC_CONTROLS.id => {
-            Some(backup_vault_rbac_controls(snapshot, &e8_settings.backup_vault_rbac))
-        }
-        id if id == MACHINE_CONFIG_WINDOWS_HARDENING.id => Some(
-            machine_config_windows_hardening(snapshot, &e8_settings.machine_config),
-        ),
+        id if id == BACKUP_VAULT_RBAC_CONTROLS.id => Some(backup_vault_rbac_controls(
+            snapshot,
+            &e8_settings.backup_vault_rbac,
+        )),
+        id if id == MACHINE_CONFIG_WINDOWS_HARDENING.id => Some(machine_config_windows_hardening(
+            snapshot,
+            &e8_settings.machine_config,
+        )),
         id if id == DEFENDER_VULNERABILITY_SCANNING_COVERAGE.id => {
             Some(defender_vulnerability_scanning_coverage(snapshot, as_of))
         }

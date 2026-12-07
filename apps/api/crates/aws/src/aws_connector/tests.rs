@@ -150,6 +150,7 @@ struct Fake {
     ssm_parameters: HashMap<(String, String), Answer<Option<String>>>,
     log_groups: HashMap<(String, Option<String>), Answer<Page<LogGroup>>>,
     has_log_events: HashMap<(String, String, Option<String>), Answer<LogEventsPage>>,
+    log_event_windows: Arc<Mutex<Vec<(i64, i64)>>>,
     s3_buckets: HashMap<Option<String>, Answer<Page<S3Bucket>>>,
     s3_object_lock: HashMap<String, Answer<S3ObjectLockRead>>,
     security_hub_runtime_controls: HashMap<String, Answer<Vec<SecurityHubControlStatus>>>,
@@ -509,6 +510,7 @@ fn healthy() -> Fake {
         ssm_parameters: HashMap::new(),
         log_groups: HashMap::new(),
         has_log_events: HashMap::new(),
+        log_event_windows: Arc::new(Mutex::new(Vec::new())),
         s3_buckets: HashMap::new(),
         s3_object_lock: HashMap::new(),
         security_hub_runtime_controls: HashMap::new(),
@@ -984,10 +986,14 @@ impl Source for Fake {
         &self,
         region: &str,
         log_group: &str,
-        _start_ms: i64,
-        _end_ms: i64,
+        start_ms: i64,
+        end_ms: i64,
         token: Option<String>,
     ) -> Answer<LogEventsPage> {
+        self.log_event_windows
+            .lock()
+            .unwrap()
+            .push((start_ms, end_ms));
         get(
             &self.has_log_events,
             &(region.to_owned(), log_group.to_owned(), token),
@@ -4435,11 +4441,9 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
 
     // A run that listed no Region records the account as its scope, so its receipts replay.
     let now = Utc::now();
-    for (rule, evaluation) in collect::not_read(
-        CallError::Denied,
-        "EC2 DescribeRegions",
-        &e8_settings,
-    ) {
+    for (rule, evaluation) in
+        collect::not_read(CallError::Denied, "EC2 DescribeRegions", &e8_settings)
+    {
         let check = collect::result(ACCOUNT, &[], rule, evaluation, now, now);
         assert_eq!(
             check.collection().run.requested_scope,
@@ -5578,7 +5582,8 @@ mod lease {
 
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn essential_eight_workspace_settings_in_postgres_isolate_runs_and_keep_offline_replay_stable() {
+    async fn essential_eight_workspace_settings_in_postgres_isolate_runs_and_keep_offline_replay_stable()
+     {
         use sha2::{Digest as _, Sha256};
 
         use crate::{
@@ -5689,20 +5694,39 @@ mod lease {
         )
         .await;
 
-        let find_recorded = |ws: &str,
-                             evals: Vec<(crate::connector_contract::RuleIdentity, collect::Evaluation)>,
-                             finished_at: DateTime<Utc>,
-                             rule_id: &str| {
-            let (rule, evaluation) = evals
-                .into_iter()
-                .find(|(rule, _)| rule.id == rule_id)
-                .unwrap();
-            collect::recorded(ws, ACCOUNT, &regions, rule, evaluation, started_at, finished_at)
-        };
+        let find_recorded =
+            |ws: &str,
+             evals: Vec<(crate::connector_contract::RuleIdentity, collect::Evaluation)>,
+             finished_at: DateTime<Utc>,
+             rule_id: &str| {
+                let (rule, evaluation) = evals
+                    .into_iter()
+                    .find(|(rule, _)| rule.id == rule_id)
+                    .unwrap();
+                collect::recorded(
+                    ws,
+                    ACCOUNT,
+                    &regions,
+                    rule,
+                    evaluation,
+                    started_at,
+                    finished_at,
+                )
+            };
 
-        let os_a = find_recorded(&ws_a, evals_a.clone(), finished_a, SSM_OS_VERSION_AND_EOL.id);
+        let os_a = find_recorded(
+            &ws_a,
+            evals_a.clone(),
+            finished_a,
+            SSM_OS_VERSION_AND_EOL.id,
+        );
         let plan_a = find_recorded(&ws_a, evals_a, finished_a, BACKUP_PLAN_COVERAGE_AND_JOBS.id);
-        let os_b = find_recorded(&ws_b, evals_b.clone(), finished_b, SSM_OS_VERSION_AND_EOL.id);
+        let os_b = find_recorded(
+            &ws_b,
+            evals_b.clone(),
+            finished_b,
+            SSM_OS_VERSION_AND_EOL.id,
+        );
         let plan_b = find_recorded(&ws_b, evals_b, finished_b, BACKUP_PLAN_COVERAGE_AND_JOBS.id);
 
         assert_eq!(os_a.outcome(), Outcome::Failed);
@@ -5719,7 +5743,9 @@ mod lease {
         let shipped_version = &lifecycle_catalog::shipped().catalog_version;
         assert!(
             os_b.observations().iter().any(|obs| {
-                obs.detail.to_ascii_lowercase().contains("lifecycle catalog")
+                obs.detail
+                    .to_ascii_lowercase()
+                    .contains("lifecycle catalog")
                     && obs.detail.contains(shipped_version)
             }),
             "workspace B OS observations must record shipped lifecycle catalog version {shipped_version}"
@@ -5793,7 +5819,8 @@ mod lease {
 
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn aws_verify_probes_opt_in_cloudwatch_permissions_from_postgres_settings_only_for_configured_workspace() {
+    async fn aws_verify_probes_opt_in_cloudwatch_permissions_from_postgres_settings_only_for_configured_workspace()
+     {
         use std::sync::Mutex;
 
         use crate::{
@@ -5907,7 +5934,11 @@ mod lease {
         verify_with(&probe_configured, &configured_settings).await;
         let probed_configured = probe_configured.probed.lock().unwrap().clone();
         assert!(probed_configured.iter().any(|a| a == "ssm:GetParameter"));
-        assert!(probed_configured.iter().any(|a| a == "logs:FilterLogEvents"));
+        assert!(
+            probed_configured
+                .iter()
+                .any(|a| a == "logs:FilterLogEvents")
+        );
 
         let probe_partial = RecordingProbe {
             probed: Mutex::new(Vec::new()),

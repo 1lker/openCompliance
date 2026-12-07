@@ -2,14 +2,14 @@
 
 use std::collections::{BTreeSet, HashMap, hash_map::Entry};
 
-use chrono::{DateTime, SecondsFormat, TimeDelta, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 
 use super::{
     Scope,
     essential_eight::classify_app_control_event,
     essential_eight_constants::{
-        LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone, hours_to_seconds, normalize_enum_upper,
+        LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone, log_window_bounds, normalize_enum_upper,
         normalize_token_lower,
     },
     source::{
@@ -1073,19 +1073,11 @@ async fn collect_app_control_log_entries(
     let Some(window_hours) = window_hours else {
         return Listing::default();
     };
-    let Some(window_secs) = hours_to_seconds(i64::from(window_hours)) else {
-        return Listing::default();
-    };
     // Query and compare against one fixed window [cutoff, window_end] anchored at the run's
-    // reference time (whole-second RFC 3339 bounds). Entries written while the run is in progress
-    // (after `window_end`) fall outside this window rather than being "future".
-    let Some(window_end) = DateTime::from_timestamp(now.timestamp(), 0) else {
-        return Listing::default();
-    };
-    let Some(delta) = TimeDelta::try_seconds(window_secs) else {
-        return Listing::default();
-    };
-    let Some(cutoff) = window_end.checked_sub_signed(delta) else {
+    // reference time (whole-second RFC 3339 bounds, clamped to Unix epoch for large windows).
+    // Entries written while the run is in progress (after `window_end`) fall outside this window
+    // rather than being "future".
+    let Some((cutoff, window_end)) = log_window_bounds(now, window_hours) else {
         return Listing::default();
     };
     let cutoff_rfc3339 = cutoff.to_rfc3339_opts(SecondsFormat::Secs, true);
@@ -1621,7 +1613,7 @@ pub async fn snapshot(
 mod tests {
     use std::sync::Mutex;
 
-    use chrono::TimeZone;
+    use chrono::{TimeDelta, TimeZone};
 
     use super::*;
     use crate::{

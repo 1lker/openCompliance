@@ -118,14 +118,8 @@ pub async fn collect_and_record(
         .collect();
     let mut ancestors = AncestorPolicies::default();
     for project in listed.projects {
-        let snapshot = collect::snapshot(
-            fetch,
-            project,
-            &mut ancestors,
-            log_window_hours,
-            started_at,
-        )
-        .await;
+        let snapshot =
+            collect::snapshot(fetch, project, &mut ancestors, log_window_hours, started_at).await;
         let opt_in_log_entries_denied = snapshot.only_opt_in_log_entries_denied();
         let results = rules::results_with_settings(
             &snapshot,

@@ -2206,9 +2206,8 @@ fn essential_eight_aws_gcp_azure_parameterized_rules_are_registered_without_defa
         "azure-unsupported-online-service-runtimes",
     ];
 
-    let replayable_versions: BTreeSet<&'static str> = super::replayable_rules()
-        .map(|rule| rule.version)
-        .collect();
+    let replayable_versions: BTreeSet<&'static str> =
+        super::replayable_rules().map(|rule| rule.version).collect();
     let judges = super::replay_judges();
     let judge_versions: BTreeSet<(&'static str, &'static str)> = judges
         .iter()
@@ -2296,7 +2295,7 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     // Provider-documented out-of-range and invalid inputs across AWS, Google Cloud, and Azure
     // (including out-of-u16 JsonDataError values -1 and 70000) return HTTP 400 naming the
     // parameter in both `parameter` and `detail`.
-    let refused_cases: [(&str, &str, Value); 21] = [
+    let refused_cases: [(&str, &str, Value); 22] = [
         // Out-of-u16 JsonDataError -> must still return invalid_test_setting naming the parameter.
         (
             "aws-backup-plan-coverage-and-jobs",
@@ -2409,13 +2408,31 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
             "require_backup_mua",
             json!({"state": "operator", "value": {"kind": "label", "label": "yes"}}),
         ),
+        (
+            "google-cloud.unsupported-online-service-runtimes",
+            "support_date_overrides",
+            json!({
+                "state": "operator",
+                "value": {
+                    "kind": "names",
+                    "names": ["cloudfunctions:python310=2028-01-01"]
+                }
+            }),
+        ),
     ];
 
     for (rule_id, key, payload) in refused_cases {
         let path = format!("/api/test-catalog/{rule_id}/settings/{key}");
         let (status, body) = put(&app, &path, &operator, payload.clone()).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{rule_id}.{key} {payload}: {body}");
-        assert_eq!(body["error"], "invalid_test_setting", "{rule_id}.{key}: {body}");
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "{rule_id}.{key} {payload}: {body}"
+        );
+        assert_eq!(
+            body["error"], "invalid_test_setting",
+            "{rule_id}.{key}: {body}"
+        );
         assert_eq!(body["parameter"], key, "{rule_id}.{key}: {body}");
         let detail = body["detail"].as_str().unwrap_or("");
         assert!(
@@ -2576,13 +2593,7 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
         "/api/test-catalog/aws-does-not-exist/settings/backup_max_job_age_days",
         "/api/test-catalog/aws-backup-plan-coverage-and-jobs/settings/no_such_parameter",
     ] {
-        let (status, _) = put(
-            &app,
-            path,
-            &operator,
-            json!({"state": "cleared"}),
-        )
-        .await;
+        let (status, _) = put(&app, path, &operator, json!({"state": "cleared"})).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
     }
 }

@@ -1095,7 +1095,10 @@ fn removed_essential_eight_env_vars_are_ignored_while_baseline_password_policy_e
         ("OPEN_COMPLIANCE_AWS_APP_CONTROL_COMPLIANCE_TYPE", "   "),
         ("OPEN_COMPLIANCE_AWS_APP_CONTROL_ASSOCIATION", "   "),
         ("OPEN_COMPLIANCE_AWS_SUPPORTED_OS_VERSIONS", ":"),
-        ("OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS", "ubuntu 20.04"),
+        (
+            "OPEN_COMPLIANCE_AWS_UNSUPPORTED_OS_VERSIONS",
+            "ubuntu 20.04",
+        ),
         ("OPEN_COMPLIANCE_AWS_BACKUP_MIN_RETENTION_DAYS", "0"),
         ("OPEN_COMPLIANCE_AWS_BACKUP_MAX_JOB_AGE_DAYS", "31"),
         ("OPEN_COMPLIANCE_AWS_RESTORE_TEST_INTERVAL_DAYS", "abc"),
@@ -1583,10 +1586,8 @@ async fn backup_vault_access_controls_checks_iam_effective_access_and_vault_deni
         )));
     }
     let priya_arn = format!("arn:aws:iam::{ACCOUNT}:user/priya");
-    let wrong_account_settings = healthy_settings().with_backup_admin_principals(&[
-        &priya_arn,
-        "arn:aws:iam::999988887777:role/backup-admin",
-    ]);
+    let wrong_account_settings = healthy_settings()
+        .with_backup_admin_principals(&[&priya_arn, "arn:aws:iam::999988887777:role/backup-admin"]);
     assert_eq!(
         settled_with(
             &cross_acct_arn,
@@ -1909,8 +1910,12 @@ async fn ssm_os_version_and_eol_uses_lifecycle_catalog_overrides_and_provenance(
             },
         ]),
     );
-    let (unknown_eval, _) =
-        evaluated_with(&unknown_os, rules::SSM_OS_VERSION_AND_EOL, &healthy_settings()).await;
+    let (unknown_eval, _) = evaluated_with(
+        &unknown_os,
+        rules::SSM_OS_VERSION_AND_EOL,
+        &healthy_settings(),
+    )
+    .await;
     assert_eq!(unknown_eval.outcome, Outcome::InsufficientEvidence);
     let unknown_text = details(&unknown_eval);
     assert!(
@@ -1939,8 +1944,12 @@ async fn ssm_os_version_and_eol_uses_lifecycle_catalog_overrides_and_provenance(
             },
         ]),
     );
-    let (messy_eval, _) =
-        evaluated_with(&messy_case, rules::SSM_OS_VERSION_AND_EOL, &healthy_settings()).await;
+    let (messy_eval, _) = evaluated_with(
+        &messy_case,
+        rules::SSM_OS_VERSION_AND_EOL,
+        &healthy_settings(),
+    )
+    .await;
     assert_eq!(messy_eval.outcome, Outcome::Passed);
     let messy_text = details(&messy_eval);
     assert!(
@@ -1977,8 +1986,12 @@ async fn ssm_os_version_and_eol_uses_lifecycle_catalog_overrides_and_provenance(
         (2027, 6, 1, Outcome::Failed),
     ] {
         ubuntu_2204.now_utc = Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap();
-        let (eval, finished_at) =
-            evaluated_with(&ubuntu_2204, rules::SSM_OS_VERSION_AND_EOL, &healthy_settings()).await;
+        let (eval, finished_at) = evaluated_with(
+            &ubuntu_2204,
+            rules::SSM_OS_VERSION_AND_EOL,
+            &healthy_settings(),
+        )
+        .await;
         assert_eq!(
             eval.outcome, expected,
             "Ubuntu 22.04 on {year}-{month:02}-{day:02}"
@@ -2107,8 +2120,12 @@ async fn ssm_os_version_and_eol_uses_lifecycle_catalog_overrides_and_provenance(
             },
         ]),
     );
-    let (mac_eval, mac_finished) =
-        evaluated_with(&macos_host, rules::SSM_OS_VERSION_AND_EOL, &healthy_settings()).await;
+    let (mac_eval, mac_finished) = evaluated_with(
+        &macos_host,
+        rules::SSM_OS_VERSION_AND_EOL,
+        &healthy_settings(),
+    )
+    .await;
     assert_eq!(mac_eval.outcome, Outcome::InsufficientEvidence);
     let mac_text = details(&mac_eval);
     assert!(
@@ -2951,7 +2968,8 @@ async fn unsupported_online_service_runtimes_evaluates_security_hub_controls() {
 #[tokio::test]
 async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_association() {
     let mut fake = healthy();
-    let settings = EssentialEightSettings::defaults().with_app_control_association("app-control-wdac");
+    let settings =
+        EssentialEightSettings::defaults().with_app_control_association("app-control-wdac");
 
     for region in [EU, US] {
         fake.ssm_associations.insert(
@@ -3051,12 +3069,8 @@ async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_as
     // InsufficientEvidence naming app_control_association and the Settings page.
     let assoc_type_only =
         EssentialEightSettings::defaults().with_app_control_compliance_type("Association");
-    let (assoc_eval, _) = evaluated_with(
-        &fake,
-        rules::SSM_APP_CONTROL_COMPLIANCE,
-        &assoc_type_only,
-    )
-    .await;
+    let (assoc_eval, _) =
+        evaluated_with(&fake, rules::SSM_APP_CONTROL_COMPLIANCE, &assoc_type_only).await;
     assert_eq!(assoc_eval.outcome, Outcome::InsufficientEvidence);
     let assoc_text = details(&assoc_eval);
     assert!(
@@ -3068,7 +3082,8 @@ async fn p1_281_3_ssm_app_control_association_mode_does_not_pass_on_unrelated_as
 #[tokio::test]
 async fn p1_281_3_ssm_app_control_association_mode_ignores_unrelated_non_compliant_association() {
     let mut fake = healthy();
-    let settings = EssentialEightSettings::defaults().with_app_control_association("app-control-wdac");
+    let settings =
+        EssentialEightSettings::defaults().with_app_control_association("app-control-wdac");
 
     for region in [EU, US] {
         fake.ssm_associations.insert(
@@ -3527,16 +3542,19 @@ async fn state_none_semantics_for_backup_admins_s3_buckets_and_os_overrides() {
     );
 
     let mut deny_everyone = healthy();
-    let unconditional_deny =
-        r#"{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":"*","Action":"backup:*","Resource":"*"}]}"#;
+    let unconditional_deny = r#"{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Principal":"*","Action":"backup:*","Resource":"*"}]}"#;
     for region in [EU, US] {
         deny_everyone.backup_vault_access_policy.insert(
             (region.to_owned(), VAULT.to_owned()),
             Ok(Some(unconditional_deny.to_owned())),
         );
     }
-    let (pass_eval, pass_finished) =
-        evaluated_with(&deny_everyone, rules::BACKUP_VAULT_ACCESS_CONTROLS, &no_admins).await;
+    let (pass_eval, pass_finished) = evaluated_with(
+        &deny_everyone,
+        rules::BACKUP_VAULT_ACCESS_CONTROLS,
+        &no_admins,
+    )
+    .await;
     assert_eq!(pass_eval.outcome, Outcome::Passed);
     let pass_check = collect::result(
         ACCOUNT,
@@ -3668,11 +3686,12 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
             // Tampering outcome (e.g. Failed/InsufficientEvidence -> Passed or Passed -> Failed)
             // must be rejected by the @2 judge.
             let mut tampered_outcome = record.clone();
-            tampered_outcome["outcome"] = serde_json::json!(if check.outcome() == Outcome::Passed {
-                "failed"
-            } else {
-                "passed"
-            });
+            tampered_outcome["outcome"] =
+                serde_json::json!(if check.outcome() == Outcome::Passed {
+                    "failed"
+                } else {
+                    "passed"
+                });
             assert!(
                 replayed(tampered_outcome, rule.check_prefix).is_err(),
                 "{label}/{}: tampered outcome must be rejected",
@@ -3711,11 +3730,9 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
     // Unreadable / timeout path (`collect::not_read`) replays to InsufficientEvidence for all 9
     // judged @2 rules and rejects outcome tampering to Passed.
     let now = fixed_now();
-    for (rule, eval) in collect::not_read(
-        CallError::Unavailable,
-        "EC2 DescribeRegions",
-        &healthy_cfg,
-    ) {
+    for (rule, eval) in
+        collect::not_read(CallError::Unavailable, "EC2 DescribeRegions", &healthy_cfg)
+    {
         if !judged_rules.iter().any(|r| r.id == rule.id) {
             continue;
         }
@@ -3732,5 +3749,397 @@ async fn judged_aws_e8_rules_replay_and_reject_tampering_and_fit_portable_export
             "not_read/{}: tampered outcome must be rejected",
             rule.id
         );
+    }
+}
+
+#[tokio::test]
+async fn backup_judges_reject_stripped_fields_and_inconsistent_restore_payloads() {
+    fn judge_for(rule: RuleIdentity) -> fn(&portable::Judged<'_>) -> Option<Outcome> {
+        replay_judges()
+            .iter()
+            .find(|j| j.rule_id == rule.id && j.rule_version == rule.version)
+            .expect("judge registered")
+            .judge
+    }
+
+    fn assert_replay_rejects(
+        record: &serde_json::Value,
+        rule: RuleIdentity,
+        forged: serde_json::Value,
+        label: &str,
+    ) {
+        let mut tampered = record.clone();
+        tampered["outcome"] = serde_json::json!("passed");
+        tampered["judged"] = forged;
+        assert!(
+            replayed(tampered, rule.check_prefix).is_err(),
+            "{label}: forged judged payload must be rejected by offline replay"
+        );
+    }
+
+    let finished_at = Utc.with_ymd_and_hms(2026, 12, 7, 0, 0, 0).unwrap();
+    let cfg = healthy_settings();
+    let fake = healthy();
+    let region_list = regions();
+    let (evaluations, run_finished) = collect::run_all(
+        &fake,
+        &region_list,
+        &PasswordStandard::default(),
+        &cfg,
+        fake.now_utc,
+        lease(),
+    )
+    .await;
+    let record_for = |rule: RuleIdentity| {
+        let eval = evaluations
+            .iter()
+            .find(|(id, _)| id.id == rule.id)
+            .expect("rule evaluated")
+            .1
+            .clone();
+        let check = collect::recorded(
+            "northwind",
+            ACCOUNT,
+            &region_list,
+            rule,
+            eval,
+            fake.now_utc,
+            run_finished,
+        );
+        serde_json::to_value(&check).unwrap()
+    };
+
+    // B-5 Variant A: totalProtected > 0 with stripped protectedTypes and unproven = false.
+    let restore_judge = judge_for(rules::BACKUP_RESTORE_TESTING);
+    let restore_record = record_for(rules::BACKUP_RESTORE_TESTING);
+    let b5_missing_types = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 1,
+        "anyListError": false,
+        "regions": [{ "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_missing_types,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &restore_record,
+        rules::BACKUP_RESTORE_TESTING,
+        b5_missing_types,
+        "B-5 variant A (stripped protectedTypes)",
+    );
+
+    // Same shape with protectedTypes restored parses cleanly and fails without restore jobs.
+    let b5_with_types = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 1,
+        "anyListError": false,
+        "regions": [{ "protectedTypes": ["ebs"], "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_with_types,
+            finished_at,
+        }),
+        Some(Outcome::Failed)
+    );
+
+    // Reverse inconsistency: totalProtected == 0 with non-empty protectedTypes must reject.
+    let b5_zero_with_types = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 0,
+        "anyListError": false,
+        "regions": [{ "protectedTypes": ["ebs"], "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_zero_with_types,
+            finished_at,
+        }),
+        None
+    );
+
+    // B-5 Variant B: totalProtected == 0 with anyListError == true and unproven == false.
+    let b5_list_error_forged = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 0,
+        "anyListError": true,
+        "regions": [{ "jobsRead": true, "unproven": false }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_list_error_forged,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &restore_record,
+        rules::BACKUP_RESTORE_TESTING,
+        b5_list_error_forged,
+        "B-5 variant B (anyListError with unproven=false)",
+    );
+
+    // Legitimate anyListError == true with region unproven == true yields InsufficientEvidence.
+    let b5_list_error_valid = serde_json::json!({
+        "kind": "evaluated",
+        "totalProtected": 0,
+        "anyListError": true,
+        "regions": [{ "jobsRead": true, "unproven": true }]
+    });
+    assert_eq!(
+        restore_judge(&portable::Judged {
+            settings: cfg.backup_restore_testing.clone(),
+            judged: &b5_list_error_valid,
+            finished_at,
+        }),
+        Some(Outcome::InsufficientEvidence)
+    );
+
+    // B-6: stripping oldestCompletedJob when totalProtected > 0 and no gaps or failures.
+    let plan_judge = judge_for(rules::BACKUP_PLAN_COVERAGE_AND_JOBS);
+    let plan_record = record_for(rules::BACKUP_PLAN_COVERAGE_AND_JOBS);
+    let b6_omitted_job = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalPlans": 1,
+        "totalProtected": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "minFiniteRetentionDays": 30
+    });
+    assert_eq!(
+        plan_judge(&portable::Judged {
+            settings: cfg.backup_plan_coverage.clone(),
+            judged: &b6_omitted_job,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &plan_record,
+        rules::BACKUP_PLAN_COVERAGE_AND_JOBS,
+        b6_omitted_job,
+        "B-6 (stripped oldestCompletedJob)",
+    );
+
+    // Same payload with a recent oldestCompletedJob parses cleanly and passes.
+    let b6_with_job = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalPlans": 1,
+        "totalProtected": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "minFiniteRetentionDays": 30,
+        "oldestCompletedJob": "2026-12-06T00:00:00Z"
+    });
+    assert_eq!(
+        plan_judge(&portable::Judged {
+            settings: cfg.backup_plan_coverage.clone(),
+            judged: &b6_with_job,
+            finished_at,
+        }),
+        Some(Outcome::Passed)
+    );
+
+    // B-7: stripping minVaultRetentionDays when totalVaults > 0 and lock grace has passed.
+    let lock_judge = judge_for(rules::BACKUP_VAULT_LOCK_IMMUTABILITY);
+    let lock_record = record_for(rules::BACKUP_VAULT_LOCK_IMMUTABILITY);
+    let b7_omitted_retention = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "latestLockDate": "2026-01-01T00:00:00Z",
+        "anyMissingMinRetention": false
+    });
+    assert_eq!(
+        lock_judge(&portable::Judged {
+            settings: cfg.backup_vault_lock.clone(),
+            judged: &b7_omitted_retention,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &lock_record,
+        rules::BACKUP_VAULT_LOCK_IMMUTABILITY,
+        b7_omitted_retention,
+        "B-7 (stripped minVaultRetentionDays)",
+    );
+
+    // Same payload with minVaultRetentionDays restored passes; future lock grace fails validly.
+    let b7_with_retention = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "latestLockDate": "2026-01-01T00:00:00Z",
+        "minVaultRetentionDays": 30,
+        "anyMissingMinRetention": false
+    });
+    assert_eq!(
+        lock_judge(&portable::Judged {
+            settings: cfg.backup_vault_lock.clone(),
+            judged: &b7_with_retention,
+            finished_at,
+        }),
+        Some(Outcome::Passed)
+    );
+    let b7_in_grace = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "anyListError": false,
+        "anyGapOrUnproven": false,
+        "unconditionalFailures": 0,
+        "latestLockDate": "2027-01-01T00:00:00Z",
+        "anyMissingMinRetention": false
+    });
+    assert_eq!(
+        lock_judge(&portable::Judged {
+            settings: cfg.backup_vault_lock.clone(),
+            judged: &b7_in_grace,
+            finished_at,
+        }),
+        Some(Outcome::Failed)
+    );
+
+    // B-8: stripping ruleProfiles when totalPlans > 0 and no list error, gap, or empty plan.
+    let resilience_judge = judge_for(rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    let resilience_record = record_for(rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    let b8_omitted_profiles = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "totalPlans": 1,
+        "anyListError": false,
+        "anyGap": false,
+        "unencryptedVaults": 0,
+        "unencryptedRecoveryPoints": 0,
+        "nonCmkVaults": 0,
+        "missingKeyTypeVaults": 0,
+        "emptyPlans": 0
+    });
+    assert_eq!(
+        resilience_judge(&portable::Judged {
+            settings: cfg.backup_vault_resilience.clone(),
+            judged: &b8_omitted_profiles,
+            finished_at,
+        }),
+        None
+    );
+    assert_replay_rejects(
+        &resilience_record,
+        rules::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+        b8_omitted_profiles,
+        "B-8 (stripped ruleProfiles)",
+    );
+
+    // Same payload with a cross-region ruleProfile restored passes.
+    let b8_with_profile = serde_json::json!({
+        "kind": "evaluated",
+        "regionCount": 1,
+        "totalVaults": 1,
+        "totalPlans": 1,
+        "anyListError": false,
+        "anyGap": false,
+        "unencryptedVaults": 0,
+        "unencryptedRecoveryPoints": 0,
+        "nonCmkVaults": 0,
+        "missingKeyTypeVaults": 0,
+        "emptyPlans": 0,
+        "ruleProfiles": [{
+            "targetAirGapped": false,
+            "hasCrossRegion": true,
+            "hasCrossAccount": false,
+            "hasAirGappedCopy": false,
+            "hasUnverifiedAirGappedCopy": false,
+            "hasBadArn": false
+        }]
+    });
+    assert_eq!(
+        resilience_judge(&portable::Judged {
+            settings: cfg.backup_vault_resilience.clone(),
+            judged: &b8_with_profile,
+            finished_at,
+        }),
+        Some(Outcome::Passed)
+    );
+}
+
+#[tokio::test]
+async fn cloudwatch_large_event_window_hours_clamps_start_time_to_unix_epoch_zero() {
+    let normal_fake = healthy();
+    let expected_end = normal_fake.now_utc.timestamp_millis();
+    let normal_settings = healthy_settings().with_cw_app_control_event_window_hours(24);
+    let (normal_eval, _) = evaluated_with(
+        &normal_fake,
+        rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+        &normal_settings,
+    )
+    .await;
+    assert_eq!(normal_eval.outcome, Outcome::Passed);
+    let normal_windows = normal_fake.log_event_windows.lock().unwrap().clone();
+    assert!(!normal_windows.is_empty());
+    for (start_ms, end_ms) in normal_windows {
+        assert_eq!(end_ms, expected_end);
+        assert_eq!(start_ms, expected_end - 24 * 3_600 * 1_000);
+        assert!(start_ms > 0);
+    }
+
+    for hours in [500_000_u32, 2_500_000_000_u32, u32::MAX] {
+        let fake = healthy();
+        let cw_settings = healthy_settings().with_cw_app_control_event_window_hours(hours);
+        let (eval, finished_at) = evaluated_with(
+            &fake,
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            &cw_settings,
+        )
+        .await;
+        assert_eq!(eval.outcome, Outcome::Passed, "window_hours={hours}");
+        let windows = fake.log_event_windows.lock().unwrap().clone();
+        assert!(
+            !windows.is_empty(),
+            "FilterLogEvents must run for window_hours={hours}"
+        );
+        for (start_ms, end_ms) in windows {
+            assert_eq!(
+                start_ms, 0,
+                "startTime must clamp to epoch 0 for window_hours={hours}"
+            );
+            assert_eq!(end_ms, expected_end);
+            assert!(start_ms <= end_ms);
+        }
+
+        let check = collect::recorded(
+            "northwind",
+            ACCOUNT,
+            &regions(),
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING,
+            eval,
+            fake.now_utc,
+            finished_at,
+        );
+        let verified = replayed(
+            serde_json::to_value(&check).unwrap(),
+            rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.check_prefix,
+        )
+        .unwrap();
+        assert_eq!(verified.outcome, Outcome::Passed, "replay hours={hours}");
     }
 }

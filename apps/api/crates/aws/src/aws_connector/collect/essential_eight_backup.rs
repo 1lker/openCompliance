@@ -211,11 +211,9 @@ pub(crate) async fn read_plan_selections_and_jobs<S: Source>(
                     Ok(ids) => {
                         let mut sels = Vec::with_capacity(ids.len());
                         for sel_id in ids {
-                            let sel = by(
-                                deadline,
-                                source.backup_selection(region, plan_id, &sel_id),
-                            )
-                            .await;
+                            let sel =
+                                by(deadline, source.backup_selection(region, plan_id, &sel_id))
+                                    .await;
                             sels.push((sel_id, sel));
                         }
                         selections_by_plan.push((plan_id.clone(), Ok(sels)));
@@ -1099,7 +1097,8 @@ pub(crate) fn backup_vault_access_controls(
     let mut recorded_vaults: Vec<RecordedBackupVaultAccess> = Vec::new();
     let mut verdicts = Vec::with_capacity(region_count);
 
-    for ((region, vaults_res), (_, policies_list)) in vault_details.iter().zip(vault_policies.iter())
+    for ((region, vaults_res), (_, policies_list)) in
+        vault_details.iter().zip(vault_policies.iter())
     {
         let list = match vaults_res {
             Err(error) => {

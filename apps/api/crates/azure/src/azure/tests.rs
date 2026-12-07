@@ -1153,7 +1153,11 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
     );
 
     let runtimes_val = SettingValue::Names {
-        names: vec![" NODE|22-lts ".into(), "AKS:1.34".into(), "node|22-lts".into()],
+        names: vec![
+            " NODE|22-lts ".into(),
+            "AKS:1.34".into(),
+            "node|22-lts".into(),
+        ],
     };
     assert!(essential_eight::SUPPORTED_ONLINE_RUNTIMES.accepts(&runtimes_val));
     assert_eq!(
@@ -1168,16 +1172,13 @@ fn operator_parameters_normalize_consistently_and_reject_invalid_values() {
         essential_eight::BACKUP_MIN_RETENTION_DAYS.accepts(&SettingValue::Days { days: 36_135 })
     );
     assert!(
-        essential_eight::BACKUP_MAX_AGE_HOURS
-            .accepts(&SettingValue::Label { label: "1".into() })
+        essential_eight::BACKUP_MAX_AGE_HOURS.accepts(&SettingValue::Label { label: "1".into() })
     );
     assert!(
-        essential_eight::BACKUP_MAX_AGE_HOURS
-            .accepts(&SettingValue::Label { label: "24".into() })
+        essential_eight::BACKUP_MAX_AGE_HOURS.accepts(&SettingValue::Label { label: "24".into() })
     );
     assert!(
-        essential_eight::BACKUP_RESTORE_TEST_INTERVAL_DAYS
-            .accepts(&SettingValue::Days { days: 1 })
+        essential_eight::BACKUP_RESTORE_TEST_INTERVAL_DAYS.accepts(&SettingValue::Days { days: 1 })
     );
     assert!(essential_eight::BACKUP_JOB_HISTORY_DAYS.accepts(&SettingValue::Days { days: 1 }));
     assert!(essential_eight::BACKUP_SOFT_DELETE_MIN_DAYS.accepts(&SettingValue::Days { days: 14 }));
@@ -2086,7 +2087,8 @@ async fn test_9_backup_vault_immutability_lock_pass_fail_and_insufficient() {
         unset_immut
             .observations()
             .iter()
-            .any(|obs| obs.detail.contains("require_backup_mua") && obs.detail.contains("Settings page")),
+            .any(|obs| obs.detail.contains("require_backup_mua")
+                && obs.detail.contains("Settings page")),
         "expected missing require_backup_mua observation; got: {:?}",
         unset_immut.observations()
     );
@@ -2807,8 +2809,8 @@ async fn p1_283_1_azure_observation_keys_are_unique_across_collisions() {
         ),
         Ok(json!({ "name": "web", "properties": { "phpVersion": "8.3", "nodeVersion": "22-lts" } })),
     );
-    let multi_rt_params = configured_params()
-        .with_supported_online_runtimes(&["php:8.3", "node:22-lts", "aks:1.34"]);
+    let multi_rt_params =
+        configured_params().with_supported_online_runtimes(&["php:8.3", "node:22-lts", "aks:1.34"]);
     let res = evaluate_all(&mock, &multi_rt_params, now).await;
     assert_unique_observation_keys(find_rule(
         &res,
@@ -8814,10 +8816,10 @@ async fn ian_445_backup_vault_rbac_group_resolution_insufficient_and_guard_cases
     assert_eq!(rbac.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(rbac.collection().coverage.state(), CoverageState::Complete);
     assert!(
-        rbac.observations()
-            .iter()
-            .any(|obs| obs.detail.contains("approved_backup_admin_principals")
-                && obs.detail.contains("Settings page")),
+        rbac.observations().iter().any(|obs| obs
+            .detail
+            .contains("approved_backup_admin_principals")
+            && obs.detail.contains("Settings page")),
         "expected approved_backup_admin_principals missing setting observation; got: {:?}",
         rbac.observations()
     );
@@ -9988,9 +9990,7 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
         });
         readdress(&mut flipped, rule);
         assert!(
-            flipped
-                .replay_judged(rules::RULES, &rules::JUDGES)
-                .is_err(),
+            flipped.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
             "{} must refuse valid settings that contradict recorded outcome",
             rule.id
         );
@@ -10102,7 +10102,10 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
             assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
         }
         // Tampering an unread @2 record's settings to non-conforming is refused.
-        let unread_immut = find_rule(&unread_checks, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK);
+        let unread_immut = find_rule(
+            &unread_checks,
+            essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+        );
         let mut tampered_unread = portable::export("northwind", unread_immut).unwrap();
         tampered_unread.record["settings"][0] = json!({
             "key": "require_backup_mua",
@@ -10110,7 +10113,10 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
             "state": "operator",
             "value": { "kind": "label", "label": "maybe" }
         });
-        readdress(&mut tampered_unread, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK);
+        readdress(
+            &mut tampered_unread,
+            essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+        );
         assert!(
             tampered_unread
                 .replay_judged(rules::RULES, &rules::JUDGES)
@@ -10133,7 +10139,10 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
     assert_eq!(immut_pass.outcome(), Outcome::Passed);
     let mut flip_mua = portable::export("northwind", immut_pass).unwrap();
     flip_mua.record["settings"][0]["value"]["label"] = json!("true");
-    readdress(&mut flip_mua, essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK);
+    readdress(
+        &mut flip_mua,
+        essential_eight::BACKUP_VAULT_IMMUTABILITY_LOCK,
+    );
     assert!(
         flip_mua
             .replay_judged(rules::RULES, &rules::JUDGES)
@@ -10153,7 +10162,10 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
         "raising backup_min_retention_days above observed retention must fail replay"
     );
 
-    let resil_pass = find_rule(&pass_res, essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE);
+    let resil_pass = find_rule(
+        &pass_res,
+        essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
+    );
     let mut flip_sd = portable::export("northwind", resil_pass).unwrap();
     flip_sd.record["settings"][1]["value"]["days"] = json!(30);
     readdress(
@@ -10161,9 +10173,296 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
         essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     );
     assert!(
-        flip_sd
+        flip_sd.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
+        "raising backup_soft_delete_min_days above observed 14 days must fail replay"
+    );
+}
+
+fn readdress_bundle(bundle: &mut portable::Bundle, rule: RuleIdentity) {
+    use sha2::{Digest as _, Sha256};
+
+    let mut doc = bundle.record.clone();
+    doc.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&doc).unwrap());
+    bundle.check_id = format!("{}-{digest:x}", rule.check_prefix);
+}
+
+#[tokio::test]
+async fn ian_441_gate2_replay_rejects_omitted_judged_fields_b9_b10_b11_m1() {
+    let now = fixed_now();
+    let pass_res = evaluate_all(&compliant_mock(now), &configured_params(), now).await;
+
+    // B-9: stripping minSoftDeleteDays or observedRedundancies while vaultsPresent == true
+    // must be refused by judge_backup_resilience.
+    let resil_rule = essential_eight::BACKUP_VAULT_SECURITY_AND_RESILIENCE;
+    let resil_check = find_rule(&pass_res, resil_rule);
+    for omit in [
+        &["minSoftDeleteDays"][..],
+        &["observedRedundancies"][..],
+        &["minSoftDeleteDays", "observedRedundancies"][..],
+    ] {
+        let mut bundle = portable::export("northwind", resil_check).unwrap();
+        let data = bundle.record["judged"]["data"].as_object_mut().unwrap();
+        for key in omit {
+            data.remove(*key);
+        }
+        readdress_bundle(&mut bundle, resil_rule);
+        assert!(
+            bundle.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
+            "B-9: omitting {omit:?} on resilience bundle must fail replay"
+        );
+    }
+
+    // B-10: stripping observedOsSets when vmsPresent == true and supported_vm_os_releases is set
+    // must be refused by judge_vm_os, while unset still replays as InsufficientEvidence.
+    let vm_rule = essential_eight::VM_OS_VERSION_AND_EOL;
+    let vm_check = find_rule(&pass_res, vm_rule);
+    let mut vm_bundle = portable::export("northwind", vm_check).unwrap();
+    vm_bundle.record["judged"]["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("observedOsSets");
+    readdress_bundle(&mut vm_bundle, vm_rule);
+    assert!(
+        vm_bundle
             .replay_judged(rules::RULES, &rules::JUDGES)
             .is_err(),
-        "raising backup_soft_delete_min_days above observed 14 days must fail replay"
+        "B-10: omitting observedOsSets with configured supported_vm_os_releases must fail replay"
+    );
+
+    let unset_res = evaluate_all(
+        &compliant_mock(now),
+        &EssentialEightSettings::defaults(),
+        now,
+    )
+    .await;
+    let vm_unset = find_rule(&unset_res, vm_rule);
+    assert_eq!(
+        portable::export("northwind", vm_unset)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // B-11: stripping appServiceRuntimes and aksVersions when appsOrAksPresent == true and
+    // supported_online_runtimes is set must be refused by judge_online_runtimes, while unset
+    // still replays as InsufficientEvidence.
+    let rt_rule = essential_eight::UNSUPPORTED_ONLINE_SERVICE_RUNTIMES;
+    let rt_check = find_rule(&pass_res, rt_rule);
+    let mut rt_bundle = portable::export("northwind", rt_check).unwrap();
+    let rt_data = rt_bundle.record["judged"]["data"].as_object_mut().unwrap();
+    rt_data.remove("appServiceRuntimes");
+    rt_data.remove("aksVersions");
+    readdress_bundle(&mut rt_bundle, rt_rule);
+    assert!(
+        rt_bundle
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-11: omitting appServiceRuntimes and aksVersions with configured runtimes must fail replay"
+    );
+
+    let rt_unset = find_rule(&unset_res, rt_rule);
+    assert_eq!(
+        portable::export("northwind", rt_unset)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // M-1: stripping oldestBackupTime, minObservedRetentionDays, or protectedItemsPresent when
+    // protected items exist must be refused by judge_backup_coverage.
+    let cov_rule = essential_eight::BACKUP_COVERAGE_AND_JOBS;
+    let cov_check = find_rule(&pass_res, cov_rule);
+    let cov_valid = portable::export("northwind", cov_check).unwrap();
+    assert_eq!(cov_valid.record["judged"]["data"]["protectedItemsPresent"], json!(true));
+    for omit in [
+        &["oldestBackupTime"][..],
+        &["minObservedRetentionDays"][..],
+        &["oldestBackupTime", "minObservedRetentionDays"][..],
+        &["protectedItemsPresent"][..],
+    ] {
+        let mut bundle = portable::export("northwind", cov_check).unwrap();
+        let data = bundle.record["judged"]["data"].as_object_mut().unwrap();
+        for key in omit {
+            data.remove(*key);
+        }
+        readdress_bundle(&mut bundle, cov_rule);
+        assert!(
+            bundle.replay_judged(rules::RULES, &rules::JUDGES).is_err(),
+            "M-1: omitting {omit:?} on coverage bundle must fail replay"
+        );
+    }
+}
+
+#[tokio::test]
+async fn ian_441_gate2_future_backup_and_restore_timestamps_never_pass_b12() {
+    let now = fixed_now();
+    let future = "2099-01-01T00:00:00Z";
+    let params = configured_params();
+
+    // 1. Live backup_coverage_and_jobs rejects a future lastBackupTime with InsufficientEvidence
+    //    and replays consistently.
+    let mut future_cov_mock = compliant_mock(now);
+    future_cov_mock.set(
+        format!(
+            "{RESOURCE_MANAGER}{RSV_ID}/backupProtectedItems?api-version={}",
+            collect::RECOVERY_SERVICES_API
+        ),
+        Ok(json!({
+            "value": [
+                {
+                    "name": "vm-web",
+                    "properties": {
+                        "sourceResourceId": VM_PUBLIC_ID,
+                        "policyId": format!("{RSV_ID}/backupPolicies/daily-30d"),
+                        "protectionState": "Protected",
+                        "lastBackupStatus": "Completed",
+                        "lastBackupTime": future
+                    }
+                },
+                {
+                    "name": "vm-app",
+                    "properties": {
+                        "sourceResourceId": VM_INTERNAL_ID,
+                        "policyId": format!("{RSV_ID}/backupPolicies/daily-30d"),
+                        "protectionState": "Protected",
+                        "lastBackupStatus": "Healthy",
+                        "lastBackupTime": future
+                    }
+                }
+            ]
+        })),
+    );
+    let cov_rule = essential_eight::BACKUP_COVERAGE_AND_JOBS;
+    let res = evaluate_all(&future_cov_mock, &params, now).await;
+    let cov = find_rule(&res, cov_rule);
+    assert_eq!(cov.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        cov.observations()
+            .iter()
+            .any(|obs| obs.label == "Future backup timestamp"),
+        "expected Future backup timestamp observation; got: {:?}",
+        cov.observations()
+    );
+    assert_eq!(
+        portable::export("northwind", cov)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 2. Replay rejects tampered future oldestBackupTime on backup_coverage_and_jobs.
+    let pass_res = evaluate_all(&compliant_mock(now), &params, now).await;
+    let mut tampered_cov = portable::export("northwind", find_rule(&pass_res, cov_rule)).unwrap();
+    tampered_cov.record["judged"]["data"]["oldestBackupTime"] = json!(future);
+    readdress_bundle(&mut tampered_cov, cov_rule);
+    assert!(
+        tampered_cov
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-12: future oldestBackupTime must fail coverage replay"
+    );
+
+    // 3. Live backup_restore_jobs rejects a future-only Completed Restore job with
+    //    InsufficientEvidence and replays consistently.
+    let restore_rule = essential_eight::BACKUP_RESTORE_JOBS;
+    let restore_url =
+        collect::recovery_restore_jobs_url(RSV_ID, Some((now - Duration::days(30), now)));
+    let mut future_restore_mock = compliant_mock(now);
+    future_restore_mock.set(
+        restore_url.clone(),
+        Ok(json!({
+            "value": [{
+                "name": "future-restore",
+                "properties": {
+                    "operation": "Restore",
+                    "status": "Completed",
+                    "startTime": future,
+                    "endTime": future
+                }
+            }]
+        })),
+    );
+    let res = evaluate_all(&future_restore_mock, &params, now).await;
+    let restore = find_rule(&res, restore_rule);
+    assert_eq!(restore.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        portable::export("northwind", restore)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // 4. A future Completed Restore job MUST NOT shadow a genuine Failed Restore job from yesterday.
+    let yesterday = (now - Duration::days(1)).to_rfc3339();
+    let mut shadowed_mock = compliant_mock(now);
+    shadowed_mock.set(
+        restore_url,
+        Ok(json!({
+            "value": [
+                {
+                    "name": "real-failed-restore",
+                    "properties": {
+                        "operation": "Restore",
+                        "status": "Failed",
+                        "startTime": yesterday,
+                        "endTime": yesterday
+                    }
+                },
+                {
+                    "name": "bogus-future-restore",
+                    "properties": {
+                        "operation": "Restore",
+                        "status": "Completed",
+                        "startTime": future,
+                        "endTime": future
+                    }
+                }
+            ]
+        })),
+    );
+    let res = evaluate_all(&shadowed_mock, &params, now).await;
+    let shadowed = find_rule(&res, restore_rule);
+    assert_eq!(shadowed.outcome(), Outcome::Failed);
+    assert_eq!(
+        portable::export("northwind", shadowed)
+            .unwrap()
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .unwrap()
+            .outcome,
+        Outcome::Failed
+    );
+
+    // 5. Replay rejects tampered future oldestJobTime / newestRestore.timestamp on restore jobs.
+    let restore_pass = find_rule(&pass_res, restore_rule);
+    let mut tampered_both = portable::export("northwind", restore_pass).unwrap();
+    tampered_both.record["judged"]["data"]["activeVaults"][0]["oldestJobTime"] = json!(future);
+    tampered_both.record["judged"]["data"]["activeVaults"][0]["newestRestore"]["timestamp"] =
+        json!(future);
+    readdress_bundle(&mut tampered_both, restore_rule);
+    assert!(
+        tampered_both
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-12: future oldestJobTime and newestRestore.timestamp must fail restore replay"
+    );
+
+    let mut tampered_newest = portable::export("northwind", restore_pass).unwrap();
+    tampered_newest.record["judged"]["data"]["activeVaults"][0]["newestRestore"]["timestamp"] =
+        json!(future);
+    readdress_bundle(&mut tampered_newest, restore_rule);
+    assert!(
+        tampered_newest
+            .replay_judged(rules::RULES, &rules::JUDGES)
+            .is_err(),
+        "B-12: future newestRestore.timestamp must fail restore replay"
     );
 }

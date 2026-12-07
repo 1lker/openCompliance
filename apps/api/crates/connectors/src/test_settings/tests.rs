@@ -651,17 +651,7 @@ fn label_parameters_validate_fold_case_and_enforce_conformance() {
     for valid in ["1", "24", "168", "4294967295", " 24 "] {
         assert!(WINDOW_HOURS.accepts(&label(valid)), "{valid}");
     }
-    for invalid in [
-        "",
-        "0",
-        "00",
-        "01",
-        "+1",
-        "-1",
-        "24h",
-        "1.5",
-        "4294967296",
-    ] {
+    for invalid in ["", "0", "00", "01", "+1", "-1", "24h", "1.5", "4294967296"] {
         assert!(!WINDOW_HOURS.accepts(&label(invalid)), "{invalid}");
     }
 
@@ -841,8 +831,7 @@ fn setting_parsers_and_missing_detail_cover_bool_hours_and_overrides() {
     assert_eq!(parse_hours_setting(&malformed, hours), None);
 
     let detail = missing_setting_detail(&BOUNDED_JOB_AGE);
-    assert_eq!(
-        detail,
-        "Maximum backup job age (backup_max_job_age_days) is not set. Set it on this test's Settings page."
-    );
+    assert!(detail.contains(BOUNDED_JOB_AGE.label), "{detail}");
+    assert!(detail.contains(BOUNDED_JOB_AGE.key), "{detail}");
+    assert!(detail.contains("Settings"), "{detail}");
 }

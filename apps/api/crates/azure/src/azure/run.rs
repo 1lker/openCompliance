@@ -108,7 +108,14 @@ pub async fn collect_with_settings(
     e8_settings: &EssentialEightSettings,
     lease: Option<Lease<'_>>,
 ) -> Result<Vec<CheckResult>, RunError> {
-    collect_with(fetch, config, e8_settings, lease, GroupContext::NotConfigured).await
+    collect_with(
+        fetch,
+        config,
+        e8_settings,
+        lease,
+        GroupContext::NotConfigured,
+    )
+    .await
 }
 
 /// Resolves all 8 parameterized Azure Essential Eight rules' test settings once before network

@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::Value;
 use tokio::time::Instant;
 
@@ -17,7 +17,7 @@ use crate::{
         essential_eight_constants::{
             CRITICAL_OR_EXPLOITED_REMEDIATION_HOURS, DAILY_SCAN_INTERVAL_HOURS,
             FORTNIGHTLY_SCAN_INTERVAL_DAYS, INTERNET_FACING_NON_CRITICAL_REMEDIATION_DAYS,
-            LINUX_APP_CONTROL_LOG_MARKERS, ONE_MONTH_REMEDIATION_DAYS, SECONDS_PER_HOUR,
+            LINUX_APP_CONTROL_LOG_MARKERS, ONE_MONTH_REMEDIATION_DAYS,
             SECURITY_HUB_RUNTIME_CONTROLS, WINDOWS_APP_CONTROL_CHANNELS, WINDOWS_DOTNET35_FEATURES,
             WINDOWS_IE11_FEATURES, WINDOWS_POWERSHELL_V2_FEATURES, exceeds_days_checked,
             exceeds_hours_checked, normalize_token,
@@ -25,8 +25,8 @@ use crate::{
         essential_eight_settings::{
             APP_CONTROL_ASSOCIATION, APP_CONTROL_COMPLIANCE_TYPE,
             CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER,
-            CloudWatchAppControlInputs, RecordedSsmOs, SUPPORT_DATE_OVERRIDES,
-            SsmAppControlInputs, SsmOsEolInputs, to_judged_value,
+            CloudWatchAppControlInputs, RecordedSsmOs, SUPPORT_DATE_OVERRIDES, SsmAppControlInputs,
+            SsmOsEolInputs, to_judged_value,
         },
         source::{
             CallError, Ec2Instance, InspectorAccountStatus, ManagedInstance,
@@ -1490,14 +1490,29 @@ fn inspect_cloudwatch_agent_config(raw: &str) -> Result<AgentAppControlConfig, (
     Ok(out)
 }
 
+/// Computes the CloudWatch Logs `FilterLogEvents` `startTime` (Unix epoch milliseconds) for a
+/// lookback window of `hours` ending at `now`.
+///
+/// AWS CloudWatch Logs requires `startTime >= 0` (Unix epoch 0); windows reaching before Unix
+/// epoch 0 or overflowing `TimeDelta` clamp to `0` so valid large `u32` windows query all
+/// retained events without sending negative timestamps.
+fn cloudwatch_window_start_ms(now: DateTime<Utc>, hours: u32) -> i64 {
+    let Some(delta) = TimeDelta::try_hours(i64::from(hours)) else {
+        return 0;
+    };
+    let Some(start) = now.checked_sub_signed(delta) else {
+        return 0;
+    };
+    start.timestamp_millis().max(0)
+}
+
 /// Paginates CloudWatch Logs `FilterLogEvents` through `nextToken` until an event is found or
 /// `nextToken` is absent, bounded by the run's deadline with a repeated-token loop guard.
 async fn log_group_has_events<S: Source>(
     source: &S,
     region: &str,
     log_group: &str,
-    start_ms: i64,
-    end_ms: i64,
+    (start_ms, end_ms): (i64, i64),
     deadline: Instant,
 ) -> Result<bool, CallError> {
     let mut token = None;
@@ -1559,12 +1574,7 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
         );
     };
     let now = source.utc_now();
-    let end_ms = now.timestamp_millis();
-    let start_ms: Option<i64> = window_hours.and_then(|hours| {
-        let secs = i64::from(hours).checked_mul(SECONDS_PER_HOUR)?;
-        let millis = secs.checked_mul(1_000)?;
-        end_ms.checked_sub(millis)
-    });
+    let end_ms = now.timestamp_millis().max(0);
 
     let mut inputs = CloudWatchAppControlInputs {
         queried_parameter: Some(param_name.to_owned()),
@@ -1702,36 +1712,29 @@ pub(crate) async fn cloudwatch_app_control_event_logging<S: Source>(
                         Some(Some(_)) => {}
                     }
                 }
-                match (window_hours, start_ms) {
-                    (Some(hours), Some(start)) => {
-                        match log_group_has_events(source, region, group, start, end_ms, deadline)
-                            .await
-                        {
-                            Ok(true) => {
-                                read_any = true;
-                                if let Some(next) = verified_groups.checked_add(1) {
-                                    verified_groups = next;
-                                }
-                            }
-                            Ok(false) => {
-                                read_any = true;
-                                failures.push(format!(
-                                    "CloudWatch log group {group} received zero application control events within the last {hours} hours."
-                                ));
-                            }
-                            Err(error) => {
-                                gaps.push(Gap::call_for(FILTER_LOG_EVENTS_CALL, group, error));
-                                if error == CallError::Denied {
-                                    unproven.push(format!(
-                                        "Opt-in permission logs:FilterLogEvents was denied for {group}."
-                                    ));
-                                }
+                if let Some(hours) = window_hours {
+                    let window = (cloudwatch_window_start_ms(now, hours), end_ms);
+                    match log_group_has_events(source, region, group, window, deadline).await {
+                        Ok(true) => {
+                            read_any = true;
+                            if let Some(next) = verified_groups.checked_add(1) {
+                                verified_groups = next;
                             }
                         }
-                    }
-                    (None, _) => {}
-                    (Some(_), None) => {
-                        unproven.push("Event recency window arithmetic overflowed.".to_owned());
+                        Ok(false) => {
+                            read_any = true;
+                            failures.push(format!(
+                                "CloudWatch log group {group} received zero application control events within the last {hours} hours."
+                            ));
+                        }
+                        Err(error) => {
+                            gaps.push(Gap::call_for(FILTER_LOG_EVENTS_CALL, group, error));
+                            if error == CallError::Denied {
+                                unproven.push(format!(
+                                    "Opt-in permission logs:FilterLogEvents was denied for {group}."
+                                ));
+                            }
+                        }
                     }
                 }
             }

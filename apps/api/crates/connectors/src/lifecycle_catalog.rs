@@ -145,17 +145,17 @@ impl DecisionProvenance {
                 entry_id,
                 end_of_support_date: Some(date),
                 ..
-            } => format!(
-                "lifecycle catalog v{catalog_version} ({entry_id}, end-of-support {date})"
-            ),
+            } => {
+                format!("lifecycle catalog v{catalog_version} ({entry_id}, end-of-support {date})")
+            }
             Self::LifecycleCatalog {
                 catalog_version,
                 entry_id,
                 end_of_support_date: None,
                 ..
-            } => format!(
-                "lifecycle catalog v{catalog_version} ({entry_id}, no published end date)"
-            ),
+            } => {
+                format!("lifecycle catalog v{catalog_version} ({entry_id}, no published end date)")
+            }
             Self::Unmapped { catalog_version } => {
                 format!("unmapped in lifecycle catalog v{catalog_version}")
             }
@@ -252,13 +252,19 @@ fn check_clean_text(value: &str, max_chars: usize, field: &str) -> Result<(), Ca
         )));
     }
     if value.chars().count() > max_chars {
-        return Err(CatalogError::new(format!("{field} must be at most {max_chars} characters")));
+        return Err(CatalogError::new(format!(
+            "{field} must be at most {max_chars} characters"
+        )));
     }
     if value.chars().any(char::is_control) {
-        return Err(CatalogError::new(format!("{field} must not contain control characters")));
+        return Err(CatalogError::new(format!(
+            "{field} must not contain control characters"
+        )));
     }
     if value.contains('\u{2014}') {
-        return Err(CatalogError::new(format!("{field} must not contain em dashes")));
+        return Err(CatalogError::new(format!(
+            "{field} must not contain em dashes"
+        )));
     }
     Ok(())
 }
@@ -319,10 +325,14 @@ pub(crate) fn parse_https_host(value: &str) -> Result<String, CatalogError> {
         )));
     }
     let Some((scheme, after_scheme)) = value.split_at_checked(HTTPS_PREFIX.len()) else {
-        return Err(CatalogError::new(format!("sourceUrl must start with https://: {value:?}")));
+        return Err(CatalogError::new(format!(
+            "sourceUrl must start with https://: {value:?}"
+        )));
     };
     if !scheme.eq_ignore_ascii_case(HTTPS_PREFIX) {
-        return Err(CatalogError::new(format!("sourceUrl must use https:// scheme: {value:?}")));
+        return Err(CatalogError::new(format!(
+            "sourceUrl must use https:// scheme: {value:?}"
+        )));
     }
     if after_scheme.is_empty() || after_scheme.starts_with(['/', '?', '#']) {
         return Err(CatalogError::new(format!(
@@ -349,7 +359,9 @@ pub(crate) fn parse_https_host(value: &str) -> Result<String, CatalogError> {
                 || !port.bytes().all(|b| b.is_ascii_digit())
                 || port.parse::<u16>().ok().is_none_or(|p| p == 0)
             {
-                return Err(CatalogError::new(format!("sourceUrl has an invalid port: {value:?}")));
+                return Err(CatalogError::new(format!(
+                    "sourceUrl has an invalid port: {value:?}"
+                )));
             }
             host
         }
@@ -412,14 +424,17 @@ pub(crate) fn allowed_domains_for_vendor(vendor: &str) -> Option<&'static [&'sta
 }
 
 fn check_vendor_source_url(vendor: &str, url: &str, entry_id: &str) -> Result<(), CatalogError> {
-    let host = parse_https_host(url)
-        .map_err(|err| CatalogError::new(format!("{entry_id}: {}", err.0)))?;
+    let host =
+        parse_https_host(url).map_err(|err| CatalogError::new(format!("{entry_id}: {}", err.0)))?;
     let Some(domains) = allowed_domains_for_vendor(vendor) else {
         return Err(CatalogError::new(format!(
             "{entry_id}: vendor {vendor:?} is not in VENDOR_DOMAINS"
         )));
     };
-    if domains.iter().any(|domain| host_matches_domain(&host, domain)) {
+    if domains
+        .iter()
+        .any(|domain| host_matches_domain(&host, domain))
+    {
         Ok(())
     } else {
         Err(CatalogError::new(format!(
@@ -543,7 +558,9 @@ pub fn parse(raw: &str) -> Result<LifecycleCatalog, CatalogError> {
                 )));
             }
             if !norm_licenses.insert(license.clone()) {
-                return Err(CatalogError::new(format!("{id}: duplicate license {license:?}")));
+                return Err(CatalogError::new(format!(
+                    "{id}: duplicate license {license:?}"
+                )));
             }
         }
 
@@ -839,7 +856,12 @@ impl LifecycleCatalog {
     }
 
     fn find_runtime_entry(&self, service: &str, runtime_id: &str) -> Option<&LifecycleEntry> {
-        self.find_best_entry(LifecycleService::GoogleCloudRuntime, service, runtime_id, |_| true)
+        self.find_best_entry(
+            LifecycleService::GoogleCloudRuntime,
+            service,
+            runtime_id,
+            |_| true,
+        )
     }
 
     /// Evaluates one AWS Systems Manager managed server (`PlatformName`, `PlatformVersion`)
@@ -966,7 +988,7 @@ impl LifecycleCatalog {
         }
 
         if service == "gke" {
-            let ver_part = raw_id.strip_prefix("gke:").unwrap_or(&raw_id);
+            let ver_part = raw_id.strip_prefix("gke:").unwrap_or(&raw_id).trim();
             if ver_part.is_empty() {
                 return self.unmapped_decision();
             }

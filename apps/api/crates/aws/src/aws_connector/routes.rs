@@ -349,11 +349,9 @@ pub(crate) fn verify_actions(cw_settings: &Settings) -> Vec<&'static str> {
     let probe_ssm_param = cw_settings
         .label(CW_APP_CONTROL_PARAMETER.key)
         .is_some_and(|value| !value.trim().is_empty());
-    let probe_log_events = test_settings::parse_hours_setting(
-        cw_settings,
-        CW_APP_CONTROL_EVENT_WINDOW_HOURS.key,
-    )
-    .is_some();
+    let probe_log_events =
+        test_settings::parse_hours_setting(cw_settings, CW_APP_CONTROL_EVENT_WINDOW_HOURS.key)
+            .is_some();
     let mut actions: Vec<&'static str> = rules::ALL
         .iter()
         .flat_map(|rule| rule.permissions.iter().copied())
@@ -452,9 +450,13 @@ pub async fn verify(
     let config = config_for(&aws, &member).ok_or_else(not_found)?;
     let cw_settings = {
         let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
-        test_settings::resolve(&mut connection, &member.workspace_id, &CW_APP_CONTROL_PARAMS)
-            .await
-            .map_err(access::unavailable)?
+        test_settings::resolve(
+            &mut connection,
+            &member.workspace_id,
+            &CW_APP_CONTROL_PARAMS,
+        )
+        .await
+        .map_err(access::unavailable)?
     };
     let session = match Session::open(&config).await {
         Ok(session) => session,

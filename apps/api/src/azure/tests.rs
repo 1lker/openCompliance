@@ -4374,7 +4374,8 @@ mod routes {
 
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn azure_workspace_e8_settings_in_postgres_isolate_workspaces_and_keep_offline_replay_stable() {
+    async fn azure_workspace_e8_settings_in_postgres_isolate_workspaces_and_keep_offline_replay_stable()
+     {
         use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
 
         use crate::azure::rules::essential_eight::{

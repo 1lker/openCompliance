@@ -517,8 +517,7 @@ async fn read(
         {
             Ok(regions) => regions,
             Err(error) => {
-                let evaluations =
-                    collect::not_read(error, "EC2 DescribeRegions", essential_eight);
+                let evaluations = collect::not_read(error, "EC2 DescribeRegions", essential_eight);
                 let finished_at = Utc::now().max(started_at);
                 return (
                     Reading {
