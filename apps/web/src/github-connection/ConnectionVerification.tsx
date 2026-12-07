@@ -1,10 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { ConnectionFacts } from "../connectors/ConnectionFacts";
+import { useIsNarrow } from "../my-work/useIsNarrow";
+import { ActionRegion } from "../ui/ActionRegion";
 import { useActionToast } from "../ui/feedback";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -25,9 +27,9 @@ type State =
 function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage"] }) {
   const { checkpoint, lastWindow } = coverage;
   return (
-    <MetadataList label={{ position: "top" }}>
+    <ConnectionFacts>
       <MetadataListItem label="Connection">
-        <ConnectorHealthText state="verified" reason="Repository reachable" />
+        <ConnectorHealthText state="verified" reason="Installation reachable" />
       </MetadataListItem>
       <MetadataListItem label="Last complete checkpoint">
         {checkpoint ? <CheckTimestamp value={checkpoint} /> : "No complete checkpoint recorded."}
@@ -42,26 +44,30 @@ function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage
           </VStack>
         ) : "No collection window has been recorded."}
       </MetadataListItem>
-    </MetadataList>
+    </ConnectionFacts>
   );
 }
 
 export default function ConnectionVerification({
   scope,
   signal,
+  disconnected = false,
   onAccessFailure,
+  onHealthChanged,
 }: {
   scope: VerificationScope;
   signal: AbortSignal;
+  disconnected?: boolean;
   onAccessFailure: (failure: unknown) => boolean;
+  onHealthChanged?: () => void;
 }) {
-  const headingId = useId();
+  const isNarrow = useIsNarrow();
   const [state, setState] = useState<State>({ kind: "idle" });
   const toast = useActionToast();
   const pending = useRef(false);
 
   async function verify() {
-    if (pending.current || signal.aborted) return;
+    if (disconnected || pending.current || signal.aborted) return;
     pending.current = true;
     setState({ kind: "checking" });
     try {
@@ -69,10 +75,12 @@ export default function ConnectionVerification({
       if (!signal.aborted) {
         setState({ kind: "ready", result });
         toast.done("Connection verified.");
+        onHealthChanged?.();
       }
     } catch (failure) {
       if (!signal.aborted && !onAccessFailure(failure)) {
         setState({ kind: "error", message: verificationFailureMessage(failure) });
+        onHealthChanged?.();
       }
     } finally {
       pending.current = false;
@@ -80,9 +88,20 @@ export default function ConnectionVerification({
   }
 
   return (
-    <VStack as="section" aria-labelledby={headingId} hAlign="start" gap={3}>
-      <Heading level={2} id={headingId}>Connection verification</Heading>
-      <Button label="Verify connection" variant="secondary" isLoading={state.kind === "checking"} onClick={() => void verify()} />
+    <ActionRegion
+      title="Connection verification"
+      description="Check live GitHub App reachability and inspect the latest recorded collection window."
+      actions={(
+        <Button
+          label="Verify connection"
+          variant="secondary"
+          width={isNarrow ? "100%" : undefined}
+          isLoading={state.kind === "checking"}
+          isDisabled={disconnected}
+          onClick={() => void verify()}
+        />
+      )}
+    >
       {state.kind === "error" && (
         <Banner
           status="warning"
@@ -94,6 +113,6 @@ export default function ConnectionVerification({
       {state.kind === "ready" && (
         <RecordedCoverage coverage={state.result.coverage} />
       )}
-    </VStack>
+    </ActionRegion>
   );
 }

@@ -1,3 +1,9 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { VStack } from "@astryxdesign/core/VStack";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -14,10 +20,12 @@ import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
+import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import { homePath, hrefForViewSearch, isLegacyViewSearch, viewPaths, viewSearchForLocation } from "./paths";
+import { homePath, hrefForViewSearch, isLegacyViewSearch, publicTrustCenterPath, viewPaths, viewSearchForLocation } from "./paths";
+import { usePublicAppearanceMenu } from "./publicAppearance";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
@@ -57,6 +65,36 @@ function screenOptions(view: WorkspaceView, load: () => Promise<{ default: Route
     pendingComponent: () => <WorkspacePending view={view} />,
     errorComponent: WorkspaceRouteError,
   };
+}
+
+function PublicTrustCenterPending() {
+  const appearanceMenu = usePublicAppearanceMenu();
+  return (
+    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <VStack gap={4} aria-busy="true">
+        <VisuallyHidden role="status">Loading Trust Center</VisuallyHidden>
+        <VStack gap={4} aria-hidden="true">
+          <Skeleton width="min(60%, 16rem)" height="var(--spacing-7)" />
+          <Skeleton width="min(90%, 28rem)" height="var(--spacing-4)" />
+          <Skeleton width="100%" height="var(--spacing-12)" />
+        </VStack>
+      </VStack>
+    </PublicTrustCenterShell>
+  );
+}
+
+function PublicTrustCenterRouteError() {
+  return (
+    <VStack as="main" gap={5} className="evidence-page">
+      <Banner
+        status="error"
+        role="alert"
+        title={<Heading level={2}>Could not load Trust Center</Heading>}
+        description="The Trust Center page could not be loaded. Try again."
+        endContent={<Button label="Retry" onClick={() => window.location.reload()} />}
+      />
+    </VStack>
+  );
 }
 
 const loadOverview = () => import("./screens/OverviewScreen");
@@ -282,6 +320,21 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector", "peek"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const trustCenterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["trust-center"],
+    validateSearch: searchParams("document", "status"),
+    ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
+  });
+  const publicTrustCenterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: publicTrustCenterPath,
+    component: lazyRouteComponent(() => import("./screens/PublicTrustCenterScreen").catch((cause: unknown) => {
+      throw new Error("The public Trust Center could not be loaded", { cause });
+    })),
+    pendingComponent: PublicTrustCenterPending,
+    errorComponent: PublicTrustCenterRouteError,
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -326,6 +379,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       notificationsRoute,
       testsRoute,
       connectorCoverageRoute,
+      trustCenterRoute,
+      publicTrustCenterRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

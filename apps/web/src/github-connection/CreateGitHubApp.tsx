@@ -50,7 +50,7 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
   }
   return (
     <>
-      <InfoDrawer title="GitHub App created" subtitle={app.name} isOpen onClose={() => (saved ? onClose() : setConfirming(true))}
+      <InfoDrawer title="GitHub App created" mark={{ kind: "connector", id: "github" }} subtitle={app.name} isOpen onClose={() => (saved ? onClose() : setConfirming(true))}
         footer={<Button label="Install the App" variant="primary" href={`${app.htmlUrl}/installations/new`} />}>
         <VStack gap={4}>
           <Banner status="warning" title="Save the private key now"
