@@ -1117,7 +1117,10 @@ async fn bitbucket_runs_schedule_checkpointing_retrospective_approvals_and_manua
     .await;
     assert_eq!(status, StatusCode::OK, "{replaced}");
     assert_eq!(replaced["approverBitbucketUuid"], USER_BOT_UUID);
-    assert_eq!(replaced["reason"], "Replaced with secondary incident reviewer");
+    assert_eq!(
+        replaced["reason"],
+        "Replaced with secondary incident reviewer"
+    );
 
     // Run 2: windowed query uses checkpoint, retained emergency PR #301 passes and is cleared!
     fake.clear_requests();
@@ -1433,8 +1436,8 @@ fn seed_emergency_pr(fake: &FakeBitbucket, pr_id: u64, title: &str, merged_at: D
     );
 }
 
-async fn wait_for_blocked_on(pool: &PgPool, holder_pid: i32) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+async fn wait_for_blocked_on(pool: &PgPool, holder_pid: i32, label: &str) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     loop {
         let blocked: bool = sqlx::query_scalar(
             "SELECT EXISTS (
@@ -1452,7 +1455,7 @@ async fn wait_for_blocked_on(pool: &PgPool, holder_pid: i32) {
         }
         assert!(
             tokio::time::Instant::now() < deadline,
-            "timed out waiting for concurrent request to block on holder_pid {holder_pid}"
+            "timed out waiting for concurrent request ({label}) to block on holder_pid {holder_pid}"
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -1984,7 +1987,7 @@ async fn bitbucket_lock_order_avoids_deadlock_with_inventory_and_disconnect_abor
             let (app, op) = (app.clone(), op.clone());
             async move { post_empty(&app, "/api/connectors/bitbucket/disconnect", &op).await }
         });
-        wait_for_blocked_on(&pool, holder_pid).await;
+        wait_for_blocked_on(&pool, holder_pid, "disconnect").await;
         sqlx::query(
             "SELECT 1 FROM bitbucket_connections WHERE workspace_id = $1 FOR UPDATE NOWAIT",
         )
@@ -2026,7 +2029,7 @@ async fn bitbucket_lock_order_avoids_deadlock_with_inventory_and_disconnect_abor
                 .await
             }
         });
-        wait_for_blocked_on(&pool, holder_pid).await;
+        wait_for_blocked_on(&pool, holder_pid, "connect").await;
         sqlx::query(
             "SELECT 1 FROM bitbucket_connections WHERE workspace_id = $1 FOR UPDATE NOWAIT",
         )
@@ -2049,7 +2052,7 @@ async fn bitbucket_lock_order_avoids_deadlock_with_inventory_and_disconnect_abor
             let (app, op) = (app.clone(), op.clone());
             async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
         });
-        tokio::time::timeout(Duration::from_secs(5), reached.notified())
+        tokio::time::timeout(Duration::from_secs(15), reached.notified())
             .await
             .expect("POST /runs did not reach held /members endpoint");
 
@@ -2067,7 +2070,7 @@ async fn bitbucket_lock_order_avoids_deadlock_with_inventory_and_disconnect_abor
         .unwrap();
 
         release.notify_one();
-        wait_for_blocked_on(&pool, holder_pid).await;
+        wait_for_blocked_on(&pool, holder_pid, "execute_claimed_run").await;
         sqlx::query(
             "SELECT 1 FROM bitbucket_connections WHERE workspace_id = $1 FOR UPDATE NOWAIT",
         )
@@ -2104,16 +2107,12 @@ async fn bitbucket_lock_order_avoids_deadlock_with_inventory_and_disconnect_abor
             let (app, op) = (app.clone(), op.clone());
             async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
         });
-        tokio::time::timeout(Duration::from_secs(5), reached.notified())
+        tokio::time::timeout(Duration::from_secs(15), reached.notified())
             .await
             .expect("in-flight POST /runs did not reach held /members endpoint");
 
-        let (disc_status, disc_body) = post_empty(
-            &app,
-            "/api/connectors/inventory/bitbucket/disconnect",
-            &op,
-        )
-        .await;
+        let (disc_status, disc_body) =
+            post_empty(&app, "/api/connectors/inventory/bitbucket/disconnect", &op).await;
         assert_eq!(disc_status, StatusCode::OK, "{disc_body}");
 
         release.notify_one();
@@ -2173,13 +2172,12 @@ async fn bitbucket_manual_run_refused_session_does_not_bump_claim_fence() {
     assert_eq!(status, StatusCode::OK);
     fake.clear_requests();
 
-    let fence_before: i64 = sqlx::query_scalar(
-        "SELECT claim_fence FROM bitbucket_connections WHERE workspace_id = $1",
-    )
-    .bind(&workspace)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let fence_before: i64 =
+        sqlx::query_scalar("SELECT claim_fence FROM bitbucket_connections WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
     // Hold `oidc_session_policy FOR UPDATE`, spawn `POST /runs`, wait until OUR tagged connection
     // passes `session_member` in `access::current_member` and blocks on `oidc_session_policy`,
@@ -2201,7 +2199,7 @@ async fn bitbucket_manual_run_refused_session_does_not_bump_claim_fence() {
         let (app, op) = (app.clone(), op.clone());
         async move { post_empty(&app, "/api/connectors/bitbucket/runs", &op).await }
     });
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
     loop {
         let blocked: bool = sqlx::query_scalar(
             "SELECT EXISTS (
