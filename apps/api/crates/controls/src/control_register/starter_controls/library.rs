@@ -441,14 +441,247 @@ mod tests {
         assert_eq!(
             read,
             [
-                ("eu-nis2", 246, 258),
-                ("eu-dora", 117, 174),
-                ("eu-ai-act", 49, 178),
-                ("eu-cra", 37, 116),
-                ("uk-gdpr", 53, 60),
-                ("uk-cyber-essentials", 36, 40),
+                ("eu-nis2", 257, 258),
+                ("eu-dora", 161, 174),
+                ("eu-ai-act", 173, 178),
+                ("eu-cra", 115, 116),
+                ("uk-gdpr", 56, 60),
+                ("uk-cyber-essentials", 39, 40),
             ]
         );
+        // Only requirements that bind regulators, authorities, external assessors, or state
+        // statutory transitional rules / definitions remain without a starter control.
+        let expected_unmapped: [(&str, &[&str]); 6] = [
+            ("eu-nis2", &["ART-24"]),
+            (
+                "eu-dora",
+                &[
+                    "RTS-1190-ART-2",
+                    "RTS-1190-ART-14",
+                    "RTS-1190-ART-16",
+                    "DORA-ART-31(4)",
+                    "DORA-ART-31(11)",
+                    "DORA-ART-35",
+                    "DORA-ART-37-39",
+                    "DORA-ART-43",
+                    "RTS-295-ART-1",
+                    "RTS-295-ART-2",
+                    "RTS-295-ART-3",
+                    "RTS-295-ART-4",
+                    "RTS-295-ART-5",
+                ],
+            ),
+            (
+                "eu-ai-act",
+                &[
+                    "ART-78(1)",
+                    "ART-111(1)",
+                    "ART-111(2)",
+                    "ART-111(3)",
+                    "ART-111(4)",
+                ],
+            ),
+            ("eu-cra", &["ART-63(1)"]),
+            ("uk-gdpr", &["ART-23", "ART-45C", "ART-84A", "ART-84D"]),
+            ("uk-cyber-essentials", &["CEP-PRE"]),
+        ];
+        for (framework, expected_gaps) in expected_unmapped {
+            let pack = catalogue::all()
+                .iter()
+                .find(|pack| pack.file.framework == framework)
+                .unwrap();
+            let covered: HashSet<&str> = library
+                .entries
+                .iter()
+                .flat_map(|entry| entry.codes(&pack.file.framework, &pack.file.edition))
+                .map(String::as_str)
+                .collect();
+            let mut unmapped: Vec<&str> = pack
+                .mappable()
+                .into_iter()
+                .filter(|code| !covered.contains(code))
+                .collect();
+            unmapped.sort_unstable();
+            let mut want: Vec<&str> = expected_gaps.to_vec();
+            want.sort_unstable();
+            assert_eq!(unmapped, want, "{framework} unmapped requirements");
+        }
+    }
+
+    #[test]
+    fn cra_importer_and_distributor_pre_market_duties_stay_in_separate_controls() {
+        let library = parse(SHIPPED).unwrap();
+        let importer_pre_market = ["ART-19(1)-(2)", "ART-19(3)", "ART-19(4)"];
+        let distributor_pre_market = ["ART-20(1)-(2)", "ART-20(3)"];
+
+        let importer = library
+            .entry("product-importer-checks")
+            .expect("product-importer-checks entry");
+        let importer_codes = importer.codes("eu-cra", "2024-2847");
+        for code in importer_pre_market {
+            assert!(importer_codes.iter().any(|c| c == code), "missing {code}");
+        }
+        assert!(
+            !importer_codes.iter().any(|c| c.starts_with("ART-20")),
+            "importer control must not map distributor duties: {importer_codes:?}"
+        );
+
+        let distributor = library
+            .entry("product-distributor-checks")
+            .expect("product-distributor-checks entry");
+        let distributor_codes = distributor.codes("eu-cra", "2024-2847");
+        for code in distributor_pre_market {
+            assert!(
+                distributor_codes.iter().any(|c| c == code),
+                "missing {code}"
+            );
+        }
+        assert!(
+            !distributor_codes.iter().any(|c| c.starts_with("ART-19")),
+            "distributor control must not map importer duties: {distributor_codes:?}"
+        );
+
+        for entry in &library.entries {
+            let codes = entry.codes("eu-cra", "2024-2847");
+            let has_importer = importer_pre_market
+                .iter()
+                .any(|req| codes.iter().any(|c| c == req));
+            let has_distributor = distributor_pre_market
+                .iter()
+                .any(|req| codes.iter().any(|c| c == req));
+            assert!(
+                !(has_importer && has_distributor),
+                "{} conflates CRA importer (ART-19(1)-(4)) and distributor (ART-20(1)-(3)) pre-market duties",
+                entry.id
+            );
+        }
+    }
+
+    #[test]
+    fn tlpt_tester_qualification_maps_dora_art_26_and_27_tester_rules() {
+        let library = parse(SHIPPED).unwrap();
+        let tester = library
+            .entry("tlpt-tester-qualification-and-independence")
+            .expect("tlpt-tester-qualification-and-independence entry");
+        let codes = tester.codes("eu-dora", "2022-2554-l2-2024-2025");
+        for expected in [
+            "DORA-ART-26",
+            "DORA-ART-27",
+            "RTS-1190-ART-7",
+            "RTS-1190-ART-15",
+        ] {
+            assert!(
+                codes.iter().any(|c| c == expected),
+                "tlpt-tester-qualification-and-independence missing {expected}"
+            );
+        }
+        for sibling in [
+            "tlpt-governance-and-risk-management",
+            "tlpt-execution-closure-and-remediation",
+        ] {
+            let entry = library.entry(sibling).expect("TLPT sibling entry");
+            assert!(
+                entry
+                    .codes("eu-dora", "2022-2554-l2-2024-2025")
+                    .iter()
+                    .any(|c| c == "DORA-ART-26"),
+                "{sibling} must keep DORA-ART-26"
+            );
+        }
+    }
+
+    #[test]
+    fn eu_ai_act_separates_exempt_gpai_and_ar_duties_and_co_maps_art_6_4() {
+        let library = parse(SHIPPED).unwrap();
+        let edition = "2024-1689-2026-07-27";
+
+        // ART-6(4) requires both pre-release derogation documentation and ART-49(2) EU database
+        // registration, so both controls must carry it.
+        for control in ["ai-risk-classification", "ai-database-registration"] {
+            let entry = library.entry(control).expect("AI Act control");
+            assert!(
+                entry
+                    .codes("eu-ai-act", edition)
+                    .iter()
+                    .any(|c| c == "ART-6(4)"),
+                "{control} must map ART-6(4)"
+            );
+        }
+        assert!(
+            library
+                .entry("ai-database-registration")
+                .unwrap()
+                .codes("eu-ai-act", edition)
+                .iter()
+                .any(|c| c == "ART-49(2)")
+        );
+
+        // Art. 53(2) exempts non-systemic-risk open-source GPAI models from (a) and (b) but never
+        // from (c) or (d), so no single control may bundle both.
+        let gpai_docs = library
+            .entry("gpai-model-documentation")
+            .expect("gpai-model-documentation entry");
+        let gpai_docs_codes = gpai_docs.codes("eu-ai-act", edition);
+        assert!(gpai_docs_codes.iter().any(|c| c == "ART-53(1)(a)"));
+        assert!(gpai_docs_codes.iter().any(|c| c == "ART-53(1)(b)"));
+        let gpai_summary = library
+            .entry("gpai-training-content-summary")
+            .expect("gpai-training-content-summary entry");
+        assert!(
+            gpai_summary
+                .codes("eu-ai-act", edition)
+                .iter()
+                .any(|c| c == "ART-53(1)(d)")
+        );
+
+        // Art. 22 (high-risk AI) and Art. 54 (GPAI, with Art. 54(6) open-source exemption and
+        // Art. 54(5) AI Office termination) must stay in separate controls.
+        let hr_ar = library
+            .entry("high-risk-ai-authorised-representative")
+            .expect("high-risk-ai-authorised-representative entry");
+        for code in ["ART-22(1)-(2)", "ART-22(3)", "ART-22(4)"] {
+            assert!(
+                hr_ar.codes("eu-ai-act", edition).iter().any(|c| c == code),
+                "high-risk-ai-authorised-representative missing {code}"
+            );
+        }
+        let gpai_ar = library
+            .entry("gpai-authorised-representative")
+            .expect("gpai-authorised-representative entry");
+        for code in ["ART-54(1)-(2)", "ART-54(3)-(5)"] {
+            assert!(
+                gpai_ar
+                    .codes("eu-ai-act", edition)
+                    .iter()
+                    .any(|c| c == code),
+                "gpai-authorised-representative missing {code}"
+            );
+        }
+
+        for entry in &library.entries {
+            let codes = entry.codes("eu-ai-act", edition);
+            let has_exemptible_gpai = codes.iter().any(|c| {
+                c == "ART-53(1)(a)"
+                    || c == "ART-53(1)(b)"
+                    || c.starts_with("ANNEX-XI")
+                    || c.starts_with("ANNEX-XII")
+            });
+            let has_mandatory_gpai = codes
+                .iter()
+                .any(|c| c == "ART-53(1)(c)" || c == "ART-53(1)(d)");
+            assert!(
+                !(has_exemptible_gpai && has_mandatory_gpai),
+                "{} bundles Art. 53(2)-exemptible GPAI docs with mandatory Art. 53(1)(c)/(d)",
+                entry.id
+            );
+            let has_art_22 = codes.iter().any(|c| c.starts_with("ART-22"));
+            let has_art_54 = codes.iter().any(|c| c.starts_with("ART-54"));
+            assert!(
+                !(has_art_22 && has_art_54),
+                "{} conflates high-risk Art. 22 and GPAI Art. 54 authorised-representative duties",
+                entry.id
+            );
+        }
     }
 
     /// A control is mapped to a requirement only where its objective does what the requirement
