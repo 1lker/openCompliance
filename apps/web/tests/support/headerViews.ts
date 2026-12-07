@@ -406,6 +406,10 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
     [/\/api\/internal-audits(?:\?|$)/, { audits: [], total: 0, nextBefore: null }],
     [/\/api\/management-reviews(?:\?|$)/, { reviews: [], total: 0, nextBefore: null }],
     [/\/api\/nonconformities(?:\?|$)/, { nonconformities: [], total: 0, nextBefore: null }],
+    [/\/api\/changes(?:\?|$)/, {
+      changes: [], total: 0, nextAfter: null,
+      settings: { emergencyApprovalWindowHours: null, updatedAt: null, updatedBy: null },
+    }],
     [/\/api\/incidents(?:\?|$)/, {
       asOf: "2026-12-03T09:00:00Z", total: 0, nextBefore: null,
       summary: {
@@ -429,6 +433,15 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
     }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
+    [/\/api\/processing-activities(?:\?|$)/, {
+      summary: {
+        totalActive: 0, controllerCount: 0, processorCount: 0, withoutLegalBasis: 0, withoutRetention: 0,
+        overdueReview: 0, dueSoonReview: 0, neverReviewed: 0, dpiaRequiredPending: 0, dpiaCompleted: 0,
+        allActiveReviewedWithinInterval: false,
+      },
+      activities: [],
+      nextBefore: null,
+    }],
     [/\/api\/data-subject-requests(?:\?|$)/, {
       canReadRequesterDetails: true,
       canManage: true,

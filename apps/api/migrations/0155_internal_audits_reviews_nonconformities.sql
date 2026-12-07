@@ -436,7 +436,7 @@ CREATE UNIQUE INDEX remediation_tasks_one_per_nonconformity
     ON remediation_tasks (workspace_id, source_id)
     WHERE source_kind = 'nonconformity';
 
--- Restate access_events_kind_check (from 0152) with the full union of kinds on main plus governance events.
+-- Restate access_events_kind_check (from 0154) with the full union of kinds on main plus governance events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -484,6 +484,13 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'incident_created', 'incident_updated', 'incident_state_changed',
     'incident_timeline_recorded', 'incident_breach_updated', 'incident_closed',
     'incident_engagement_pinned', 'incident_engagement_unpinned', 'audit_incident_read',
+    'change_record_created', 'change_record_submitted', 'change_record_approved',
+    'change_record_rejected', 'change_record_implemented', 'change_record_closed',
+    'change_record_imported', 'change_record_settings_updated', 'api_token_change_recorded',
+    'processing_activity_created', 'processing_activity_revised', 'processing_activity_reviewed',
+    'processing_dpia_screened', 'processing_dpia_recorded', 'processing_register_exported',
+    'audit_processing_export_selected', 'audit_processing_export_removed',
+    'audit_processing_export_read',
     'internal_audit_created', 'internal_audit_revised', 'internal_audit_finding_recorded',
     'audit_internal_audit_read', 'management_review_created', 'management_review_revised',
     'management_review_completed', 'audit_management_review_read', 'nonconformity_created',

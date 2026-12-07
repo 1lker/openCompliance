@@ -24,6 +24,7 @@ export const viewPaths = {
   github: "/github",
   "my-work": "/my-work",
   vendors: "/vendors",
+  changes: "/changes",
   frameworks: "/frameworks",
   "google-workspace": "/google-workspace",
   "google-cloud": "/google-cloud",
@@ -40,6 +41,7 @@ export const viewPaths = {
   notifications: "/notifications",
   tests: "/tests",
   "connector-coverage": "/connector-coverage",
+  "processing-activities": "/processing-activities",
   "data-subject-requests": "/data-subject-requests",
   "trust-center": "/trust-center",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
@@ -58,6 +60,35 @@ function isWorkspaceView(value: string | null): value is WorkspaceView {
 
 function trimTrailingSlash(pathname: string) {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+}
+
+const processingActivitiesPrefix = `${viewPaths["processing-activities"]}/`;
+
+/** True when `pathname` is a processing activity record route (`/processing-activities/<id>` or `$activityId`). */
+export function isProcessingActivityRecordPath(pathname: string): boolean {
+  const path = trimTrailingSlash(pathname);
+  return path.startsWith(processingActivitiesPrefix) && path.length > processingActivitiesPrefix.length;
+}
+
+/** Link to a single processing activity record page with optional search parameters. */
+export function processingActivityRecordHref(
+  activityId: string,
+  params?: Record<string, string> | URLSearchParams,
+): string {
+  return withQuery(`${viewPaths["processing-activities"]}/${encodeURIComponent(activityId)}`, new URLSearchParams(params));
+}
+
+const changeDetailPrefix = `${viewPaths.changes}/`;
+
+function changeDetailSegment(path: string): string | undefined {
+  if (!path.startsWith(changeDetailPrefix)) return undefined;
+  const segment = path.slice(changeDetailPrefix.length);
+  if (segment.length === 0 || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
 const incidentDetailPrefix = "/incidents/";
@@ -89,6 +120,8 @@ function controlRecordIdForPath(path: string): string | undefined {
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
   if (path === homePath) return "overview";
+  if (isProcessingActivityRecordPath(path)) return "processing-activities";
+  if (path === `${changeDetailPrefix}$changeId` || changeDetailSegment(path) !== undefined) return "changes";
   if (incidentDetailIdFromPath(path) !== null) return "incidents";
   return viewByPath.get(path) ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined);
 }
@@ -113,6 +146,11 @@ export function hrefForViewSearch(search: string): string {
   const requested = params.get(viewSearchKey);
   const view = isWorkspaceView(requested) ? requested : "overview";
   params.delete(viewSearchKey);
+  if (view === "changes" && params.has("changeId")) {
+    const changeId = params.get("changeId");
+    params.delete("changeId");
+    if (changeId) return withQuery(`${changeDetailPrefix}${encodeURIComponent(changeId)}`, params);
+  }
   if (view === "incidents") {
     const incidentId = params.get("incident");
     if (incidentId) {
@@ -143,6 +181,10 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
+  if (view === "changes") {
+    const changeId = changeDetailSegment(path);
+    if (changeId !== undefined && changeId !== "$changeId") params.set("changeId", changeId);
+  }
   if (view === "incidents") {
     const incidentId = incidentDetailIdFromPath(path);
     if (incidentId !== null) params.set("incident", incidentId);

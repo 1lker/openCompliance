@@ -1,0 +1,680 @@
+use axum::http::StatusCode;
+use chrono::{DateTime, Utc};
+use sqlx::PgConnection;
+
+use crate::{
+    ApiFailure,
+    access::{self, Member},
+    api_error,
+    capabilities::Capability,
+    control_register::{PAGE_SIZE, invalid, not_found},
+    people::{self, person_sql},
+};
+
+use super::model::{
+    ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction, ChangeHistoryEvent, ChangeRecord,
+    ChangeSettings, ChangeState, ChangeType, conflict, unprocessable,
+};
+
+/// Visibility scope of the authenticated caller, resolved exclusively via `Member` methods
+/// (never comparing `member.role` directly).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewerScope<'a> {
+    /// Internal member holding `ProgramManagement`: reads all records in the workspace.
+    Workspace,
+    /// External auditor: reads ONLY change records sampled in an open audit engagement they review.
+    Reviewer(&'a str),
+    /// Participant: reads and edits only their own requested changes.
+    Participant(&'a str),
+}
+
+pub fn viewer_scope(member: &Member) -> ViewerScope<'_> {
+    if member.reach(Capability::ProgramManagement).is_some() {
+        ViewerScope::Workspace
+    } else if let Some(reviewer) = member.reviewer_scope() {
+        ViewerScope::Reviewer(reviewer)
+    } else {
+        ViewerScope::Participant(&member.member_id)
+    }
+}
+
+/// SQL predicate matching whether change record `c` is sampled in an open audit engagement
+/// assigned to the reviewer bound at `param` (mirrors `audit_engagement::team_open!`).
+pub fn reviewer_sampled_sql(param: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1
+            FROM audit_engagement_changes sampled
+            JOIN audit_engagements engagement
+              ON (engagement.workspace_id, engagement.id) = (sampled.workspace_id, sampled.engagement_id)
+            JOIN audit_engagement_reviewers reviewer
+              ON (reviewer.workspace_id, reviewer.engagement_id) = (engagement.workspace_id, engagement.id)
+            WHERE (sampled.workspace_id, sampled.change_id) = (c.workspace_id, c.id)
+              AND engagement.revoked_at IS NULL
+              AND engagement.completed_at IS NULL
+              AND engagement.released_at IS NOT NULL
+              AND (engagement.access_starts_on IS NULL
+                   OR (statement_timestamp() AT TIME ZONE 'UTC')::date
+                      BETWEEN engagement.access_starts_on AND engagement.access_ends_on)
+              AND reviewer.member_id = {param}
+              AND reviewer.removed_at IS NULL
+        )"
+    )
+}
+
+/// SQL predicate matching whether linked evidence document row `ev_alias` is visible to the
+/// reviewer bound at `reviewer_param`: the exact `(document_id, document_version)` is actively
+/// selected (not withdrawn) in an open audit engagement that both has that reviewer on its active
+/// team and has sampled the change record.
+pub fn reviewer_document_visible_sql(ev_alias: &str, reviewer_param: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1
+            FROM audit_engagement_changes sampled
+            JOIN audit_engagements engagement
+              ON (engagement.workspace_id, engagement.id) = (sampled.workspace_id, sampled.engagement_id)
+            JOIN audit_engagement_reviewers reviewer
+              ON (reviewer.workspace_id, reviewer.engagement_id) = (engagement.workspace_id, engagement.id)
+            JOIN audit_engagement_document_versions selected
+              ON (selected.workspace_id, selected.engagement_id) = (engagement.workspace_id, engagement.id)
+            WHERE (sampled.workspace_id, sampled.change_id) = ({ev_alias}.workspace_id, {ev_alias}.change_id)
+              AND (selected.document_id, selected.document_version) = ({ev_alias}.document_id, {ev_alias}.document_version)
+              AND selected.withdrawn_at IS NULL
+              AND engagement.revoked_at IS NULL
+              AND engagement.completed_at IS NULL
+              AND engagement.released_at IS NOT NULL
+              AND (engagement.access_starts_on IS NULL
+                   OR (statement_timestamp() AT TIME ZONE 'UTC')::date
+                      BETWEEN engagement.access_starts_on AND engagement.access_ends_on)
+              AND reviewer.member_id = {reviewer_param}
+              AND reviewer.removed_at IS NULL
+        )"
+    )
+}
+
+const CHANGE_SELECT_PREFIX: &str = concat!(
+    "SELECT
+        c.id::text AS id,
+        c.title,
+        c.description,
+        c.system_scope_entry_id::text AS system_scope_entry_id,
+        scope.name AS system_name,
+        scope.kind AS system_kind,
+        c.category,
+        c.change_type,
+        c.state,
+        c.implemented_without_approval,
+        c.requester_member_id,
+        ",
+    person_sql!("c.workspace_id", "c.requester_member_id"),
+    " AS requester,
+        c.planned_at,
+        c.actual_at,
+        c.risk_impact_note,
+        c.testing_note,
+        c.rollback_plan,
+        c.linked_ticket_ref,
+        c.checklist_steps AS checklist,
+        c.source,
+        c.source_name,
+        c.imported_at,
+        c.external_ref,
+        c.submitted_at,
+        ",
+    person_sql!("c.workspace_id", "c.submitted_by_member_id"),
+    " AS submitted_by,
+        c.approved_at,
+        ",
+    person_sql!("c.workspace_id", "c.approved_by_member_id"),
+    " AS approved_by,
+        c.approval_note,
+        c.rejected_at,
+        ",
+    person_sql!("c.workspace_id", "c.rejected_by_member_id"),
+    " AS rejected_by,
+        c.rejection_reason,
+        c.implemented_at,
+        ",
+    person_sql!("c.workspace_id", "c.implemented_by_member_id"),
+    " AS implemented_by,
+        c.outcome,
+        c.implementation_notes,
+        c.closed_at,
+        ",
+    person_sql!("c.workspace_id", "c.closed_by_member_id"),
+    " AS closed_by,
+        c.closure_note,
+        c.emergency_approval_window_hours,
+        c.emergency_approval_due_at,
+        CASE
+            WHEN c.change_type <> 'emergency' THEN 'not_applicable'
+            WHEN c.implemented_at IS NULL THEN 'not_applicable'
+            WHEN c.state = 'rejected' THEN 'rejected'
+            WHEN c.approved_at IS NOT NULL THEN
+                CASE
+                    WHEN c.emergency_approval_due_at IS NULL THEN 'approved'
+                    WHEN c.approved_at > c.emergency_approval_due_at THEN 'approved_late'
+                    ELSE 'approved_on_time'
+                END
+            WHEN c.emergency_approval_due_at IS NULL THEN 'pending'
+            WHEN statement_timestamp() > c.emergency_approval_due_at THEN 'overdue'
+            ELSE 'pending'
+        END AS emergency_approval_status,
+        "
+);
+
+const CHANGE_SELECT_SUFFIX: &str = " AS evidence_document_count,
+        c.created_at,
+        c.updated_at
+     FROM change_records c
+     LEFT JOIN program_scope_current_entries scope
+       ON (scope.workspace_id, scope.id) = (c.workspace_id, c.system_scope_entry_id)";
+
+/// Builds the change-record `SELECT ... FROM ...` clause with `evidence_document_count` filtered to
+/// the caller's visibility scope (`reviewer_param` is used only for `ViewerScope::Reviewer`).
+pub fn change_select_sql(scope: ViewerScope<'_>, reviewer_param: &str) -> String {
+    let count_sql = match scope {
+        ViewerScope::Workspace => "(SELECT count(*) FROM change_record_evidence_documents ev
+             WHERE (ev.workspace_id, ev.change_id) = (c.workspace_id, c.id))"
+            .to_owned(),
+        ViewerScope::Participant(_) => "0::bigint".to_owned(),
+        ViewerScope::Reviewer(_) => format!(
+            "(SELECT count(*) FROM change_record_evidence_documents ev
+             WHERE (ev.workspace_id, ev.change_id) = (c.workspace_id, c.id)
+               AND {})",
+            reviewer_document_visible_sql("ev", reviewer_param)
+        ),
+    };
+    format!("{CHANGE_SELECT_PREFIX}{count_sql}{CHANGE_SELECT_SUFFIX}")
+}
+
+const EVIDENCE_DOCUMENT_SELECT: &str = concat!(
+    "SELECT
+        l.document_id::text AS document_id,
+        d.title,
+        d.classification::text AS classification,
+        v.file_name,
+        l.document_version AS version,
+        'sha256:' || v.content_digest AS digest,
+        l.linked_at,
+        ",
+    person_sql!("l.workspace_id", "l.linked_by_member_id"),
+    " AS linked_by
+     FROM change_record_evidence_documents l
+     JOIN evidence_documents d
+       ON (d.workspace_id, d.id) = (l.workspace_id, l.document_id)
+     JOIN evidence_document_versions v
+       ON (v.workspace_id, v.document_id, v.version)
+        = (l.workspace_id, l.document_id, l.document_version)"
+);
+
+/// Minimal locked row used when applying lifecycle transitions.
+#[derive(sqlx::FromRow)]
+pub struct LockedChange {
+    pub id: i64,
+    pub change_type: ChangeType,
+    pub state: ChangeState,
+    pub requester_member_id: String,
+    pub approved_at: Option<DateTime<Utc>>,
+}
+
+/// Locked row with previous editable fields so `PUT /api/changes/{id}` can enforce edit state rules
+/// and record changed field names in `change_record_history.note`.
+#[derive(sqlx::FromRow)]
+pub struct LockedChangeForEdit {
+    pub id: i64,
+    pub title: String,
+    pub description: String,
+    pub system_scope_entry_id: Option<i64>,
+    pub category: ChangeCategory,
+    pub change_type: ChangeType,
+    pub state: ChangeState,
+    pub planned_at: Option<DateTime<Utc>>,
+    pub risk_impact_note: String,
+    pub testing_note: String,
+    pub rollback_plan: String,
+    pub linked_ticket_ref: Option<String>,
+    pub checklist_steps: Vec<bool>,
+}
+
+pub async fn fetch_change(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    change_id: i64,
+) -> Result<Option<ChangeRecord>, ApiFailure> {
+    let select = change_select_sql(ViewerScope::Workspace, "$0");
+    sqlx::query_as::<_, ChangeRecord>(&format!("{select} WHERE c.workspace_id = $1 AND c.id = $2"))
+        .bind(workspace_id)
+        .bind(change_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)
+}
+
+pub async fn fetch_change_for_member(
+    connection: &mut PgConnection,
+    member: &Member,
+    change_id: i64,
+) -> Result<ChangeRecord, ApiFailure> {
+    let scope = viewer_scope(member);
+    let mut record = match scope {
+        ViewerScope::Workspace => fetch_change(connection, &member.workspace_id, change_id)
+            .await?
+            .ok_or_else(not_found)?,
+        ViewerScope::Participant(participant_id) => {
+            let select = change_select_sql(scope, "$3");
+            sqlx::query_as::<_, ChangeRecord>(&format!(
+                "{select}
+                 WHERE c.workspace_id = $1 AND c.id = $2 AND c.requester_member_id = $3"
+            ))
+            .bind(&member.workspace_id)
+            .bind(change_id)
+            .bind(participant_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(access::unavailable)?
+            .ok_or_else(not_found)?
+        }
+        ViewerScope::Reviewer(reviewer_id) => {
+            let select = change_select_sql(scope, "$3");
+            sqlx::query_as::<_, ChangeRecord>(&format!(
+                "{select}
+                 WHERE c.workspace_id = $1 AND c.id = $2 AND {}",
+                reviewer_sampled_sql("$3")
+            ))
+            .bind(&member.workspace_id)
+            .bind(change_id)
+            .bind(reviewer_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(access::unavailable)?
+            .ok_or_else(not_found)?
+        }
+    };
+    people::as_seen_by(member.role, std::slice::from_mut(&mut record));
+    Ok(record)
+}
+
+pub async fn lock_change_workspace(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    change_id: i64,
+) -> Result<LockedChange, ApiFailure> {
+    sqlx::query_as::<_, LockedChange>(
+        "SELECT id, change_type, state, requester_member_id, approved_at
+         FROM change_records
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(change_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)
+}
+
+pub async fn lock_change_for_member(
+    connection: &mut PgConnection,
+    member: &Member,
+    change_id: i64,
+) -> Result<LockedChange, ApiFailure> {
+    let row = match viewer_scope(member) {
+        ViewerScope::Workspace => sqlx::query_as::<_, LockedChange>(
+            "SELECT id, change_type, state, requester_member_id, approved_at
+             FROM change_records
+             WHERE workspace_id = $1 AND id = $2
+             FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(change_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?,
+        ViewerScope::Participant(participant_id) => sqlx::query_as::<_, LockedChange>(
+            "SELECT id, change_type, state, requester_member_id, approved_at
+             FROM change_records
+             WHERE workspace_id = $1 AND id = $2 AND requester_member_id = $3
+             FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(change_id)
+        .bind(participant_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?,
+        ViewerScope::Reviewer(_) => None,
+    };
+    row.ok_or_else(not_found)
+}
+
+pub async fn lock_change_for_edit(
+    connection: &mut PgConnection,
+    member: &Member,
+    change_id: i64,
+) -> Result<LockedChangeForEdit, ApiFailure> {
+    const EDIT_COLUMNS: &str = "id, title, description, system_scope_entry_id, category,
+        change_type, state, planned_at, risk_impact_note, testing_note, rollback_plan,
+        linked_ticket_ref, checklist_steps";
+    let row = match viewer_scope(member) {
+        ViewerScope::Workspace => sqlx::query_as::<_, LockedChangeForEdit>(&format!(
+            "SELECT {EDIT_COLUMNS}
+             FROM change_records
+             WHERE workspace_id = $1 AND id = $2
+             FOR UPDATE"
+        ))
+        .bind(&member.workspace_id)
+        .bind(change_id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?,
+        ViewerScope::Participant(participant_id) => {
+            sqlx::query_as::<_, LockedChangeForEdit>(&format!(
+                "SELECT {EDIT_COLUMNS}
+                 FROM change_records
+                 WHERE workspace_id = $1 AND id = $2 AND requester_member_id = $3
+                 FOR UPDATE"
+            ))
+            .bind(&member.workspace_id)
+            .bind(change_id)
+            .bind(participant_id)
+            .fetch_optional(connection)
+            .await
+            .map_err(access::unavailable)?
+        }
+        ViewerScope::Reviewer(_) => None,
+    };
+    row.ok_or_else(not_found)
+}
+
+pub async fn fetch_evidence_documents(
+    connection: &mut PgConnection,
+    member: &Member,
+    change_id: i64,
+) -> Result<Vec<ChangeEvidenceDocument>, ApiFailure> {
+    let mut docs = match viewer_scope(member) {
+        ViewerScope::Participant(_) => return Ok(Vec::new()),
+        ViewerScope::Workspace => sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
+            "{EVIDENCE_DOCUMENT_SELECT}
+             WHERE l.workspace_id = $1 AND l.change_id = $2
+             ORDER BY l.document_id ASC"
+        ))
+        .bind(&member.workspace_id)
+        .bind(change_id)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable)?,
+        ViewerScope::Reviewer(reviewer_id) => {
+            sqlx::query_as::<_, ChangeEvidenceDocument>(&format!(
+                "{EVIDENCE_DOCUMENT_SELECT}
+             WHERE l.workspace_id = $1 AND l.change_id = $2
+               AND {}
+             ORDER BY l.document_id ASC",
+                reviewer_document_visible_sql("l", "$3")
+            ))
+            .bind(&member.workspace_id)
+            .bind(change_id)
+            .bind(reviewer_id)
+            .fetch_all(connection)
+            .await
+            .map_err(access::unavailable)?
+        }
+    };
+    people::as_seen_by(member.role, &mut docs);
+    Ok(docs)
+}
+
+pub async fn fetch_history_page(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    change_id: i64,
+    before: Option<i64>,
+    viewer_role: access::Role,
+) -> Result<(Vec<ChangeHistoryEvent>, Option<String>), ApiFailure> {
+    let mut events = sqlx::query_as::<_, ChangeHistoryEvent>(concat!(
+        "SELECT
+            h.id::text AS id,
+            h.action,
+            ",
+        person_sql!("h.workspace_id", "h.actor_member_id"),
+        " AS actor,
+            h.occurred_at,
+            h.from_state,
+            h.to_state,
+            h.note
+         FROM change_record_history h
+         WHERE h.workspace_id = $1
+           AND h.change_id = $2
+           AND ($3::bigint IS NULL OR h.id < $3)
+         ORDER BY h.id DESC
+         LIMIT $4"
+    ))
+    .bind(workspace_id)
+    .bind(change_id)
+    .bind(before)
+    .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if events.len() > PAGE_SIZE {
+        events.truncate(PAGE_SIZE);
+        events.last().map(|event| event.id.clone())
+    } else {
+        None
+    };
+    people::as_seen_by(viewer_role, &mut events);
+    Ok((events, next_before))
+}
+
+pub async fn read_workspace_settings(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    viewer_role: access::Role,
+) -> Result<ChangeSettings, ApiFailure> {
+    let row = sqlx::query_as::<_, ChangeSettings>(concat!(
+        "SELECT
+            s.emergency_approval_window_hours,
+            s.updated_at,
+            ",
+        person_sql!("s.workspace_id", "s.updated_by_member_id"),
+        " AS updated_by
+         FROM change_record_settings s
+         WHERE s.workspace_id = $1"
+    ))
+    .bind(workspace_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?;
+    let mut settings = row.unwrap_or(ChangeSettings {
+        emergency_approval_window_hours: None,
+        updated_at: None,
+        updated_by: None,
+    });
+    people::as_seen_by(viewer_role, std::slice::from_mut(&mut settings));
+    Ok(settings)
+}
+
+pub async fn read_emergency_window_hours(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<Option<i32>, ApiFailure> {
+    sqlx::query_scalar::<_, i32>(
+        "SELECT emergency_approval_window_hours FROM change_record_settings WHERE workspace_id = $1",
+    )
+    .bind(workspace_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+pub async fn require_system_in_workspace(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    system_scope_entry_id: Option<i64>,
+) -> Result<(), ApiFailure> {
+    let Some(entry_id) = system_scope_entry_id else {
+        return Ok(());
+    };
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+            SELECT 1 FROM program_scope_entries
+            WHERE workspace_id = $1 AND id = $2
+        )",
+    )
+    .bind(workspace_id)
+    .bind(entry_id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)?;
+    if !exists {
+        return Err(unprocessable("unknown_system"));
+    }
+    Ok(())
+}
+
+/// Resolves each evidence document ID to its latest version in the workspace, refusing any missing
+/// or cross-workspace document with `422 unknown_evidence_document`.
+pub async fn resolve_evidence_documents(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    document_ids: &[i64],
+) -> Result<Vec<(i64, i32)>, ApiFailure> {
+    if document_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let resolved = sqlx::query_as::<_, (i64, i32)>(
+        "SELECT v.document_id, max(v.version) AS version
+         FROM evidence_document_versions v
+         WHERE v.workspace_id = $1 AND v.document_id = ANY($2)
+         GROUP BY v.document_id",
+    )
+    .bind(workspace_id)
+    .bind(document_ids)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    if resolved.len() != document_ids.len() {
+        return Err(unprocessable("unknown_evidence_document"));
+    }
+    Ok(resolved)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn append_history(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    change_id: i64,
+    action: ChangeHistoryAction,
+    actor_member_id: &str,
+    from_state: Option<ChangeState>,
+    to_state: ChangeState,
+    note: Option<&str>,
+    request_id: Option<&str>,
+    request_digest: Option<&[u8]>,
+) -> Result<(), ApiFailure> {
+    sqlx::query(
+        "INSERT INTO change_record_history
+             (workspace_id, change_id, action, actor_member_id, from_state, to_state, note,
+              request_id, request_digest)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(workspace_id)
+    .bind(change_id)
+    .bind(action.as_str())
+    .bind(actor_member_id)
+    .bind(from_state)
+    .bind(to_state)
+    .bind(note)
+    .bind(request_id)
+    .bind(request_digest)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
+}
+
+/// Checks whether `(workspace, change, actor, request_id)` was already recorded on this change.
+/// Returns `Ok(true)` if the exact same request digest was already applied, `Err(409 request_id_reused)`
+/// if the same request ID was sent with a different payload/action, or `Ok(false)` if new.
+pub async fn check_transition_replay(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    change_id: i64,
+    actor_member_id: &str,
+    request_id: &str,
+    request_digest: &[u8],
+) -> Result<bool, ApiFailure> {
+    let existing = sqlx::query_scalar::<_, Option<Vec<u8>>>(
+        "SELECT request_digest FROM change_record_history
+         WHERE workspace_id = $1 AND change_id = $2 AND actor_member_id = $3 AND request_id = $4",
+    )
+    .bind(workspace_id)
+    .bind(change_id)
+    .bind(actor_member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?;
+    match existing {
+        None => Ok(false),
+        Some(Some(saved)) if saved.as_slice() == request_digest => Ok(true),
+        Some(_) => Err(conflict("request_id_reused")),
+    }
+}
+
+pub async fn record_activity(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    member_id: &str,
+    kind: &str,
+) -> Result<(), ApiFailure> {
+    sqlx::query("INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)")
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(kind)
+        .execute(connection)
+        .await
+        .map_err(access::unavailable)?;
+    Ok(())
+}
+
+pub async fn record_api_token_activity(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    creator_member_id: &str,
+    api_token_id: i64,
+) -> Result<(), ApiFailure> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
+         VALUES ($1, $2, 'api_token_change_recorded', $3)",
+    )
+    .bind(workspace_id)
+    .bind(creator_member_id)
+    .bind(api_token_id)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
+}
+
+pub fn parse_path_change_id(raw: &str) -> Result<i64, ApiFailure> {
+    raw.parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == raw)
+        .ok_or_else(not_found)
+}
+
+pub fn parse_cursor_id(raw: &str) -> Result<i64, ApiFailure> {
+    raw.parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == raw)
+        .ok_or_else(invalid)
+}
+
+pub fn self_approval_refused() -> ApiFailure {
+    api_error(StatusCode::FORBIDDEN, "self_approval_not_allowed")
+}
+
+pub fn self_rejection_refused() -> ApiFailure {
+    api_error(StatusCode::FORBIDDEN, "self_rejection_not_allowed")
+}
