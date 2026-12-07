@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { parentName, searchCatalog } from "../src/vendors/catalog";
+import { vendorMarks } from "../src/ui/marks/manifest";
+import { catalogMark, parentName, searchCatalog, vendorMark } from "../src/vendors/catalog";
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -1512,4 +1513,166 @@ test("duplicate lookup follows nextBefore on the catalogVendorId query past an e
   ]);
   expect(reads.filter(({ search }) => search !== null)).toEqual([]);
   expect(writes).toEqual([]);
+});
+
+test("catalogMark maps every connector-backed shipped vendor and every vendor mark, and returns null for unmarked vendors", () => {
+  const webRoot = fileURLToPath(new URL("..", import.meta.url));
+  const shipped = (JSON.parse(readFileSync(join(webRoot, "../api/vendor-catalog/vendor-catalog.json"), "utf8")) as {
+    vendors: CatalogVendor[];
+  }).vendors;
+  const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as {
+    components: { schemas: { ConnectorProvider: { enum: string[] } } };
+  };
+  const thirdPartyProviders = openapi.components.schemas.ConnectorProvider.enum.filter((provider) => provider !== "email_domain");
+  const expectedConnectorCatalogIds: Record<string, string> = {
+    github: "github",
+    slack: "slack",
+    "google-workspace": "google_workspace",
+    "google-cloud": "google_cloud",
+    "microsoft-azure": "azure",
+    "amazon-web-services": "aws",
+    "microsoft-entra-id": "entra",
+    okta: "okta",
+    rippling: "rippling",
+  };
+  const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
+
+  for (const [catalogId, provider] of Object.entries(expectedConnectorCatalogIds)) {
+    const entry = byId.get(catalogId);
+    expect(entry, catalogId).toBeDefined();
+    expect(catalogMark(entry!), catalogId).toEqual({ kind: "connector", id: provider });
+  }
+  const mappedConnectorProviders = [
+    ...new Set(shipped.map((vendor) => catalogMark(vendor)).filter((mark) => mark?.kind === "connector").map((mark) => mark!.id)),
+  ].sort();
+  expect(mappedConnectorProviders).toEqual([...thirdPartyProviders].sort());
+
+  for (const vendorId of ["posthog", "sentry", "resend"]) {
+    expect(Object.hasOwn(vendorMarks, vendorId), vendorId).toBe(true);
+    const entry = byId.get(vendorId);
+    expect(entry, vendorId).toBeDefined();
+    expect(catalogMark(entry!), vendorId).toEqual({ kind: "vendor", id: vendorId });
+  }
+  for (const vendorId of Object.keys(vendorMarks)) {
+    const entry = byId.get(vendorId);
+    expect(entry, vendorId).toBeDefined();
+    expect(catalogMark(entry!), vendorId).toEqual({ kind: "vendor", id: vendorId });
+  }
+
+  const unmarkedShipped = shipped.filter(
+    (vendor) => !Object.hasOwn(expectedConnectorCatalogIds, vendor.id) && !Object.hasOwn(vendorMarks, vendor.id),
+  );
+  expect(unmarkedShipped.length).toBeGreaterThan(0);
+  for (const vendor of unmarkedShipped) {
+    expect(catalogMark(vendor), vendor.id).toBeNull();
+  }
+
+  expect(catalogMark(paperlane)).toBeNull();
+  expect(vendorMark(null)).toBeNull();
+  expect(vendorMark(undefined)).toBeNull();
+  expect(vendorMark("")).toBeNull();
+  expect(vendorMark("   ")).toBeNull();
+  expect(vendorMark(" POSTHOG ")).toEqual({ kind: "vendor", id: "posthog" });
+  expect(vendorMark("Rippling")).toEqual({ kind: "connector", id: "rippling" });
+});
+
+test("catalog facts render marks for connector-backed and vendor-marked vendors, omit them for unmarked vendors, and picker options stay name-only", async ({ page }) => {
+  const ripplingCatalog = catalogVendor({
+    id: "rippling",
+    name: "Rippling",
+    service: "HR, payroll, and device management",
+    category: "people-hr-and-recruiting",
+  });
+  const posthogCatalog = catalogVendor({
+    id: "posthog",
+    name: "PostHog",
+    service: "Product analytics and session replay",
+    category: "analytics-and-product",
+  });
+  await openRegister(page, { vendors: [ripplingCatalog, posthogCatalog, paperlane] });
+  const drawer = await openAddDrawer(page);
+
+  await catalogPicker(drawer).click();
+  await expect(page.getByRole("option")).toHaveCount(3);
+  await expect(page.getByRole("listbox").locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot")).toHaveCount(0);
+
+  for (const name of ["Rippling", "PostHog"]) {
+    await pickVendor(page, drawer, name);
+    const reference = drawer.getByRole("region", { name, exact: true });
+    const heading = reference.getByRole("heading", { name, exact: true });
+    const mark = heading.locator("xpath=ancestor::*[@data-mark][1]");
+    await expect(mark, name).toHaveAttribute("data-mark", "file");
+    expect(await mark.locator(".oc-mark-slot img").count(), name).toBeGreaterThanOrEqual(1);
+    await expect(mark.locator(".oc-mark-slot img").first(), name).toHaveAttribute("alt", "");
+    await expect(reference.locator(".oc-mark-tile"), name).toHaveCount(0);
+  }
+
+  await pickVendor(page, drawer, "Paperlane");
+  const unmarkedRef = drawer.getByRole("region", { name: "Paperlane", exact: true });
+  await expect(unmarkedRef.getByRole("heading", { name: "Paperlane", exact: true })).toBeVisible();
+  await expect(unmarkedRef.locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot")).toHaveCount(0);
+});
+
+test("vendor peek and record render marks for marked vendors and no placeholder for unmarked vendors while register rows stay name-only", async ({ page }) => {
+  const ripplingReg = registered({ id: "51", name: "Rippling", service: "HR platform", catalogVendorId: "rippling" });
+  const posthogReg = registered({ id: "52", name: "PostHog", service: "Product analytics", catalogVendorId: "posthog" });
+  const paperlaneReg = registered({ id: "53", name: "Paperlane", service: "Document signing", catalogVendorId: "paperlane" });
+  const customReg = registered({ id: "54", name: "Custom Payroll", service: "Payroll service", catalogVendorId: null });
+  const all = [ripplingReg, posthogReg, paperlaneReg, customReg];
+
+  await openRegister(page, {
+    records: all,
+    registerPages: (search, _before, catalogVendorId) => ({
+      vendors: search === null && catalogVendorId === null ? all : [],
+      nextBefore: null,
+    }),
+  });
+
+  const table = page.getByRole("table", { name: "Vendors" });
+  for (const vendor of all) {
+    await expect(table.getByRole("link", { name: vendor.name, exact: true })).toBeVisible();
+  }
+  await expect(table.locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot")).toHaveCount(0);
+
+  for (const vendor of [ripplingReg, posthogReg]) {
+    await table.getByRole("link", { name: vendor.name, exact: true }).click();
+    const peek = page.getByRole("dialog", { name: vendor.name, exact: true });
+    await expect(peek).toBeVisible();
+    const mark = peek.locator("[data-mark]");
+    await expect(mark, vendor.name).toHaveCount(1);
+    await expect(mark, vendor.name).toHaveAttribute("data-mark", "file");
+    expect(await mark.locator(".oc-mark-slot img").count(), vendor.name).toBeGreaterThanOrEqual(1);
+    await expect(mark.locator(".oc-mark-slot img").first(), vendor.name).toHaveAttribute("alt", "");
+    await expect(peek.locator(".oc-mark-tile"), vendor.name).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeHidden();
+  }
+
+  for (const vendor of [paperlaneReg, customReg]) {
+    await table.getByRole("link", { name: vendor.name, exact: true }).click();
+    const peek = page.getByRole("dialog", { name: vendor.name, exact: true });
+    await expect(peek).toBeVisible();
+    await expect(peek.locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot"), vendor.name).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(peek).toBeHidden();
+  }
+
+  for (const vendor of [ripplingReg, posthogReg]) {
+    await page.goto(`/?view=vendors&vendor=${vendor.id}`);
+    const heading = page.getByRole("heading", { level: 1, name: vendor.name, exact: true });
+    await expect(heading).toBeVisible();
+    const mark = heading.locator("xpath=ancestor::*[@data-mark][1]");
+    await expect(mark, vendor.name).toHaveAttribute("data-mark", "file");
+    expect(await mark.locator(".oc-mark-slot img").count(), vendor.name).toBeGreaterThanOrEqual(1);
+    await expect(mark.locator(".oc-mark-slot img").first(), vendor.name).toHaveAttribute("alt", "");
+    await expect(page.getByRole("main").locator(".oc-mark-tile"), vendor.name).toHaveCount(0);
+  }
+
+  for (const vendor of [paperlaneReg, customReg]) {
+    await page.goto(`/?view=vendors&vendor=${vendor.id}`);
+    const heading = page.getByRole("heading", { level: 1, name: vendor.name, exact: true });
+    await expect(heading).toBeVisible();
+    await expect(heading.locator("xpath=ancestor::*[@data-mark]"), vendor.name).toHaveCount(0);
+    await expect(page.getByRole("main").locator("[data-mark], img, .oc-mark-tile, .oc-mark-slot"), vendor.name).toHaveCount(0);
+  }
 });
