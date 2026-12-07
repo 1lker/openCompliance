@@ -347,14 +347,15 @@ test("verifies the connection and handles 409 conflicts without exposing API err
   });
 
   await page.goto("/render");
+  const main = page.getByRole("main");
   await page.getByRole("button", { name: "Verify connection" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(main.getByRole("alert")).toBeVisible();
   await expect(page.getByText("render_token_refused")).toHaveCount(0);
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
 
   failVerify = false;
   await page.getByRole("button", { name: "Verify connection" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(main.getByRole("alert")).toHaveCount(0);
   await expect(notifications(page)).toContainText(/verified/i);
   expect(verifyCalls).toBe(2);
 });
@@ -583,7 +584,9 @@ test("404 on load renders unavailable status without offering actions", async ({
   await page.route(path, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/render");
   await expect(page.getByRole("heading", { name: "Render", level: 1 })).toBeVisible();
-  await expect(page.getByRole("status")).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("status").filter({ has: page.getByRole("heading", { level: 2 }) }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect Render" })).toHaveCount(0);
 });
 
@@ -621,16 +624,18 @@ test("load failure and malformed response show Retry and recover cleanly", async
   });
 
   await page.goto("/render");
-  const alert = page.getByRole("alert");
+  const main = page.getByRole("main");
+  const alert = main.getByRole("alert");
+  const retry = main.getByRole("button", { name: "Retry" });
   await expect(alert).toBeVisible();
   await expect(page.getByRole("region", { name: "Connection" })).toHaveCount(0);
 
   mode = "malformed";
-  await alert.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(alert).toBeVisible();
 
   mode = "ok";
-  await alert.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   await expect(alert).toHaveCount(0);
 });
@@ -651,13 +656,16 @@ test("refresh failure keeps loaded results visible and recovers on Retry", async
 
   failing = true;
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  const notice = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const notice = main.getByRole("status");
+  const retry = main.getByRole("button", { name: "Retry" });
   await expect(notice).toBeVisible();
+  await expect(retry).toBeVisible();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Northwind Engineering");
 
   failing = false;
   const before = reads;
-  await notice.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(notice).toBeHidden();
   expect(reads).toBeGreaterThan(before);
 });
@@ -673,7 +681,8 @@ test("surfaces run failure and missing scopes without leaking raw API failure co
   }));
 
   await page.goto("/render");
-  await expect(page.getByRole("alert")).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
   await expect(page.getByText("token_refused")).toHaveCount(0);
 
   const missingScope = defaultScopes[1]![0];
@@ -683,7 +692,7 @@ test("surfaces run failure and missing scopes without leaking raw API failure co
   }));
 
   await page.goto("/render");
-  await expect(page.getByRole("status")).toContainText(missingScope);
+  await expect(main.getByRole("status").filter({ hasText: missingScope })).toBeVisible();
   const accessList = page.getByRole("list", { name: "Render access" });
   await expect(accessList.getByRole("listitem").filter({ hasText: missingScope })).toContainText("Missing");
   await expect(accessList.getByRole("listitem").filter({ hasText: defaultScopes[0]![0] })).toContainText("Granted");

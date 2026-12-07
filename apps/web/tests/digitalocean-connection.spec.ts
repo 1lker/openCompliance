@@ -395,20 +395,20 @@ test("verifies connection via POST /verify and handles 409 target change, 409 re
   mode = "target_changed";
   const readsBeforeConflict = reads;
   await verifyButton.click();
-  const mismatchAlert = page.getByRole("alert");
-  await expect(mismatchAlert).toBeVisible();
-  await expect(mismatchAlert.getByRole("button", { name: "Reconnect" })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Reconnect" })).toBeVisible();
   await expect(page.getByText("digitalocean_target_changed")).toHaveCount(0);
   await expect.poll(() => reads).toBeGreaterThan(readsBeforeConflict);
 
   mode = "token_refused";
   await verifyButton.click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(main.getByRole("alert")).toBeVisible();
   await expect(page.getByText("digitalocean_token_refused")).toHaveCount(0);
 
   mode = "not_found";
   await verifyButton.click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(main.getByRole("alert")).toBeVisible();
 });
 
 test("runs tests now via POST /runs and handles 409 conflict and 404 without leaking error codes", async ({ page }) => {
@@ -463,7 +463,9 @@ test("runs tests now via POST /runs and handles 409 conflict and 404 without lea
 
   runMode = "target_changed";
   await pageHeader(page).getByRole("button", { name: "Run again" }).click();
-  await expect(page.getByRole("alert").getByRole("button", { name: "Reconnect" })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Reconnect" })).toBeVisible();
   await expect(page.getByText("digitalocean_target_changed")).toHaveCount(0);
 
   runMode = "not_found";
@@ -567,7 +569,7 @@ test("Disconnect lives only in the header menu, confirms, posts to /disconnect, 
   await expect(confirm).toBeHidden();
 
   expect(disconnectCalls).toBe(1);
-  await expect(page.getByRole("status").filter({ hasText: "disconnected" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "disconnected" })).toBeVisible();
   await expect(pageHeader(page).getByRole("button", { name: "Reconnect DigitalOcean" })).toBeVisible();
   await expect(pageHeader(page).getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "DigitalOcean tests" })).toContainText("Passed");
@@ -612,10 +614,10 @@ test("shows Not set up when server has no DigitalOcean token file or answers 404
 
   mode = "server_error";
   await page.reload();
-  const alert = page.getByRole("alert");
-  await expect(alert).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
   mode = "ok";
-  await alert.getByRole("button", { name: "Retry" }).click();
+  await main.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Northwind Production");
 });
 
@@ -658,7 +660,7 @@ test("403 from an API write goes through the session refusal path", async ({ pag
 });
 
 for (const member of [reviewer, participant, controlOwner, complianceManager]) {
-  const label = member.presets ? member.presets.join(",") : member.role;
+  const label = "presets" in member && member.presets ? member.presets.join(",") : member.role;
   test(`non-operator role (${label}) cannot access /digitalocean and triggers zero API requests`, { tag: "@matrix" }, async ({ page }) => {
     await mockSession(page, member);
     let reads = 0;

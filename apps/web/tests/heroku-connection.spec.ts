@@ -287,7 +287,7 @@ test("verifies the stored connection and reports 409 token refusal without expos
 
   await menu.click();
   await page.getByRole("menuitem", { name: "Verify connection" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByText("heroku_token_refused")).toHaveCount(0);
   await expect(page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }))
     .toContainText("Needs attention");
@@ -421,7 +421,7 @@ test("handles 404 on verify when no stored connection exists and refreshes state
   const before = reads;
   await page.getByRole("button", { name: "Heroku connection actions" }).click();
   await page.getByRole("menuitem", { name: "Verify connection" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByText("not_found")).toHaveCount(0);
   await expect.poll(() => reads).toBeGreaterThan(before);
 });
@@ -535,7 +535,7 @@ test("disconnect confirms from the header menu, deletes the connection while kee
   await expect(confirm).toBeHidden();
 
   expect(disconnectCalls).toBe(1);
-  await expect(page.getByRole("status").filter({ hasText: /disconnected/i })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: /disconnected/i })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reconnect Heroku" })).toBeVisible();
   // Earlier run results stay visible after disconnect.
   await expect(testRow(page, "Every Heroku Team admin")).toContainText("Passed");
@@ -551,7 +551,7 @@ test("shows run failure and incomplete coverage notices without exposing API err
   }));
 
   await page.goto("/heroku");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByText("token_refused")).toHaveCount(0);
 });
 
@@ -576,9 +576,9 @@ test("handles 404 on load with an error alert and Retry button", async ({ page }
   });
 
   await page.goto("/heroku");
-  const alert = page.getByRole("alert");
-  await expect(alert).toBeVisible();
-  await alert.getByRole("button", { name: "Retry" }).click();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("alert")).toBeVisible();
+  await main.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Northwind Platform");
   expect(calls).toBeGreaterThanOrEqual(2);
 });
@@ -599,13 +599,16 @@ test("a refresh failure keeps loaded results visible and Retry recovers", async 
 
   failing = true;
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  const notice = page.getByRole("status").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  const main = page.getByRole("main");
+  const notice = main.getByRole("status");
+  const retry = main.getByRole("button", { name: "Retry" });
   await expect(notice).toBeVisible();
+  await expect(retry).toBeVisible();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("Northwind Platform");
 
   failing = false;
   const before = reads;
-  await notice.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(notice).toBeHidden();
   expect(reads).toBeGreaterThan(before);
 });
@@ -617,7 +620,7 @@ test("a malformed payload becomes a load failure instead of crashing the page", 
   }));
 
   await page.goto("/heroku");
-  await expect(page.getByRole("alert")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible({ timeout: 20_000 });
 });
 
 test("an operator whose server has no Heroku configuration sees Not set up and no actions", { tag: "@matrix" }, async ({ page }) => {

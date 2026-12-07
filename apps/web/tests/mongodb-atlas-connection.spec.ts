@@ -538,7 +538,7 @@ test("initial load error shows Retry and recovers when the read succeeds", async
   await expect(failure).toBeVisible();
   await expect(page.getByRole("region", { name: "Connection" })).toHaveCount(0);
   failing = false;
-  await failure.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
 });
 
@@ -617,7 +617,7 @@ test("malformed connection payload surfaces load error instead of crashing", asy
   await page.route(path, (route) => route.fulfill({ json: { access: operator, configured: "yes" } }));
 
   await page.goto("/mongodb-atlas");
-  await expect(page.getByRole("alert")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible({ timeout: 20_000 });
 });
 
 for (const [label, member] of [
