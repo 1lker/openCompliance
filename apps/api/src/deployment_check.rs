@@ -545,4 +545,71 @@ mod tests {
             "invalid"
         );
     }
+
+    #[test]
+    fn an_invalid_platform_connector_makes_the_offline_report_not_ready() {
+        let base = Report {
+            access: Access::Valid,
+            authentication: Authentication::OidcConfigured,
+            github: OptionalConfiguration::Disabled,
+            prowler: OptionalConfiguration::Disabled,
+            due_soon_window: OptionalConfiguration::Disabled,
+            notifications: OptionalConfiguration::Disabled,
+            google_workspace: OptionalConfiguration::Disabled,
+            google_cloud: OptionalConfiguration::Disabled,
+            slack: OptionalConfiguration::Disabled,
+            evidence_store: OptionalConfiguration::Disabled,
+            database: Database::Current,
+            azure: OptionalConfiguration::Disabled,
+            entra: OptionalConfiguration::Disabled,
+            okta: OptionalConfiguration::Disabled,
+            rippling: OptionalConfiguration::Disabled,
+            heroku: OptionalConfiguration::Configured,
+            render: OptionalConfiguration::Configured,
+            digitalocean: OptionalConfiguration::Configured,
+            mongodb_atlas: OptionalConfiguration::Configured,
+        };
+        assert!(base.ready());
+        for (label, key, mutate) in [
+            (
+                "heroku",
+                "heroku",
+                (|r: &mut Report| r.heroku = OptionalConfiguration::Invalid) as fn(&mut Report),
+            ),
+            ("render", "render", |r| {
+                r.render = OptionalConfiguration::Invalid
+            }),
+            ("digitalocean", "digitalocean", |r| {
+                r.digitalocean = OptionalConfiguration::Invalid
+            }),
+            ("mongodb_atlas", "mongodbAtlas", |r| {
+                r.mongodb_atlas = OptionalConfiguration::Invalid
+            }),
+        ] {
+            let mut report = Report {
+                access: Access::Valid,
+                authentication: Authentication::OidcConfigured,
+                github: OptionalConfiguration::Disabled,
+                prowler: OptionalConfiguration::Disabled,
+                due_soon_window: OptionalConfiguration::Disabled,
+                notifications: OptionalConfiguration::Disabled,
+                google_workspace: OptionalConfiguration::Disabled,
+                google_cloud: OptionalConfiguration::Disabled,
+                slack: OptionalConfiguration::Disabled,
+                evidence_store: OptionalConfiguration::Disabled,
+                database: Database::Current,
+                azure: OptionalConfiguration::Disabled,
+                entra: OptionalConfiguration::Disabled,
+                okta: OptionalConfiguration::Disabled,
+                rippling: OptionalConfiguration::Disabled,
+                heroku: OptionalConfiguration::Configured,
+                render: OptionalConfiguration::Configured,
+                digitalocean: OptionalConfiguration::Configured,
+                mongodb_atlas: OptionalConfiguration::Configured,
+            };
+            mutate(&mut report);
+            assert!(!report.ready(), "{label} invalid must make report not ready");
+            assert_eq!(serde_json::to_value(&report).unwrap()[key], "invalid");
+        }
+    }
 }

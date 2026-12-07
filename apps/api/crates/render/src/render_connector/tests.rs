@@ -2351,6 +2351,21 @@ async fn rate_limit_reset_backoff_and_3xx_redirect_refusal() {
     assert_eq!(disks.error, None);
     assert_eq!(fake.hits("/v1/disks"), 2);
 
+    // 429 with RateLimit-Reset exceeding the remaining deadline must stop immediately after 1 hit
+    // rather than falling back to short exponential backoff and retrying.
+    fake.set(
+        "/v1/key-value",
+        vec![
+            Page::status(StatusCode::TOO_MANY_REQUESTS, json!({"message": "slow"}))
+                .header("ratelimit-reset", "3600"),
+            Page::ok(json!([])),
+        ],
+    );
+    let short_deadline = tokio::time::Instant::now() + StdDuration::from_millis(500);
+    let kv_limited = render.key_value(&ws_token, OWNER_ID, short_deadline).await;
+    assert_eq!(kv_limited.error, Some(SourceError::RateLimited));
+    assert_eq!(fake.hits("/v1/key-value"), 1);
+
     // 429 with neither header falls back to bounded exponential backoff and succeeds on attempt 2.
     fake.set(
         "/v1/postgres",
