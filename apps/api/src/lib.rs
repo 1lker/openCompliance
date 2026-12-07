@@ -1327,7 +1327,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
-        .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
+        .map(|config| tokio::spawn(notifications::worker::run(state.clone(), config)));
     let metrics_server = metrics_listener.map(|listener| listener.spawn(state.clone()));
     let mut router = app(state, Path::new(&web_dist)).layer(Extension(dns));
     if let Some(public_metrics) = metrics_settings

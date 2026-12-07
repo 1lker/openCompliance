@@ -10,31 +10,32 @@ use super::{
     transport::{self, Failure},
 };
 use crate::{
+    AppState,
     access::Member,
     connector_contract::schedule::{LEASE_SECONDS, POLL_INTERVAL},
     control_register::PAGE_SIZE,
-    my_work,
+    github_inventory, my_work,
 };
 
 /// Prepares digests and alerts and delivers what is due, every poll interval.
-pub async fn run(pool: PgPool, config: Arc<Config>) {
+pub async fn run(state: AppState, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
-        if run_once(&pool, &config).await.is_err() {
+        if run_once(&state, &config).await.is_err() {
             tracing::warn!("Could not complete a notification run");
         }
     }
 }
 
-pub async fn run_once(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
-    if open_compliance_core::installation_identity::is_paused(pool).await? {
+pub async fn run_once(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
         return Ok(());
     }
-    prepare_digests(pool, config).await?;
-    prepare_collection_alerts(pool, config).await?;
-    while deliver_due(pool, config, None).await? > 0 {}
+    prepare_digests(state, config).await?;
+    prepare_collection_alerts(&state.pool, config).await?;
+    while deliver_due(&state.pool, config, None).await? > 0 {}
     Ok(())
 }
 
@@ -113,9 +114,9 @@ async fn queue_for(
 
 /// Prepares today's digest for each active member once the digest hour has passed: one
 /// message listing their overdue and due soon work, or nothing when there is none.
-pub async fn prepare_digests(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
+pub async fn prepare_digests(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
     loop {
-        let mut connection = pool.acquire().await?;
+        let mut connection = state.pool.acquire().await?;
         let candidates =
             store::digest_candidates(&mut connection, config.digest_hour_utc, PAGE_SIZE as i64)
                 .await?;
@@ -123,17 +124,17 @@ pub async fn prepare_digests(pool: &PgPool, config: &Config) -> Result<(), sqlx:
         if candidates.is_empty() {
             return Ok(());
         }
-        prepare_page(pool, config, candidates).await?;
+        prepare_page(state, config, candidates).await?;
     }
 }
 
 async fn prepare_page(
-    pool: &PgPool,
+    state: &AppState,
     config: &Config,
     candidates: Vec<store::Candidate>,
 ) -> Result<(), sqlx::Error> {
     for candidate in candidates {
-        let mut tx = pool.begin().await?;
+        let mut tx = state.pool.begin().await?;
         let Some(day) =
             store::claim_digest(&mut tx, &candidate.workspace_id, &candidate.member_id).await?
         else {
@@ -145,7 +146,15 @@ async fn prepare_page(
             candidate.role,
             &candidate.presets,
         );
-        let work = my_work::due_work(&mut tx, &member, config.due_soon_days).await?;
+        let github_installation =
+            github_inventory::current_installation(state, &member.workspace_id);
+        let work = my_work::due_work(
+            &mut tx,
+            &member,
+            config.due_soon_days,
+            github_installation,
+        )
+        .await?;
         if let Some(message) = Message::digest(work) {
             let key = format!("work_digest:{day}");
             queue_for(
