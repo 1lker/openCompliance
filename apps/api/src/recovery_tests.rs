@@ -2130,13 +2130,13 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
             },
         };
 
-        let find_probe = |report: &live::Report, id: ProbeId| {
+        fn find_probe(report: &live::Report, id: ProbeId) -> &live::Probe {
             report
                 .probes
                 .iter()
                 .find(|probe| probe.id == id)
                 .unwrap_or_else(|| panic!("missing probe {id:?}"))
-        };
+        }
 
         // Workspace B must NOT learn that workspace A has GitHub, Okta, or invalid Entra
         // configured, and must still report global invalid connector configs (ready: false).
