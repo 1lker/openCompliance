@@ -21,8 +21,8 @@ use crate::connector_contract::{
     Outcome, Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
     identity_evidence::{
-        self, AccountObservation, AccountStanding, Difference, DifferenceKind, IdentityEvidence,
-        IdentityReceipt,
+        self, AccountObservation, AccountStanding, CheckIdentityEvidence, Difference,
+        DifferenceKind, IdentityEvidence, IdentityReceipt,
     },
     settle,
 };
@@ -1162,23 +1162,17 @@ pub struct StoredReceipt<'a> {
     pub evidence: &'a Evidence,
 }
 
-impl IdentityEvidence for (CheckResult, Evidence) {
-    fn identity_receipt(&self) -> IdentityReceipt {
-        (&self.0, &self.1).identity_receipt()
-    }
-}
-
-impl IdentityEvidence for (&CheckResult, &Evidence) {
-    fn identity_receipt(&self) -> IdentityReceipt {
-        let collection = self.0.collection();
+impl CheckIdentityEvidence for Evidence {
+    fn identity_receipt(&self, check: &CheckResult) -> IdentityReceipt {
+        let collection = check.collection();
         StoredReceipt {
             target_id: &collection.target.id,
             rule_version: collection.rule.version,
             observed_at: collection.run.as_of,
-            outcome: identity_evidence::Outcome::from_contract(self.0.outcome()),
+            outcome: identity_evidence::Outcome::from_contract(check.outcome()),
             coverage: collection.coverage.state(),
             coverage_reasons: collection.coverage.reasons(),
-            evidence: self.1,
+            evidence: self,
         }
         .identity_receipt()
     }

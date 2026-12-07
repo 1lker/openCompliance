@@ -5,7 +5,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{CoverageReason, CoverageState, Outcome as ContractOutcome, Provider};
+use super::{CheckResult, CoverageReason, CoverageState, Outcome as ContractOutcome, Provider};
 
 /// How many of the evaluated accounts satisfy one part of an identity check
 /// (for example MFA enrollment/capability or MFA enforcement).
@@ -214,6 +214,26 @@ pub trait IdentityEvidence {
     fn identity_receipt(&self) -> IdentityReceipt;
 }
 
+/// Implemented by connector-specific evidence payloads paired with a [`CheckResult`].
+/// Tuples `(CheckResult, T)` and `(&CheckResult, &T)` implement [`IdentityEvidence`]
+/// automatically so callers can pass a connector's `(CheckResult, Evidence)` result
+/// directly to [`read`] without a connector-specific wrapper.
+pub trait CheckIdentityEvidence {
+    fn identity_receipt(&self, check: &CheckResult) -> IdentityReceipt;
+}
+
+impl<T: CheckIdentityEvidence> IdentityEvidence for (CheckResult, T) {
+    fn identity_receipt(&self) -> IdentityReceipt {
+        self.1.identity_receipt(&self.0)
+    }
+}
+
+impl<T: CheckIdentityEvidence> IdentityEvidence for (&CheckResult, &T) {
+    fn identity_receipt(&self) -> IdentityReceipt {
+        self.1.identity_receipt(self.0)
+    }
+}
+
 /// Reads any identity connector result through the shared [`IdentityReceipt`] shape.
 pub fn read(source: &impl IdentityEvidence) -> IdentityReceipt {
     source.identity_receipt()
@@ -224,6 +244,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::connector_contract::{Collection, CollectionRun, Coverage, RuleIdentity, Target};
 
     fn at(text: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(text)
@@ -236,6 +257,30 @@ mod tests {
     impl IdentityEvidence for FixtureSource {
         fn identity_receipt(&self) -> IdentityReceipt {
             self.0.clone()
+        }
+    }
+
+    struct DummyEvidence {
+        enrollment: Part,
+        enforcement: Part,
+    }
+
+    impl CheckIdentityEvidence for DummyEvidence {
+        fn identity_receipt(&self, check: &CheckResult) -> IdentityReceipt {
+            let collection = check.collection();
+            IdentityReceipt {
+                provider: collection.rule.provider,
+                target_id: collection.target.id.clone(),
+                rule_version: collection.rule.version.to_owned(),
+                observed_at: collection.run.as_of,
+                outcome: Outcome::from_contract(check.outcome()),
+                coverage: collection.coverage.state(),
+                coverage_reasons: collection.coverage.reasons().to_vec(),
+                enrollment: self.enrollment,
+                enforcement: self.enforcement,
+                accounts: Vec::new(),
+                differences: Vec::new(),
+            }
         }
     }
 
@@ -449,5 +494,59 @@ mod tests {
             .insert("extra".to_owned(), json!(true));
         let invalid_account = serde_json::from_value::<AccountObservation>(account_value);
         assert!(invalid_account.is_err());
+    }
+
+    #[test]
+    fn check_identity_evidence_tuples_read_directly() {
+        let started_at = at("2026-12-06T11:59:00Z");
+        let observed_at = at("2026-12-06T12:00:00Z");
+        let rule = RuleIdentity {
+            id: "entra.admin-mfa",
+            version: "2026-04-01",
+            provider: Provider::Entra,
+            permissions: &["Directory.Read.All"],
+            check_prefix: "entra-admin-mfa",
+            record_addressed: true,
+            title: "Admin MFA",
+            statement: "Every selected administrator has MFA.",
+        };
+        let collection = Collection {
+            rule,
+            target: Target {
+                id: "tenant-1".to_owned(),
+                name: "Northwind".to_owned(),
+            },
+            run: CollectionRun {
+                requested_scope: vec!["Directory.Read.All".to_owned()],
+                window_from: None,
+                as_of: observed_at,
+                collector_version: "test@1",
+                started_at,
+                finished_at: observed_at,
+            },
+            coverage: Coverage::complete(),
+        };
+        let check = CheckResult::new(
+            collection,
+            ContractOutcome::Passed,
+            Vec::new(),
+            "All passed.".to_owned(),
+        );
+        let evidence = DummyEvidence {
+            enrollment: part(2, 2),
+            enforcement: part(2, 2),
+        };
+
+        let from_refs = read(&(&check, &evidence));
+        let from_owned = read(&(check, evidence));
+        assert_eq!(from_refs, from_owned);
+        assert_eq!(from_owned.provider, Provider::Entra);
+        assert_eq!(from_owned.target_id, "tenant-1");
+        assert_eq!(from_owned.rule_version, "2026-04-01");
+        assert_eq!(from_owned.observed_at, observed_at);
+        assert_eq!(from_owned.outcome, Outcome::Passed);
+        assert!(from_owned.is_complete());
+        assert_eq!(from_owned.enrollment, part(2, 2));
+        assert_eq!(from_owned.enforcement, part(2, 2));
     }
 }
