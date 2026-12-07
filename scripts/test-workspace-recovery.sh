@@ -155,6 +155,7 @@ def run(scratch):
     prefix = "open-compliance-recovery-test-" + secrets.token_hex(5)
     source, target = prefix + "-source", prefix + "-target"
     owned = []
+    ext_cleanup = {"projects": [], "containers": [], "networks": []}
     environment = os.environ.copy()
     published_port = int(environment.get("OPEN_COMPLIANCE_RECOVERY_TEST_PORT", "0"))
     with socket.socket() as reservation:
@@ -266,9 +267,16 @@ def run(scratch):
         recovery("backup", source, backup)
         archive, manifest = backup / "database.dump", backup / "manifest"
         digest = sha256_file(archive)
-        require(manifest.read_bytes() == f"{FORMAT} {digest}\n".encode(), "Backup manifest did not bind the written archive")
+        manifest_bytes = manifest.read_bytes()
+        manifest_doc = json.loads(manifest_bytes)
+        require(manifest_doc.get("format") == "open-compliance-postgres-v3"
+                and manifest_doc.get("storageMode") == "inline"
+                and manifest_doc.get("databaseDigest") == digest
+                and bool(manifest_doc.get("backupTakenAt"))
+                and isinstance(manifest_doc.get("secretReferences"), list),
+                "Backup manifest did not bind the written archive in v3 JSON format")
         recovery("backup", source, backup, "Choose a backup directory that does not exist.")
-        require(sha256_file(archive) == digest and manifest.read_bytes() == f"{FORMAT} {digest}\n".encode(),
+        require(sha256_file(archive) == digest and manifest.read_bytes() == manifest_bytes,
                 "The duplicate backup changed the original files")
         require(sql(source, AUTH_ROWS) == "2|1|1|1", "Backup altered source credentials or policy")
         print("Exclusive nested backup and overwrite refusal passed", flush=True)
@@ -300,10 +308,10 @@ def run(scratch):
         phase = "rejecting missing, malformed, unsupported and modified backups"
         for name, content, error in [
             ("missing-manifest", None, "The backup is missing database.dump or manifest."),
-            ("missing-archive", manifest.read_bytes(), "The backup is missing database.dump or manifest."),
-            ("malformed", manifest.read_bytes() + b"\n", "Invalid backup manifest."),
+            ("missing-archive", manifest_bytes, "The backup is missing database.dump or manifest."),
+            ("malformed", b"{not valid json\n", "Invalid backup manifest."),
             ("unsupported", f"unsupported-format {digest}\n".encode(), "Unsupported backup format."),
-            ("modified", manifest.read_bytes(), "Backup checksum does not match database.dump."),
+            ("modified", manifest_bytes, "Backup checksum does not match database.dump."),
         ]:
             directory = scratch / name
             directory.mkdir()
@@ -389,6 +397,20 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
                 "A historical preview access code regained access")
         print("Upgraded historical migrations, retained OIDC mode protection and rejected historical credentials", flush=True)
 
+        phase = "verifying restored database starts with collection paused"
+        identity_before = json.loads(compose(target, "exec", "-T", "app", "open-compliance-api", "instance-identity").decode())
+        require(identity_before["mode"] == "unconfirmed"
+                and identity_before["collectionPaused"] is True
+                and identity_before.get("restoredFromBackupAt") is not None,
+                f"Restored installation did not start paused: {identity_before}")
+        confirmed_drill = json.loads(compose(target, "exec", "-T", "app", "open-compliance-api", "confirm-instance", "drill").decode())
+        require(confirmed_drill["mode"] == "drill" and confirmed_drill["collectionPaused"] is True,
+                f"Drill confirmation did not keep collection paused: {confirmed_drill}")
+        confirmed_prod = json.loads(compose(target, "exec", "-T", "app", "open-compliance-api", "confirm-instance", "production").decode())
+        require(confirmed_prod["mode"] == "production" and confirmed_prod["collectionPaused"] is False,
+                f"Production confirmation did not resume collection: {confirmed_prod}")
+        print("Restored database started paused and confirmed via CLI", flush=True)
+
         phase = "verifying restored operator and reviewer access"
         code = compose(target, "exec", "-T", "app", "open-compliance-api", "issue-access", WORKSPACE, "owner", "operator").decode().strip()
         require(len(code) == 64 and all(c in "0123456789abcdef" for c in code), "Operator CLI did not issue a fixture code")
@@ -429,7 +451,84 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
                 and proof["source"]["repository"] == REPOSITORY and proof["source"]["pullRequest"] == 77,
                 "Recovered evidence did not replay to the original result and provenance")
         print("Restored reviewer grant, export and database-free offline replay passed", flush=True)
+
+        phase = "verifying external PostgreSQL overlay backup and restore (compose.external-postgres.yaml)"
+        pg_image = "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+        ext_network = prefix + "-ext-net"
+        ext_pg = prefix + "-ext-pg"
+        ext_target = prefix + "-ext-target"
+        ext_secret_pw = "ext-recovery-pass-" + secrets.token_hex(8)
+        execute(["docker", "network", "create", ext_network])
+        ext_cleanup["networks"].append(ext_network)
+        execute(["docker", "run", "-d", "--name", ext_pg, "--network", ext_network,
+                 "-e", "POSTGRES_USER=extuser",
+                 "-e", f"POSTGRES_PASSWORD={ext_secret_pw}",
+                 "-e", "POSTGRES_DB=exttarget",
+                 pg_image])
+        ext_cleanup["containers"].append(ext_pg)
+        wait_for(lambda: subprocess.run(
+            ["docker", "exec", ext_pg, "pg_isready", "-h", "127.0.0.1", "-U", "extuser", "-d", "exttarget"],
+            capture_output=True).returncode == 0,
+            "Disposable external PostgreSQL container did not become ready")
+        ext_url_file = scratch / "ext-db-url"
+        ext_url_file.write_text(f"postgres://extuser:{ext_secret_pw}@{ext_pg}:5432/exttarget\n")
+        ext_url_file.chmod(0o600)
+        ext_override = scratch / "ext-override.yaml"
+        ext_override.write_text(f"""services:
+  app:
+    image: {json.dumps(image_id)}
+    build: !reset null
+    environment:
+      APP_ORIGIN: {json.dumps(origin)}
+      OPEN_COMPLIANCE_AUTH_MODE: preview
+    networks:
+      - default
+      - ext_pg
+networks:
+  ext_pg:
+    external: true
+    name: {json.dumps(ext_network)}
+""")
+        ext_env = {**environment, "OPEN_COMPLIANCE_DATABASE_URL_FILE": str(ext_url_file)}
+        ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
+                    "-f", "compose.external-postgres.yaml", "-f", str(ext_override)]
+        ext_cleanup["projects"].append((ext_opts, ext_env))
+        execute(["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts], environment=ext_env)
+        ext_id = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "instance-identity"], environment=ext_env).decode())
+        require(ext_id["mode"] == "unconfirmed" and ext_id["collectionPaused"] is True,
+                f"External PostgreSQL restore did not start paused: {ext_id}")
+        ext_confirmed = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "confirm-instance", "production"], environment=ext_env).decode())
+        require(ext_confirmed["mode"] == "production" and ext_confirmed["collectionPaused"] is False,
+                f"External PostgreSQL confirm-instance production failed: {ext_confirmed}")
+        ext_verify = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "verify-recovery"], environment=ext_env).decode())
+        require(ext_verify == {"database": "current", "transientSignIn": "absent",
+                               "privateEvidence": "not_referenced"},
+                f"External PostgreSQL verify-recovery unexpected: {ext_verify}")
+        ext_backup = scratch / "ext-backup"
+        execute(["scripts/workspace-recovery.sh", "backup", str(ext_backup), *ext_opts], environment=ext_env)
+        ext_manifest_text = (ext_backup / "manifest").read_text()
+        require(ext_secret_pw not in ext_manifest_text, "External PG manifest leaked DB password")
+        ext_manifest = json.loads(ext_manifest_text)
+        require(ext_manifest["format"] == "open-compliance-postgres-v3"
+                and ext_manifest["databaseDigest"] == sha256_file(ext_backup / "database.dump")
+                and any(ref.get("name") == "open_compliance_database_url"
+                        for ref in ext_manifest.get("secretReferences", [])),
+                f"External PG backup manifest missing expected secret reference: {ext_manifest}")
+        print("External PostgreSQL overlay restore, pause confirmation, and backup passed", flush=True)
     finally:
+        for ext_opts, ext_env in reversed(ext_cleanup["projects"]):
+            subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes"],
+                           env=ext_env, capture_output=True)
+        for container in reversed(ext_cleanup["containers"]):
+            subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+        for network in reversed(ext_cleanup["networks"]):
+            subprocess.run(["docker", "network", "rm", network], capture_output=True)
         for project in reversed(owned):
             if project not in (source, target):
                 continue

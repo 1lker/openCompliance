@@ -285,6 +285,20 @@ impl Target {
     }
 }
 
+const COLLECTION_PAUSED_HINT: &str = "Collection is paused until an administrator confirms this restored installation as production.";
+
+fn paused_probe(id: ProbeId, ready: bool) -> Vec<Probe> {
+    if ready {
+        vec![Probe::skipped(
+            id,
+            crate::installation_identity::COLLECTION_PAUSED_ERROR,
+            COLLECTION_PAUSED_HINT,
+        )]
+    } else {
+        Vec::new()
+    }
+}
+
 /// Runs every probe once, concurrently, and returns them in a fixed order.
 pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>) -> Report {
     let issuer = match &target.oidc {
@@ -292,6 +306,12 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         _ => None,
     };
     let shared_oidc = matches!(target.oidc, Setup::Ready(_));
+    let paused = match pool {
+        Some(pool) => crate::installation_identity::is_paused(pool)
+            .await
+            .unwrap_or(false),
+        None => false,
+    };
     let (
         oidc,
         github,
@@ -309,14 +329,81 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         workspaces,
     ) = tokio::join!(
         oidc::probes(&target.oidc),
-        github::probes(&target.github, pool, scope),
-        google::probes(&target.google, scope),
-        google_cloud::probes(&target.google_cloud, scope, target.public_demo, shared_oidc),
-        azure::probes(&target.azure, scope),
-        aws::probes(&target.aws, scope),
-        entra::probes(&target.entra, scope),
-        okta::probes(&target.okta, scope),
-        rippling::probes(&target.rippling, scope),
+        async {
+            if paused {
+                paused_probe(ProbeId::GithubApp, matches!(target.github, Setup::Ready(_)))
+            } else {
+                github::probes(&target.github, pool, scope).await
+            }
+        },
+        async {
+            if paused {
+                paused_probe(
+                    ProbeId::GoogleClient,
+                    matches!(target.google, Setup::Ready(_)),
+                )
+            } else {
+                google::probes(&target.google, scope).await
+            }
+        },
+        async {
+            if paused {
+                paused_probe(
+                    ProbeId::GoogleCloud,
+                    matches!(target.google_cloud, Setup::Ready(_)),
+                )
+            } else {
+                google_cloud::probes(&target.google_cloud, scope, target.public_demo, shared_oidc)
+                    .await
+            }
+        },
+        async {
+            if paused {
+                paused_probe(
+                    ProbeId::AzureConnection,
+                    matches!(target.azure, Setup::Ready(_)),
+                )
+            } else {
+                azure::probes(&target.azure, scope).await
+            }
+        },
+        async {
+            if paused {
+                paused_probe(ProbeId::AwsAccount, matches!(target.aws, Ok(Some(_))))
+            } else {
+                aws::probes(&target.aws, scope).await
+            }
+        },
+        async {
+            if paused {
+                paused_probe(
+                    ProbeId::EntraConnection,
+                    matches!(target.entra, ConnectorSetup::Ready(_)),
+                )
+            } else {
+                entra::probes(&target.entra, scope).await
+            }
+        },
+        async {
+            if paused {
+                paused_probe(
+                    ProbeId::OktaConnection,
+                    matches!(target.okta, ConnectorSetup::Ready(_)),
+                )
+            } else {
+                okta::probes(&target.okta, scope).await
+            }
+        },
+        async {
+            if paused {
+                paused_probe(
+                    ProbeId::RipplingConnection,
+                    matches!(target.rippling, ConnectorSetup::Ready(_)),
+                )
+            } else {
+                rippling::probes(&target.rippling, scope).await
+            }
+        },
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),

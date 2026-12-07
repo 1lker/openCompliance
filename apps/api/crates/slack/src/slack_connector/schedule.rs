@@ -208,6 +208,9 @@ pub(crate) async fn run_tests(
 /// Runs the due scheduled run, if any. Returns whether a run was recorded.
 pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
     let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(false);
+    }
     let claimed = store::claim_due(&mut tx, config.workspace()).await?;
     tx.commit().await?;
     let Some(lease) = claimed else {

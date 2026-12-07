@@ -273,6 +273,16 @@ pub const ADMINISTER_AND_ASSIGNED_WORK: Admits = Admits {
     ]),
     external: &[],
 };
+/// Reads of restore-drill records: workspace administration, which runs and records drills,
+/// and contribution that reads every control, which selects drills as evidence on a control.
+/// External reviewers are never admitted.
+pub const READ_RESTORE_DRILLS: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::WorkspaceAdministration, Reach::Workspace),
+        (Capability::Contribution, Reach::OwnControls),
+    ]),
+    external: &[],
+};
 /// Any internal member of the workspace, regardless of preset; the handler enforces record
 /// ownership (such as a risk owner accepting residual risk on a risk they own).
 pub const ANY_INTERNAL_MEMBER: Admits = Admits {
@@ -398,7 +408,12 @@ pub fn writes(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD)
 }
 
-async fn enforce(requirement: Requirement, request: Request, next: Next) -> Response {
+async fn enforce(
+    requirement: Requirement,
+    require_active_collection: bool,
+    request: Request,
+    next: Next,
+) -> Response {
     if let Requirement::Token(scope) = requirement {
         return enforce_token(scope, request, next).await;
     }
@@ -418,7 +433,23 @@ async fn enforce(requirement: Requirement, request: Request, next: Next) -> Resp
         record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
     };
     match access::admit(&state, request.headers(), admission).await {
-        Ok(()) => ADMISSION.scope(admission, next.run(request)).await,
+        Ok(()) => {
+            if require_active_collection {
+                match crate::installation_identity::is_paused(&state.pool).await {
+                    Ok(true) => {
+                        return crate::installation_identity::collection_paused_failure()
+                            .into_response();
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        tracing::error!(?error, "Could not read installation collection pause state");
+                        return api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+                            .into_response();
+                    }
+                }
+            }
+            ADMISSION.scope(admission, next.run(request)).await
+        }
         Err(failure) => {
             let refusal = Refusal {
                 status: failure.0,
@@ -515,7 +546,12 @@ pub struct Endpoint {
     refusal_answer: RefusalAnswer,
 }
 
-fn method<H, T>(method: Method, requirement: Requirement, handler: H) -> Endpoint
+fn method<H, T>(
+    method: Method,
+    requirement: Requirement,
+    require_active_collection: bool,
+    handler: H,
+) -> Endpoint
 where
     H: Handler<T, AppState>,
     T: 'static,
@@ -524,7 +560,9 @@ where
         .expect("Guarded routes use standard methods");
     Endpoint {
         router: routing::on(filter, handler).layer(middleware::from_fn(
-            move |request: Request, next: Next| enforce(requirement, request, next),
+            move |request: Request, next: Next| {
+                enforce(requirement, require_active_collection, request, next)
+            },
         )),
         methods: vec![(method, requirement)],
         refusal_answer: RefusalAnswer::Json,
@@ -536,7 +574,7 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::GET, requirement, handler)
+    method(Method::GET, requirement, false, handler)
 }
 
 pub fn post<H, T>(requirement: Requirement, handler: H) -> Endpoint
@@ -544,7 +582,17 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::POST, requirement, handler)
+    method(Method::POST, requirement, false, handler)
+}
+
+/// A POST route that reaches an external provider and must refuse with `409 collection_paused`
+/// while a restored or drill installation has collection paused. Checked after session/role guard.
+pub fn post_collecting<H, T>(requirement: Requirement, handler: H) -> Endpoint
+where
+    H: Handler<T, AppState>,
+    T: 'static,
+{
+    method(Method::POST, requirement, true, handler)
 }
 
 pub fn put<H, T>(requirement: Requirement, handler: H) -> Endpoint
@@ -552,7 +600,17 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::PUT, requirement, handler)
+    method(Method::PUT, requirement, false, handler)
+}
+
+/// A PUT route that reaches an external provider and must refuse with `409 collection_paused`
+/// while a restored or drill installation has collection paused. Checked after session/role guard.
+pub fn put_collecting<H, T>(requirement: Requirement, handler: H) -> Endpoint
+where
+    H: Handler<T, AppState>,
+    T: 'static,
+{
+    method(Method::PUT, requirement, true, handler)
 }
 
 pub fn delete<H, T>(requirement: Requirement, handler: H) -> Endpoint
@@ -560,7 +618,7 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
-    method(Method::DELETE, requirement, handler)
+    method(Method::DELETE, requirement, false, handler)
 }
 
 impl Endpoint {
@@ -578,12 +636,28 @@ impl Endpoint {
         self.and(post(requirement, handler))
     }
 
+    pub fn post_collecting<H, T>(self, requirement: Requirement, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        self.and(post_collecting(requirement, handler))
+    }
+
     pub fn put<H, T>(self, requirement: Requirement, handler: H) -> Self
     where
         H: Handler<T, AppState>,
         T: 'static,
     {
         self.and(put(requirement, handler))
+    }
+
+    pub fn put_collecting<H, T>(self, requirement: Requirement, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        self.and(put_collecting(requirement, handler))
     }
 
     pub fn delete<H, T>(self, requirement: Requirement, handler: H) -> Self

@@ -53,6 +53,9 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 /// new run's ID.
 pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
     lock(&mut tx, &config.workspace).await?;
     let fence = changed_at(&mut tx, &config.workspace).await?;
     close_expired(&mut tx, config).await?;
