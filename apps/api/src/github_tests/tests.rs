@@ -3082,11 +3082,114 @@ fn covered<'a>(view: &'a Value, rule: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("{rule} is missing: {view}"))
 }
 
+/// Configures the operator settings, HR roster and synthetic code security configuration so
+/// every rule in [`rules::ORGANIZATION_RULES`] produces a complete decided result when read.
+async fn configure_organization_tests(test: &Harness, source: &Synthetic) {
+    let configuration = json!({
+        "id": 1,
+        "name": "Northwind baseline",
+        "target_type": "organization",
+        "enforcement": "enforced",
+        "secret_scanning": "enabled",
+        "secret_scanning_push_protection": "enabled",
+        "code_scanning_default_setup": "enabled",
+        "dependabot_alerts": "enabled",
+        "dependabot_security_updates": "enabled"
+    });
+    source.with(|github| {
+        github.code_security_defaults = vec![json!({
+            "default_for_new_repos": "all",
+            "configuration": configuration
+        })];
+        github.code_security_configurations = vec![configuration];
+        github.code_security_repositories.insert(
+            1,
+            vec![json!({
+                "status": "enforced",
+                "repository": {
+                    "id": REPOSITORY,
+                    "full_name": "northwind/payments-api"
+                }
+            })],
+        );
+    });
+    for (rule, parameter, body) in [
+        (
+            rules::ORGANIZATION_OWNERS.id,
+            "approved_owners",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["priya-shah"]}}),
+        ),
+        (
+            rules::ACCOUNTS_LINKED_TO_PEOPLE.id,
+            "account_links",
+            json!({
+                "state": "operator",
+                "value": {
+                    "kind": "names",
+                    "names": [
+                        "priya-shah:priya@northwind.example",
+                        "tomas-berg:tomas@northwind.example",
+                        "amara-okafor:amara@northwind.example",
+                        "lena-fischer:lena@northwind.example",
+                        "jonas-weber:jonas@northwind.example"
+                    ]
+                }
+            }),
+        ),
+        (
+            rules::DEFAULT_CODE_SECURITY_CONFIGURATION.id,
+            "required_features",
+            json!({"state": "operator", "value": {"kind": "names", "names": ["dependabot_alerts"]}}),
+        ),
+    ] {
+        let (status, response) = call(
+            &test.router,
+            &test.operator,
+            Method::PUT,
+            &format!("/api/test-catalog/{rule}/settings/{parameter}"),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{rule}/{parameter}: {response}");
+    }
+    let person = |id: &str, email: &str| open_compliance_connectors::hr_roster::Person {
+        id: id.to_owned(),
+        status: open_compliance_connectors::hr_roster::Status::Active,
+        source_status: "ACTIVE".to_owned(),
+        start_date: None,
+        end_date: None,
+        work_email: Some(email.to_owned()),
+        manager_id: None,
+        department: None,
+        title: None,
+    };
+    let mut conn = test.pool.acquire().await.unwrap();
+    open_compliance_connectors::hr_roster::record(
+        &mut conn,
+        &test.workspace,
+        crate::connector_contract::Provider::Rippling,
+        &open_compliance_connectors::hr_roster::Roster {
+            as_of: chrono::Utc::now(),
+            complete: true,
+            people: vec![
+                person("w-1", "priya@northwind.example"),
+                person("w-2", "tomas@northwind.example"),
+                person("w-3", "amara@northwind.example"),
+                person("w-4", "lena@northwind.example"),
+                person("w-5", "jonas@northwind.example"),
+            ],
+        },
+    )
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn an_organization_result_stops_counting_once_the_connection_reads_another_account() {
     let source = Synthetic::new(&ALL);
     let test = harness(&source).await;
+    configure_organization_tests(&test, &source).await;
     let repository_rule = rules::BRANCH_PROTECTED.id;
     // A complete run on the organization's installation: every organization test counts.
     let (status, report) = test
@@ -3242,6 +3345,7 @@ async fn an_organization_result_counts_only_through_the_installation_that_read_i
     use Outcome::*;
     let source = Synthetic::new(&ALL);
     let test = harness(&source).await;
+    configure_organization_tests(&test, &source).await;
     let run_through = |router: Router| {
         let cookie = test.operator.clone();
         let workspace = test.workspace.clone();
