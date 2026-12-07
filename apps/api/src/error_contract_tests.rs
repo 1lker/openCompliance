@@ -508,7 +508,11 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     fs::write(dist.path().join("index.html"), "workspace").unwrap();
     let workspace = access::random_token().unwrap();
     let secret_path = store_dir.path().join("fixture-secret");
-    fs::write(&secret_path, b"synthetic-webhook-secret-of-32-bytes-or-more").unwrap();
+    fs::write(
+        &secret_path,
+        b"synthetic-webhook-secret-of-32-bytes-or-more",
+    )
+    .unwrap();
     let secret_str = secret_path.to_str().unwrap().to_owned();
     let notifier_env = |key: &str| match key {
         "OPEN_COMPLIANCE_WEBHOOK_URL" => {
@@ -537,7 +541,10 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         crate::handoff_package::signing::SigningSecret::derive(&[9; 32]),
     )))
     .layer(Extension(notifier_config))
-    .layer(Extension(crate::google_routes::Config::fixture(workspace.clone(), &secret_str)))
+    .layer(Extension(crate::google_routes::Config::fixture(
+        workspace.clone(),
+        &secret_str,
+    )))
     .layer(Extension(crate::okta_connector::Config::fixture(
         &workspace,
         synthetic_origin.clone(),
