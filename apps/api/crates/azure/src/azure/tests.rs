@@ -806,39 +806,39 @@ fn compliant_mock(now: DateTime<Utc>) -> MockFetch {
     mock
 }
 
-trait IntoRunInputs {
-    fn into_run_inputs(&self) -> (Parameters, EssentialEightSettings);
+trait ToRunInputs {
+    fn to_run_inputs(&self) -> (Parameters, EssentialEightSettings);
 }
 
-impl IntoRunInputs for Parameters {
-    fn into_run_inputs(&self) -> (Parameters, EssentialEightSettings) {
+impl ToRunInputs for Parameters {
+    fn to_run_inputs(&self) -> (Parameters, EssentialEightSettings) {
         (self.clone(), EssentialEightSettings::defaults())
     }
 }
 
-impl IntoRunInputs for EssentialEightSettings {
-    fn into_run_inputs(&self) -> (Parameters, EssentialEightSettings) {
+impl ToRunInputs for EssentialEightSettings {
+    fn to_run_inputs(&self) -> (Parameters, EssentialEightSettings) {
         (Parameters::default(), self.clone())
     }
 }
 
 async fn evaluate_all(
     mock: &MockFetch,
-    inputs: &impl IntoRunInputs,
+    inputs: &impl ToRunInputs,
     as_of: DateTime<Utc>,
 ) -> Vec<CheckResult> {
-    let (params, e8_settings) = inputs.into_run_inputs();
+    let (params, e8_settings) = inputs.to_run_inputs();
     let snap = collect::snapshot(mock, SUBSCRIPTION, TENANT, &e8_settings, as_of).await;
     rules::results("northwind", &snap, &params, &e8_settings, as_of, as_of)
 }
 
 async fn evaluate_all_with_groups(
     fetch: &MockFetch,
-    inputs: &impl IntoRunInputs,
+    inputs: &impl ToRunInputs,
     now: DateTime<Utc>,
     groups: GroupContext<'_>,
 ) -> Vec<CheckResult> {
-    let (params, e8_settings) = inputs.into_run_inputs();
+    let (params, e8_settings) = inputs.to_run_inputs();
     let snap =
         collect::snapshot_with_groups(fetch, SUBSCRIPTION, TENANT, &e8_settings, now, groups).await;
     rules::results("northwind", &snap, &params, &e8_settings, now, now)
@@ -9861,10 +9861,10 @@ async fn ian_441_state_none_semantics_for_all_five_azure_names_parameters() {
         "Microsoft.Security/assessments",
         collect::ASSESSMENTS_API,
         json!([{
-            "id": format!("/subscriptions/{SUBSCRIPTION}/providers/Microsoft.Security/assessments/eol-app"),
+            "id": format!("{WEBAPP_ID}/providers/Microsoft.Security/assessments/eol-app"),
             "name": "eol-app",
             "properties": {
-                "displayName": "App Service should not use end-of-life runtime versions",
+                "displayName": "App Service apps should not run an unsupported runtime",
                 "status": { "code": "Unhealthy" }
             }
         }]),

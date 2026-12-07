@@ -1282,7 +1282,13 @@ async fn a_subscription_of_another_tenant_is_refused_and_named() {
     for result in &found {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
-        assert_eq!(result.observations()[0].key, "subscription");
+        let non_setting: Vec<_> = result
+            .observations()
+            .iter()
+            .filter(|obs| !obs.key.starts_with("setting-"))
+            .collect();
+        assert_eq!(non_setting.len(), 1, "{}", result.collection().rule.id);
+        assert_eq!(non_setting[0].key, "subscription");
     }
     // Nothing of the other tenant's subscription is read past its identity.
     assert_eq!(recorded.requested.lock().unwrap().len(), 1);
