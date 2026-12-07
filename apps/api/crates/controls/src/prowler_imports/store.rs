@@ -1,7 +1,7 @@
 //! Database storage, expected-scope evaluation, live control mapping, and IAN-101 exception
 //! joins for full Prowler AWS scan imports.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgConnection};
@@ -113,17 +113,33 @@ pub struct ResolvedAccount {
     pub declared_account_id: Option<String>,
 }
 
-/// Resolves the workspace's expected AWS account, giving precedence to the deployment's
-/// configured AWS connector regardless of whether the connector is currently disconnected.
+/// Resolves the workspace's expected AWS account. Once a workspace has imported scans, their
+/// `account_id` is authoritative over both `aws_connector::Config` and any stale declared
+/// setting; before any scan exists, a configured AWS connector takes precedence over declared
+/// settings regardless of whether the connector is currently disconnected.
 pub fn resolve_account(
     workspace_id: &str,
     aws_config: Option<&aws_connector::Config>,
     declared_account_id: Option<String>,
+    locked_scan_account_id: Option<String>,
 ) -> ResolvedAccount {
     let configured_aws_connector_account_id = aws_config
         .filter(|config| config.workspace() == workspace_id)
         .map(|config| config.account_id().to_owned());
-    if let Some(account_id) = configured_aws_connector_account_id.clone() {
+    if let Some(scan_account) = locked_scan_account_id {
+        let account_source =
+            if configured_aws_connector_account_id.as_deref() == Some(scan_account.as_str()) {
+                AccountSource::AwsConnector
+            } else {
+                AccountSource::ProwlerSettings
+            };
+        ResolvedAccount {
+            expected_account_id: Some(scan_account),
+            account_source,
+            configured_aws_connector_account_id,
+            declared_account_id,
+        }
+    } else if let Some(account_id) = configured_aws_connector_account_id.clone() {
         ResolvedAccount {
             expected_account_id: Some(account_id),
             account_source: AccountSource::AwsConnector,
@@ -145,6 +161,22 @@ pub fn resolve_account(
             declared_account_id: None,
         }
     }
+}
+
+async fn locked_scan_account(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<Option<String>, AppError> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT account_id FROM prowler_scan_imports
+         WHERE workspace_id = $1
+         ORDER BY id ASC
+         LIMIT 1",
+    )
+    .bind(workspace_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 /// Serializes concurrent Prowler scan imports and settings updates within one workspace.
@@ -187,13 +219,8 @@ pub async fn read_settings(
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let account_locked = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM prowler_scan_imports WHERE workspace_id = $1)",
-    )
-    .bind(workspace_id)
-    .fetch_one(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let locked_scan = locked_scan_account(connection, workspace_id).await?;
+    let account_locked = locked_scan.is_some();
 
     let (declared, expected_checks, expected_regions, expected_services, updated_by, updated_at) =
         match row {
@@ -207,7 +234,7 @@ pub async fn read_settings(
             ),
             None => (None, Vec::new(), Vec::new(), Vec::new(), None, None),
         };
-    let resolved = resolve_account(workspace_id, aws_config, declared);
+    let resolved = resolve_account(workspace_id, aws_config, declared, locked_scan);
     Ok(ProwlerImportSettings {
         expected_account_id: resolved.expected_account_id,
         account_source: resolved.account_source,
@@ -285,61 +312,41 @@ pub async fn update_settings(
     .map_err(errors::database_unavailable)?
     .flatten();
 
-    let locked_scan_account = sqlx::query_scalar::<_, String>(
-        "SELECT account_id FROM prowler_scan_imports
-         WHERE workspace_id = $1
-         ORDER BY id ASC
-         LIMIT 1",
-    )
-    .bind(&member.workspace_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    let has_scans = locked_scan_account.is_some();
+    let locked_scan = locked_scan_account(&mut *connection, &member.workspace_id).await?;
 
     let connector_account = aws_config
         .filter(|config| config.workspace() == member.workspace_id)
         .map(aws_connector::Config::account_id);
 
-    let next_declared_account = if let Some(connector_account) = connector_account {
+    let next_declared_account = if let Some(scan_account) = locked_scan.as_deref() {
         match requested_account {
             None => existing_declared,
             Some(None) => {
-                if has_scans {
-                    existing_declared
-                } else {
-                    None
-                }
+                return Err(conflict(ErrorCode::ProwlerAccountLocked));
             }
             Some(Some(account)) => {
-                if account != connector_account {
-                    return Err(conflict(ErrorCode::ProwlerAccountManagedByAwsConnector));
-                }
-                if has_scans {
-                    existing_declared
-                } else {
-                    Some(account)
-                }
-            }
-        }
-    } else {
-        let locked_account = locked_scan_account
-            .as_deref()
-            .map(|scan_account| existing_declared.as_deref().unwrap_or(scan_account));
-        match requested_account {
-            None => existing_declared,
-            Some(None) => {
-                if has_scans {
-                    return Err(conflict(ErrorCode::ProwlerAccountLocked));
-                }
-                None
-            }
-            Some(Some(account)) => {
-                if locked_account.is_some_and(|locked| locked != account.as_str()) {
+                if account != scan_account {
                     return Err(conflict(ErrorCode::ProwlerAccountLocked));
                 }
                 Some(account)
             }
+        }
+    } else if let Some(connector_account) = connector_account {
+        match requested_account {
+            None => existing_declared,
+            Some(None) => None,
+            Some(Some(account)) => {
+                if account != connector_account {
+                    return Err(conflict(ErrorCode::ProwlerAccountManagedByAwsConnector));
+                }
+                Some(account)
+            }
+        }
+    } else {
+        match requested_account {
+            None => existing_declared,
+            Some(None) => None,
+            Some(Some(account)) => Some(account),
         }
     };
 
@@ -428,7 +435,8 @@ pub async fn control_catalog_rule_ids(
 
     let adopted_entries = sqlx::query_scalar::<_, String>(
         "SELECT library_entry_id FROM control_adoption_entries
-         WHERE workspace_id = $1 AND control_id = $2",
+         WHERE workspace_id = $1 AND control_id = $2
+           AND library_entry_id IS NOT NULL",
     )
     .bind(workspace_id)
     .bind(control_id)
@@ -515,7 +523,9 @@ pub async fn workspace_controls_by_catalog_rule(
 
     let adoptions = sqlx::query_as::<_, (i64, String)>(
         "SELECT control_id, library_entry_id FROM control_adoption_entries
-         WHERE workspace_id = $1",
+         WHERE workspace_id = $1
+           AND control_id IS NOT NULL
+           AND library_entry_id IS NOT NULL",
     )
     .bind(workspace_id)
     .fetch_all(&mut *connection)
@@ -826,7 +836,8 @@ pub async fn prepare_scan_import(
         None => (None, Vec::new(), Vec::new(), Vec::new()),
     };
 
-    let resolved = resolve_account(workspace_id, aws_config, declared);
+    let locked_scan = locked_scan_account(&mut *connection, workspace_id).await?;
+    let resolved = resolve_account(workspace_id, aws_config, declared, locked_scan);
     let Some(expected_account) = resolved.expected_account_id else {
         return Err(conflict(ErrorCode::ProwlerAccountNotConfigured));
     };
@@ -1406,6 +1417,23 @@ pub async fn read_scan_source_meta(
     .ok_or_else(not_found)
 }
 
+/// Records an audit event when an admitted member downloads a raw Prowler scan report.
+pub(crate) async fn record_source_download_event(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<(), AppError> {
+    access::event(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        "prowler_scan_source_downloaded",
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 #[derive(FromRow)]
 struct FindingRow {
     id: String,
@@ -1540,6 +1568,9 @@ pub async fn list_scan_findings(
         return Ok((Vec::new(), None));
     }
 
+    let latest_scope =
+        latest_scan_not_assessed_scope(&mut *connection, &member.workspace_id, scan_id).await?;
+
     let mut rows = sqlx::query_as::<_, FindingRow>(&format!(
         "WITH ranked AS (
              SELECT f.*,
@@ -1549,6 +1580,19 @@ pub async fn list_scan_findings(
                     ) AS latest_scan_id
              FROM prowler_scan_findings f
              WHERE f.workspace_id = $1
+         ),
+         effective AS (
+             SELECT f.*,
+                    (
+                        $11::bigint IS NOT NULL
+                        AND f.scan_id <> $11
+                        AND (
+                            f.prowler_check_id = ANY($12)
+                            OR (f.prowler_check_id || '@' || f.region) = ANY($13)
+                            OR f.service = ANY($14)
+                        )
+                    ) AS superseded_by_scope
+             FROM ranked f
          )
          SELECT f.id::text AS id,
                 f.scan_id::text AS scan_id,
@@ -1568,11 +1612,13 @@ pub async fn list_scan_findings(
                 f.suppression_note,
                 f.reported_verdict,
                 {ACTIVE_EXCEPTION_SQL} AS exception_active,
-                (f.scan_id <> f.latest_scan_id) AS superseded,
-                CASE WHEN f.scan_id <> f.latest_scan_id THEN f.latest_scan_id::text END
-                    AS superseded_by_scan_id,
+                (f.scan_id <> f.latest_scan_id OR f.superseded_by_scope) AS superseded,
+                CASE
+                    WHEN f.superseded_by_scope THEN ($11::bigint)::text
+                    WHEN f.scan_id <> f.latest_scan_id THEN f.latest_scan_id::text
+                END AS superseded_by_scan_id,
                 f.check_id
-         FROM ranked f
+         FROM effective f
          WHERE f.scan_id = $2
            AND ($3::text IS NULL OR f.prowler_check_id = $3)
            AND ($4::text IS NULL OR f.region = $4)
@@ -1594,6 +1640,10 @@ pub async fn list_scan_findings(
     .bind(control_rule_ids)
     .bind(after_index)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(latest_scope.latest_scan_id)
+    .bind(&latest_scope.checks)
+    .bind(&latest_scope.check_regions)
+    .bind(&latest_scope.services)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1608,6 +1658,148 @@ pub async fn list_scan_findings(
         rows.into_iter().map(ProwlerFindingView::from).collect(),
         next_after,
     ))
+}
+
+struct LatestScanNotAssessedScope {
+    latest_scan_id: Option<i64>,
+    checks: Vec<String>,
+    check_regions: Vec<String>,
+    services: Vec<String>,
+}
+
+/// Computes the `not_assessed` scope items of the workspace's latest scan so `list_scan_findings`
+/// applies the same `superseded_by_scope` rule as `read_control_prowler_findings`.
+async fn latest_scan_not_assessed_scope(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    viewing_scan_id: i64,
+) -> Result<LatestScanNotAssessedScope, AppError> {
+    let latest_scan_id = sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM prowler_scan_imports
+         WHERE workspace_id = $1
+         ORDER BY observed_at DESC, id DESC
+         LIMIT 1",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let Some(latest_id) = latest_scan_id.filter(|latest| *latest != viewing_scan_id) else {
+        return Ok(LatestScanNotAssessedScope {
+            latest_scan_id,
+            checks: Vec::new(),
+            check_regions: Vec::new(),
+            services: Vec::new(),
+        });
+    };
+
+    let mut checks = BTreeSet::new();
+    let mut check_regions = BTreeSet::new();
+    let mut services = BTreeSet::new();
+
+    let stored = sqlx::query_as::<_, (ScopeItemKind, String)>(
+        "SELECT item_kind, item_key
+         FROM prowler_scan_scope_assessments
+         WHERE workspace_id = $1
+           AND scan_id = $2
+           AND assessment_state = 'not_assessed'
+           AND item_kind IN ('check', 'check_region')",
+    )
+    .bind(workspace_id)
+    .bind(latest_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for (kind, key) in stored {
+        match kind {
+            ScopeItemKind::Check => {
+                checks.insert(key);
+            }
+            ScopeItemKind::CheckRegion => {
+                check_regions.insert(key);
+            }
+            ScopeItemKind::Region | ScopeItemKind::Service => {}
+        }
+    }
+
+    let (expected_checks, expected_regions, expected_services) =
+        sqlx::query_as::<_, (Vec<String>, Vec<String>, Vec<String>)>(
+            "SELECT expected_checks, expected_regions, expected_services
+             FROM prowler_import_settings
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .unwrap_or_default();
+
+    if !expected_checks.is_empty()
+        || !expected_regions.is_empty()
+        || !expected_services.is_empty()
+    {
+        let observed = sqlx::query_as::<_, (String, String, String)>(
+            "SELECT DISTINCT prowler_check_id, region, service
+             FROM prowler_scan_findings
+             WHERE workspace_id = $1 AND scan_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(latest_id)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+
+        let mut assessed_checks: HashSet<&str> = HashSet::new();
+        let mut assessed_check_regions: HashSet<(&str, &str)> = HashSet::new();
+        let mut assessed_services: HashSet<&str> = HashSet::new();
+        for (check_id, region, service) in &observed {
+            assessed_checks.insert(check_id.as_str());
+            assessed_check_regions.insert((check_id.as_str(), region.as_str()));
+            assessed_services.insert(service.as_str());
+        }
+
+        for check_id in &expected_checks {
+            if !assessed_checks.contains(check_id.as_str()) {
+                checks.insert(check_id.clone());
+            }
+            if catalog::scope_kind_for(check_id) == ProwlerCheckScope::Regional {
+                for region in &expected_regions {
+                    if !assessed_check_regions.contains(&(check_id.as_str(), region.as_str())) {
+                        check_regions.insert(format!("{check_id}@{region}"));
+                    }
+                }
+            }
+        }
+
+        if !expected_regions.is_empty() {
+            for entry in catalog::PROWLER_AWS_CATALOG {
+                if entry.scope_kind != ProwlerCheckScope::Regional {
+                    continue;
+                }
+                for region in &expected_regions {
+                    if !assessed_check_regions
+                        .contains(&(entry.prowler_check_id, region.as_str()))
+                    {
+                        check_regions.insert(format!("{}@{region}", entry.prowler_check_id));
+                    }
+                }
+            }
+        }
+
+        for service in &expected_services {
+            if !assessed_services.contains(service.as_str()) {
+                services.insert(service.clone());
+            }
+        }
+    }
+
+    Ok(LatestScanNotAssessedScope {
+        latest_scan_id: Some(latest_id),
+        checks: checks.into_iter().collect(),
+        check_regions: check_regions.into_iter().collect(),
+        services: services.into_iter().collect(),
+    })
 }
 
 #[derive(FromRow)]
@@ -2604,12 +2796,8 @@ pub async fn decide_framework_suggestion(
         .await
         .map_err(errors::database_input)?,
         Some(target) => {
-            require_control(&mut *connection, member, target.control_id, true).await?;
-            let current_rev = current_revision(&mut *connection, member, target.control_id).await?;
-            if current_rev != target.expected_revision {
-                return Err(conflict(ErrorCode::RevisionChanged));
-            }
-
+            // Lock `framework_packs` before `program_controls` to match
+            // `framework_packs::gaps::map` and avoid AB/BA deadlocks (`40P01`).
             let pack = sqlx::query_as::<_, ActivePackRow>(
                 "SELECT p.id, p.legacy_framework::text, COALESCE(latest.active, false) AS active
                  FROM framework_packs p
@@ -2647,6 +2835,12 @@ pub async fn decide_framework_suggestion(
             let Some((requirement_id, false)) = requirement else {
                 return Err(unprocessable(ErrorCode::SuggestionRequirementUnmappable));
             };
+
+            require_control(&mut *connection, member, target.control_id, true).await?;
+            let current_rev = current_revision(&mut *connection, member, target.control_id).await?;
+            if current_rev != target.expected_revision {
+                return Err(conflict(ErrorCode::RevisionChanged));
+            }
 
             let mapping_request_id = format!("prowler-suggestion:{scan_id}:{suggestion_id}");
             sqlx::query(

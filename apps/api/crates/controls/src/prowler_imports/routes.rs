@@ -202,7 +202,7 @@ pub async fn list_imports(
         ("fileName" = Option<String>, Query, description = "Original report file name (defaults to prowler-report.ocsf.json)")
     ),
     request_body(
-        content = String,
+        content = Vec<serde_json::Value>,
         description = "Raw Prowler AWS JSON-OCSF array report up to MAX_OBJECT_BYTES (8 MiB)",
         content_type = "application/json"
     ),
@@ -475,7 +475,16 @@ pub async fn get_finding_verification(
         ("id" = String, Path, description = "Prowler scan import ID")
     ),
     responses(
-        (status = 200, description = "Exact stored original Prowler JSON-OCSF report bytes with X-Content-SHA256 header", content_type = "application/json", body = Vec<u8>),
+        (
+            status = 200,
+            description = "Exact stored original Prowler JSON-OCSF array report with X-Content-SHA256 and Content-Disposition headers",
+            content_type = "application/json",
+            body = Vec<serde_json::Value>,
+            headers(
+                ("X-Content-SHA256" = String, description = "SHA-256 of the stored original report bytes, prefixed by sha256:"),
+                ("Content-Disposition" = String, description = "Attachment filename for the stored original report")
+            )
+        ),
         (status = 400, description = "Invalid scan import ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Scan import not found in this workspace", body = ApiError),
@@ -492,7 +501,6 @@ pub async fn download_source(
     let scan_id = positive_id(&id)?;
     let (source_sha256, file_name) =
         store::read_scan_source_meta(&mut tx, &member.workspace_id, scan_id).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
     let evidence_store = state
         .evidence_store
         .as_ref()
@@ -504,6 +512,8 @@ pub async fn download_source(
         );
         AppError::internal(ErrorCode::ProwlerSourceUnavailable)
     })?;
+    store::record_source_download_event(&mut tx, &member).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     let mut response = attachment("application/json", &file_name, bytes);
     if let Ok(digest_header) = HeaderValue::from_str(&format!("sha256:{source_sha256}")) {

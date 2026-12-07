@@ -204,4 +204,4 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'remediation_closed_without_proof',
     'installation_identity_confirmed', 'restore_drill_recorded',
     'prowler_scan_imported', 'prowler_import_settings_updated',
-    'prowler_framework_suggestion_decided'));
+    'prowler_framework_suggestion_decided', 'prowler_scan_source_downloaded'));
