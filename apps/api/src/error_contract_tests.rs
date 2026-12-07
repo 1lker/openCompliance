@@ -32,13 +32,10 @@ use crate::{
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
-const EXCLUDED_CONNECTOR_CRATES: [&str; 9] = [
+const EXCLUDED_CONNECTOR_CRATES: [&str; 6] = [
     "aws",
     "azure",
-    "azure-devops",
-    "bitbucket",
     "entra",
-    "gitlab",
     "google-cloud",
     "google-workspace",
     "slack",
@@ -774,6 +771,12 @@ fn openapi_contract_lists_error_code_enum_and_shared_limits() {
         "PlaceholdersNotFilled",
         "InvalidControlList",
         "InvalidPack",
+        "AzureDevopsOrganizationConflictError",
+        "AzureDevopsRetrospectiveApproverError",
+        "BitbucketWorkspaceConflict",
+        "BitbucketRetrospectiveApproverError",
+        "GitlabTargetConflictError",
+        "GitlabRetrospectiveApproverError",
     ] {
         assert_eq!(
             schemas[schema_name]["properties"]["error"]["$ref"].as_str(),
@@ -1101,6 +1104,19 @@ impl TestHarness {
         .layer(Extension(crate::rippling::Config::fixture(
             &workspace,
             synthetic_origin,
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::azure_devops::Config::fixture_file(
+            workspace.clone(),
+            crate::azure_devops::auth::AuthKind::Pat,
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::bitbucket::Config::fixture(
+            &workspace,
+            secret_path.clone(),
+        )))
+        .layer(Extension(crate::gitlab::Config::fixture(
+            workspace.clone(),
             secret_path,
         )));
 
@@ -2010,7 +2026,95 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     )
     .await;
 
-    // 29. Unique constraint violation (SQLSTATE 23505) returns 409 Conflict instead of 500.
+    // 29. azure_devops
+    let sealed_placeholder: &[u8] = &[1u8];
+    sqlx::query(
+        "INSERT INTO azure_devops_connections
+             (workspace_id, organization, auth_kind, sealed_secret, connected_by_member_id)
+         VALUES ($1, 'northwind', 'pat', $2, 'priya')",
+    )
+    .bind(workspace)
+    .bind(sealed_placeholder)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "azure_devops",
+            table: "azure_devops_connections",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/schedule",
+            body: json!({
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 30. bitbucket
+    sqlx::query(
+        "INSERT INTO bitbucket_connections
+             (workspace_id, bb_workspace, sealed_token, connected_by_member_id)
+         VALUES ($1, 'northwind', $2, 'priya')",
+    )
+    .bind(workspace)
+    .bind(sealed_placeholder)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "bitbucket",
+            table: "bitbucket_connections",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/schedule",
+            body: json!({
+                "intervalHours": 24,
+                "scheduleEnabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 31. gitlab
+    sqlx::query(
+        "INSERT INTO gitlab_connections
+             (workspace_id, base_url, sealed_token, connected_by_member_id)
+         VALUES ($1, 'https://gitlab.northwind.example', $2, 'priya')",
+    )
+    .bind(workspace)
+    .bind(sealed_placeholder)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_check_constraint_returns_400(
+        pool,
+        workspace,
+        app,
+        operator,
+        ConstraintCase {
+            module: "gitlab",
+            table: "gitlab_connections",
+            method: Method::POST,
+            path: "/api/connectors/gitlab/schedule",
+            body: json!({
+                "intervalHours": 24,
+                "enabled": false
+            }),
+        },
+    )
+    .await;
+
+    // 32. Unique constraint violation (SQLSTATE 23505) returns 409 Conflict instead of 500.
     {
         let tag = &workspace[..12];
         let index = format!("fixture_unique_controls_{tag}");
