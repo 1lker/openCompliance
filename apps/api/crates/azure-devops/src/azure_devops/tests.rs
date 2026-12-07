@@ -173,15 +173,20 @@ fn catalog_rules_and_judges_cover_all_11_critical_tests_with_no_write_or_token_a
         assert!(!RULES[idx].permissions.is_empty());
     }
 
-    // NEVER request vso.tokenadministration or any write/manage scope.
+    // NEVER request vso.tokenadministration or any write/manage scope (note
+    // `vso.memberentitlementmanagement` is Microsoft's read-only entitlement scope name).
     for scope in ALL_READ_ONLY_SCOPES {
         assert_ne!(scope, "vso.tokenadministration");
         assert!(!scope.contains("write"));
-        assert!(!scope.contains("manage"));
+        assert!(!scope.ends_with("_manage"));
+        assert!(!scope.contains("manage_"));
     }
     for (scope, _) in SCOPE_PURPOSES {
         assert_ne!(scope, "vso.tokenadministration");
-        assert!(!scope.to_ascii_lowercase().contains("write"));
+        let lower = scope.to_ascii_lowercase();
+        assert!(!lower.contains("write"));
+        assert!(!lower.contains("manage settings"));
+        assert!(!lower.contains("manage audit streams"));
     }
 }
 

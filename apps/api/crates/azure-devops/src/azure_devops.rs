@@ -1093,29 +1093,30 @@ pub async fn run(
             let mut listing_complete = true;
             let mut critical_alerts = Vec::new();
             let mut high_alerts = Vec::new();
-            for maybe_list in [&obs.advsec_dep_alerts, &obs.advsec_code_alerts] {
-                if let Some(res) = maybe_list {
-                    match res {
-                        Ok(alerts) => {
-                            for alert in alerts {
-                                match alert.severity.as_str() {
-                                    "critical" => {
-                                        critical_alerts.push(JudgedAdvSecAlert::from(alert));
-                                    }
-                                    "high" => high_alerts.push(JudgedAdvSecAlert::from(alert)),
-                                    _ => {}
+            for res in [&obs.advsec_dep_alerts, &obs.advsec_code_alerts]
+                .into_iter()
+                .flatten()
+            {
+                match res {
+                    Ok(alerts) => {
+                        for alert in alerts {
+                            match alert.severity.as_str() {
+                                "critical" => {
+                                    critical_alerts.push(JudgedAdvSecAlert::from(alert));
                                 }
+                                "high" => high_alerts.push(JudgedAdvSecAlert::from(alert)),
+                                _ => {}
                             }
                         }
-                        Err(err) => {
-                            listing_complete = false;
-                            let (_, reason) = coverage_for_error(err);
-                            if reason != CoverageReason::OutOfLicence {
-                                health_issues.push(reason);
-                                all_complete = false;
-                            }
-                            cov = cov.and(false, reason);
+                    }
+                    Err(err) => {
+                        listing_complete = false;
+                        let (_, reason) = coverage_for_error(err);
+                        if reason != CoverageReason::OutOfLicence {
+                            health_issues.push(reason);
+                            all_complete = false;
                         }
+                        cov = cov.and(false, reason);
                     }
                 }
             }

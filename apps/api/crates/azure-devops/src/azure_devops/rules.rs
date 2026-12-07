@@ -1238,10 +1238,10 @@ pub struct JudgedUsersLinked {
 }
 
 fn user_is_active(status: Option<&str>) -> bool {
-    match status.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
-        Some("disabled" | "expired" | "none") => false,
-        _ => true,
-    }
+    !matches!(
+        status.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
+        Some("disabled" | "expired" | "none")
+    )
 }
 
 fn match_user_to_roster(user: &UserEntitlement, roster: &Roster) -> HrUserMatch {
@@ -1340,10 +1340,12 @@ pub fn build_judged_users_linked(
     }
 }
 
+pub type UsersLinkedEvaluation = (Outcome, Vec<(String, String)>, String);
+
 pub fn evaluate_users_linked(
     judged: &JudgedUsersLinked,
     settings: &Settings,
-) -> Option<(Outcome, Vec<(String, String)>, String)> {
+) -> Option<UsersLinkedEvaluation> {
     if !judged.entitlements_complete {
         return Some((
             Outcome::InsufficientEvidence,

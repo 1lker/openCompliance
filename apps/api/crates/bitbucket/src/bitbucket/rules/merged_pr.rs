@@ -274,9 +274,25 @@ pub fn describe_failure(failure: &CallFailure) -> String {
     }
 }
 
-fn find_merge_and_last_change(
-    updates: &[UpdateEvent],
-) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<String>, bool) {
+struct MergeTimeline {
+    merge_time: Option<DateTime<Utc>>,
+    last_source_change_at: Option<DateTime<Utc>>,
+    final_source_commit: Option<String>,
+    updates_valid: bool,
+}
+
+impl MergeTimeline {
+    fn incomplete(merge_time: Option<DateTime<Utc>>) -> Self {
+        Self {
+            merge_time,
+            last_source_change_at: None,
+            final_source_commit: None,
+            updates_valid: false,
+        }
+    }
+}
+
+fn find_merge_and_last_change(updates: &[UpdateEvent]) -> MergeTimeline {
     let mut merge_time: Option<DateTime<Utc>> = None;
     for update in updates {
         if update
@@ -292,15 +308,15 @@ fn find_merge_and_last_change(
         }
     }
     let Some(merged_at) = merge_time else {
-        return (None, None, None, false);
+        return MergeTimeline::incomplete(None);
     };
     if updates.is_empty() {
-        return (Some(merged_at), None, None, false);
+        return MergeTimeline::incomplete(Some(merged_at));
     }
     let mut pre_or_merge: Vec<(DateTime<Utc>, String)> = Vec::new();
     for update in updates {
         let Some(date) = update.date else {
-            return (Some(merged_at), None, None, false);
+            return MergeTimeline::incomplete(Some(merged_at));
         };
         if date <= merged_at {
             let Some(commit) = update
@@ -309,13 +325,13 @@ fn find_merge_and_last_change(
                 .map(normalize_id)
                 .filter(|hash| !hash.is_empty())
             else {
-                return (Some(merged_at), None, None, false);
+                return MergeTimeline::incomplete(Some(merged_at));
             };
             pre_or_merge.push((date, commit));
         }
     }
     if pre_or_merge.is_empty() {
-        return (Some(merged_at), None, None, false);
+        return MergeTimeline::incomplete(Some(merged_at));
     }
     pre_or_merge.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     let mut last_change = pre_or_merge[0].0;
@@ -326,7 +342,12 @@ fn find_merge_and_last_change(
             last_change = date;
         }
     }
-    (Some(merged_at), Some(last_change), Some(current_commit), true)
+    MergeTimeline {
+        merge_time: Some(merged_at),
+        last_source_change_at: Some(last_change),
+        final_source_commit: Some(current_commit),
+        updates_valid: true,
+    }
 }
 
 fn evaluate_pull_request(
@@ -342,7 +363,9 @@ fn evaluate_pull_request(
         let reason = pr
             .detail_failure
             .as_ref()
-            .map_or(CoverageReason::SourceUnavailable, |f| f.error.coverage_reason());
+            .map_or(CoverageReason::SourceUnavailable, |f| {
+                f.error.coverage_reason()
+            });
         coverage = coverage.and(pr.detail_failure.is_none(), reason);
     }
     if !pr.activity_complete {
@@ -355,8 +378,12 @@ fn evaluate_pull_request(
         coverage = coverage.and(observed_any, reason);
     }
 
-    let (merge_time, last_source_change_at, final_source_commit, updates_valid) =
-        find_merge_and_last_change(&pr.updates);
+    let MergeTimeline {
+        merge_time,
+        last_source_change_at,
+        final_source_commit,
+        updates_valid,
+    } = find_merge_and_last_change(&pr.updates);
 
     let emergency_marker = settings
         .label(EMERGENCY_TITLE_MARKER.key)
