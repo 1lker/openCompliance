@@ -121,6 +121,26 @@ fn days_ahead(day: NaiveDate, days: u64) -> NaiveDate {
     day.checked_add_days(Days::new(days)).unwrap()
 }
 
+fn assert_no_active_key(value: &Value, context: &str) {
+    match value {
+        Value::Object(map) => {
+            assert!(
+                !map.contains_key("active"),
+                "restricted field `active` leaked in {context}: {value}"
+            );
+            for child in map.values() {
+                assert_no_active_key(child, context);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                assert_no_active_key(item, context);
+            }
+        }
+        _ => {}
+    }
+}
+
 async fn sign_in_as(
     pool: &PgPool,
     app: &Router,
@@ -2018,6 +2038,371 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
         eng_detail["internalAudits"][0]["findings"][0]["nonconformityIds"],
         json!([])
     );
+
+    // Operator responses include `active` on PersonRef; reviewer responses omit `active` everywhere.
+    assert!(op_review["review"]["revisedBy"]["active"].is_boolean());
+    assert!(op_nc["nonconformity"]["owner"]["active"].is_boolean());
+    assert_no_active_key(&rev_audit["audit"], "reviewer internal audit detail");
+    assert_no_active_key(&rev_review["review"], "reviewer management review detail");
+    assert_no_active_key(&rev_nc["nonconformity"], "reviewer nonconformity detail");
+    assert_no_active_key(&eng_detail, "reviewer engagement detail");
+
+    let (status, rev_ia_list) = get(&app, "/api/internal-audits", &ines).await;
+    assert_eq!(status, StatusCode::OK, "{rev_ia_list}");
+    assert_no_active_key(&rev_ia_list["audits"], "reviewer internal audits list");
+
+    let (status, rev_mr_list) = get(&app, "/api/management-reviews", &ines).await;
+    assert_eq!(status, StatusCode::OK, "{rev_mr_list}");
+    assert_no_active_key(&rev_mr_list["reviews"], "reviewer management reviews list");
+
+    let (status, rev_nc_list) = get(&app, "/api/nonconformities", &ines).await;
+    assert_eq!(status, StatusCode::OK, "{rev_nc_list}");
+    assert_no_active_key(&rev_nc_list["nonconformities"], "reviewer nonconformities list");
+    assert!(rev_nc_list["nonconformities"][0]["internalAuditId"].is_null());
+
+    let (status, rev_nc_revs) = get(
+        &app,
+        &format!("/api/nonconformities/{nc_sel_id}/revisions"),
+        &ines,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rev_nc_revs}");
+    assert_no_active_key(&rev_nc_revs["revisions"], "reviewer nonconformity revisions");
+    assert!(rev_nc_revs["revisions"][0]["internalAuditId"].is_null());
+
+    // Signed handoff export for reviewer also omits `active` on every governance PersonRef.
+    let (status, handoff) =
+        get(&app, &format!("/api/audit-engagements/{eng_id}/export"), &ines).await;
+    assert_eq!(status, StatusCode::OK, "{handoff}");
+    assert_no_active_key(&handoff["internalAudits"], "handoff internal audits");
+    assert_no_active_key(&handoff["managementReviews"], "handoff management reviews");
+    assert_no_active_key(&handoff["nonconformities"], "handoff nonconformities");
+
+    // Unselected records' `/revisions` endpoints return 404 to the reviewer.
+    for path in [
+        format!("/api/internal-audits/{audit_unsel_id}/revisions"),
+        format!("/api/nonconformities/{nc_unsel_id}/revisions"),
+    ] {
+        let (status, _) = get(&app, &path, &ines).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "unselected {path}");
+    }
+
+    // Unselected evidenceDocument, checkSource, managementReviewSource, and engagementSource are
+    // visible to operators but redacted to null for reviewers.
+    let lena = sign_in_as(&pool, &app, &workspace, "lena", Role::Operator, &[]).await;
+    let doc_id: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+            (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Unselected Effectiveness Evidence', 'internal', 'priya', 'priya', 'doc-unsel-1')
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name, uploaded_by_member_id, request_id)
+         VALUES ($1, $2, 1, repeat('a', 64), 128, 'application/pdf', 'proof.pdf', 'priya', 'doc-unsel-v1')",
+    )
+    .bind(&workspace)
+    .bind(doc_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'chk-unsel-1', 'Unselected Failed Check', 'Synthetic', 'acme/api', statement_timestamp(), 'failed'::check_status, 'rule')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, unsel_mr) = post(
+        &app,
+        "/api/management-reviews",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "mr-unsel-src",
+            "title": "Unselected Source Review",
+            "reviewDate": today,
+            "attendees": [{ "name": "Priya", "roleTitle": "ISMS Manager" }],
+            "inputs": complete_inputs_json()
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unsel_mr}");
+    let unsel_mr_id = unsel_mr["review"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = get(
+        &app,
+        &format!("/api/management-reviews/{unsel_mr_id}/revisions"),
+        &ines,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Nonconformity from unselected failed check + effectiveness review with unselected document.
+    let (status, chk_nc) = post(
+        &app,
+        "/api/nonconformities",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-unsel-chk",
+            "sourceKind": "failed_check",
+            "checkId": "chk-unsel-1",
+            "title": "Check Source NC",
+            "description": "Linked to unselected check",
+            "severity": "medium",
+            "ownerMemberId": "priya"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{chk_nc}");
+    let chk_nc_id = chk_nc["nonconformity"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/nonconformities/{chk_nc_id}/effectiveness-reviews"),
+        &lena,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "lena",
+            "requestId": "eff-unsel-doc",
+            "reviewedOn": today,
+            "outcome": "effective",
+            "notes": "Verified with unselected doc.",
+            "evidenceDocumentId": doc_id.to_string(),
+            "evidenceDocumentVersion": 1
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Nonconformity from unselected management review.
+    let (status, mr_nc) = post(
+        &app,
+        "/api/nonconformities",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-unsel-mr",
+            "sourceKind": "review",
+            "managementReviewId": &unsel_mr_id,
+            "title": "Review Source NC",
+            "description": "Linked to unselected review",
+            "severity": "medium",
+            "ownerMemberId": "priya"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mr_nc}");
+    let mr_nc_id = mr_nc["nonconformity"]["id"].as_str().unwrap().to_owned();
+
+    // Nonconformity from an unselected engagement exception disposition.
+    let (_, unsel_chk_rev) = get(&app, "/api/checks/chk-unsel-1/review", &priya).await;
+    let (status, other_eng) = post(
+        &app,
+        "/api/audit-engagements",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "eng-unsel-src",
+            "title": "Other Auditor Engagement",
+            "reviewerMemberId": "ines",
+            "periodFrom": days_ago(today, 7),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": [{
+                "kind": "check",
+                "checkId": "chk-unsel-1",
+                "evidenceRevisionDigest": unsel_chk_rev["evidenceRevisionDigest"]
+            }]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{other_eng}");
+    let other_eng_id = other_eng["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{other_eng_id}/release"),
+        &priya,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, exc_disp) = post(
+        &app,
+        &format!("/api/audit-engagements/{other_eng_id}/feedback/dispositions"),
+        &ines,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "ines",
+            "selection": {
+                "kind": "check",
+                "checkId": "chk-unsel-1",
+                "evidenceRevisionDigest": unsel_chk_rev["evidenceRevisionDigest"]
+            },
+            "disposition": "exception_noted",
+            "rationale": "Exception in other engagement."
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{exc_disp}");
+    let exc_feedback_id = exc_disp["id"].as_str().unwrap().to_owned();
+    let (status, exc_nc) = post(
+        &app,
+        &format!("/api/audit-engagements/{other_eng_id}/feedback/{exc_feedback_id}/nonconformity"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "nc-from-other-eng",
+            "title": "Other Engagement Exception NC",
+            "description": "From other engagement",
+            "severity": "medium",
+            "ownerMemberId": "priya"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{exc_nc}");
+    let exc_nc_id = exc_nc["nonconformity"]["id"].as_str().unwrap().to_owned();
+
+    // Complete `other_eng` so reviewer no longer has access to `other_eng` or `chk-unsel-1`.
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{other_eng_id}/complete"),
+        &priya,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Pin all three nonconformities to `eng_id` (none of their sources or evidence docs are pinned).
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/evidence"),
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "nonconformityIds": [&chk_nc_id, &mr_nc_id, &exc_nc_id]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Operator sees all sources and evidence documents; reviewer sees null for all unselected refs.
+    let (status, op_chk_nc) = get(&app, &format!("/api/nonconformities/{chk_nc_id}"), &priya).await;
+    assert_eq!(status, StatusCode::OK, "{op_chk_nc}");
+    assert_eq!(op_chk_nc["nonconformity"]["checkSource"]["checkId"], "chk-unsel-1");
+    assert_eq!(
+        op_chk_nc["nonconformity"]["effectivenessReviews"][0]["evidenceDocument"]["id"],
+        doc_id.to_string()
+    );
+    let (status, rev_chk_nc) = get(&app, &format!("/api/nonconformities/{chk_nc_id}"), &ines).await;
+    assert_eq!(status, StatusCode::OK, "{rev_chk_nc}");
+    assert!(rev_chk_nc["nonconformity"]["checkSource"].is_null());
+    assert!(rev_chk_nc["nonconformity"]["effectivenessReviews"][0]["evidenceDocument"].is_null());
+    assert_no_active_key(&rev_chk_nc["nonconformity"], "reviewer chk_nc");
+
+    let (status, op_mr_nc) = get(&app, &format!("/api/nonconformities/{mr_nc_id}"), &priya).await;
+    assert_eq!(status, StatusCode::OK, "{op_mr_nc}");
+    assert_eq!(op_mr_nc["nonconformity"]["managementReviewSource"]["id"], unsel_mr_id);
+    let (status, rev_mr_nc) = get(&app, &format!("/api/nonconformities/{mr_nc_id}"), &ines).await;
+    assert_eq!(status, StatusCode::OK, "{rev_mr_nc}");
+    assert!(rev_mr_nc["nonconformity"]["managementReviewSource"].is_null());
+
+    let (status, op_exc_nc) = get(&app, &format!("/api/nonconformities/{exc_nc_id}"), &priya).await;
+    assert_eq!(status, StatusCode::OK, "{op_exc_nc}");
+    assert_eq!(op_exc_nc["nonconformity"]["engagementSource"]["engagementId"], other_eng_id);
+    let (status, rev_exc_nc) = get(&app, &format!("/api/nonconformities/{exc_nc_id}"), &ines).await;
+    assert_eq!(status, StatusCode::OK, "{rev_exc_nc}");
+    assert!(rev_exc_nc["nonconformity"]["engagementSource"].is_null());
+
+    // Reviewer list redacts flat checkId, managementReviewId, and auditEngagementId for unselected sources.
+    let (status, rev_nc_list2) = get(&app, "/api/nonconformities", &ines).await;
+    assert_eq!(status, StatusCode::OK, "{rev_nc_list2}");
+    for row in rev_nc_list2["nonconformities"].as_array().unwrap() {
+        assert!(row["internalAuditId"].is_null(), "{row}");
+        assert!(row["checkId"].is_null(), "{row}");
+        assert!(row["managementReviewId"].is_null(), "{row}");
+        assert!(row["auditEngagementId"].is_null(), "{row}");
+        assert!(row["auditFeedbackId"].is_null(), "{row}");
+    }
+
+    // Completing (closing) an engagement removes reviewer access to its pinned governance records:
+    // create an empty open engagement to keep the reviewer's session alive while `eng_id` completes.
+    let (status, keepalive_eng) = post(
+        &app,
+        "/api/audit-engagements",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "requestId": "eng-keepalive",
+            "title": "Keepalive Engagement",
+            "reviewerMemberId": "ines",
+            "periodFrom": days_ago(today, 7),
+            "periodUntil": days_ahead(today, 1),
+            "accessStartsOn": today,
+            "accessEndsOn": days_ahead(today, 14),
+            "selections": []
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{keepalive_eng}");
+    let keepalive_id = keepalive_eng["id"].as_str().unwrap().to_owned();
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{keepalive_id}/release"),
+        &priya,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{eng_id}/complete"),
+        &priya,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    for path in [
+        format!("/api/internal-audits/{audit_sel_id}"),
+        format!("/api/internal-audits/{audit_sel_id}/revisions"),
+        format!("/api/management-reviews/{review_sel_id}"),
+        format!("/api/management-reviews/{review_sel_id}/revisions"),
+        format!("/api/nonconformities/{nc_sel_id}"),
+        format!("/api/nonconformities/{nc_sel_id}/revisions"),
+    ] {
+        let (status, _) = get(&app, &path, &ines).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "after complete {path}");
+    }
+    let (status, after_close_ia) = get(&app, "/api/internal-audits", &ines).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(after_close_ia["audits"].as_array().unwrap().is_empty());
+
+    // Completing the final engagement ends the reviewer's access with 401.
+    let (status, _) = post(
+        &app,
+        &format!("/api/audit-engagements/{keepalive_id}/complete"),
+        &priya,
+        json!({ "workspaceId": workspace, "memberId": "priya" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = get(&app, "/api/internal-audits", &ines).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -3515,6 +3900,44 @@ async fn cadence_accepts_unbounded_calendar_intervals_and_management_review_acce
         assert_eq!(body["error"], "invalid_request");
     }
 
+    // Refused writes leave the previously saved cadences untouched.
+    let (status, unchanged) = get(&app, "/api/governance/cadence", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    assert_eq!(unchanged["cadence"]["internalAudit"]["intervalMonths"], 240);
+    assert_eq!(
+        unchanged["cadence"]["managementReview"]["intervalMonths"],
+        240
+    );
+    assert_eq!(unchanged["cadence"]["effectivenessCheckDays"], 5000);
+
+    // Clearing all cadence fields back to null really clears them and reads back as not_set.
+    let (status, cleared) = put(
+        &app,
+        "/api/governance/cadence",
+        &priya,
+        json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "internalAuditIntervalMonths": null,
+            "internalAuditNextDueOn": null,
+            "managementReviewIntervalMonths": null,
+            "managementReviewNextDueOn": null,
+            "effectivenessCheckDays": null
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    let (status, read_cleared) = get(&app, "/api/governance/cadence", &priya).await;
+    assert_eq!(status, StatusCode::OK, "{read_cleared}");
+    assert!(read_cleared["cadence"]["internalAudit"]["intervalMonths"].is_null());
+    assert_eq!(read_cleared["cadence"]["internalAudit"]["state"], "not_set");
+    assert!(read_cleared["cadence"]["managementReview"]["intervalMonths"].is_null());
+    assert_eq!(
+        read_cleared["cadence"]["managementReview"]["state"],
+        "not_set"
+    );
+    assert!(read_cleared["cadence"]["effectivenessCheckDays"].is_null());
+
     // Management review accepts a valid payload well above 128 KiB without 413 Payload Too Large.
     let long_text = "a".repeat(2000);
     let decisions: Vec<Value> = (0..50)
@@ -3923,6 +4346,20 @@ async fn detail_read_supports_pinned_revision_and_engagement_scope_across_multip
     let (status, _) = get(
         &app,
         &format!("/api/nonconformities/{nc_id}?engagementId={eng_a_id}"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = get(
+        &app,
+        &format!("/api/nonconformities?engagementId={eng_a_id}"),
+        &owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = get(
+        &app,
+        &format!("/api/nonconformities?auditEngagementId={eng_a_id}"),
         &owner,
     )
     .await;

@@ -48,6 +48,20 @@ fn cadence_state_respects_operator_due_soon_window() {
         compute_state(NaiveDate::from_ymd_opt(2026, 6, 30), today, Some(14)),
         CadenceState::Upcoming
     );
+
+    // Single-day due-soon window (0 days: only today itself is due soon).
+    assert_eq!(
+        compute_state(NaiveDate::from_ymd_opt(2026, 6, 14), today, Some(0)),
+        CadenceState::Overdue
+    );
+    assert_eq!(
+        compute_state(NaiveDate::from_ymd_opt(2026, 6, 15), today, Some(0)),
+        CadenceState::DueSoon
+    );
+    assert_eq!(
+        compute_state(NaiveDate::from_ymd_opt(2026, 6, 16), today, Some(0)),
+        CadenceState::Upcoming
+    );
 }
 
 #[test]

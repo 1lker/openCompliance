@@ -41,6 +41,7 @@ use crate::{
             NonconformityTaskInput, close_nonconformity_task, open_nonconformity,
             update_nonconformity_task,
         },
+        valid_check,
     },
     valid_id,
 };
@@ -551,13 +552,6 @@ pub struct RecordEffectivenessReview {
     pub evidence_document_version: Option<i32>,
 }
 
-fn valid_check_id(value: &str) -> bool {
-    (1..=256).contains(&value.len())
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
-}
-
 #[derive(Serialize)]
 struct NormalizedCreate {
     source_kind: NonconformitySourceKind,
@@ -641,7 +635,7 @@ fn normalize_create_input(
         .transpose()?;
     let check_id = match input.check_id.as_deref().map(str::trim) {
         None | Some("") => None,
-        Some(id) if valid_check_id(id) => Some(id.to_owned()),
+        Some(id) if valid_check(id) => Some(id.to_owned()),
         Some(_) => return Err(invalid()),
     };
     let management_review_id = input
@@ -1819,6 +1813,11 @@ pub async fn list(
         redact_unselected_summary_sources(&mut tx, &member, &mut rows).await?;
         (total, rows)
     } else {
+        if actor == NonconformityActor::AssignedOwner
+            && (engagement_id.is_some() || audit_engagement_id.is_some())
+        {
+            return Err(not_found());
+        }
         let owner_filter = (actor == NonconformityActor::AssignedOwner)
             .then_some(member.member_id.as_str());
         let cte = "WITH current_nc AS (
