@@ -332,6 +332,14 @@ function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
+function pageAlerts(page: Page) {
+  return page.getByRole("main").getByRole("alert").filter({ hasText: /\S/ });
+}
+
+function pageStatuses(page: Page) {
+  return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
+}
+
 function testRow(page: Page, title: string) {
   return page.getByRole("region", { name: "Tests" }).getByRole("row").filter({ hasText: title });
 }
@@ -364,8 +372,8 @@ test("loads Intune connection, lists all 3 tests with distinct check links, keep
 
   await page.goto("/intune");
   await expect(pageHeader(page).getByRole("heading", { name: "Microsoft Intune", level: 1 })).toBeVisible();
-  expect(connectionReads).toBe(1);
-  expect(catalogReads).toBe(1);
+  await expect.poll(() => connectionReads).toBe(1);
+  await expect.poll(() => catalogReads).toBe(1);
 
   const facts = page.getByRole("region", { name: "Connection" });
   await expect(facts).toContainText("Every 24 hours");
@@ -390,7 +398,7 @@ test("loads Intune connection, lists all 3 tests with distinct check links, keep
     .toHaveAttribute("href", /check-intune-defender/);
 
   // Divergent per-rule last-sync windows (7, 14, 30 days) are shown without collapsing to a single value.
-  const devices = page.getByRole("region", { name: "Devices" });
+  const devices = page.getByRole("region", { name: "Devices", exact: true });
   await expect(devices).toContainText("7");
   await expect(devices).toContainText("14");
   await expect(devices).toContainText("30");
@@ -467,14 +475,17 @@ test("opens an Intune evidence check cleanly and names its source as a Microsoft
   await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
     json: { access: operator, checkId: intuneCheck.id, evidenceRevisionDigest: `sha256:${"a".repeat(64)}`, eligible: false, exception: null },
   }));
-  await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({
+    json: { draft: null, earlier: [], drafting: "not_configured" },
+  }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto(`/evidence?check=${intuneCheck.id}`);
   await expect(page.getByRole("heading", { name: intuneCheck.title }).first()).toBeVisible();
   await expect(page.getByText("Microsoft Intune tenant", { exact: true })).toBeVisible();
   await expect(page.getByText("Northwind Intune tenant").first()).toBeVisible();
   await expect(page.getByText("Repository", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
 test("an unconfigured Intune connection offers no run, schedule or disconnect controls and still lists required Graph permissions", async ({ page }) => {
@@ -780,7 +791,8 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
       latestRun: makeRun({ failure, outcome: "insufficient_evidence", complete: false }),
     });
     await page.goto("/intune");
-    const alert = page.getByRole("main").getByRole("alert").first();
+    await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+    const alert = pageAlerts(page).first();
     await expect(alert, failure).toBeVisible();
     const text = (await alert.innerText()).trim();
     expect(text, failure).not.toContain("not_rsa_key");
@@ -797,10 +809,11 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
     ],
   });
   await page.goto("/intune");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   const permList = page.getByRole("list", { name: "Microsoft Intune permissions" });
   await expect(permList.getByRole("listitem").filter({ hasText: "DeviceManagementConfiguration.Read.All" })).toContainText("Missing");
   await expect(permList.getByRole("listitem").filter({ hasText: "DeviceManagementManagedDevices.Read.All" })).toContainText("Granted");
-  await expect(page.getByRole("main").getByRole("status").first()).toBeVisible();
+  await expect(pageStatuses(page).first()).toBeVisible();
 
   // 3. Missing parameters surface human labels and link to test settings.
   const baseRun = makeRun();
@@ -817,7 +830,8 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
     }),
   });
   await page.goto("/intune");
-  const missingParamBanner = page.getByRole("main").getByRole("status").first();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  const missingParamBanner = pageStatuses(page).first();
   await expect(missingParamBanner).toContainText("Last-sync window");
   await expect(missingParamBanner).toContainText("Selected anti-malware compliance policies");
   await expect(missingParamBanner.locator('a[href^="/tests?rule="]').first()).toBeVisible();
@@ -833,7 +847,8 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
     }),
   });
   await page.goto("/intune");
-  await expect(page.getByRole("main").getByRole("status").first()).toContainText("policy-deleted-99");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(pageStatuses(page).first()).toContainText("policy-deleted-99");
 
   // 5. Partial read (complete: false) without sign-in failure renders a status warning cleanly.
   current = makeConnection({
@@ -845,7 +860,8 @@ test("surfaces run failure modes, missing Graph permissions, missing parameters,
     }),
   });
   await page.goto("/intune");
-  await expect(page.getByRole("main").getByRole("status").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(pageStatuses(page).first()).toBeVisible();
 });
 
 for (const mode of ["light", "dark"] as const) {

@@ -250,6 +250,14 @@ function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
+function pageAlerts(page: Page) {
+  return page.getByRole("main").getByRole("alert").filter({ hasText: /\S/ });
+}
+
+function pageStatuses(page: Page) {
+  return page.getByRole("main").getByRole("status").filter({ hasText: /\S/ }).filter({ hasNotText: /^Loading / });
+}
+
 function testRow(page: Page, title: string) {
   return page.getByRole("region", { name: "Tests" }).getByRole("row").filter({ hasText: title });
 }
@@ -282,8 +290,8 @@ test("loads Jamf Pro connection, lists both tests with distinct check links, kee
 
   await page.goto("/jamf-pro");
   await expect(pageHeader(page).getByRole("heading", { name: "Jamf Pro", level: 1 })).toBeVisible();
-  expect(connectionReads).toBe(1);
-  expect(catalogReads).toBe(1);
+  await expect.poll(() => connectionReads).toBe(1);
+  await expect.poll(() => catalogReads).toBe(1);
 
   const facts = page.getByRole("region", { name: "Connection" });
   await expect(facts).toContainText(serverHost);
@@ -376,14 +384,17 @@ test("opens a Jamf Pro evidence check cleanly and names its source as a Jamf Pro
   await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
     json: { access: operator, checkId: jamfCheck.id, evidenceRevisionDigest: `sha256:${"b".repeat(64)}`, eligible: false, exception: null },
   }));
-  await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/checks/*/drafts*", (route) => route.fulfill({
+    json: { draft: null, earlier: [], drafting: "not_configured" },
+  }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto(`/evidence?check=${jamfCheck.id}`);
   await expect(page.getByRole("heading", { name: jamfCheck.title }).first()).toBeVisible();
   await expect(page.getByText("Jamf Pro server", { exact: true })).toBeVisible();
   await expect(page.getByText(serverHost).first()).toBeVisible();
   await expect(page.getByText("Repository", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
 test("an unconfigured Jamf Pro connection offers no run, schedule or disconnect controls and still lists Read Computers", async ({ page }) => {
@@ -681,7 +692,8 @@ test("surfaces healthReason during latestRun.failure, distinguishes run failure 
     latestRun: makeRun({ failure: "unavailable", outcome: "insufficient_evidence" }),
   });
   await page.goto("/jamf-pro");
-  const versionAlert = page.getByRole("main").getByRole("alert").first();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  const versionAlert = pageAlerts(page).first();
   await expect(versionAlert).toBeVisible();
   await expect(versionAlert).toContainText(versionDiagnostic);
 
@@ -694,7 +706,8 @@ test("surfaces healthReason during latestRun.failure, distinguishes run failure 
       latestRun: makeRun({ failure, outcome: "insufficient_evidence" }),
     });
     await page.goto("/jamf-pro");
-    const alert = page.getByRole("main").getByRole("alert").first();
+    await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+    const alert = pageAlerts(page).first();
     await expect(alert, failure).toBeVisible();
     const text = (await alert.innerText()).trim();
     expect(text, failure).not.toContain("secret_unreadable");
@@ -710,7 +723,8 @@ test("surfaces healthReason during latestRun.failure, distinguishes run failure 
     latestRun: makeRun({ failure: null }),
   });
   await page.goto("/jamf-pro");
-  await expect(page.getByRole("main").getByRole("status").first()).toContainText("Read Computers");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  await expect(pageStatuses(page).first()).toContainText("Read Computers");
 
   // 4. Missing Read Computers privilege marks Missing in Access list.
   current = makeConnection({
@@ -720,9 +734,10 @@ test("surfaces healthReason during latestRun.failure, distinguishes run failure 
     latestRun: makeRun({ failure: null }),
   });
   await page.goto("/jamf-pro");
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
   const privileges = page.getByRole("list", { name: "Jamf Pro privileges" });
   await expect(privileges.getByRole("listitem").filter({ hasText: "Read Computers" })).toContainText("Missing");
-  await expect(page.getByRole("main").getByRole("status").first()).toContainText("Read Computers");
+  await expect(pageStatuses(page).first()).toContainText("Read Computers");
 
   // 5. Missing parameters surface human labels and link to test settings.
   const baseRun = makeRun();
@@ -736,7 +751,8 @@ test("surfaces healthReason during latestRun.failure, distinguishes run failure 
     }),
   });
   await page.goto("/jamf-pro");
-  const missingBanner = page.getByRole("main").getByRole("status").first();
+  await expect(page.getByRole("region", { name: "Connection" })).toBeVisible();
+  const missingBanner = pageStatuses(page).first();
   await expect(missingBanner).toContainText("Inventory report age window");
   await expect(missingBanner).toContainText("Approved anti-malware applications");
   await expect(missingBanner.locator('a[href^="/tests?rule="]').first()).toBeVisible();
