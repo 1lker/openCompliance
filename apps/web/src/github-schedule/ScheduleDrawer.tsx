@@ -59,7 +59,6 @@ export default function ScheduleDrawer({
         value={interval}
         onChange={setInterval}
         isDisabled={busy}
-        width="100%"
       />
     </FormDrawer>
   );

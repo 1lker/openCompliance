@@ -124,12 +124,12 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
       {!fixedPolicy && (
         <Selector label="Policy" options={policyOptions} value={policyId} onChange={(value) => setPolicyId(value ?? undefined)}
           hasSearch isDisabled={busy || !policies.data} isLoading={!policies.data && policies.status !== "error"}
-          placeholder={policies.data ? "Choose a policy" : "Loading policies"} emptyText="No policies yet." width="100%" />
+          placeholder={policies.data ? "Choose a policy" : "Loading policies"} emptyText="No policies yet." />
       )}
       <MultiSelector label="Controls" options={controlOptions} value={chosen} onChange={setChosen} triggerDisplay="labels"
         hasSearch searchPlaceholder="Search controls by title" isDisabled={busy || !controls.data}
         isLoading={!controls.data && !loadError}
-        placeholder={controls.data ? "Choose controls" : "Loading controls"} width="100%" />
+        placeholder={controls.data ? "Choose controls" : "Loading controls"} />
       {controls.hasNextPage && (
         <Button label="Load more controls" variant="ghost" isLoading={controls.isFetchingNextPage}
           onClick={() => void controls.fetchNextPage()} />

@@ -2,22 +2,21 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { Actions, ContentStack, Facts, InlineRow, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { ActivityLifecycleText, ActivityReviewText, DpiaStatusText } from "./ProcessingActivityStatus";
 import { useProcessingActivityDetailQuery } from "./queries";
@@ -151,10 +150,10 @@ export default function ProcessingActivityPeek({
 
   return (
     <InfoDrawer title={title} subtitle={subtitle} isOpen onClose={onClose} footer={footer}>
-      <VStack gap={4}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          {activity ? <ActivityLifecycleText status={activity.status} /> : <span />}
-          <HStack gap={1} vAlign="center">
+      <ContentStack>
+        <InlineRow justify={activity ? "between" : "end"}>
+          {activity && <ActivityLifecycleText status={activity.status} />}
+          <Actions align="end">
             <Tooltip content="Previous activity (K)" placement="below">
               <IconButton
                 label="Previous activity"
@@ -178,8 +177,8 @@ export default function ProcessingActivityPeek({
             {activity && menuItems.length > 0 && (
               <MoreMenu label={`More actions for ${activity.name}`} size="sm" alignment="end" items={menuItems} />
             )}
-          </HStack>
-        </HStack>
+          </Actions>
+        </InlineRow>
 
         {isError && (
           <Banner
@@ -200,15 +199,10 @@ export default function ProcessingActivityPeek({
             description="It may not exist in this workspace or may have been removed from view."
           />
         ) : !activity && isLoading ? (
-          <VStack gap={3} role="status" aria-busy="true" aria-label="Loading processing activity">
-            <Skeleton width="80%" height="var(--spacing-5)" />
-            <Skeleton width="100%" height="var(--spacing-8)" />
-            <Skeleton width="100%" height="var(--spacing-8)" />
-            <Skeleton width="70%" height="var(--spacing-5)" />
-          </VStack>
+          <PeekSkeleton label="Loading processing activity" />
         ) : activity ? (
           <>
-            <MetadataList>
+            <Facts placement="peek">
               <MetadataListItem label="Owner">
                 <Person person={activity.ownerActive ? activity.owner : null} />
               </MetadataListItem>
@@ -231,20 +225,18 @@ export default function ProcessingActivityPeek({
                   ? <Text>{activity.retentionPeriod}</Text>
                   : <Text color="secondary">Not recorded</Text>}
               </MetadataListItem>
-            </MetadataList>
+            </Facts>
 
             <Divider />
 
-            <VStack gap={1}>
-              <Heading level={3} accessibilityLevel={2}>Purpose</Heading>
+            <PeekBlock title="Purpose">
               <WrittenText>{activity.purpose}</WrittenText>
-            </VStack>
+            </PeekBlock>
 
             <Divider />
 
-            <VStack gap={1}>
-              <Heading level={3} accessibilityLevel={2}>Record sections</Heading>
-              <List aria-label="Record sections" hasDividers edge="flush">
+            <PeekBlock title="Record sections">
+              <Rows aria-label="Record sections">
                 <ListItem
                   label={<Link href={fullRecordHref}>Details</Link>}
                   endContent={(
@@ -275,11 +267,11 @@ export default function ProcessingActivityPeek({
                   label={<Link href={activityTabHref}>Activity</Link>}
                   endContent={<Text type="supporting" color="secondary">History</Text>}
                 />
-              </List>
-            </VStack>
+              </Rows>
+            </PeekBlock>
           </>
         ) : null}
-      </VStack>
+      </ContentStack>
     </InfoDrawer>
   );
 }

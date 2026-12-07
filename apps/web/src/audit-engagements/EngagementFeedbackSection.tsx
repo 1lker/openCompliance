@@ -1,15 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
-import { useIsNarrow } from "../my-work/useIsNarrow";
+import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
 import { Person, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
@@ -48,7 +47,6 @@ export function EngagementFeedbackSection({
   onOpenFollowUp: (followUpId: string) => void;
   onRaiseNonconformity?: (entry: AuditFeedbackEvent) => void;
 }) {
-  const narrow = useIsNarrow();
   return (
     <Region
       title="Feedback ledger"
@@ -56,7 +54,7 @@ export function EngagementFeedbackSection({
       level={headingLevel}
       meta={entries.length > 0 ? (entries.length === 1 ? "1 entry" : `${entries.length} entries`) : undefined}
     >
-      <VStack gap={3}>
+      <ContentStack>
         {loading && entries.length === 0 && <Spinner label="Loading feedback ledger" />}
         {error && (
           <Banner
@@ -70,7 +68,7 @@ export function EngagementFeedbackSection({
           <Text as="p" color="secondary">No feedback events have been recorded for this engagement.</Text>
         )}
         {entries.length > 0 && (
-          <List hasDividers edge="flush" aria-label="Feedback entries">
+          <Rows aria-label="Feedback entries">
             {entries.map((entry) => {
               const selectionLabel = formatSelectionLabel(entry.selection, titles);
               const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
@@ -99,7 +97,7 @@ export function EngagementFeedbackSection({
                     />
                   }
                   description={
-                    <VStack gap={1.5}>
+                    <TightStack>
                       <FeedbackAuthor
                         memberId={entry.authorMemberId}
                         person={entry.author}
@@ -120,25 +118,24 @@ export function EngagementFeedbackSection({
                           View nonconformity
                         </Link>
                       )}
-                    </VStack>
+                    </TightStack>
                   }
                 />
               );
             })}
-          </List>
+          </Rows>
         )}
         {nextBefore && (
-          <VStack hAlign={narrow ? "stretch" : "start"}>
+          <Actions stretchBelow="narrow">
             <Button
               label="Load older feedback"
               variant="secondary"
-              width={narrow ? "100%" : undefined}
               isLoading={loadingMore}
               onClick={onLoadOlder}
             />
-          </VStack>
+          </Actions>
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }
@@ -157,7 +154,7 @@ export function FeedbackAuthor({ memberId, person, displayName, secondary }: {
   const name = displayName?.trim();
   if (name) return <Person person={{ id: memberId, displayName: name, active: true }} secondary={secondary} inline />;
   return (
-    <Text type="body" className="oc-person-text">
+    <Text>
       {UNKNOWN_MEMBER_LABEL}
       {secondary && <Text type="supporting" color="secondary">{" · "}{secondary}</Text>}
     </Text>

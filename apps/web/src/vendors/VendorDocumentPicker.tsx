@@ -1,13 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "../api";
 import { listDocuments, loadDocument, type DocumentVersion, type EvidenceDocument } from "../evidence-documents/transport";
 import { formatDate } from "../ui/format";
+import { Actions, ContentStack } from "../ui/layout";
 
 /** One exact document version chosen for a vendor review. */
 export interface DocumentVersionChoice {
@@ -239,7 +238,7 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
         : "Choose a version";
 
   return (
-    <VStack ref={containerRef} tabIndex={-1} gap={4}>
+    <ContentStack containerRef={containerRef} tabIndex={-1}>
       {picker.loadError && (
         <Banner
           status="error"
@@ -279,14 +278,14 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
         isDisabled={picker.documentOptions.length === 0}
       />
       {picker.olderDocuments && (
-        <HStack>
+        <Actions>
           <Button
             label="Load more documents"
             variant="secondary"
             isLoading={picker.loadingDocuments}
             onClick={picker.loadMoreDocuments}
           />
-        </HStack>
+        </Actions>
       )}
       <Selector
         label="Version"
@@ -297,15 +296,15 @@ export function VendorDocumentPickerFields({ picker, containerRef }: {
         isDisabled={!picker.versions || picker.versions.length === 0}
       />
       {picker.documentId && picker.olderVersions && (
-        <HStack>
+        <Actions>
           <Button
             label="Load older versions"
             variant="secondary"
             isLoading={picker.loadingVersions}
             onClick={picker.loadOlderVersions}
           />
-        </HStack>
+        </Actions>
       )}
-    </VStack>
+    </ContentStack>
   );
 }

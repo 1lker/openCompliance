@@ -2,19 +2,16 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { DateText } from "../ui/DateText";
+import { Actions, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { citationsWithoutRequirement } from "./controlFrameworkRows";
 import { requirementKey, type ControlRequirement } from "./controlRequirementTransport";
@@ -28,16 +25,16 @@ import { useControlRequirements } from "./useControlRequirements";
 function RequirementRow({ requirement }: { requirement: ControlRequirement }) {
   const { origin, framework, edition, packName, packActive, requirementIdentifier, requirementTitle } = requirement;
   const name = (
-    <HStack gap={2} wrap="wrap" vAlign="center">
+    <InlineRow>
       <Code>{requirementIdentifier}</Code>
       <Text>{requirementTitle}</Text>
-    </HStack>
+    </InlineRow>
   );
   return (
     <ListItem
       label={<Mark kind="framework" id={framework} inline>{packName}</Mark>}
       description={(
-        <VStack gap={1}>
+        <TightStack>
           {packActive
             ? <Link href={packHref({ origin, framework, edition }, requirementIdentifier)} hasUnderline>{name}</Link>
             : name}
@@ -46,7 +43,7 @@ function RequirementRow({ requirement }: { requirement: ControlRequirement }) {
             {!packActive ? " · Pack not active" : ""}
             {" · "}Control revision {requirement.controlRevision} · Mapped <DateText value={requirement.mappedAt} />
           </Text>
-        </VStack>
+        </TightStack>
       )}
     />
   );
@@ -57,33 +54,21 @@ function CitationRow({ reference }: { reference: FrameworkReference }) {
     <ListItem
       label={frameworkLabels[reference.framework]}
       description={(
-        <VStack gap={1}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+        <TightStack>
+          <InlineRow>
             <Code>{reference.referenceCode}</Code>
-          </HStack>
+          </InlineRow>
           <Text type="supporting" color="secondary">
             Edition {reference.edition} · Control revision {reference.controlRevision} · Mapped <DateText value={reference.mappedAt} />
           </Text>
-        </VStack>
+        </TightStack>
       )}
     />
   );
 }
 
 function ReferencesPending() {
-  return (
-    <VStack gap={2} aria-busy="true">
-      <VisuallyHidden role="status">Loading framework references</VisuallyHidden>
-      <VStack gap={2} aria-hidden="true">
-        {["min(60%, 16rem)", "min(50%, 13rem)"].map((width) => (
-          <VStack key={width} gap={1}>
-            <Skeleton width={width} height="var(--spacing-4)" radius={1} />
-            <Skeleton width="min(80%, 24rem)" height="var(--spacing-3)" radius={1} />
-          </VStack>
-        ))}
-      </VStack>
-    </VStack>
-  );
+  return <RegionSkeleton label="Loading framework references" rows={2} />;
 }
 
 export default function ControlFrameworkReferences({
@@ -151,12 +136,12 @@ export default function ControlFrameworkReferences({
             isDisabled={vm.busy || vm.formOpen} onClick={() => void vm.load(nextBefore)} />} />
       )}
       {listed > 0 ? (
-        <List hasDividers edge="flush" aria-label="Control framework references">
+        <Rows aria-label="Control framework references">
           {requirements.map((requirement) => (
             <RequirementRow key={requirementKey(requirement)} requirement={requirement} />
           ))}
           {citations.map((reference) => <CitationRow key={reference.id} reference={reference} />)}
-        </List>
+        </Rows>
       ) : vm.page && mapped.state.status === "ready" && (
         <EmptyState
           isCompact
@@ -166,10 +151,10 @@ export default function ControlFrameworkReferences({
         />
       )}
       {nextBefore && vm.listStatus !== "error" && (
-        <VStack hAlign="start">
+        <Actions>
           <Button label="Load older framework references" variant="secondary" isLoading={listBusy}
             isDisabled={vm.busy || vm.formOpen} onClick={() => void vm.load(nextBefore)} />
-        </VStack>
+        </Actions>
       )}
     </Region>
   );

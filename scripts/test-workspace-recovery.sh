@@ -155,6 +155,7 @@ def run(scratch):
     prefix = "open-compliance-recovery-test-" + secrets.token_hex(5)
     source, target = prefix + "-source", prefix + "-target"
     owned = []
+    ext_cleanup = {"projects": [], "containers": [], "networks": []}
     environment = os.environ.copy()
     published_port = int(environment.get("OPEN_COMPLIANCE_RECOVERY_TEST_PORT", "0"))
     with socket.socket() as reservation:
@@ -266,9 +267,16 @@ def run(scratch):
         recovery("backup", source, backup)
         archive, manifest = backup / "database.dump", backup / "manifest"
         digest = sha256_file(archive)
-        require(manifest.read_bytes() == f"{FORMAT} {digest}\n".encode(), "Backup manifest did not bind the written archive")
+        manifest_bytes = manifest.read_bytes()
+        manifest_doc = json.loads(manifest_bytes)
+        require(manifest_doc.get("format") == "open-compliance-postgres-v3"
+                and manifest_doc.get("storageMode") == "inline"
+                and manifest_doc.get("databaseDigest") == digest
+                and bool(manifest_doc.get("backupTakenAt"))
+                and isinstance(manifest_doc.get("secretReferences"), list),
+                "Backup manifest did not bind the written archive in v3 JSON format")
         recovery("backup", source, backup, "Choose a backup directory that does not exist.")
-        require(sha256_file(archive) == digest and manifest.read_bytes() == f"{FORMAT} {digest}\n".encode(),
+        require(sha256_file(archive) == digest and manifest.read_bytes() == manifest_bytes,
                 "The duplicate backup changed the original files")
         require(sql(source, AUTH_ROWS) == "2|1|1|1", "Backup altered source credentials or policy")
         print("Exclusive nested backup and overwrite refusal passed", flush=True)
@@ -300,10 +308,10 @@ def run(scratch):
         phase = "rejecting missing, malformed, unsupported and modified backups"
         for name, content, error in [
             ("missing-manifest", None, "The backup is missing database.dump or manifest."),
-            ("missing-archive", manifest.read_bytes(), "The backup is missing database.dump or manifest."),
-            ("malformed", manifest.read_bytes() + b"\n", "Invalid backup manifest."),
+            ("missing-archive", manifest_bytes, "The backup is missing database.dump or manifest."),
+            ("malformed", b"{not valid json\n", "Invalid backup manifest."),
             ("unsupported", f"unsupported-format {digest}\n".encode(), "Unsupported backup format."),
-            ("modified", manifest.read_bytes(), "Backup checksum does not match database.dump."),
+            ("modified", manifest_bytes, "Backup checksum does not match database.dump."),
         ]:
             directory = scratch / name
             directory.mkdir()
@@ -389,6 +397,26 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
                 "A historical preview access code regained access")
         print("Upgraded historical migrations, retained OIDC mode protection and rejected historical credentials", flush=True)
 
+        phase = "verifying restored database starts with collection paused and drill mode is permanent"
+        identity_before = json.loads(compose(target, "exec", "-T", "app", "open-compliance-api", "instance-identity").decode())
+        require(identity_before["mode"] == "unconfirmed"
+                and identity_before["collectionPaused"] is True
+                and identity_before.get("restoredFromBackupAt") is not None,
+                f"Restored installation did not start paused: {identity_before}")
+        confirmed_drill = json.loads(compose(target, "exec", "-T", "app", "open-compliance-api", "confirm-instance", "drill").decode())
+        require(confirmed_drill["mode"] == "drill" and confirmed_drill["collectionPaused"] is True,
+                f"Drill confirmation did not keep collection paused: {confirmed_drill}")
+        refused_prod = subprocess.run(
+            ["docker", "compose", *options(target), "exec", "-T", "app",
+             "open-compliance-api", "confirm-instance", "production"],
+            env=environment, capture_output=True)
+        require(refused_prod.returncode != 0,
+                "Confirming production after drill confirmation unexpectedly succeeded")
+        identity_after_drill = json.loads(compose(target, "exec", "-T", "app", "open-compliance-api", "instance-identity").decode())
+        require(identity_after_drill["mode"] == "drill" and identity_after_drill["collectionPaused"] is True,
+                f"Refused production confirmation altered drill state: {identity_after_drill}")
+        print("Restored database started paused, confirmed drill permanently, and refused later production confirmation", flush=True)
+
         phase = "verifying restored operator and reviewer access"
         code = compose(target, "exec", "-T", "app", "open-compliance-api", "issue-access", WORKSPACE, "owner", "operator").decode().strip()
         require(len(code) == 64 and all(c in "0123456789abcdef" for c in code), "Operator CLI did not issue a fixture code")
@@ -429,7 +457,267 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
                 and proof["source"]["repository"] == REPOSITORY and proof["source"]["pullRequest"] == 77,
                 "Recovered evidence did not replay to the original result and provenance")
         print("Restored reviewer grant, export and database-free offline replay passed", flush=True)
+
+        phase = "verifying external PostgreSQL overlay backup and restore (compose.external-postgres.yaml)"
+        pg_image = "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+        ext_network = prefix + "-ext-net"
+        ext_pg = prefix + "-ext-pg"
+        ext_target = prefix + "-ext-target"
+        ext_secret_pw = "ext-recovery-pass-" + secrets.token_hex(8)
+        execute(["docker", "network", "create", ext_network])
+        ext_cleanup["networks"].append(ext_network)
+        execute(["docker", "run", "-d", "--name", ext_pg, "--network", ext_network,
+                 "-e", "POSTGRES_USER=extuser",
+                 "-e", f"POSTGRES_PASSWORD={ext_secret_pw}",
+                 "-e", "POSTGRES_DB=exttarget",
+                 pg_image])
+        ext_cleanup["containers"].append(ext_pg)
+        wait_for(lambda: subprocess.run(
+            ["docker", "exec", ext_pg, "pg_isready", "-h", "127.0.0.1", "-U", "extuser", "-d", "exttarget"],
+            capture_output=True).returncode == 0,
+            "Disposable external PostgreSQL container did not become ready")
+        ext_url_file = scratch / "ext-db-url"
+        ext_url_file.write_text(f"postgres://extuser:{ext_secret_pw}@{ext_pg}:5432/exttarget\n")
+        # Readable by container UID 10001 (Dockerfile USER 10001:10001) inside the 0700 scratch dir.
+        ext_url_file.chmod(0o644)
+        ext_override = scratch / "ext-override.yaml"
+        ext_override.write_text(f"""services:
+  app:
+    image: {json.dumps(image_id)}
+    build: !reset null
+    environment:
+      APP_ORIGIN: {json.dumps(origin)}
+      OPEN_COMPLIANCE_AUTH_MODE: preview
+    networks:
+      - default
+      - ext_pg
+networks:
+  ext_pg:
+    external: true
+    name: {json.dumps(ext_network)}
+""")
+        ext_env = {**environment, "OPEN_COMPLIANCE_DATABASE_URL_FILE": str(ext_url_file)}
+        ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
+                    "-f", "compose.external-postgres.yaml", "-f", str(ext_override)]
+        ext_cleanup["projects"].append((ext_opts, ext_env))
+        execute(["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts], environment=ext_env)
+        ext_id = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "instance-identity"], environment=ext_env).decode())
+        require(ext_id["mode"] == "unconfirmed" and ext_id["collectionPaused"] is True,
+                f"External PostgreSQL restore did not start paused: {ext_id}")
+        ext_confirmed = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "confirm-instance", "production"], environment=ext_env).decode())
+        require(ext_confirmed["mode"] == "production" and ext_confirmed["collectionPaused"] is False,
+                f"External PostgreSQL confirm-instance production failed: {ext_confirmed}")
+        ext_verify = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "verify-recovery"], environment=ext_env).decode())
+        require(ext_verify == {"database": "current", "transientSignIn": "absent",
+                               "privateEvidence": "not_referenced"},
+                f"External PostgreSQL verify-recovery unexpected: {ext_verify}")
+        ext_backup = scratch / "ext-backup"
+        execute(["scripts/workspace-recovery.sh", "backup", str(ext_backup), *ext_opts], environment=ext_env)
+        ext_manifest_text = (ext_backup / "manifest").read_text()
+        require(ext_secret_pw not in ext_manifest_text, "External PG manifest leaked DB password")
+        ext_manifest = json.loads(ext_manifest_text)
+        require(ext_manifest["format"] == "open-compliance-postgres-v3"
+                and ext_manifest["databaseDigest"] == sha256_file(ext_backup / "database.dump")
+                and any(ref.get("name") == "open_compliance_database_url"
+                        for ref in ext_manifest.get("secretReferences", [])),
+                f"External PG backup manifest missing expected secret reference: {ext_manifest}")
+        print("External PostgreSQL overlay restore, pause confirmation, and backup passed", flush=True)
+
+        phase = "verifying zero outbound requests against a synthetic source in Compose until confirmation"
+        with socket.socket() as synth_reservation:
+            synth_reservation.bind(("127.0.0.1", 0))
+            synth_port = synth_reservation.getsockname()[1]
+        synth_origin = f"http://127.0.0.1:{synth_port}"
+        synth_target = prefix + "-synth-target"
+        synth_dir = scratch / "synth-source"
+        synth_dir.mkdir(mode=0o755)
+        synth_log = synth_dir / "requests.log"
+        synth_log.write_text("")
+        synth_log.chmod(0o666)
+        synth_handler = synth_dir / "handler.sh"
+        synth_handler.write_text(r"""#!/bin/sh
+IFS= read -r req_line || exit 0
+req_line=$(printf '%s' "$req_line" | tr -d '\r')
+printf '%s\n' "$req_line" >> /synth/requests.log
+cl=0
+while IFS= read -r hdr; do
+    hdr=$(printf '%s' "$hdr" | tr -d '\r')
+    [ -z "$hdr" ] && break
+    case "$hdr" in
+        [Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Ll][Ee][Nn][Gg][Tt][Hh]:*)
+            cl=$(printf '%s' "${hdr#*:}" | tr -dc '0-9')
+            [ -z "$cl" ] && cl=0
+            ;;
+    esac
+done
+if [ "$cl" -gt 0 ]; then
+    dd bs=1 count="$cl" >/dev/null 2>&1 || true
+fi
+body='{"model":"synthetic-model","choices":[{"message":{"content":"ok"}}]}'
+printf 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "${#body}" "$body"
+""")
+        synth_handler.chmod(0o755)
+        synth_webhook_secret = scratch / "synth-webhook-secret"
+        synth_webhook_secret.write_text(secrets.token_hex(32) + "\n")
+        # Readable by container UID 10001 inside the private 0700 scratch directory.
+        synth_webhook_secret.chmod(0o644)
+        synth_override = scratch / "synth-override.yaml"
+        # Share the synthetic_source network namespace with app (Compose network_mode: service:...)
+        # so app reaches db:5432 on Compose default network and reaches the synthetic HTTP source
+        # on loopback 127.0.0.1:18080 without external images or TLS setup.
+        # Docs: https://docs.docker.com/reference/compose-file/services/#network_mode
+        synth_override.write_text(f"""services:
+  synthetic_source:
+    image: {json.dumps(pg_image)}
+    entrypoint: ["nc", "-lk", "-p", "18080", "-e", "/synth/handler.sh"]
+    ports:
+      - "127.0.0.1:{synth_port}:3000"
+    volumes:
+      - type: bind
+        source: {json.dumps(str(synth_dir))}
+        target: /synth
+  app:
+    image: {json.dumps(image_id)}
+    build: !reset null
+    network_mode: "service:synthetic_source"
+    ports: !reset []
+    environment: !override
+      APP_ORIGIN: {json.dumps(synth_origin)}
+      DATABASE_URL: postgres://portable:portable@db:5432/portable
+      OPEN_COMPLIANCE_AUTH_MODE: preview
+      OPEN_COMPLIANCE_WEBHOOK_URL: "http://127.0.0.1:18080/webhook"
+      OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE: /run/secrets/synthetic_webhook_secret
+      OPEN_COMPLIANCE_DRAFT_MODEL_URL: "http://127.0.0.1:18080/v1"
+      OPEN_COMPLIANCE_DRAFT_MODEL: synthetic-model
+      OPEN_COMPLIANCE_DRAFT_MODEL_TOKEN: synthetic-token
+    secrets:
+      - synthetic_webhook_secret
+secrets:
+  synthetic_webhook_secret:
+    file: {json.dumps(str(synth_webhook_secret))}
+""")
+        synth_env = environment.copy()
+        synth_opts = ["--env-file", "/dev/null", "-p", synth_target, "-f", "compose.yaml",
+                      "-f", str(synth_override)]
+        ext_cleanup["projects"].append((synth_opts, synth_env))
+
+        def synth_compose(*args, data=None):
+            return execute(["docker", "compose", *synth_opts, *args], data, synth_env)
+
+        def synth_sql(statement):
+            return synth_compose(
+                "exec", "-T", "--user", "postgres", "db", "psql", "-X", "-qAt", "-1",
+                "-U", "portable", "-d", "portable", "-v", "ON_ERROR_STOP=1", "-f", "-",
+                data=statement.encode(),
+            ).decode().strip()
+
+        def synth_request(path, *, method="GET", data=None, cookie_jar=None):
+            jar = cookie_jar if cookie_jar is not None else http.cookiejar.CookieJar()
+            client = build_opener(ProxyHandler({}), HTTPCookieProcessor(jar))
+            req_headers = {"Origin": synth_origin}
+            if data is not None:
+                req_headers["Content-Type"] = "application/json"
+                data = json.dumps(data).encode()
+            req = Request(synth_origin + path, data=data, headers=req_headers, method=method)
+            try:
+                resp = client.open(req, timeout=5)
+            except HTTPError as err:
+                resp = err
+            with resp:
+                return resp.status, resp.read()
+
+        synth_compose("up", "-d", "--wait", "db")
+        execute(["scripts/workspace-recovery.sh", "restore", str(ext_backup), *synth_opts],
+                environment=synth_env)
+        # Seed a due pending webhook delivery and an insufficient_evidence check before app starts so
+        # startup background ticks and interactive collecting routes would hit the synthetic source
+        # immediately if the restored install were not paused.
+        synth_sql(f"""
+INSERT INTO notification_deliveries
+    (workspace_id, event, channel, recipient_member_id, dedupe_key, message, status, next_attempt_at)
+VALUES
+    ('{WORKSPACE}', 'test', 'webhook', 'owner', 'recovery-synth-due', '{{"event":"test"}}'::jsonb,
+     'pending', statement_timestamp() - interval '1 minute');
+INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+VALUES
+    ('{WORKSPACE}', 'synth-draft-check', 'Synthetic insufficient check', 'Draft fixture',
+     '{REPOSITORY}', '{CHECKED_AT}', 'insufficient_evidence', 'github.change-approval@1');
+""")
+        synth_compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", "synthetic_source")
+        wait_for(
+            lambda: subprocess.run(
+                ["docker", "compose", *synth_opts, "exec", "-T", "synthetic_source",
+                 "nc", "-z", "127.0.0.1", "18080"],
+                env=synth_env, capture_output=True,
+            ).returncode == 0,
+            "Synthetic HTTP source did not start listening",
+        )
+        synth_compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")
+        wait_for(lambda: synth_request("/api/health")[0] == 200,
+                 "Restored synthetic-source app did not become healthy")
+        synth_id = json.loads(synth_compose(
+            "exec", "-T", "app", "open-compliance-api", "instance-identity").decode())
+        require(synth_id["mode"] == "unconfirmed" and synth_id["collectionPaused"] is True,
+                f"Restored synthetic-source project did not start paused: {synth_id}")
+
+        synth_code = synth_compose(
+            "exec", "-T", "app", "open-compliance-api", "issue-access", WORKSPACE, "owner", "operator"
+        ).decode().strip()
+        synth_jar = http.cookiejar.CookieJar()
+        status, _ = synth_request("/api/session", method="POST", data={"code": synth_code},
+                                  cookie_jar=synth_jar)
+        require(status == 204, f"Synthetic-source operator sign-in failed (HTTP {status})")
+
+        status, body = synth_request("/api/notifications/test", method="POST", cookie_jar=synth_jar)
+        require(status == 409 and json.loads(body).get("error") == "collection_paused",
+                f"Expected 409 collection_paused for /api/notifications/test while paused, got {status}: {body}")
+        status, review_body = synth_request("/api/checks/synth-draft-check/review",
+                                            cookie_jar=synth_jar)
+        require(status == 200, f"Could not read review digest for synth-draft-check (HTTP {status})")
+        review_digest = json.loads(review_body)["evidenceRevisionDigest"]
+        status, body = synth_request(
+            "/api/checks/synth-draft-check/drafts",
+            method="POST",
+            data={
+                "workspaceId": WORKSPACE,
+                "memberId": "owner",
+                "requestId": "synth-draft-paused",
+                "evidenceRevisionDigest": review_digest,
+            },
+            cookie_jar=synth_jar,
+        )
+        require(status == 409 and json.loads(body).get("error") == "collection_paused",
+                f"Expected 409 collection_paused for /api/checks/{{id}}/drafts while paused, got {status}: {body}")
+
+        time.sleep(2)
+        require(synth_log.read_text().strip() == "",
+                f"Synthetic source received outbound requests before confirmation: {synth_log.read_text()!r}")
+
+        synth_confirmed = json.loads(synth_compose(
+            "exec", "-T", "app", "open-compliance-api", "confirm-instance", "production").decode())
+        require(synth_confirmed["mode"] == "production" and synth_confirmed["collectionPaused"] is False,
+                f"Confirming synthetic-source project as production failed: {synth_confirmed}")
+        status, _ = synth_request("/api/notifications/test", method="POST", cookie_jar=synth_jar)
+        require(status == 202, f"Expected 202 for /api/notifications/test after confirmation, got {status}")
+        wait_for(
+            lambda: "POST /webhook" in synth_log.read_text(),
+            "Synthetic source did not receive outbound delivery after production confirmation",
+        )
+        print("Restored Compose project kept synthetic source request log empty until production confirmation", flush=True)
     finally:
+        for ext_opts, ext_env in reversed(ext_cleanup["projects"]):
+            subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes"],
+                           env=ext_env, capture_output=True)
+        for container in reversed(ext_cleanup["containers"]):
+            subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+        for network in reversed(ext_cleanup["networks"]):
+            subprocess.run(["docker", "network", "rm", network], capture_output=True)
         for project in reversed(owned):
             if project not in (source, target):
                 continue

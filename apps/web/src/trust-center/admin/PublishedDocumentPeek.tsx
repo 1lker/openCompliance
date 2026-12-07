@@ -1,22 +1,22 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { formatBytes } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
+import { ContentStack, Facts, InlineRow, TightStack } from "../../ui/layout";
 import { InfoDrawer } from "../../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../../ui/overlay/PeekBlock";
 import { Person } from "../../ui/Person";
-import { Region } from "../../ui/Region";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
 import { publicDocumentDownloadHref } from "../transport";
 import type { TrustCenterDocument } from "../types";
+
+export const TRUST_CENTER_PEEK_ID = "trust-center-peek";
 
 /**
  * DESIGN.md section 1.3 read-only peek for one Trust Center publication.
@@ -43,14 +43,14 @@ export default function PublishedDocumentPeek({
   if (notFound || !document) {
     return (
       <InfoDrawer title="Document not found" isOpen onClose={onClose}>
-        <VStack gap={0} data-trust-center-peek="true">
+        <ContentStack id={TRUST_CENTER_PEEK_ID}>
           <EmptyState
             isCompact
             headingLevel={3}
             title="Document not found"
             description="This Trust Center publication could not be found in this workspace."
           />
-        </VStack>
+        </ContentStack>
       </InfoDrawer>
     );
   }
@@ -85,18 +85,18 @@ export default function PublishedDocumentPeek({
         />
       ) : undefined}
     >
-      <VStack gap={5} data-trust-center-peek="true">
+      <ContentStack id={TRUST_CENTER_PEEK_ID}>
         <LifecycleText
           kind="record"
           state={published ? "active" : "withdrawn"}
           detail={statusDetail}
         />
-        <MetadataList label={{ position: "top" }}>
+        <Facts placement="peek">
           <MetadataListItem label="Evidence document">
-            <VStack gap={0.5}>
+            <TightStack>
               <WrittenText><bdi>{document.documentTitle}</bdi></WrittenText>
               <Text type="supporting" color="secondary">Version {document.documentVersion}</Text>
-            </VStack>
+            </TightStack>
           </MetadataListItem>
           <MetadataListItem label="File">
             <Text>
@@ -122,17 +122,15 @@ export default function PublishedDocumentPeek({
           <MetadataListItem label="Fingerprint">
             <Identifier value={document.digest} label="document fingerprint" />
           </MetadataListItem>
-        </MetadataList>
-        {document.publicSummary && (
-          <>
-            <Divider />
-            <Region title="Public summary" level={3}>
-              <WrittenText>{document.publicSummary}</WrittenText>
-            </Region>
-          </>
-        )}
-        <Divider />
-        <HStack gap={4} wrap="wrap">
+        </Facts>
+      </ContentStack>
+      {document.publicSummary && (
+        <PeekBlock title="Public summary">
+          <WrittenText>{document.publicSummary}</WrittenText>
+        </PeekBlock>
+      )}
+      <PeekBlock>
+        <InlineRow>
           {published && (
             <Link href={publicDocumentDownloadHref(slug, document.id)} download={document.fileName} hasUnderline>
               Download public copy
@@ -141,8 +139,8 @@ export default function PublishedDocumentPeek({
           <Link href={workspaceHref("evidence", { section: "documents", document: document.documentId })} hasUnderline>
             Open in Evidence
           </Link>
-        </HStack>
-      </VStack>
+        </InlineRow>
+      </PeekBlock>
     </InfoDrawer>
   );
 }

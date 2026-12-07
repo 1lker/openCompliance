@@ -12,13 +12,17 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, conflict,
+    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS,
     document_versions::{self, DocumentVersionSelection},
-    engagement_in_scope, event, governance_records, invalid,
-    period::{self, CreateFailure, PeriodRecord},
+    engagement_in_scope, event, governance_records,
+    period::{self, PeriodRecord},
     pinned_records, policies, risks, selection_unavailable, team,
 };
-use crate::{ApiError, ApiFailure, AppState, access, control_register::positive_id};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode, access,
+    errors::{self, conflict, invalid},
+    validation::positive_id,
+};
 
 /// Evidence to add to an engagement. Items it already holds are left as they are.
 #[derive(Deserialize, ToSchema)]
@@ -48,7 +52,7 @@ pub struct AddEngagementEvidence {
 }
 
 impl AddEngagementEvidence {
-    fn normalize(&mut self) -> Result<(), ApiFailure> {
+    fn normalize(&mut self) -> Result<(), AppError> {
         let mut policy_ids = self
             .policy_ids
             .iter()
@@ -98,7 +102,7 @@ async fn holds_document(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     selection: &DocumentVersionSelection,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar(
         "SELECT EXISTS (
              SELECT 1 FROM audit_engagement_document_versions held
@@ -114,7 +118,7 @@ async fn holds_document(
     .bind(positive_id(&selection.pin_id)?)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -137,7 +141,7 @@ pub async fn add(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AddEngagementEvidence>, JsonRejection>,
-) -> Result<(StatusCode, Json<AuditEngagement>), CreateFailure> {
+) -> Result<(StatusCode, Json<AuditEngagement>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
@@ -200,7 +204,7 @@ pub async fn add(
         && management_review_ids.is_empty()
         && nonconformity_ids.is_empty()
     {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, Json(engagement)));
     }
     if pinned_records(&mut tx, &engagement).await?
@@ -212,7 +216,7 @@ pub async fn add(
         + nonconformity_ids.len()
         > MAX_SELECTIONS
     {
-        return Err(conflict("audit_selection_limit").into());
+        return Err(conflict(ErrorCode::AuditSelectionLimit));
     }
     let records = documents
         .iter()
@@ -229,21 +233,21 @@ pub async fn add(
         policies::attach(&mut tx, &engagement, policy_id).await?;
     }
     if !risks::attach(&mut tx, &engagement, &risk_ids).await? {
-        return Err(selection_unavailable().into());
+        return Err(selection_unavailable());
     }
     if !governance_records::attach_internal_audits(&mut tx, &engagement, &internal_audit_ids)
         .await?
     {
-        return Err(selection_unavailable().into());
+        return Err(selection_unavailable());
     }
     if !governance_records::attach_management_reviews(&mut tx, &engagement, &management_review_ids)
         .await?
     {
-        return Err(selection_unavailable().into());
+        return Err(selection_unavailable());
     }
     if !governance_records::attach_nonconformities(&mut tx, &engagement, &nonconformity_ids).await?
     {
-        return Err(selection_unavailable().into());
+        return Err(selection_unavailable());
     }
     event(
         &mut tx,
@@ -253,6 +257,6 @@ pub async fn add(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(engagement)))
 }

@@ -1,12 +1,10 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { Region } from "../ui/Region";
+import { InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
 import type { RiskException } from "./transport";
@@ -20,7 +18,7 @@ export default function RiskExceptions({ exceptions }: { exceptions: RiskExcepti
         <EmptyState isCompact headingLevel={3} title="No check exceptions"
           description="Check exceptions that reference this risk appear here." />
       ) : (
-        <List aria-labelledby="risk-exceptions-heading" hasDividers edge="flush">
+        <Rows aria-labelledby="risk-exceptions-heading">
           {exceptions.map((exception) => {
             const expiry = exception.state === "expired" ? null : expiryLabel(exception.state);
             return (
@@ -28,18 +26,18 @@ export default function RiskExceptions({ exceptions }: { exceptions: RiskExcepti
                 key={exception.id}
                 label={<Link href={evidenceHref(exception.checkId)} hasUnderline>{exception.checkTitle}</Link>}
                 description={(
-                  <VStack as="span" gap={1}>
-                    <HStack gap={3} wrap="wrap" vAlign="center">
+                  <TightStack as="span">
+                    <InlineRow>
                       <ExceptionStateText state={exception.state} expiresAt={exception.expiresAt} />
                       {expiry && <DueText date={exception.expiresAt} state="none" prefix={expiry} />}
-                    </HStack>
+                    </InlineRow>
                     {exception.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
-                  </VStack>
+                  </TightStack>
                 )}
               />
             );
           })}
-        </List>
+        </Rows>
       )}
     </Region>
   );

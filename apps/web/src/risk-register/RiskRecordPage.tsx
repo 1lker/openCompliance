@@ -2,19 +2,17 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Layout } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
-import { PageHeader } from "../ui/PageHeader";
+import { ContentStack, Facts, Page } from "../ui/layout";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
@@ -25,17 +23,9 @@ import TreatmentControls from "./TreatmentControls";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 
-function RecordColumn({ children }: { children: ReactNode }) {
-  return (
-    <Layout height="auto" contentWidth={960}>
-      {children}
-    </Layout>
-  );
-}
-
 /**
  * Full record page for a risk (DESIGN.md pattern 1; Astryx detail-page / table-page frame):
- * Capped 960 column → Breadcrumbs + PageHeader → frameless multi-column MetadataList of 5 facts →
+ * Capped 960 column → Breadcrumbs + PageHeader → frameless multi-column Facts of 5 facts →
  * TabList (Treatment controls, Exceptions, Acceptance, Details, History) → active tab section.
  */
 export default function RiskRecordPage({
@@ -47,6 +37,7 @@ export default function RiskRecordPage({
   loading,
   staleTreatmentPins,
   acceptanceHost,
+  overlays,
   onTab,
   onRetry,
   onReassess,
@@ -62,6 +53,7 @@ export default function RiskRecordPage({
   loading: boolean;
   staleTreatmentPins: ReadonlySet<string>;
   acceptanceHost: AcceptanceHost;
+  overlays?: ReactNode;
   onTab: (tab: RiskTab) => void;
   onRetry: () => void;
   onReassess: (risk: Risk, buttonId: string) => void;
@@ -87,118 +79,110 @@ export default function RiskRecordPage({
 
   if (status === "missing") {
     return (
-      <RecordColumn>
-        <VStack gap={6}>
+      <Page type="record" hideHeader overlays={overlays}>
+        <ContentStack>
           {crumbs}
           <EmptyState headingLevel={1} title="Risk not found"
             description="It may not exist in this workspace."
             actions={<Link href={riskListHref()} hasUnderline>Back to risk register</Link>} />
-        </VStack>
-      </RecordColumn>
+        </ContentStack>
+      </Page>
     );
   }
 
   if (!risk) {
-    return (
-      <RecordColumn>
-        <VStack gap={6} aria-busy={status === "loading" ? "true" : undefined} aria-label="Loading risk">
-          {crumbs}
-          {status === "error" ? (
+    if (status === "error") {
+      return (
+        <Page type="record" hideHeader overlays={overlays}>
+          <ContentStack>
+            {crumbs}
             <Banner status="error" role="alert" title="Could not load this risk."
               endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
-          ) : (
-            <VStack gap={3}>
-              <Skeleton height="var(--spacing-8)" width="45%" />
-              <Skeleton height="var(--spacing-12)" width="100%" />
-              <Skeleton height="var(--spacing-12)" width="100%" />
-            </VStack>
-          )}
-        </VStack>
-      </RecordColumn>
-    );
+          </ContentStack>
+        </Page>
+      );
+    }
+    return <PageSkeleton kind="record" label="Loading risk" hideHeader />;
   }
 
   const reassessId = `reassess-risk-${risk.id}`;
   const treatmentPin = `${risk.id}:${risk.revision}`;
 
+  const tabs = (
+    <TabList value={tab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
+      <Tab value="controls" label="Treatment controls" />
+      <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
+      <Tab value="acceptance" label="Acceptance" />
+      <Tab value="details" label="Details" />
+      <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
+    </TabList>
+  );
+
+  const facts = (
+    <Facts placement="page">
+      <MetadataListItem label="Owner">
+        <MemberPerson person={risk.owner} operator={risk.ownerActive} />
+      </MetadataListItem>
+      <MetadataListItem label="Likelihood">
+        <Text color={risk.likelihood ? "primary" : "secondary"}>
+          {risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}
+        </Text>
+      </MetadataListItem>
+      <MetadataListItem label="Impact">
+        <Text color={risk.impact ? "primary" : "secondary"}>
+          {risk.impact ? riskLevels[risk.impact] : "Not assessed"}
+        </Text>
+      </MetadataListItem>
+      <MetadataListItem label="Treatment">
+        <Text color={risk.treatment ? "primary" : "secondary"}>
+          {risk.treatment ? treatmentStrategies[risk.treatment.strategy] : "None"}
+        </Text>
+      </MetadataListItem>
+      <MetadataListItem label="Status">
+        <RiskStatusCell risk={risk} />
+      </MetadataListItem>
+    </Facts>
+  );
+
   return (
-    <RecordColumn>
-      <VStack gap={8}>
-        <VStack gap={6}>
-          <VStack gap={2}>
-            {crumbs}
-            <PageHeader
-              title={risk.title}
-              description={risk.riskStatement}
-              headingRef={heading}
-              primaryAction={(
-                <Button
-                  id={reassessId}
-                  label="Reassess risk"
-                  variant="primary"
-                  isDisabled={formOpen || loading}
-                  onClick={() => onReassess(risk, reassessId)}
-                />
-              )}
-            />
-          </VStack>
-          <MetadataList
-            columns="multi"
-            orientation="vertical"
-            label={{ position: "top" }}
-          >
-            <MetadataListItem label="Owner">
-              <MemberPerson person={risk.owner} operator={risk.ownerActive} />
-            </MetadataListItem>
-            <MetadataListItem label="Likelihood">
-              <Text color={risk.likelihood ? "primary" : "secondary"}>
-                {risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}
-              </Text>
-            </MetadataListItem>
-            <MetadataListItem label="Impact">
-              <Text color={risk.impact ? "primary" : "secondary"}>
-                {risk.impact ? riskLevels[risk.impact] : "Not assessed"}
-              </Text>
-            </MetadataListItem>
-            <MetadataListItem label="Treatment">
-              <Text color={risk.treatment ? "primary" : "secondary"}>
-                {risk.treatment ? treatmentStrategies[risk.treatment.strategy] : "None"}
-              </Text>
-            </MetadataListItem>
-            <MetadataListItem label="Status">
-              <RiskStatusCell risk={risk} />
-            </MetadataListItem>
-          </MetadataList>
-        </VStack>
-        <VStack gap={6}>
-          <TabList value={tab} onChange={(value) => onTab(value as RiskTab)} hasDivider aria-label="Risk sections">
-            <Tab value="controls" label="Treatment controls" />
-            <Tab value="exceptions" label="Exceptions" endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>} />
-            <Tab value="acceptance" label="Acceptance" />
-            <Tab value="details" label="Details" />
-            <Tab value="history" label="History" endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>} />
-          </TabList>
-          {tab === "controls" && (
-            <TreatmentControls
-              key={treatmentPin}
-              access={access}
-              risk={risk}
-              needsReload={staleTreatmentPins.has(treatmentPin)}
-              onAccessError={onAccessError}
-              onStaleRisk={() => onStaleTreatmentPin(treatmentPin)}
-              onReloadRisk={(signal) => onReloadRisk(risk, signal)}
-            />
-          )}
-          {tab === "exceptions" && <RiskExceptions exceptions={risk.exceptions} />}
-          {tab === "acceptance" && (
-            <RiskAcceptanceSection access={access} risk={risk} host={acceptanceHost} disabled={formOpen || loading} />
-          )}
-          {tab === "details" && <RiskDetails risk={risk} />}
-          {tab === "history" && (
-            <RiskHistory key={`${risk.id}:${risk.revision}`} current={risk} access={access} onAccessError={onAccessError} />
-          )}
-        </VStack>
-      </VStack>
-    </RecordColumn>
+    <Page
+      type="record"
+      breadcrumbs={crumbs}
+      title={risk.title}
+      description={risk.riskStatement}
+      headingRef={heading}
+      primaryAction={(
+        <Button
+          id={reassessId}
+          label="Reassess risk"
+          variant="primary"
+          isDisabled={formOpen || loading}
+          onClick={() => onReassess(risk, reassessId)}
+        />
+      )}
+      tabs={tabs}
+      facts={facts}
+      overlays={overlays}
+    >
+      {tab === "controls" && (
+        <TreatmentControls
+          key={treatmentPin}
+          access={access}
+          risk={risk}
+          needsReload={staleTreatmentPins.has(treatmentPin)}
+          onAccessError={onAccessError}
+          onStaleRisk={() => onStaleTreatmentPin(treatmentPin)}
+          onReloadRisk={(signal) => onReloadRisk(risk, signal)}
+        />
+      )}
+      {tab === "exceptions" && <RiskExceptions exceptions={risk.exceptions} />}
+      {tab === "acceptance" && (
+        <RiskAcceptanceSection access={access} risk={risk} host={acceptanceHost} disabled={formOpen || loading} />
+      )}
+      {tab === "details" && <RiskDetails risk={risk} />}
+      {tab === "history" && (
+        <RiskHistory key={`${risk.id}:${risk.revision}`} current={risk} access={access} onAccessError={onAccessError} />
+      )}
+    </Page>
   );
 }

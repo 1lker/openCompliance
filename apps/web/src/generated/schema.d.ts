@@ -2500,6 +2500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/restore-drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlRestoreDrills"];
+        put?: never;
+        post: operations["attachControlRestoreDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/review-interval": {
         parameters: {
             query?: never;
@@ -3582,6 +3598,22 @@ export interface paths {
         get: operations["listIncidentTimeline"];
         put?: never;
         post: operations["appendIncidentTimeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/installation/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readInstallationIdentity"];
+        put?: never;
+        post: operations["confirmInstallationIdentity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4937,6 +4969,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recovery/drills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRestoreDrills"];
+        put?: never;
+        post: operations["recordRestoreDrill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recovery/drills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRestoreDrill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations": {
         parameters: {
             query?: never;
@@ -5996,7 +6060,7 @@ export interface components {
         AccessEndedRefusal: {
             accessEnded: components["schemas"]["AccessEnded"];
             /** @description Always `access_ended`. */
-            error: string;
+            error: components["schemas"]["ErrorCode"];
         };
         AcknowledgePolicy: {
             memberId: string;
@@ -6103,6 +6167,7 @@ export interface components {
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
+            restoreDrill?: null | components["schemas"]["ActivityRestoreDrill"];
             reviewer: null | components["schemas"]["PersonRef"];
             riskAcceptance?: null | components["schemas"]["ActivityRiskAcceptance"];
             /** @description The risk a risk acceptance event is about. */
@@ -6136,6 +6201,16 @@ export interface components {
             access: components["schemas"]["Member"];
             events: components["schemas"]["ActivityEvent"][];
             nextBefore: string | null;
+        };
+        ActivityRestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
         };
         ActivityRiskAcceptance: {
             proposedBy: components["schemas"]["PersonRef"];
@@ -6249,8 +6324,77 @@ export interface components {
         };
         /** @enum {string} */
         AnswerType: "short_text" | "yes_no" | "yes_no_na" | "single_choice" | "multi_choice" | "date" | "document_or_url";
+        /** @description The standard JSON error body returned by API endpoints. */
         ApiError: {
-            error: string;
+            error: components["schemas"]["ErrorCode"];
+        };
+        /** @description Shared text and request body limits published in the OpenAPI contract. */
+        ApiLimits: {
+            /**
+             * @description Standard JSON request body limit in bytes (`32768`).
+             * @default 32768
+             */
+            bodyLimit: number;
+            /**
+             * @description Request body limit in bytes for review, comment, and trust-center payloads (`16384`).
+             * @default 16384
+             */
+            bodyLimit16k: number;
+            /**
+             * @description Request body limit in bytes for minimal action payloads (`1024`).
+             * @default 1024
+             */
+            bodyLimit1k: number;
+            /**
+             * @description Request body limit in bytes for long-form policy and review writes (`262144`).
+             * @default 262144
+             */
+            bodyLimit256k: number;
+            /**
+             * @description Request body limit in bytes for compact action and schedule payloads (`2048`).
+             * @default 2048
+             */
+            bodyLimit2k: number;
+            /**
+             * @description Request body limit in bytes for applicability statement snapshots (`3145728`).
+             * @default 3145728
+             */
+            bodyLimit3m: number;
+            /**
+             * @description Request body limit in bytes for larger register writes (`65536`).
+             * @default 65536
+             */
+            bodyLimit64k: number;
+            /**
+             * @description Request body limit in bytes for OAuth completion and domain requests (`8192`).
+             * @default 8192
+             */
+            bodyLimit8k: number;
+            /**
+             * @description Maximum length in characters of a contact email address (`254`).
+             * @default 254
+             */
+            emailMax: number;
+            /**
+             * @description Maximum length in characters of an optional external reference code (`64`).
+             * @default 64
+             */
+            externalCodeMax: number;
+            /**
+             * @description Maximum length in bytes of a workspace, member, or request identifier (`64`).
+             * @default 64
+             */
+            idMax: number;
+            /**
+             * @description Maximum length in characters of narrative text, rationale, or follow-up text (`2000`).
+             * @default 2000
+             */
+            textMax: number;
+            /**
+             * @description Maximum length in characters of a short record title or display name (`160`).
+             * @default 160
+             */
+            titleMax: number;
         };
         /** @description A control a token with the upload scope may upload evidence files to. */
         ApiTokenControl: {
@@ -6580,6 +6724,12 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Request body to attach an existing restore drill to a control. */
+        AttachRestoreDrill: {
+            memberId: string;
+            restoreDrillId: string;
+            workspaceId: string;
+        };
         AttachScopeEntry: {
             /** Format: int32 */
             expectedRevision: number;
@@ -6601,6 +6751,8 @@ export interface components {
         AttentionGroups: {
             /** @description Unresolved reviewer follow-ups. */
             auditorFollowUps: components["schemas"]["AttentionGroup"];
+            /** @description Open connector remediation tasks whose connector is currently disconnected. */
+            disconnectedRemediations: components["schemas"]["AttentionGroup"];
             /** @description Approved exceptions past expiry whose check still fails and has no verified retest. */
             expiredExceptions: components["schemas"]["AttentionGroup"];
             /**
@@ -6633,6 +6785,13 @@ export interface components {
         AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up" | "vendor" | "evidence_request" | "management_review" | "internal_audit";
         AttentionRow: {
             checkId: string | null;
+            /** @description True when the remediation task's connector is currently disconnected. */
+            connectorDisconnected?: boolean;
+            /**
+             * Format: date-time
+             * @description When the remediation task's connector was disconnected; present when `connector_disconnected` is true.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * @description The control an evidence request asks evidence for, or whose review opened a remediation
              *     task.
@@ -6672,6 +6831,11 @@ export interface components {
             access: components["schemas"]["Member"];
             coveredBy: null | components["schemas"]["CoveringException"];
             exception: null | components["schemas"]["CheckException"];
+            /**
+             * @description Connector remediation tasks following this check that an operator closed without proof while
+             *     the connector was disconnected, oldest first.
+             */
+            remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
         AuditEngagement: {
             /**
@@ -7719,7 +7883,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review";
+        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof";
         /**
          * @description Permanent closure timeliness recorded when a finding is marked fixed.
          * @enum {string}
@@ -7861,6 +8025,25 @@ export interface components {
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
+        /**
+         * @description Conflict response returned when an administrator attempts to confirm a `drill` installation as
+         *     `production`.
+         */
+        ConfirmIdentityConflict: {
+            error: components["schemas"]["ErrorCode"];
+            message: string;
+        };
+        /** @description Request body for confirming installation identity. */
+        ConfirmInstallationIdentity: {
+            memberId: string;
+            mode: components["schemas"]["ConfirmableInstallationMode"];
+            workspaceId: string;
+        };
+        /**
+         * @description Identity modes an administrator may confirm an installation as.
+         * @enum {string}
+         */
+        ConfirmableInstallationMode: "production" | "drill";
         ConflictedControl: {
             controlId: string;
             owner: components["schemas"]["PersonRef"];
@@ -8318,6 +8501,40 @@ export interface components {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
         };
+        /** @description A restore drill attached to a control as evidence. */
+        ControlRestoreDrillLink: {
+            /** Format: date-time */
+            attachedAt: string;
+            attachedBy: components["schemas"]["PersonRef"];
+            attachedByMemberId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            performedBy: components["schemas"]["PersonRef"];
+            performedByMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            restoreDrillId: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
+            verifyRecoveryReport: components["schemas"]["RecoveryVerificationReport"];
+        };
+        /** @description Cursor-paged list of restore drills attached to a control. */
+        ControlRestoreDrillPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["ControlRestoreDrillLink"][];
+            nextBefore: string | null;
+        };
+        /** @description API response containing one control restore-drill attachment. */
+        ControlRestoreDrillResponse: {
+            access: components["schemas"]["Member"];
+            link: components["schemas"]["ControlRestoreDrillLink"];
+        };
         /** @description One recorded review. */
         ControlReview: {
             id: string;
@@ -8639,7 +8856,7 @@ export interface components {
         };
         /** @description Body of a 409 from engagement creation or a change of its assurance. */
         CreateConflict: {
-            error: string;
+            error: components["schemas"]["ErrorCode"];
             /** @description Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed. */
             refused?: components["schemas"]["RecordPeriod"][];
             /**
@@ -10205,6 +10422,11 @@ export interface components {
         };
         /** @enum {string} */
         EntryStatus: "available" | "adopted" | "not_adopted";
+        /**
+         * @description Every machine-readable error code returned by the Open Compliance API.
+         * @enum {string}
+         */
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "access_ended" | "access_unavailable" | "access_window_too_long" | "already_accepted" | "already_anonymised" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_mismatch" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_run_in_progress" | "backfill_scope_changed" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "collection_paused" | "collection_unavailable" | "conflict" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_unchanged" | "corrective_action_required" | "csv_has_invalid_rows" | "decision_reasoning_required" | "delay_reason_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_unavailable" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exclusion_rationale_required" | "exercise_flag_immutable" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "follow_up_already_completed" | "follow_up_resolved" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "import_too_large" | "in_scope_from_before_retirement" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "invalid_access_window" | "invalid_backfill_run" | "invalid_collection_window" | "invalid_control_list" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_google_consent" | "invalid_observation" | "invalid_pack" | "invalid_pause_date" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_state_transition" | "invalid_test_setting" | "invalid_timestamp_order" | "last_operator" | "lead_reviewer_required" | "library_changed" | "link_already_ended" | "malformed_csv" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_exists" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "migration_failed" | "missing_required_columns" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_found" | "not_risk_owner" | "note_required" | "notifications_not_configured" | "okta_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "pack_edition_exists" | "pack_inactive" | "pause_interval_overlaps" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_has_placeholders" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_unavailable" | "prompt_required" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_scope_mismatch" | "rate_limited" | "rationale_required" | "reason_required" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_method_unavailable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_entries" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "text_required" | "tier_required" | "token_unavailable" | "too_many_controls" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unsupported_for_provider" | "unsupported_prowler_report" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vulnerability_already_open" | "vulnerability_not_open";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -10854,10 +11076,12 @@ export interface components {
             overdue: boolean;
             owner: null | components["schemas"]["PersonRef"];
             severity: null | components["schemas"]["Severity"];
-            status: components["schemas"]["RemediationTaskStatus"];
+            status: components["schemas"]["FindingRemediationStatus"];
             /** @description True when the owner is no longer a current operator, so the item needs a new owner. */
             unowned: boolean;
         };
+        /** @enum {string} */
+        FindingRemediationStatus: "open" | "fixed" | "verified";
         FindingRequestBinding: {
             memberId: string;
             requestId: string;
@@ -11666,7 +11890,7 @@ export interface components {
             taskId: string;
         };
         /** @enum {string} */
-        HistoryKind: "assigned" | "fixed" | "returned" | "verified";
+        HistoryKind: "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
         /**
          * @description What keeps a document version: a control pin or evidence request submission, or an audit
          *     engagement selection.
@@ -12038,8 +12262,31 @@ export interface components {
         };
         IndependenceConflictError: {
             conflictedControls: components["schemas"]["ConflictedControl"][];
-            error: string;
+            error: components["schemas"]["ErrorCode"];
         };
+        /** @description Current installation identity and pause state. */
+        InstallationIdentity: {
+            collectionPaused: boolean;
+            /** Format: date-time */
+            confirmedAt?: string | null;
+            confirmedBy?: string | null;
+            mode: components["schemas"]["InstallationMode"];
+            /** Format: date-time */
+            restoredAt?: string | null;
+            /** Format: date-time */
+            restoredFromBackupAt?: string | null;
+            sourceBackupDigest?: string | null;
+        };
+        /** @description API response for reading or confirming installation identity. */
+        InstallationIdentityResponse: {
+            access: components["schemas"]["Member"];
+            identity: components["schemas"]["InstallationIdentity"];
+        };
+        /**
+         * @description Current identity mode of this Open Compliance installation.
+         * @enum {string}
+         */
+        InstallationMode: "production" | "drill" | "unconfirmed";
         InternalAuditDetail: {
             areasCovered: string | null;
             /** Format: date */
@@ -12167,12 +12414,12 @@ export interface components {
             title: string;
         };
         InvalidControlList: {
-            error: string;
+            error: components["schemas"]["ErrorCode"];
             /** @description Problems in file order; `line` is the CSV line or the 1-based control position in JSON. */
             problems: components["schemas"]["PackProblem"][];
         };
         InvalidPack: {
-            error: string;
+            error: components["schemas"]["ErrorCode"];
             problems: components["schemas"]["PackProblem"][];
         };
         InviteReviewer: {
@@ -12419,7 +12666,7 @@ export interface components {
             title: string;
         };
         ManagementReviewIncompleteError: {
-            error: string;
+            error: components["schemas"]["ErrorCode"];
             missingInputKeys?: string[];
         };
         ManagementReviewPage: {
@@ -13741,7 +13988,7 @@ export interface components {
         };
         /** @description The text still carries a placeholder of a starter policy template. */
         PlaceholdersNotFilled: {
-            error: string;
+            error: components["schemas"]["ErrorCode"];
             /**
              * @description The placeholders still in the text, as the template wrote them, in the order they first
              *     appear.
@@ -14734,6 +14981,19 @@ export interface components {
             reportFileId?: string | null;
             summary: string;
         };
+        /** @description Request body to record a restore drill. */
+        RecordRestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            memberId: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            requestId: string;
+            sourceBackupDigest: string;
+            verifyRecoveryResult: components["schemas"]["RecoveryVerificationReport"];
+            workspaceId: string;
+        };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
             certificate?: null | components["schemas"]["CertificateInput"];
             decision: components["schemas"]["VendorReviewDecision"];
@@ -14789,6 +15049,30 @@ export interface components {
         RecordedEvidenceStatus: "current" | "stale" | "earlier_only" | "none";
         /** @enum {string} */
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
+        /**
+         * @description Database ledger state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryDatabaseState: "unavailable" | "empty" | "pending" | "incompatible" | "current";
+        /**
+         * @description Private evidence verification state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryPrivateEvidence: "verified" | "not_referenced" | "store_required" | "invalid_store" | "unverified" | "not_checked";
+        /**
+         * @description Transient sign-in state reported by `verify-recovery`.
+         * @enum {string}
+         */
+        RecoveryTransientSignIn: "absent" | "present" | "not_checked";
+        /**
+         * @description Structured output of `open-compliance-api verify-recovery`, also accepted when recording a
+         *     restore drill.
+         */
+        RecoveryVerificationReport: {
+            database: components["schemas"]["RecoveryDatabaseState"];
+            privateEvidence: components["schemas"]["RecoveryPrivateEvidence"];
+            transientSignIn: components["schemas"]["RecoveryTransientSignIn"];
+        };
         ReenterScopeEntry: {
             /** @description The latest, retired period this new period follows. */
             expectedPeriodId: string;
@@ -14886,6 +15170,26 @@ export interface components {
             reason: string;
             requestId: string;
         };
+        /**
+         * @description A connector remediation task closed without proof while its connector was disconnected,
+         *     shown alongside the failed check in auditor engagement views and handoffs.
+         */
+        RemediationClosureWithoutProof: {
+            /** Format: date-time */
+            closedAt: string;
+            closedBy: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            connectorDisconnectedAt?: string | null;
+            /** Format: date */
+            dueOn?: string | null;
+            /** Format: date-time */
+            failedAt: string;
+            failureCheckId: string;
+            /** Format: date-time */
+            openedAt: string;
+            reason: string;
+            taskId: string;
+        };
         RemediationHistoryEntry: {
             actor?: null | components["schemas"]["RemediationPerson"];
             /** Format: date */
@@ -14919,8 +15223,24 @@ export interface components {
             /** @description The check to open for this task, when the source is a check. */
             checkId?: string | null;
             closedBy?: null | components["schemas"]["ClosedBy"];
+            /**
+             * Format: date-time
+             * @description For a task closed without proof while its connector was disconnected, the disconnect
+             *     timestamp recorded at closure (preserved even if the connector reconnects later).
+             */
+            closedConnectorDisconnectedAt?: string | null;
             /** @description Why the task was closed, for a task closed by decision. */
             closureNote?: string | null;
+            /**
+             * @description True when the task depends on a connector for proof and that connector is currently
+             *     disconnected.
+             */
+            connectorDisconnected: boolean;
+            /**
+             * Format: date-time
+             * @description When the task's connector was disconnected; null while connected or for non-connector tasks.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * Format: date
              * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
@@ -14991,7 +15311,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        RemediationTaskStatus: "open" | "fixed" | "verified";
+        RemediationTaskStatus: "open" | "fixed" | "verified" | "closed_without_proof";
         ReopenEngagement: {
             memberId: string;
             reason: string;
@@ -15275,6 +15595,33 @@ export interface components {
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
+        /** @description A recorded workspace restore drill. */
+        RestoreDrill: {
+            /** Format: int32 */
+            durationSeconds: number;
+            id: string;
+            notes?: string | null;
+            /** Format: date-time */
+            performedAt: string;
+            performedBy: components["schemas"]["PersonRef"];
+            performedByMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            sourceBackupDigest: string;
+            verifyRecoveryPassed: boolean;
+            verifyRecoveryReport: components["schemas"]["RecoveryVerificationReport"];
+        };
+        /** @description Cursor-paged list of restore drills for a workspace. */
+        RestoreDrillPage: {
+            access: components["schemas"]["Member"];
+            drills: components["schemas"]["RestoreDrill"][];
+            nextBefore: string | null;
+        };
+        /** @description API response containing one restore drill. */
+        RestoreDrillResponse: {
+            access: components["schemas"]["Member"];
+            drill: components["schemas"]["RestoreDrill"];
+        };
         ResumeDsrClock: {
             memberId: string;
             /** Format: date */
@@ -15316,7 +15663,7 @@ export interface components {
         ReviewErrorBody: {
             /** @description Present when the submitted evidence revision has changed. */
             currentRevisionDigest?: string | null;
-            error: string;
+            error: components["schemas"]["ErrorCode"];
         };
         ReviewEvidenceRequest: {
             /**
@@ -16144,6 +16491,11 @@ export interface components {
             checkId: string;
             coveredBy?: null | components["schemas"]["CoveringException"];
             exception?: null | components["schemas"]["CheckException"];
+            /**
+             * @description Connector remediation tasks following this check that an operator closed without proof while
+             *     the connector was disconnected, oldest first.
+             */
+            remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
         /** @description The exact version and digest frozen when the engagement was created. */
         SelectedDocumentVersion: {
@@ -17917,7 +18269,7 @@ export interface components {
         };
         /** @description Body of the 409 that refuses to delete a version. */
         VersionKept: {
-            error: string;
+            error: components["schemas"]["ErrorCode"];
             /** @description Controls that pin the version and engagements that selected it, up to 30. */
             holders: components["schemas"]["VersionHolder"][];
         };
@@ -18244,6 +18596,13 @@ export interface components {
         };
         WorkItem: {
             checkId: string | null;
+            /** @description True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects. */
+            connectorDisconnected?: boolean;
+            /**
+             * Format: date-time
+             * @description When a remediation task's connector was disconnected; present when `connector_disconnected` is true.
+             */
+            connectorDisconnectedAt?: string | null;
             /**
              * Format: int64
              * @description Records this row stands for. Above one, the row is every item of its kind in its group, and
@@ -22705,7 +23064,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence */
+            /** @description Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24096,7 +24455,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24243,7 +24602,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The role belongs to another AWS account than the configured one */
+            /** @description The role belongs to another AWS account than the configured one; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24364,7 +24723,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress, or the connector is disconnected */
+            /** @description A run is already in progress, or the connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24489,7 +24848,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, or was disconnected while it was verified */
+            /** @description The connector is disconnected, or was disconnected while it was verified; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24795,7 +25154,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress, or the connector is disconnected */
+            /** @description A run is already in progress, or the connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25027,6 +25386,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description GitHub refused the code (`github_code_refused`), for example because it was already used or expired, or GitHub could not be reached */
             502: {
                 headers: {
@@ -25096,7 +25464,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected or its selection leaves out the configured repository */
+            /** @description The connector is disconnected or its selection leaves out the configured repository; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25373,7 +25741,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected */
+            /** @description The GitHub connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25537,7 +25905,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided */
+            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25689,7 +26057,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected, or no repository is selected */
+            /** @description The GitHub connector is disconnected, or no repository is selected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25767,7 +26135,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected */
+            /** @description The GitHub connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25863,7 +26231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository */
+            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25975,7 +26343,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress */
+            /** @description A run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26091,6 +26459,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     returnGoogleWorkspaceConsent: {
@@ -26145,7 +26522,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleRun"];
                 };
             };
-            /** @description Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which */
+            /** @description Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -26241,7 +26618,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No grant is stored */
+            /** @description No grant is stored; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26535,7 +26912,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The connector is disconnected */
+            /** @description The connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26679,6 +27056,15 @@ export interface operations {
             };
             /** @description No such connector in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26871,7 +27257,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here */
+            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26939,7 +27325,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected or cannot be validated here */
+            /** @description The connector is disconnected or cannot be validated here; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27348,7 +27734,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27630,7 +28016,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27820,7 +28206,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page */
+            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -27868,7 +28254,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The connection was replaced while its token was revoked; nothing was deleted */
+            /** @description The connection was replaced while its token was revoked; nothing was deleted; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27922,6 +28308,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description The run could not be recorded */
             500: {
@@ -28034,7 +28429,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace */
+            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28089,7 +28484,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Slack refused the token, or it belongs to another team */
+            /** @description Slack refused the token, or it belongs to another team; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30966,6 +31361,158 @@ export interface operations {
             };
         };
     };
+    listControlRestoreDrills: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 restore drills attached to this control, newest attachments first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Attached restore drills could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachControlRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachRestoreDrill"];
+            };
+        };
+        responses: {
+            /** @description This restore drill is already attached to the control */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillResponse"];
+                };
+            };
+            /** @description Restore drill attached as evidence to the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid control or restore drill ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or control ownership refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or restore drill unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill link could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     setControlReviewInterval: {
         parameters: {
             query?: never;
@@ -33821,7 +34368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The domain is already listed */
+            /** @description The domain is already listed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -33886,7 +34433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No domain is listed, or a run is already in progress */
+            /** @description No domain is listed, or a run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -37129,6 +37676,131 @@ export interface operations {
             };
         };
     };
+    readInstallationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current installation identity and collection pause state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationIdentityResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Installation identity could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmInstallationIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmInstallationIdentity"];
+            };
+        };
+        responses: {
+            /** @description Installation identity confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallationIdentityResponse"];
+                };
+            };
+            /** @description Invalid confirmation request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Installation was already confirmed as drill and cannot be switched to production; restore the backup again and confirm it as production */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmIdentityConflict"];
+                };
+            };
+            /** @description Installation identity could not be confirmed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listInternalAudits: {
         parameters: {
             query?: {
@@ -40025,7 +40697,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Neither email nor a webhook is configured */
+            /** @description Neither email nor a webhook is configured; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45468,6 +46140,220 @@ export interface operations {
             };
         };
     };
+    listRestoreDrills: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 restore-drill records in this workspace, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drills could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordRestoreDrill"];
+            };
+        };
+        responses: {
+            /** @description Matching restore drill already recorded for this requestId */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Restore drill recorded in workspace activity */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid restore drill payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administrator or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description requestId was already used for a different restore drill */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readRestoreDrill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Restore drill ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded restore drill */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreDrillResponse"];
+                };
+            };
+            /** @description Invalid restore drill ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed (reviewers cannot read restore drills); or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Restore drill could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listRemediationTasks: {
         parameters: {
             query?: {
@@ -45897,7 +46783,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Proof is unavailable, ineligible, or conflicts with an existing verification */
+            /** @description Proof is unavailable, ineligible, or conflicts with an existing verification; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46001,7 +46887,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task closed by decision with the note, or replayed with the same note */
+            /** @description Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -46046,7 +46932,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The source closes by a passing run or by fix evidence, or the task closed with another note */
+            /** @description The connector is still connected (connector_connected), the source closes by fix evidence, the task was already closed by proof, or the task closed with another note */
             409: {
                 headers: {
                     [name: string]: unknown;

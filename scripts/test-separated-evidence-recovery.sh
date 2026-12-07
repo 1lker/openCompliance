@@ -66,6 +66,7 @@ def run(scratch):
     wrong_volume_override = scratch / "wrong-evidence-volume.yaml"
     wrong_volume_name = target + "_wrong-evidence-data"
     owned = []
+    ext_cleanup = {"projects": [], "containers": [], "networks": []}
 
     def environment(project):
         return {**os.environ, "OPEN_COMPLIANCE_PORT": str(ports[project])}
@@ -326,16 +327,22 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         require_documents(source, operator, document_path, document_versions)
         compose(source, "stop", "app")
 
-        phase = "writing and checking a V2 backup"
-        backup = scratch / "v2"
+        phase = "writing and checking a V3 split backup"
+        backup = scratch / "v3"
         recovery("backup", source, backup)
         database = backup / "database.dump"
         archive = backup / "evidence.tar"
         manifest = backup / "manifest"
-        require(database.is_file() and archive.is_file(), "V2 backup is missing database.dump or evidence.tar")
-        expected = f"{FORMAT} {sha256_file(database)} {sha256_file(archive)}\n".encode()
-        require(manifest.read_bytes() == expected, "V2 manifest did not bind both archive hashes")
-        print("V2 backup bound PostgreSQL and the separate evidence archive", flush=True)
+        require(database.is_file() and archive.is_file(), "V3 split backup is missing database.dump or evidence.tar")
+        manifest_doc = json.loads(manifest.read_bytes())
+        require(manifest_doc.get("format") == "open-compliance-postgres-v3"
+                and manifest_doc.get("storageMode") == "external"
+                and manifest_doc.get("databaseDigest") == sha256_file(database)
+                and manifest_doc.get("evidenceDigest") == sha256_file(archive)
+                and bool(manifest_doc.get("backupTakenAt"))
+                and isinstance(manifest_doc.get("secretReferences"), list),
+                "V3 split manifest did not bind both archive hashes and backup metadata")
+        print("V3 split backup bound PostgreSQL, separate evidence archive, and secret references", flush=True)
 
         phase = "creating a clean target database and evidence volume"
         compose(target, "up", "-d", "--wait", "db")
@@ -415,6 +422,12 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         phase = "verifying recovery before the restored app starts"
         ready = {"database": "current", "transientSignIn": "absent", "privateEvidence": "verified"}
         verify_recovery(target, ready, 0)
+        paused_identity = json.loads(compose(target, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+                                             "app", "instance-identity").decode())
+        require(paused_identity["mode"] == "unconfirmed"
+                and paused_identity["collectionPaused"] is True
+                and paused_identity.get("restoredFromBackupAt") is not None,
+                f"Restored target did not mark collection paused: {paused_identity}")
 
         phase = "rejecting restored sign-in state without removing it"
         fixture_code = "digest = decode(repeat('ab', 32), 'hex')"
@@ -552,8 +565,86 @@ volumes:
         require(evidence_volume(target) == target_volume, "App did not return to the original evidence volume")
         require(bundle(target, operator, numbers[101])[0] == 200, "Original evidence volume did not restore bundle access")
         print("Startup refused the wrong empty volume and recovered with the original volume", flush=True)
+
+        phase = "verifying separated evidence recovery with compose.external-postgres.yaml"
+        pg_image = "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+        ext_network = prefix + "-ext-net"
+        ext_pg = prefix + "-ext-pg"
+        ext_target = prefix + "-ext-target"
+        ext_secret_pw = "ext-sep-pass-" + secrets.token_hex(8)
+        execute(["docker", "network", "create", ext_network])
+        ext_cleanup["networks"].append(ext_network)
+        execute(["docker", "run", "-d", "--name", ext_pg, "--network", ext_network,
+                 "-e", "POSTGRES_USER=extuser",
+                 "-e", f"POSTGRES_PASSWORD={ext_secret_pw}",
+                 "-e", "POSTGRES_DB=extsep",
+                 pg_image])
+        ext_cleanup["containers"].append(ext_pg)
+        for _ in range(40):
+            if subprocess.run(
+                ["docker", "exec", ext_pg, "pg_isready", "-h", "127.0.0.1", "-U", "extuser", "-d", "extsep"],
+                capture_output=True,
+            ).returncode == 0:
+                break
+            time.sleep(0.5)
+        else:
+            raise TestFailure("Disposable external PostgreSQL container did not become ready")
+        ext_url_file = scratch / "ext-sep-db-url"
+        ext_url_file.write_text(f"postgres://extuser:{ext_secret_pw}@{ext_pg}:5432/extsep\n")
+        # Readable by container UID 10001 (Dockerfile USER 10001:10001) inside the 0700 scratch dir.
+        ext_url_file.chmod(0o644)
+        ext_override = scratch / "ext-sep-override.yaml"
+        ext_override.write_text(f"""services:
+  app:
+    image: {json.dumps(image_id)}
+    build: !reset null
+    networks:
+      - default
+      - ext_pg
+networks:
+  ext_pg:
+    external: true
+    name: {json.dumps(ext_network)}
+""")
+        ext_env = {**os.environ, "OPEN_COMPLIANCE_DATABASE_URL_FILE": str(ext_url_file)}
+        ext_opts = ["--env-file", "/dev/null", "-p", ext_target, "-f", "compose.yaml",
+                    "-f", "compose.external-postgres.yaml", "-f", "compose.evidence-store.yaml",
+                    "-f", str(ext_override)]
+        ext_cleanup["projects"].append((ext_opts, ext_env))
+        execute(["scripts/workspace-recovery.sh", "restore", str(backup), *ext_opts], environment=ext_env)
+        ext_verify = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "verify-recovery"], environment=ext_env).decode())
+        require(ext_verify == ready,
+                f"External PG separated-evidence verify-recovery unexpected: {ext_verify}")
+        ext_id = json.loads(execute(
+            ["docker", "compose", *ext_opts, "run", "--rm", "--no-deps", "--pull", "never", "-T",
+             "app", "instance-identity"], environment=ext_env).decode())
+        require(ext_id["mode"] == "unconfirmed" and ext_id["collectionPaused"] is True,
+                f"External PG separated-evidence restore did not start paused: {ext_id}")
+        ext_backup = scratch / "ext-sep-backup"
+        execute(["scripts/workspace-recovery.sh", "backup", str(ext_backup), *ext_opts], environment=ext_env)
+        ext_manifest_text = (ext_backup / "manifest").read_text()
+        require(ext_secret_pw not in ext_manifest_text,
+                "External PG separated-evidence manifest leaked DB password")
+        ext_manifest = json.loads(ext_manifest_text)
+        require(ext_manifest["format"] == "open-compliance-postgres-v3"
+                and ext_manifest["storageMode"] == "external"
+                and ext_manifest["databaseDigest"] == sha256_file(ext_backup / "database.dump")
+                and ext_manifest["evidenceDigest"] == sha256_file(ext_backup / "evidence.tar")
+                and any(ref.get("name") == "open_compliance_database_url"
+                        for ref in ext_manifest.get("secretReferences", [])),
+                f"External PG separated-evidence manifest invalid: {ext_manifest}")
+        print("External PostgreSQL separated-evidence restore, verification, pause check, and backup passed", flush=True)
     finally:
         cleanup_failed = False
+        for ext_opts, ext_env in reversed(ext_cleanup["projects"]):
+            subprocess.run(["docker", "compose", *ext_opts, "down", "--volumes"],
+                           env=ext_env, capture_output=True)
+        for container in reversed(ext_cleanup["containers"]):
+            subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+        for network in reversed(ext_cleanup["networks"]):
+            subprocess.run(["docker", "network", "rm", network], capture_output=True)
         for project in reversed(owned):
             result = subprocess.run(["docker", "compose", *options(project), "down", "--volumes"],
                                     env=environment(project), capture_output=True)

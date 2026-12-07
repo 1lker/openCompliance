@@ -1,16 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { VStack } from "@astryxdesign/core/VStack";
+import { Heading } from "@astryxdesign/core/Heading";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { bounded } from "../program-scope/useScopeRecords";
+import { ContentStack, Page } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
-import { PageHeaderActions } from "../ui/PageHeader";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { riskRegisterKeys } from "./queries";
 import RiskForm from "./RiskForm";
@@ -66,7 +66,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const route = useMemo(() => parseRiskRoute(search), [search]);
   const openerId = useRef<string | undefined>(undefined);
   const previouslyOpen = useRef(false);
-  const savedHeading = useRef<HTMLDivElement>(null);
+  const savedHeading = useRef<HTMLHeadingElement>(null);
   const wasReceipt = useRef(false);
   const closingPeek = useRef(false);
   const formOpen = vm.form !== undefined;
@@ -149,20 +149,25 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 
   if (records.status === "unavailable") {
     return (
-      <EmptyState title="Risk register unavailable" headingLevel={2}
-        actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      <Page type="register">
+        <EmptyState title="Risk register unavailable" headingLevel={2}
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      </Page>
     );
   }
 
   if (vm.receipt) {
     const failed = vm.receipt.state === "error";
     return (
-      <VStack ref={savedHeading} tabIndex={-1}>
-        <Banner status={failed ? "warning" : "info"} role={failed ? "alert" : "status"}
-          title={`Risk revision ${vm.receipt.risk.revision} was saved`}
+      <Page type="register">
+        <Banner
+          status={failed ? "warning" : "info"}
+          role={failed ? "alert" : "status"}
+          title={<Heading level={2} ref={savedHeading} tabIndex={-1}>{`Risk revision ${vm.receipt.risk.revision} was saved`}</Heading>}
           description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
-          endContent={failed ? <Button label="Retry" onClick={vm.retryReceipt} /> : undefined} />
-      </VStack>
+          endContent={failed ? <Button label="Retry" onClick={vm.retryReceipt} /> : undefined}
+        />
+      </Page>
     );
   }
 
@@ -184,49 +189,38 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
 
   if (route.riskId !== null) {
     return (
-      <>
-        <RiskRecordPage
-          access={access}
-          risk={activeRisk}
-          status={detailStatus}
-          tab={route.tab}
-          formOpen={formOpen}
-          loading={loading}
-          staleTreatmentPins={staleTreatmentPins}
-          acceptanceHost={acceptanceHost}
-          onTab={selectTab}
-          onRetry={() => {
-            if (!records.page) records.load(null);
-            else void detailQuery.refetch();
-          }}
-          onReassess={(risk, id) => edit(risk, id)}
-          onAccessError={records.rejectScope}
-          onStaleTreatmentPin={(pin) => setStaleTreatmentPins((previous) => new Set([...previous, pin]))}
-          onReloadRisk={vm.reloadRisk}
-        />
-        {formDrawer}
-      </>
+      <RiskRecordPage
+        access={access}
+        risk={activeRisk}
+        status={detailStatus}
+        tab={route.tab}
+        formOpen={formOpen}
+        loading={loading}
+        staleTreatmentPins={staleTreatmentPins}
+        acceptanceHost={acceptanceHost}
+        overlays={formDrawer}
+        onTab={selectTab}
+        onRetry={() => {
+          if (!records.page) records.load(null);
+          else void detailQuery.refetch();
+        }}
+        onReassess={(risk, id) => edit(risk, id)}
+        onAccessError={records.rejectScope}
+        onStaleTreatmentPin={(pin) => setStaleTreatmentPins((previous) => new Set([...previous, pin]))}
+        onReloadRisk={vm.reloadRisk}
+      />
     );
   }
 
   if (!records.page && loading) return <WorkspacePending view="risk-register" />;
 
-  return (
-    <VStack gap={4}>
-      {records.page && (
-        <PageHeaderActions>
-          <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading || formOpen}
-            onClick={() => edit("new", "add-risk")} />
-        </PageHeaderActions>
-      )}
-      {records.page?.items.length ? (
-        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} />
-      ) : records.page && (
-        <EmptyState title="No risks yet" headingLevel={2}
-          description="Add a risk with its owner, likelihood, impact and how it is treated." />
-      )}
-      <ScopePageActions label="risks" status={records.status} hasOlder={cursor !== null}
-        disabled={formOpen} load={() => void records.load(cursor)} />
+  const pageActions = (
+    <ScopePageActions label="risks" status={records.status} hasOlder={cursor !== null}
+      disabled={formOpen} load={() => void records.load(cursor)} />
+  );
+
+  const overlays = (
+    <>
       {route.peekId !== null && !formOpen && (
         activeRisk ? (
           <RiskPeek
@@ -245,16 +239,35 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
               <Banner status="error" role="alert" title="Could not load this risk."
                 endContent={<Button label="Retry" variant="secondary" onClick={() => void detailQuery.refetch()} />} />
             ) : (
-              <VStack gap={3} aria-busy="true" aria-label="Loading risk">
-                <Skeleton height="var(--spacing-6)" width="60%" />
-                <Skeleton height="var(--spacing-10)" width="100%" />
-                <Skeleton height="var(--spacing-10)" width="100%" />
-              </VStack>
+              <PeekSkeleton label="Loading risk" />
             )}
           </InfoDrawer>
         )
       )}
       {formDrawer}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      primaryAction={records.page ? (
+        <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading || formOpen}
+          onClick={() => edit("new", "add-risk")} />
+      ) : undefined}
+      overlays={overlays}
+    >
+      {records.page?.items.length ? (
+        <RiskRegisterTable risks={records.page.items} currentId={route.peekId} pagination={pageActions} />
+      ) : (
+        <ContentStack>
+          {records.page && (
+            <EmptyState title="No risks yet" headingLevel={2}
+              description="Add a risk with its owner, likelihood, impact and how it is treated." />
+          )}
+          {pageActions}
+        </ContentStack>
+      )}
+    </Page>
   );
 }

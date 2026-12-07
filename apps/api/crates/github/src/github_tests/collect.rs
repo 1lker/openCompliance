@@ -2,20 +2,28 @@
 //! permissions the installation has accepted. A read whose permission is not accepted is
 //! not attempted and becomes a gap that names the permission.
 
-use std::{collections::BTreeSet, num::NonZeroU64, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU64,
+    time::Duration,
+};
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
     alerts::{self, Alert, Family, OpenAlerts},
+    code_security,
     evaluate::{
         Account, AccountKind, CodeScanning, EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR,
         OrganizationFacts, RepositoryFacts, Source, TwoFactorAccounts, WITHOUT_TWO_FACTOR,
     },
+    linked_people,
     rules::{
-        ADMINISTRATION, CONTENTS, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
+        ADMINISTRATION, CONTENTS, ISSUES, MEMBERS, METADATA, ORGANIZATION_ADMINISTRATION,
         REPOSITORY_PERMISSIONS, SECRET_SCANNING_ALERTS, SECURITY_EVENTS, VULNERABILITY_ALERTS,
     },
+    security_issues,
 };
 use crate::{
     connector_contract::{CoverageReason, github::reason},
@@ -51,7 +59,10 @@ const ACCOUNT_LISTINGS: [(AccountKind, &str); 2] = [
 ];
 
 pub fn gap(error: SourceError) -> Gap {
-    Gap::because(reason(Some(error)))
+    match error {
+        SourceError::Authentication => Gap::authentication(),
+        other => Gap::because(reason(Some(other))),
+    }
 }
 
 /// Whether the installation has accepted read (or more) on `permission`.
@@ -108,6 +119,28 @@ pub async fn repository(
     repository_id: NonZeroU64,
     limit: Duration,
 ) -> Result<RepositoryFacts, Gap> {
+    repository_with_issues(
+        transport,
+        credentials,
+        installation,
+        repository_id,
+        None,
+        limit,
+    )
+    .await
+}
+
+/// Reads one selected repository along with its security issues when `issue_query` is provided.
+/// Its settings, each alert listing, and the security issues listings each have `limit` to answer,
+/// so a slow listing leaves the other facts read.
+pub async fn repository_with_issues(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    repository_id: NonZeroU64,
+    issue_query: Option<(&str, DateTime<Utc>)>,
+    limit: Duration,
+) -> Result<RepositoryFacts, Gap> {
     let (mut facts, token) = tokio::time::timeout(
         limit,
         repository_settings(transport, credentials, installation, repository_id),
@@ -115,6 +148,8 @@ pub async fn repository(
     .await
     .unwrap_or_else(|_| Err(gap(SourceError::Unavailable)))?;
     facts.alerts = open_alerts(transport, &token, installation, &facts, limit).await;
+    facts.security_issues =
+        security_issues_of(transport, &token, installation, &facts, issue_query, limit).await;
     Ok(facts)
 }
 
@@ -252,10 +287,111 @@ async fn repository_settings(
             secret_scanning: None,
         },
         visibility: super::visibility::shown(&described),
+        has_issues: described.get("has_issues").and_then(Value::as_bool),
+        security_issues: None,
         full_name: format!("{owner}/{name}"),
         default_branch: branch,
     };
     Ok((facts, token))
+}
+
+/// Lists open security issues (without `since`, so untouched stale open issues are always caught)
+/// and closed security issues updated since `since`, skipping pull requests and deduplicating by
+/// issue number (preferring the closed record when an issue transitioned between calls).
+/// https://docs.github.com/en/rest/issues/issues#list-repository-issues
+async fn security_issues_of(
+    transport: &GitHubTransport,
+    token: &str,
+    installation: &Installation,
+    facts: &RepositoryFacts,
+    issue_query: Option<(&str, DateTime<Utc>)>,
+    limit: Duration,
+) -> Option<Source<Vec<security_issues::SecurityIssue>>> {
+    if facts.has_issues == Some(false) {
+        return None;
+    }
+    if let Err(gap) = require(installation, ISSUES) {
+        return Some(Err(gap));
+    }
+    let (label, since) = issue_query?;
+    let Some((owner, name)) = facts.full_name.split_once('/') else {
+        return Some(Err(Gap::because(CoverageReason::SourceUnavailable)));
+    };
+    let path = ["repos", owner, name, "issues"];
+    let since_text = since.to_rfc3339();
+    // GitHub splits `labels=` on commas (AND of multiple labels); when the configured label
+    // itself contains a comma, omit `labels` on the wire and let evaluation filter locally.
+    let filter_on_server = !label.contains(',');
+    let open_query: Vec<(&str, &str)> = if filter_on_server {
+        vec![("state", "open"), ("labels", label)]
+    } else {
+        vec![("state", "open")]
+    };
+    let closed_query: Vec<(&str, &str)> = if filter_on_server {
+        vec![
+            ("state", "closed"),
+            ("since", &since_text),
+            ("labels", label),
+        ]
+    } else {
+        vec![("state", "closed"), ("since", &since_text)]
+    };
+    let fetch = async {
+        let open_records = read_issue_listing(transport, token, &path, &open_query).await?;
+        let closed_records = read_issue_listing(transport, token, &path, &closed_query).await?;
+        let mut by_number: BTreeMap<u64, security_issues::SecurityIssue> = BTreeMap::new();
+        for record in &open_records {
+            if record.get("pull_request").is_some() {
+                continue;
+            }
+            let issue = security_issues::parse_issue(record)
+                .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))?;
+            by_number.entry(issue.number).or_insert(issue);
+        }
+        for record in &closed_records {
+            if record.get("pull_request").is_some() {
+                continue;
+            }
+            let issue = security_issues::parse_issue(record)
+                .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))?;
+            if by_number
+                .get(&issue.number)
+                .is_none_or(|existing| existing.state != "closed")
+            {
+                by_number.insert(issue.number, issue);
+            }
+        }
+        Ok(by_number.into_values().collect())
+    };
+    Some(
+        tokio::time::timeout(limit, fetch)
+            .await
+            .unwrap_or_else(|_| Err(gap(SourceError::Unavailable))),
+    )
+}
+
+/// Lists one state slice of repository issues, following GitHub's `Link` header `rel="next"` URLs
+/// as sent (page 1 may carry both `after` and `page`, followed by cursor-only pages):
+/// https://docs.github.com/en/rest/issues/issues#list-repository-issues
+/// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
+async fn read_issue_listing(
+    transport: &GitHubTransport,
+    token: &str,
+    path: &[&str],
+    query: &[(&str, &str)],
+) -> Source<Vec<Value>> {
+    match transport
+        .read_alert_pages(token, path, query, Paging::CursorOrPage)
+        .await
+    {
+        Ok(records) => Ok(records),
+        Err(Unlisted::Gone) => Err(Gap::answered(
+            CoverageReason::SourceUnavailable,
+            "GitHub answered that Issues is disabled for the repository",
+        )),
+        Err(Unlisted::Forbidden | Unlisted::NotFound) => Err(gap(SourceError::ScopeDenied)),
+        Err(Unlisted::Failed(error)) => Err(gap(error)),
+    }
 }
 
 /// How one kind of alert is listed: the permission, the path below the repository, the query,
@@ -367,10 +503,11 @@ async fn open_alerts_of(
             let documented = match unlisted {
                 Unlisted::Forbidden => listing.forbidden,
                 Unlisted::NotFound => listing.not_found,
-                Unlisted::Failed(_) => None,
+                Unlisted::Gone | Unlisted::Failed(_) => None,
             };
             return Some(Err(match (documented, unlisted) {
                 (Some(answer), _) => Gap::answered(CoverageReason::SourceUnavailable, answer),
+                (None, Unlisted::Gone) => gap(SourceError::Unavailable),
                 (None, Unlisted::Failed(error)) => gap(error),
                 (None, _) => gap(SourceError::ScopeDenied),
             }));
@@ -517,21 +654,107 @@ pub async fn two_factor_accounts(
     let login = installation.account_login.as_str();
     let mut read = Vec::with_capacity(ACCOUNT_LISTINGS.len());
     for (kind, listing) in ACCOUNT_LISTINGS {
-        let listed = async {
-            TwoFactorAccounts {
-                kind,
-                all: accounts(transport, &token, login, listing, EVERY_ACCOUNT).await,
-                disabled: accounts(transport, &token, login, listing, WITHOUT_TWO_FACTOR).await,
-                insecure: accounts(transport, &token, login, listing, INSECURE_TWO_FACTOR).await,
-            }
-        };
-        read.push(
-            tokio::time::timeout(limit, listed)
-                .await
-                .unwrap_or_else(|_| unread(kind, gap(SourceError::Unavailable))),
-        );
+        let all = tokio::time::timeout(
+            limit,
+            accounts(transport, &token, login, listing, EVERY_ACCOUNT),
+        )
+        .await
+        .unwrap_or_else(|_| Err(gap(SourceError::Unavailable)));
+        let (disabled, insecure) = tokio::time::timeout(limit, async {
+            (
+                accounts(transport, &token, login, listing, WITHOUT_TWO_FACTOR).await,
+                accounts(transport, &token, login, listing, INSECURE_TWO_FACTOR).await,
+            )
+        })
+        .await
+        .unwrap_or_else(|_| {
+            (
+                Err(gap(SourceError::Unavailable)),
+                Err(gap(SourceError::Unavailable)),
+            )
+        });
+        read.push(TwoFactorAccounts {
+            kind,
+            all,
+            disabled,
+            insecure,
+        });
     }
     read
+}
+
+/// Reads the organization's owners (`role=admin`), through all pages. Without Members (read)
+/// nothing is read and the gap names the permission.
+pub async fn organization_owners(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    limit: Duration,
+) -> Source<Vec<Account>> {
+    require(installation, MEMBERS)?;
+    let token = match tokio::time::timeout(
+        limit,
+        transport.settings_token(credentials, None, &[MEMBERS]),
+    )
+    .await
+    .unwrap_or(Err(SourceError::Unavailable))
+    {
+        Ok(token) => token,
+        Err(error) => return Err(gap(error)),
+    };
+    let login = installation.account_login.as_str();
+    let (records, failure) = tokio::time::timeout(
+        limit,
+        transport.read_setting_pages_where(
+            &token,
+            &["orgs", login, "members"],
+            &[("role", "admin")],
+        ),
+    )
+    .await
+    .unwrap_or((Vec::new(), Some(SourceError::Unavailable)));
+    match failure {
+        Some(error) => Err(gap(error)),
+        None => accounts_of(&records),
+    }
+}
+
+/// Reads the organization's pending invitations (`GET /orgs/{org}/invitations`), through all
+/// pages. Without Members (read) nothing is read and the gap names the permission.
+pub async fn organization_invitations(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    limit: Duration,
+) -> Source<Vec<linked_people::Invitation>> {
+    require(installation, MEMBERS)?;
+    let token = match tokio::time::timeout(
+        limit,
+        transport.settings_token(credentials, None, &[MEMBERS]),
+    )
+    .await
+    .unwrap_or(Err(SourceError::Unavailable))
+    {
+        Ok(token) => token,
+        Err(error) => return Err(gap(error)),
+    };
+    let login = installation.account_login.as_str();
+    let (records, failure) = tokio::time::timeout(
+        limit,
+        transport.read_setting_pages(&token, &["orgs", login, "invitations"]),
+    )
+    .await
+    .unwrap_or((Vec::new(), Some(SourceError::Unavailable)));
+    match failure {
+        Some(error) => Err(gap(error)),
+        None => records
+            .iter()
+            .map(|record| {
+                linked_people::parse_invitation(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            .collect(),
+    }
 }
 
 /// Every account one filtered listing returns, through all its pages.
@@ -600,5 +823,149 @@ pub async fn organization(
         administration: true,
         rest,
         graphql,
+    }
+}
+
+fn code_security_gap(unlisted: Unlisted) -> Gap {
+    match unlisted {
+        Unlisted::Forbidden => Gap::because(CoverageReason::MissingPermission),
+        Unlisted::NotFound | Unlisted::Gone => Gap::because(CoverageReason::SourceUnavailable),
+        Unlisted::Failed(error) => gap(error),
+    }
+}
+
+/// Reads the organization's default code security configurations, configurations list, and
+/// repository attachments across every configuration. Without Organization administration (read)
+/// nothing is read and the gap names the permission.
+pub async fn code_security_configurations(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    limit: Duration,
+) -> code_security::CodeSecurityFacts {
+    let unread = |gap: Gap| code_security::CodeSecurityFacts {
+        defaults: Err(gap),
+        configurations: Err(gap),
+        attachments: Err(gap),
+    };
+    if let Err(gap) = require(installation, ORGANIZATION_ADMINISTRATION) {
+        return unread(gap);
+    }
+    let token = match tokio::time::timeout(
+        limit,
+        transport.settings_token(credentials, None, &[ORGANIZATION_ADMINISTRATION]),
+    )
+    .await
+    .unwrap_or(Err(SourceError::Unavailable))
+    {
+        Ok(token) => token,
+        Err(error) => return unread(gap(error)),
+    };
+    let login = installation.account_login.as_str();
+    // https://docs.github.com/en/rest/code-security/configurations#get-default-code-security-configurations
+    let defaults = match tokio::time::timeout(
+        limit,
+        transport.read_alert_pages(
+            &token,
+            &["orgs", login, "code-security", "configurations", "defaults"],
+            &[],
+            Paging::CursorOrPage,
+        ),
+    )
+    .await
+    .unwrap_or(Err(Unlisted::Failed(SourceError::Unavailable)))
+    {
+        Ok(records) => records
+            .iter()
+            .map(|record| {
+                code_security::parse_default(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            .collect::<Source<Vec<_>>>(),
+        Err(unlisted) => Err(code_security_gap(unlisted)),
+    };
+    // Cursor-only pagination (`per_page`, `before`, `after` via `Link`; no `page` parameter):
+    // https://docs.github.com/en/rest/code-security/configurations#get-code-security-configurations-for-an-organization
+    let configurations = match tokio::time::timeout(
+        limit,
+        transport.read_alert_pages(
+            &token,
+            &["orgs", login, "code-security", "configurations"],
+            &[],
+            Paging::Cursor,
+        ),
+    )
+    .await
+    .unwrap_or(Err(Unlisted::Failed(SourceError::Unavailable)))
+    {
+        Ok(records) => records
+            .iter()
+            .map(|record| {
+                code_security::parse_configuration(record)
+                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+            })
+            .collect::<Source<Vec<_>>>(),
+        Err(unlisted) => Err(code_security_gap(unlisted)),
+    };
+    let attachments = match (&defaults, &configurations) {
+        (Ok(default_list), Ok(config_list)) => {
+            let ids: BTreeSet<u64> = config_list
+                .iter()
+                .map(|cfg| cfg.id)
+                .chain(default_list.iter().map(|def| def.configuration.id))
+                .collect();
+            let mut collected = Vec::new();
+            let mut failure = None;
+            for id in ids {
+                let id_str = id.to_string();
+                let path = [
+                    "orgs",
+                    login,
+                    "code-security",
+                    "configurations",
+                    id_str.as_str(),
+                    "repositories",
+                ];
+                // Cursor-only pagination (`per_page`, `before`, `after` via `Link`; no `page`
+                // parameter) with `status=all` to include every attachment state:
+                // https://docs.github.com/en/rest/code-security/configurations#get-repositories-associated-with-a-code-security-configuration
+                match tokio::time::timeout(
+                    limit,
+                    transport.read_alert_pages(&token, &path, &[("status", "all")], Paging::Cursor),
+                )
+                .await
+                .unwrap_or(Err(Unlisted::Failed(SourceError::Unavailable)))
+                {
+                    Ok(records) => {
+                        for record in &records {
+                            match code_security::parse_attachment(id, record) {
+                                Some(attachment) => collected.push(attachment),
+                                None => {
+                                    failure = Some(Gap::because(CoverageReason::SourceUnavailable));
+                                    break;
+                                }
+                            }
+                        }
+                        if failure.is_some() {
+                            break;
+                        }
+                    }
+                    Err(unlisted) => {
+                        failure = Some(code_security_gap(unlisted));
+                        break;
+                    }
+                }
+            }
+            match failure {
+                Some(gap) => Err(gap),
+                None => Ok(collected),
+            }
+        }
+        (Err(gap), _) | (_, Err(gap)) => Err(*gap),
+    };
+    code_security::CodeSecurityFacts {
+        defaults,
+        configurations,
+        attachments,
     }
 }

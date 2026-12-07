@@ -1,18 +1,13 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { isControlDate } from "../controls/transport";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { ActivityPersonPicker } from "./ProcessingActivityLinksPicker";
 import {
   useChangeActivityOwnerMutation,
@@ -119,8 +114,7 @@ export function MarkReviewedDialog({
     return undefined;
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (busy) return;
     const currentDate = committedDate.current.value;
     const currentDateRejected = committedDate.current.rejected || dateRejected;
@@ -176,83 +170,59 @@ export function MarkReviewedDialog({
   }
 
   return (
-    <Dialog
+    <FormDialog
       isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-      purpose="form"
+      onClose={onClose}
+      title="Mark activity reviewed"
+      subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+      onSubmit={() => void submit()}
+      submitLabel="Mark reviewed"
+      isSubmitting={busy}
+      error={serverError || undefined}
+      formRef={formRef}
     >
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Mark activity reviewed"
-              subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
-              onOpenChange={(open) => {
-                if (!open && !busy) onClose();
-              }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {serverError && <Banner status="error" role="alert" collapsible={false} title={serverError} />}
-                <DateField
-                  label="Reviewed on (UTC)"
-                  description="Date the processing activity was reviewed (on or before today)."
-                  value={reviewedOn}
-                  isDisabled={busy}
-                  onChange={(value) => {
-                    committedDate.current.value = value;
-                    setReviewedOn(value);
-                    setDateError(undefined);
-                    if (serverError) setServerError("");
-                  }}
-                  onEntryErrorChange={(entry) => {
-                    committedDate.current.rejected = entry !== null;
-                    setDateRejected(entry !== null);
-                    if (entry === null) setDateError(undefined);
-                  }}
-                  onBlur={() => {
-                    const { value, rejected } = committedDate.current;
-                    if (value !== undefined || rejected) {
-                      setDateError(validateDate(value, rejected));
-                    }
-                  }}
-                  status={errorStatus(dateError)}
-                />
-                <TextArea
-                  label="Review note"
-                  isOptional
-                  rows={3}
-                  value={note}
-                  isDisabled={busy}
-                  description="Optional summary of what was verified during this review."
-                  onChange={(value) => {
-                    setNote(value);
-                    setNoteError(undefined);
-                    if (serverError) setServerError("");
-                  }}
-                  onBlur={() => {
-                    if (note.trim()) setNoteError(validateNote(note));
-                  }}
-                  status={errorStatus(noteError)}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-                <Button type="submit" label="Mark reviewed" variant="primary" isLoading={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+      <DateField
+        label="Reviewed on (UTC)"
+        description="Date the processing activity was reviewed (on or before today)."
+        value={reviewedOn}
+        isDisabled={busy}
+        onChange={(value) => {
+          committedDate.current.value = value;
+          setReviewedOn(value);
+          setDateError(undefined);
+          if (serverError) setServerError("");
+        }}
+        onEntryErrorChange={(entry) => {
+          committedDate.current.rejected = entry !== null;
+          setDateRejected(entry !== null);
+          if (entry === null) setDateError(undefined);
+        }}
+        onBlur={() => {
+          const { value, rejected } = committedDate.current;
+          if (value !== undefined || rejected) {
+            setDateError(validateDate(value, rejected));
+          }
+        }}
+        status={errorStatus(dateError)}
+      />
+      <TextArea
+        label="Review note"
+        isOptional
+        rows={3}
+        value={note}
+        isDisabled={busy}
+        description="Optional summary of what was verified during this review."
+        onChange={(value) => {
+          setNote(value);
+          setNoteError(undefined);
+          if (serverError) setServerError("");
+        }}
+        onBlur={() => {
+          if (note.trim()) setNoteError(validateNote(note));
+        }}
+        status={errorStatus(noteError)}
+      />
+    </FormDialog>
   );
 }
 
@@ -299,8 +269,7 @@ export function ChangeOwnerDialog({
 
   const busy = ownerMutation.isPending;
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (busy) return;
     const trimmedOwner = ownerMemberId.trim();
     if (!trimmedOwner) {
@@ -348,58 +317,34 @@ export function ChangeOwnerDialog({
   }
 
   return (
-    <Dialog
+    <FormDialog
       isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-      purpose="form"
+      onClose={onClose}
+      title="Change owner"
+      subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+      onSubmit={() => void submit()}
+      submitLabel="Save owner"
+      isSubmitting={busy}
+      error={serverError || undefined}
+      formRef={formRef}
     >
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Change owner"
-              subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
-              onOpenChange={(open) => {
-                if (!open && !busy) onClose();
-              }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {serverError && <Banner status="error" role="alert" collapsible={false} title={serverError} />}
-                <ActivityPersonPicker
-                  access={access}
-                  label="Owner"
-                  description="Active operator responsible for maintaining and reviewing this activity."
-                  value={ownerMemberId}
-                  onChange={(memberId) => {
-                    setOwnerMemberId(memberId);
-                    setOwnerError(undefined);
-                    if (serverError) setServerError("");
-                  }}
-                  onAuthFailure={onAccessChange}
-                  knownPeople={[activity.owner]}
-                  isRequired
-                  isDisabled={busy}
-                  status={errorStatus(ownerError)}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-                <Button type="submit" label="Save owner" variant="primary" isLoading={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+      <ActivityPersonPicker
+        access={access}
+        label="Owner"
+        description="Active operator responsible for maintaining and reviewing this activity."
+        value={ownerMemberId}
+        onChange={(memberId) => {
+          setOwnerMemberId(memberId);
+          setOwnerError(undefined);
+          if (serverError) setServerError("");
+        }}
+        onAuthFailure={onAccessChange}
+        knownPeople={[activity.owner]}
+        isRequired
+        isDisabled={busy}
+        status={errorStatus(ownerError)}
+      />
+    </FormDialog>
   );
 }
 
@@ -466,8 +411,7 @@ export function ChangeReviewIntervalDialog({
     return undefined;
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (busy) return;
     const currentDays = committed.current.days;
     const currentRejected = committed.current.rejected || rejected;
@@ -515,67 +459,43 @@ export function ChangeReviewIntervalDialog({
   }
 
   return (
-    <Dialog
+    <FormDialog
       isOpen={isOpen}
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-      purpose="form"
+      onClose={onClose}
+      title="Change review interval"
+      subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+      onSubmit={() => void submit()}
+      submitLabel="Save interval"
+      isSubmitting={busy}
+      error={serverError || undefined}
+      formRef={formRef}
     >
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)}>
-        <Layout
-          header={(
-            <DialogHeader
-              title="Change review interval"
-              subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
-              onOpenChange={(open) => {
-                if (!open && !busy) onClose();
-              }}
-            />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout defaultOptionality="required">
-                {serverError && <Banner status="error" role="alert" collapsible={false} title={serverError} />}
-                <NumberInput
-                  label="Review interval"
-                  units="days"
-                  value={days}
-                  isIntegerOnly
-                  isDisabled={busy}
-                  description={`How often this processing activity must be reviewed (1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")} days).`}
-                  onChange={(value) => {
-                    committed.current.days = value ?? undefined;
-                    setDays(value ?? undefined);
-                    setIntervalError(undefined);
-                    if (serverError) setServerError("");
-                  }}
-                  onEntryErrorChange={(entry) => {
-                    committed.current.rejected = entry !== null;
-                    setRejected(entry !== null);
-                    if (entry === null) setIntervalError(undefined);
-                  }}
-                  onBlur={() => {
-                    const { days: currentDays, rejected: isRejected } = committed.current;
-                    if (currentDays !== undefined || isRejected) {
-                      setIntervalError(validateDays(currentDays, isRejected));
-                    }
-                  }}
-                  status={errorStatus(intervalError)}
-                />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} justify="end" wrap="wrap">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-                <Button type="submit" label="Save interval" variant="primary" isLoading={busy} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+      <NumberInput
+        label="Review interval"
+        units="days"
+        value={days}
+        isIntegerOnly
+        isDisabled={busy}
+        description={`How often this processing activity must be reviewed (1 to ${MAX_WHOLE_NUMBER.toLocaleString("en")} days).`}
+        onChange={(value) => {
+          committed.current.days = value ?? undefined;
+          setDays(value ?? undefined);
+          setIntervalError(undefined);
+          if (serverError) setServerError("");
+        }}
+        onEntryErrorChange={(entry) => {
+          committed.current.rejected = entry !== null;
+          setRejected(entry !== null);
+          if (entry === null) setIntervalError(undefined);
+        }}
+        onBlur={() => {
+          const { days: currentDays, rejected: isRejected } = committed.current;
+          if (currentDays !== undefined || isRejected) {
+            setIntervalError(validateDays(currentDays, isRejected));
+          }
+        }}
+        status={errorStatus(intervalError)}
+      />
+    </FormDialog>
   );
 }

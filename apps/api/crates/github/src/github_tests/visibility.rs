@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    evaluate::{Evaluation, Gap, RepositoryFacts},
+    evaluate::{Evaluation, Gap, RepositoryFacts, unread},
     rules::REPOSITORY_VISIBILITY,
     run,
 };
@@ -31,7 +31,7 @@ const NAME_MAX: usize = 100;
 /// Whether `name` can be a repository's full name: an owner and a repository name, each of the
 /// letters, digits and punctuation GitHub allows in them, within GitHub's lengths, and neither
 /// `.` nor `..`.
-fn repository_full_name(name: &str) -> bool {
+pub(super) fn repository_full_name(name: &str) -> bool {
     let allowed = |part: &str, longest: usize| {
         !part.is_empty()
             && part.len() <= longest
@@ -110,15 +110,6 @@ fn judge(judged: &Judged<'_>) -> Option<Outcome> {
         && repository_full_name(&inputs.repository)
         && judged.settings.conforms(PARAMETERS.parameters))
     .then(|| outcome(&inputs, &judged.settings))
-}
-
-fn unread(gap: &Gap) -> String {
-    match gap.permission {
-        Some(permission) => {
-            format!("Not read: the GitHub App has not been granted {permission} (read).")
-        }
-        None => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
-    }
 }
 
 /// The rule's result on one repository, judged with its settings, which it records with what it

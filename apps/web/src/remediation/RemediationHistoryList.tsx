@@ -1,13 +1,11 @@
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
+import { ListItem } from "@astryxdesign/core/List";
 import type { WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { InlineFacts, Rows, TightStack, type RowsKind } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -34,12 +32,14 @@ function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assign
     case "verified":
       if (!entry.actor) return "Verified by passing run";
       return entry.note ? "Closed by decision" : "Fix verified";
+    case "closed_without_proof":
+      return "Closed without proof";
   }
 }
 
 /**
  * Chronological remediation task history (reversed from server `(recorded_at, id)` order, newest
- * first), keeping at most three layers per row: event title, one `oc-facts-line` of facts (actor,
+ * first), keeping at most three layers per row: event title, one `InlineFacts` line (actor,
  * timestamp, linked fix document, assignee), and optional reason/note body.
  */
 export function RemediationHistoryList({
@@ -47,7 +47,7 @@ export function RemediationHistoryList({
   access,
   ariaLabel,
   ariaLabelledBy,
-  density = "balanced",
+  kind = "records",
   showDueReason = false,
   assignedLabel = "Task assigned",
 }: {
@@ -55,7 +55,7 @@ export function RemediationHistoryList({
   access: WorkspaceAccess;
   ariaLabel?: string;
   ariaLabelledBy?: string;
-  density?: "compact" | "balanced";
+  kind?: RowsKind;
   showDueReason?: boolean;
   assignedLabel?: string;
 }) {
@@ -66,12 +66,10 @@ export function RemediationHistoryList({
   const firstAssignedReversed = firstAssignedOriginal === -1 ? -1 : history.length - 1 - firstAssignedOriginal;
 
   return (
-    <List
+    <Rows
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
-      density={density}
-      hasDividers
-      edge="flush"
+      kind={kind}
     >
       {newestFirst.map((entry, index) => {
         const body = entry.note ?? (showDueReason && entry.kind === "assigned" ? entry.dueReason : null);
@@ -80,36 +78,36 @@ export function RemediationHistoryList({
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
             label={historyTitle(entry, index === firstAssignedReversed, assignedLabel)}
             description={(
-              <VStack gap={1}>
-                <Text type="supporting" color="secondary" hasTabularNumbers className="oc-facts-line">
-                  {!(entry.kind === "verified" && !entry.actor) && (
-                    <Fact>
+              <TightStack>
+                <InlineFacts
+                  items={[
+                    !(entry.kind === "verified" && !entry.actor) && (
                       <bdi>{entry.actor ? personInSentence(entry.actor) : "Former member"}</bdi>
-                    </Fact>
-                  )}
-                  <Fact><DateText value={entry.recordedAt} withTime /></Fact>
-                  {entry.fixDocument && (
-                    <Fact>
-                      {opensDocuments ? (
-                        <Link href={hrefForViewSearch(documentSearch(entry.fixDocument.id))} hasUnderline>
-                          {entry.fixDocument.title}
-                        </Link>
-                      ) : (
-                        entry.fixDocument.title
-                      )}
-                      {` (v${entry.fixDocument.version})`}
-                    </Fact>
-                  )}
-                  {entry.kind === "assigned" && entry.owner && (
-                    <Fact>Assigned to <bdi>{personInSentence(entry.owner)}</bdi></Fact>
-                  )}
-                </Text>
-                {body && <WrittenText type="body">{body}</WrittenText>}
-              </VStack>
+                    ),
+                    <DateText value={entry.recordedAt} withTime />,
+                    entry.fixDocument && (
+                      <>
+                        {opensDocuments ? (
+                          <Link href={hrefForViewSearch(documentSearch(entry.fixDocument.id))} hasUnderline>
+                            {entry.fixDocument.title}
+                          </Link>
+                        ) : (
+                          entry.fixDocument.title
+                        )}
+                        {` (v${entry.fixDocument.version})`}
+                      </>
+                    ),
+                    entry.kind === "assigned" && entry.owner && (
+                      <>Assigned to <bdi>{personInSentence(entry.owner)}</bdi></>
+                    ),
+                  ]}
+                />
+                {body && <WrittenText>{body}</WrittenText>}
+              </TightStack>
             )}
           />
         );
       })}
-    </List>
+    </Rows>
   );
 }

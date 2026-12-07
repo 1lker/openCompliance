@@ -18,10 +18,10 @@ use super::{
     updates::{MappingUpdate, mapping_updates},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{evidence_items, evidence_schedule::EvidenceSchedule, invalid, not_found},
+    errors,
     framework_packs::{Origin, WriteBinding, catalogue},
 };
 
@@ -84,7 +84,7 @@ struct EntryDecision {
 async fn decisions(
     connection: &mut PgConnection,
     member: &Member,
-) -> Result<HashMap<String, Option<String>>, ApiFailure> {
+) -> Result<HashMap<String, Option<String>>, AppError> {
     let rows = sqlx::query_as::<_, EntryDecision>(
         "SELECT DISTINCT ON (library_entry_id) library_entry_id, control_id::text AS control_id
          FROM control_adoption_entries
@@ -94,7 +94,7 @@ async fn decisions(
     .bind(&member.workspace_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(rows
         .into_iter()
         .map(|row| (row.library_entry_id, row.control_id))
@@ -113,13 +113,13 @@ async fn decisions(
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<StarterLibrary>, ApiFailure> {
+) -> Result<Json<StarterLibrary>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let library = library::shipped()?;
     let active = active_packs(&mut tx, &member).await?;
     let decisions = decisions(&mut tx, &member).await?;
     let mapping_updates = mapping_updates(&mut tx, &member, library, &active).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let referenced: BTreeSet<(&str, &str)> = library
         .entries
         .iter()
@@ -246,7 +246,7 @@ pub(super) async fn by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<(i64, String)>, ApiFailure> {
+) -> Result<Option<(i64, String)>, AppError> {
     sqlx::query_as::<_, (i64, String)>(
         "SELECT id, request_digest FROM control_adoptions
          WHERE workspace_id = $1 AND recorded_by_member_id = $2 AND request_id = $3",
@@ -256,7 +256,7 @@ pub(super) async fn by_request(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Reads a recorded adoption back, entries in the order they were offered.
@@ -264,7 +264,7 @@ pub(super) async fn read(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<Adoption, ApiFailure> {
+) -> Result<Adoption, AppError> {
     let row = sqlx::query_as::<_, AdoptionRow>(
         "SELECT id, library_version, owner_member_id, recorded_by_member_id, recorded_at
          FROM control_adoptions WHERE workspace_id = $1 AND id = $2",
@@ -273,7 +273,7 @@ pub(super) async fn read(
     .bind(id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     let entries = sqlx::query_as::<_, AdoptionEntryRow>(
         "SELECT e.library_entry_id, e.control_id::text AS control_id,
@@ -287,7 +287,7 @@ pub(super) async fn read(
     .bind(id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut created = Vec::new();
     let mut not_adopted = Vec::new();
     for entry in entries {
@@ -333,7 +333,7 @@ pub async fn adopt(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<AdoptStarterControls>, JsonRejection>,
-) -> Result<(StatusCode, Json<AdoptionResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<AdoptionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -373,10 +373,10 @@ pub async fn adopt(
     lock_workspace(&mut tx, &member).await?;
     if let Some((id, recorded)) = by_request(&mut tx, &member, &request_id).await? {
         if recorded != digest {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         let adoption = read(&mut tx, &member, id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(AdoptionResponse {
@@ -388,7 +388,7 @@ pub async fn adopt(
 
     let library = library::shipped()?;
     if input.library_version != library.version {
-        return Err(api_error(StatusCode::CONFLICT, "library_changed"));
+        return Err(errors::conflict(ErrorCode::LibraryChanged));
     }
     let active = active_packs(&mut tx, &member).await?;
     let mut chosen: Vec<&ActivePack> = Vec::new();
@@ -400,7 +400,7 @@ pub async fn adopt(
         }) {
             Some(active) => chosen.push(active),
             None if catalogue::find(&pack.framework, &pack.edition).is_some() => {
-                return Err(api_error(StatusCode::CONFLICT, "pack_inactive"));
+                return Err(errors::conflict(ErrorCode::PackInactive));
             }
             None => return Err(not_found()),
         }
@@ -422,7 +422,7 @@ pub async fn adopt(
         .iter()
         .any(|id| !offered.iter().any(|entry| entry.id == *id))
     {
-        return Err(api_error(StatusCode::CONFLICT, "entry_unavailable"));
+        return Err(errors::conflict(ErrorCode::EntryUnavailable));
     }
     // Only the entries the operator was shown are decided; without the list that is every offered entry.
     let decided_here: Vec<&library::LibraryEntry> = match &input.shown_entry_ids {
@@ -454,7 +454,7 @@ pub async fn adopt(
     .bind(&request_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     let today = today(&mut tx).await?;
     for (position, entry) in decided_here.iter().enumerate() {
         let control_id = if selected.contains(entry.id.as_str()) {
@@ -499,10 +499,10 @@ pub async fn adopt(
         .bind(control_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     let adoption = read(&mut tx, &member, adoption_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(AdoptionResponse {
@@ -519,7 +519,7 @@ pub(crate) async fn not_adopted(
     member: &Member,
     framework: &str,
     edition: &str,
-) -> Result<HashMap<String, Vec<NotAdoptedEntry>>, ApiFailure> {
+) -> Result<HashMap<String, Vec<NotAdoptedEntry>>, AppError> {
     let entries = sqlx::query_scalar::<_, DbJson<library::LibraryEntry>>(
         "SELECT DISTINCT ON (e.library_entry_id) e.library_entry
          FROM control_adoption_entries e
@@ -534,7 +534,7 @@ pub(crate) async fn not_adopted(
     .bind(&member.workspace_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut by_code: HashMap<String, Vec<NotAdoptedEntry>> = HashMap::new();
     for DbJson(entry) in entries {
         for code in entry.codes(framework, edition) {

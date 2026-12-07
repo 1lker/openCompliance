@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -9,10 +9,11 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member, Role},
-    api_error, check_review,
+    check_review, errors,
     people::{PersonRef, person_json},
+    validation::positive_id,
 };
 
 const PAGE_SIZE: usize = 30;
@@ -181,6 +182,11 @@ struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     risk_acceptance: Option<ActivityRiskAcceptance>,
+    /// The restore drill recorded by a `restore_drill_recorded` event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    restore_drill: Option<ActivityRestoreDrill>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -192,6 +198,19 @@ struct ActivityRiskAcceptance {
     /// An approval by the proposer or the risk owner without an independent approver; false on a
     /// proposal and a rejection.
     single_operator: bool,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ActivityRestoreDrill {
+    id: String,
+    performed_at: DateTime<Utc>,
+    source_backup_digest: String,
+    verify_recovery_passed: bool,
+    duration_seconds: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    notes: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -276,9 +295,9 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ActivityQuery>, QueryRejection>,
-) -> Result<Json<ActivityPage>, ApiFailure> {
+) -> Result<Json<ActivityPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let cursor = if before.is_some() {
         "AND a.id < $3"
@@ -330,7 +349,8 @@ pub async fn list(
                  WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
                      = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
                     AS risk_title,
-                {risk_acceptance}
+                {risk_acceptance},
+                {restore_drill}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -398,6 +418,8 @@ pub async fn list(
            ON a.kind = 'risk_acceptance_approved'
           AND (risk_decision.workspace_id, risk_decision.risk_id, risk_decision.acceptance_id)
             = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
+         LEFT JOIN restore_drills restore_drill
+           ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),
@@ -419,6 +441,13 @@ pub async fn list(
                   'singleOperator', COALESCE(risk_decision.single_operator, false)) END AS risk_acceptance",
             person_json("$1", "risk_acceptance.proposed_by_member_id")
         ),
+        restore_drill = "CASE WHEN restore_drill.id IS NOT NULL THEN jsonb_build_object(
+                  'id', restore_drill.id::text,
+                  'performedAt', restore_drill.performed_at,
+                  'sourceBackupDigest', 'sha256:' || restore_drill.source_backup_digest,
+                  'verifyRecoveryPassed', restore_drill.verify_recovery_passed,
+                  'durationSeconds', restore_drill.duration_seconds,
+                  'notes', restore_drill.notes) END AS restore_drill",
         reviewer = format_args!(
             "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
                   THEN {} END AS reviewer",
@@ -436,7 +465,7 @@ pub async fn list(
     let mut events = query
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let next_before = if events.len() > PAGE_SIZE {
         events.truncate(PAGE_SIZE);
         events.last().map(|event| event.id.clone())
@@ -447,22 +476,10 @@ pub async fn list(
         event.retain_target_ids();
         event.name_test_setting();
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ActivityPage {
         access: member,
         events,
         next_before,
     }))
-}
-
-fn positive_id(value: &str) -> Result<i64, ApiFailure> {
-    value
-        .parse()
-        .ok()
-        .filter(|id: &i64| *id > 0 && id.to_string() == value)
-        .ok_or_else(invalid)
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }

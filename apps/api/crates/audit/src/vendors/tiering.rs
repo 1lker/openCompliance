@@ -4,13 +4,12 @@
 
 use std::{collections::BTreeMap, io, sync::OnceLock};
 
-use axum::http::StatusCode;
 use chrono::{Months, NaiveDate};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{DataShared, ExaminedKind, Tier};
-use crate::{ApiFailure, api_error, control_register::starter_controls::library::ReviewInterval};
+use crate::{AppError, ErrorCode, control_register::starter_controls::library::ReviewInterval};
 
 const SHIPPED: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -172,11 +171,8 @@ pub fn require_valid() -> io::Result<()> {
 }
 
 /// The shipped rule; startup refuses an invalid one, so the error is only a safeguard.
-pub fn rule() -> Result<&'static Tiering, ApiFailure> {
-    shipped().as_ref().map_err(|_| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "vendor_tiering_unavailable",
-        )
-    })
+pub fn rule() -> Result<&'static Tiering, AppError> {
+    shipped()
+        .as_ref()
+        .map_err(|_| AppError::internal(ErrorCode::VendorTieringUnavailable))
 }

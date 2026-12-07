@@ -1,19 +1,16 @@
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { type ReactNode, type RefObject, useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlReviews, { type ControlSchedule } from "../control-reviews/ControlReviews";
 import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
 import { MemberPerson } from "../people/useMemberPeople";
-import { useNarrowViewport } from "../policies/useNarrowViewport";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { WrittenText } from "../ui/WrittenText";
@@ -75,36 +72,34 @@ function reviewDueState(control: Control): TimeState {
   return "none";
 }
 
-function ControlFactsStrip({ control, narrow }: { control: Control; narrow: boolean }) {
+export function ControlFactsStrip({ control }: { control: Control }) {
   const nextReviewDate = control.reviewDueOn === undefined ? control.nextReviewOn : control.reviewDueOn;
   return (
-    <Panel>
-      <MetadataList orientation={narrow ? "vertical" : "horizontal"} aria-label="Control facts">
-        <MetadataListItem label="Owner">
-          <MemberPerson person={control.owner} operator={control.ownerActive} />
-        </MetadataListItem>
-        <MetadataListItem label="Applicability">
-          {applicabilityLabel(control)}
-        </MetadataListItem>
-        <MetadataListItem label="Next review">
-          <DueText date={nextReviewDate} state={reviewDueState(control)} noDateText="No review date" />
-        </MetadataListItem>
-        <MetadataListItem label="Evidence">
-          {control.freshness ? (
-            <FreshnessText state={control.freshness.state} date={control.freshness.date} />
-          ) : (
-            <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
-              {evidenceTypeLabel(control.evidenceCadence)}
-            </Text>
-          )}
-        </MetadataListItem>
-        <MetadataListItem label="Revision">
-          <Text as="span" hasTabularNumbers>
-            Revision {control.revision} · <DateText value={control.revisedAt} />
+    <Facts aria-label="Control facts">
+      <MetadataListItem label="Owner">
+        <MemberPerson person={control.owner} operator={control.ownerActive} />
+      </MetadataListItem>
+      <MetadataListItem label="Applicability">
+        {applicabilityLabel(control)}
+      </MetadataListItem>
+      <MetadataListItem label="Next review">
+        <DueText date={nextReviewDate} state={reviewDueState(control)} noDateText="No review date" />
+      </MetadataListItem>
+      <MetadataListItem label="Evidence">
+        {control.freshness ? (
+          <FreshnessText state={control.freshness.state} date={control.freshness.date} />
+        ) : (
+          <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
+            {evidenceTypeLabel(control.evidenceCadence)}
           </Text>
-        </MetadataListItem>
-      </MetadataList>
-    </Panel>
+        )}
+      </MetadataListItem>
+      <MetadataListItem label="Revision">
+        <Text as="span" hasTabularNumbers>
+          Revision {control.revision} · <DateText value={control.revisedAt} />
+        </Text>
+      </MetadataListItem>
+    </Facts>
   );
 }
 
@@ -112,48 +107,41 @@ function ControlDefinitionDetails({ control }: { control: Control }) {
   const sectionLevel = useControlSectionLevel();
   return (
     <Region title="Definition" level={sectionLevel} headingId="control-definition-heading">
-      <Panel layout="rows">
-        <VStack gap={4}>
-          <VStack gap={1} maxWidth={960}>
-            <Text type="label" color="secondary">Objective</Text>
-            <WrittenText as="p">{control.objective}</WrittenText>
-          </VStack>
-          <VStack gap={1} maxWidth={960}>
-            <Text type="label" color="secondary">Scope</Text>
-            <WrittenText as="p">{control.scope}</WrittenText>
-          </VStack>
-          {control.applicabilityRationale && (
-            <VStack gap={1} maxWidth={960}>
-              <Text type="label" color="secondary">Applicability rationale</Text>
-              <WrittenText as="p">{control.applicabilityRationale}</WrittenText>
-            </VStack>
-          )}
-        </VStack>
-        <MetadataList
-          columns="multi"
-          orientation="vertical"
-          label={{ position: "top" }}
-          aria-label="Definition metadata"
-        >
-          {control.externalCode && (
-            <MetadataListItem label="External code">
-              <Text as="span" className="oc-machine-text">{control.externalCode}</Text>
-            </MetadataListItem>
-          )}
-          <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
-          {control.evidenceCadence === "periodic_manual" && control.evidenceAssignee && (
-            <MetadataListItem label="Evidence assignee">
-              <MemberPerson person={control.evidenceAssignee} />
-            </MetadataListItem>
-          )}
-          <MetadataListItem label="Revised by">
-            <MemberPerson person={control.revisedBy} />
+      <ContentStack>
+        <TightStack>
+          <Text type="label" color="secondary">Objective</Text>
+          <WrittenText as="p">{control.objective}</WrittenText>
+        </TightStack>
+        <TightStack>
+          <Text type="label" color="secondary">Scope</Text>
+          <WrittenText as="p">{control.scope}</WrittenText>
+        </TightStack>
+        {control.applicabilityRationale && (
+          <TightStack>
+            <Text type="label" color="secondary">Applicability rationale</Text>
+            <WrittenText as="p">{control.applicabilityRationale}</WrittenText>
+          </TightStack>
+        )}
+      </ContentStack>
+      <Facts aria-label="Definition metadata">
+        {control.externalCode && (
+          <MetadataListItem label="External code">
+            <MachineText as="span">{control.externalCode}</MachineText>
           </MetadataListItem>
-          <MetadataListItem label="Last revised">
-            <DateText value={control.revisedAt} withTime />
+        )}
+        <MetadataListItem label="Evidence type">{evidenceLabel(control)}</MetadataListItem>
+        {control.evidenceCadence === "periodic_manual" && control.evidenceAssignee && (
+          <MetadataListItem label="Evidence assignee">
+            <MemberPerson person={control.evidenceAssignee} />
           </MetadataListItem>
-        </MetadataList>
-      </Panel>
+        )}
+        <MetadataListItem label="Revised by">
+          <MemberPerson person={control.revisedBy} />
+        </MetadataListItem>
+        <MetadataListItem label="Last revised">
+          <DateText value={control.revisedAt} withTime />
+        </MetadataListItem>
+      </Facts>
     </Region>
   );
 }
@@ -166,6 +154,8 @@ export default function ControlDetailSection({
   onTabChange,
   headingRef,
   titleInPageHeader = false,
+  tabsInPageHeader = false,
+  factsInPageHeader = false,
   banner,
   stalePins,
   onAccessError,
@@ -178,17 +168,16 @@ export default function ControlDetailSection({
   activeTab?: ControlTab;
   onTabChange?: (tab: ControlTab) => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
-  /** The control's page names it in its header, so the section draws no title or revision line of its own. */
   titleInPageHeader?: boolean;
+  tabsInPageHeader?: boolean;
+  factsInPageHeader?: boolean;
   banner?: ReactNode;
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
-  /** Shows a newer state of the control: the schedule a review or interval change gave it, or the revision a review saved. */
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
   useRecordTitle(control.title);
-  const narrow = useNarrowViewport();
   const [localTab, setLocalTab] = useState<ControlTab>("evidence");
   const tab = activeTab ?? localTab;
   const selectTab = onTabChange ?? setLocalTab;
@@ -197,18 +186,125 @@ export default function ControlDetailSection({
   const { markProwler } = stalePins;
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
 
-  return (
-    <VStack as="section" aria-labelledby={titleInPageHeader ? undefined : "control-detail-heading"}
-      aria-label={titleInPageHeader ? control.title : undefined} gap={4}>
-      {!titleInPageHeader && (
+  const tabRegions = (
+    <>
+      {tab === "evidence" && (
         <>
-          <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
-          <Text as="p" color="secondary">Revision {control.revision}</Text>
+          <ControlEvidenceItems key={`evidence-items:${control.id}`} access={access} controlId={control.id}
+            canChange={changesControl(access, control)} onAccessError={onAccessError} />
+          {control.evidenceCadence === "periodic_manual" && (
+            <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
+          )}
+          <ControlEvidence
+            key={pin}
+            access={access}
+            control={control}
+            historicControlRevision={openedFromRevision}
+            onAccessError={onAccessError}
+            onReloadControl={onReloadControl}
+          />
+          <ControlEvidenceRequests
+            key={`requests:${pin}`}
+            access={access}
+            control={control}
+            needsReload={stalePins.requests.has(pin)}
+            onAccessError={onAccessError}
+            onReloadControl={onReloadControl}
+            onStaleControl={() => stalePins.markRequests(pin)}
+          />
+          <ControlManualEvidence
+            key={`manual:${pin}`}
+            access={access}
+            control={control}
+            needsReload={stalePins.manual.has(pin)}
+            onAccessError={onAccessError}
+            onReloadControl={onReloadControl}
+            onStaleControl={() => stalePins.markManual(pin)}
+          />
+          <ControlDocumentPins key={`documents:${pin}`} access={access} control={control} onAccessError={onAccessError} />
+          <ControlProwlerEvidence
+            key={`prowler:${pin}`}
+            access={access}
+            control={control}
+            needsReload={stalePins.prowler.has(pin)}
+            onAccessError={onAccessError}
+            onReloadControl={onReloadControl}
+            onStaleControl={markProwlerStale}
+          />
         </>
       )}
+      {tab === "details" && (
+        <>
+          <ControlDefinitionDetails control={control} />
+          {control.automatedRule && (
+            <ControlAutomatedRule key={control.automatedRule} access={access} rule={control.automatedRule} onAccessError={onAccessError} />
+          )}
+          <ControlReviews key={`reviews:${control.id}`} access={access} control={control}
+            canChange={changesControl(access, control)} onAccessError={onAccessError}
+            onReloadControl={onReloadControl} onControlChange={onControlChange} />
+        </>
+      )}
+      {tab === "mappings" && (
+        <>
+          <ControlFrameworkReferences
+            key={`framework:${pin}`}
+            access={access}
+            control={control}
+            needsReload={stalePins.framework.has(pin)}
+            onAccessError={onAccessError}
+            onReloadControl={onReloadControl}
+            onStaleControl={() => stalePins.markFramework(pin)}
+          />
+          <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
+          <ControlScopeAssignments
+            key={`scope:${pin}`}
+            access={access}
+            control={control}
+            needsReload={stalePins.scope.has(pin)}
+            onAccessError={onAccessError}
+            onReloadControl={onReloadControl}
+            onStaleControl={() => stalePins.markScope(pin)}
+          />
+        </>
+      )}
+      {tab === "history" && (
+        <ControlHistory
+          key={pin}
+          access={access}
+          controlId={control.id}
+          onAccessError={onAccessError}
+        />
+      )}
+      {tab === "activity" && (
+        <ControlActivity
+          key={`activity:${control.id}`}
+          access={access}
+          controlId={control.id}
+          onAccessError={onAccessError}
+        />
+      )}
+    </>
+  );
+
+  if (titleInPageHeader && tabsInPageHeader && factsInPageHeader) {
+    return tabRegions;
+  }
+
+  return (
+    <ContentStack
+      as="section"
+      aria-labelledby={titleInPageHeader ? undefined : "control-detail-heading"}
+      aria-label={titleInPageHeader ? control.title : undefined}
+    >
+      {!titleInPageHeader && (
+        <TightStack>
+          <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
+          <Text as="p" color="secondary">Revision {control.revision}</Text>
+        </TightStack>
+      )}
       {banner}
-      <ControlFactsStrip control={control} narrow={narrow} />
-      <VStack gap={4}>
+      {!factsInPageHeader && <ControlFactsStrip control={control} />}
+      {!tabsInPageHeader && (
         <TabList
           value={tab}
           onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
@@ -219,106 +315,8 @@ export default function ControlDetailSection({
             <Tab key={item} value={item} label={CONTROL_TAB_LABELS[item]} />
           ))}
         </TabList>
-        {tab === "evidence" && (
-          <VStack gap={5}>
-            <ControlEvidenceItems key={`evidence-items:${control.id}`} access={access} controlId={control.id}
-              canChange={changesControl(access, control)} onAccessError={onAccessError} />
-            {control.evidenceCadence === "periodic_manual" && (
-              <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
-            )}
-            <ControlEvidence
-              key={pin}
-              access={access}
-              control={control}
-              historicControlRevision={openedFromRevision}
-              onAccessError={onAccessError}
-              onReloadControl={onReloadControl}
-            />
-            <ControlEvidenceRequests
-              key={`requests:${pin}`}
-              access={access}
-              control={control}
-              needsReload={stalePins.requests.has(pin)}
-              onAccessError={onAccessError}
-              onReloadControl={onReloadControl}
-              onStaleControl={() => stalePins.markRequests(pin)}
-            />
-            <ControlManualEvidence
-              key={`manual:${pin}`}
-              access={access}
-              control={control}
-              needsReload={stalePins.manual.has(pin)}
-              onAccessError={onAccessError}
-              onReloadControl={onReloadControl}
-              onStaleControl={() => stalePins.markManual(pin)}
-            />
-            <ControlDocumentPins key={`documents:${pin}`} access={access} control={control} onAccessError={onAccessError} />
-            <ControlProwlerEvidence
-              key={`prowler:${pin}`}
-              access={access}
-              control={control}
-              needsReload={stalePins.prowler.has(pin)}
-              onAccessError={onAccessError}
-              onReloadControl={onReloadControl}
-              onStaleControl={markProwlerStale}
-            />
-          </VStack>
-        )}
-        {tab === "details" && (
-          <VStack gap={5}>
-            <ControlDefinitionDetails control={control} />
-            {control.automatedRule && (
-              <ControlAutomatedRule key={control.automatedRule} access={access} rule={control.automatedRule} onAccessError={onAccessError} />
-            )}
-            <ControlReviews key={`reviews:${control.id}`} access={access} control={control}
-              canChange={changesControl(access, control)} onAccessError={onAccessError}
-              onReloadControl={onReloadControl} onControlChange={onControlChange} />
-          </VStack>
-        )}
-        {tab === "mappings" && (
-          <VStack gap={5}>
-            <ControlFrameworkReferences
-              key={`framework:${pin}`}
-              access={access}
-              control={control}
-              needsReload={stalePins.framework.has(pin)}
-              onAccessError={onAccessError}
-              onReloadControl={onReloadControl}
-              onStaleControl={() => stalePins.markFramework(pin)}
-            />
-            <ControlPolicies key={`policies:${control.id}`} access={access} controlId={control.id} onAccessError={onAccessError} />
-            <ControlScopeAssignments
-              key={`scope:${pin}`}
-              access={access}
-              control={control}
-              needsReload={stalePins.scope.has(pin)}
-              onAccessError={onAccessError}
-              onReloadControl={onReloadControl}
-              onStaleControl={() => stalePins.markScope(pin)}
-            />
-          </VStack>
-        )}
-        {tab === "history" && (
-          <VStack gap={5}>
-            <ControlHistory
-              key={pin}
-              access={access}
-              controlId={control.id}
-              onAccessError={onAccessError}
-            />
-          </VStack>
-        )}
-        {tab === "activity" && (
-          <VStack gap={5}>
-            <ControlActivity
-              key={`activity:${control.id}`}
-              access={access}
-              controlId={control.id}
-              onAccessError={onAccessError}
-            />
-          </VStack>
-        )}
-      </VStack>
-    </VStack>
+      )}
+      <ContentStack>{tabRegions}</ContentStack>
+    </ContentStack>
   );
 }

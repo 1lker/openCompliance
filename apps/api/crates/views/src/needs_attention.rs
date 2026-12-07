@@ -8,8 +8,8 @@ use crate::my_work::sources::governance::{
     EFFECTIVE_INTERNAL_AUDIT_DUE, EFFECTIVE_MANAGEMENT_REVIEW_DUE,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
+    ApiError, AppError, AppState,
+    access::Member,
     config::DueSoonWindow,
     control_register::{
         CONTROL_OWNERS, OPERATOR_MEMBER, PAGE_SIZE, current_control_definitions, date_overdue,
@@ -18,7 +18,7 @@ use crate::{
         member_admitted,
         reviews::review_due_on,
     },
-    github_inventory,
+    errors, github_inventory,
     people::{PersonRef, person_json},
     remediation_tasks::{self, REMEDIATION_OWNERS},
     vendors,
@@ -90,6 +90,14 @@ struct AttentionRow {
     /// The nonconformity a remediation task was opened for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     nonconformity_id: Option<String>,
+    /// True when the remediation task's connector is currently disconnected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    connector_disconnected: bool,
+    /// When the remediation task's connector was disconnected; present when `connector_disconnected` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    connector_disconnected_at: Option<DateTime<Utc>>,
     scope_entries: Vec<AttentionScopeEntry>,
 }
 
@@ -113,6 +121,8 @@ struct AttentionGroups {
     expired_exceptions: AttentionGroup,
     /// Open remediation tasks whose due date is before today in UTC.
     overdue_remediations: AttentionGroup,
+    /// Open connector remediation tasks whose connector is currently disconnected.
+    disconnected_remediations: AttentionGroup,
     /// Controls and risks whose owner is not a current operator, open remediations without one, and
     /// evidence requests waiting on an assignee who may no longer be asked for evidence.
     missing_owners: AttentionGroup,
@@ -172,11 +182,18 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
              (SELECT COALESCE(max(revision.revision),1) FROM program_control_revisions revision
               WHERE (revision.workspace_id,revision.control_id)=(control_review.workspace_id,control_review.control_id))
            END AS control_revision,
-           nonconformity.id::text AS nonconformity_id
+           nonconformity.id::text AS nonconformity_id,
+           connector_disconnected_at(
+               task.workspace_id,
+               CASE WHEN task.source_kind='connector_check' THEN record.provider
+                    WHEN task.source_kind='github_scheduled_check' THEN 'github' END
+           ) AS connector_disconnected_at
     FROM remediation_tasks task
     LEFT JOIN checks recorded
       ON (recorded.workspace_id,recorded.id)=(task.workspace_id,COALESCE(task.failure_check_id,
           CASE WHEN task.source_kind='review_disposition' THEN task.source_id END))
+    LEFT JOIN connector_check_records record
+      ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
     LEFT JOIN external_findings finding
       ON task.source_kind='external_finding' AND (finding.workspace_id,finding.id)=(task.workspace_id,task.source_id)
     LEFT JOIN vendor_findings vendor_finding
@@ -280,7 +297,7 @@ pub async fn list(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
-) -> Result<Json<NeedsAttention>, ApiFailure> {
+) -> Result<Json<NeedsAttention>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let vendor_group = |kind: &str| {
         group(
@@ -356,11 +373,30 @@ pub async fn list(
                     "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{remediation_owner},
                      'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id,
                      'vendorId',vendor_id,'controlId',control_id,'revision',control_revision,
-                     'nonconformityId',nonconformity_id"
+                     'nonconformityId',nonconformity_id,
+                     'connectorDisconnected',connector_disconnected_at IS NOT NULL,
+                     'connectorDisconnectedAt',connector_disconnected_at"
                 )
             ),
         ),
         "due_on, id",
+    );
+    let disconnected_remediations = group(
+        &format!(
+            "(SELECT {}, connector_disconnected_at, due_on, id FROM ({open_remediations}) remediations
+              WHERE connector_disconnected_at IS NOT NULL) source",
+            row(
+                "remediation",
+                &format!(
+                    "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{remediation_owner},
+                     'since',connector_disconnected_at,'checkId',failure_check_id,'sourceKind',source_kind,
+                     'sourceId',source_id,'vendorId',vendor_id,'controlId',control_id,'revision',control_revision,
+                     'nonconformityId',nonconformity_id,
+                     'connectorDisconnected',true,'connectorDisconnectedAt',connector_disconnected_at"
+                )
+            ),
+        ),
+        "connector_disconnected_at, due_on NULLS LAST, id",
     );
     let missing_owners = group(
         &format!(
@@ -400,7 +436,9 @@ pub async fn list(
                 "remediation",
                 "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id,
                  'sourceKind',source_kind,'sourceId',source_id,'vendorId',vendor_id,'controlId',control_id,
-                 'revision',control_revision,'nonconformityId',nonconformity_id"
+                 'revision',control_revision,'nonconformityId',nonconformity_id,
+                 'connectorDisconnected',connector_disconnected_at IS NOT NULL,
+                 'connectorDisconnectedAt',connector_disconnected_at"
             ),
             row(
                 "evidence_request",
@@ -570,6 +608,7 @@ pub async fn list(
              'overdueReviews',{overdue_reviews},
              'expiredExceptions',{expired_exceptions},
              'overdueRemediations',{overdue_remediations},
+             'disconnectedRemediations',{disconnected_remediations},
              'missingOwners',{missing_owners},
              'scopeEvidenceGaps',{scope_evidence_gaps},
              'policyReviews',{policy_reviews},
@@ -595,8 +634,8 @@ pub async fn list(
     .bind(github_installation)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(NeedsAttention {
         access: member,
         as_of: snapshot.as_of,

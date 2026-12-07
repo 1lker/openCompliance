@@ -20,15 +20,15 @@ use super::{
     rules::{self, Outcome, Receipt},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         Provider,
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
+    errors,
     limits::FOLLOW_UP_TEXT_LIMIT,
 };
 
@@ -131,6 +131,7 @@ pub struct Run {
     trigger: Trigger,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
+    #[schema(value_type = rules::OktaOutcomeSchema)]
     outcome: Outcome,
     /// Why no token was issued; null when the run signed in.
     #[schema(required = true)]
@@ -178,19 +179,11 @@ pub fn configured_for(okta: &Okta, workspace: &str) -> Option<Arc<Config>> {
 }
 
 /// The request names the signed-in member; one naming anyone else is refused.
-fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), ApiFailure> {
+fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
     if member.workspace_id != workspace || member.member_id != member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "permission_denied"));
+        return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
     Ok(())
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
 async fn read_connection(
@@ -329,13 +322,13 @@ pub async fn read(
     State(state): State<AppState>,
     okta: Okta,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&okta, &member.workspace_id);
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -359,23 +352,23 @@ pub async fn run_now(
     okta: Okta,
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<Connection>), ApiFailure> {
+) -> Result<(StatusCode, Json<Connection>), AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&okta, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&okta, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Okta).await?;
     let claim = super::claim_now(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "okta_run_in_progress"))?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| errors::conflict(ErrorCode::OktaRunInProgress))?;
     let requested_by = member.member_id.clone();
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let pool = state.pool.clone();
     tokio::spawn(async move {
         super::run_logged(
@@ -411,17 +404,14 @@ pub async fn configure_schedule(
     okta: Okta,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&okta, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&okta, &member.workspace_id).ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Okta)
@@ -449,7 +439,7 @@ pub async fn configure_schedule(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -458,11 +448,11 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -488,14 +478,14 @@ pub async fn decide(
     Path(user_id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RosterRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&okta, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&okta, &member.workspace_id).ok_or_else(errors::not_found)?;
     if !valid_okta_id(&user_id) {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     let reason = payload
         .reason
@@ -503,13 +493,13 @@ pub async fn decide(
         .map(str::trim)
         .filter(|reason| !reason.is_empty());
     if reason.is_some_and(|reason| reason.chars().count() > FOLLOW_UP_TEXT_LIMIT) {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     let workspace = member.workspace_id.clone();
     match payload.change {
         Change::Expected => {
             if payload.expires_on.is_some() {
-                return Err(invalid());
+                return Err(errors::invalid());
             }
             roster::decide(
                 &mut tx,
@@ -521,19 +511,19 @@ pub async fn decide(
                 None,
             )
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
         }
         Change::Excluded => {
             let (Some(reason), Some(expires_on)) = (reason, payload.expires_on) else {
-                return Err(invalid());
+                return Err(errors::invalid());
             };
             let today: NaiveDate =
                 sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
                     .fetch_one(&mut *tx)
                     .await
-                    .map_err(access::unavailable)?;
+                    .map_err(errors::database_unavailable)?;
             if expires_on < today {
-                return Err(invalid());
+                return Err(errors::invalid());
             }
             roster::decide(
                 &mut tx,
@@ -545,17 +535,17 @@ pub async fn decide(
                 Some(expires_on),
             )
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
         }
         Change::Removed => {
             if payload.expires_on.is_some() {
-                return Err(invalid());
+                return Err(errors::invalid());
             }
             if !roster::remove(&mut tx, &workspace, &user_id)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_input)?
             {
-                return Err(api_error(StatusCode::CONFLICT, "roster_entry_not_found"));
+                return Err(errors::conflict(ErrorCode::RosterEntryNotFound));
             }
         }
     }
@@ -567,10 +557,13 @@ pub async fn decide(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
+
+#[cfg(test)]
+mod serialisation_tests;

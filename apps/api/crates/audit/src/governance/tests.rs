@@ -97,7 +97,6 @@ fn management_review_inputs_normalize_all_eight_clause_932_keys() {
         summary: Some("  Reviewed all prior actions.  ".to_owned()),
         not_applicable_reason: Some("ignored when addressed".to_owned()),
     }])
-    .ok()
     .expect("valid review input normalizes");
     assert_eq!(normalized.len(), MANAGEMENT_REVIEW_AGENDA_ITEMS.len());
     assert_eq!(normalized[0].key, "prior_actions");
@@ -189,9 +188,7 @@ fn management_review_completion_requires_every_input_addressed_or_explained_na()
             }
         })
         .collect();
-    let normalized = normalize_inputs(&all_complete)
-        .ok()
-        .expect("all eight inputs normalize");
+    let normalized = normalize_inputs(&all_complete).expect("all eight inputs normalize");
     assert!(incomplete_input_keys(&normalized).is_empty());
 
     let mut missing_reason = normalized.clone();
@@ -234,7 +231,6 @@ fn id_and_framework_code_lists_are_sorted_and_deduplicated() {
         ],
         10,
     )
-    .ok()
     .expect("valid id list normalizes");
     assert_eq!(ids, vec![2, 5, 10]);
 
@@ -243,7 +239,6 @@ fn id_and_framework_code_lists_are_sorted_and_deduplicated() {
         "aicpa-soc2-security:2017".to_owned(),
         "iso-iec-27001:2022".to_owned(),
     ])
-    .ok()
     .expect("valid framework codes normalize");
     assert_eq!(
         codes,

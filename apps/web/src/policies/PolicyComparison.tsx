@@ -1,12 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
+import { DividerRows, Region, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { comparePolicyRevisions, type PolicyComparison as Comparison } from "./transport";
 
@@ -41,22 +39,29 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
         <Banner status="error" role="alert" title="Could not load the comparison."
           endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((count) => count + 1)} />} />
       )}
-      {!changes && !failed && <Skeleton width="100%" height="var(--spacing-12)" radius={1} />}
+      {!changes && !failed && <RegionSkeleton label="Loading comparison" rows={2} />}
       {changes && (
-        <Panel as="ol" layout="rows" aria-label={`Changes from revision ${from} to revision ${to}`}>
+        <DividerRows as="ol" aria-label={`Changes from revision ${from} to revision ${to}`}>
           {changes.map((change, index) => (
-            <li key={index} className={`policy-comparison-${change.kind}`}>
-              <VStack gap={1}>
-                <Text as="span" type="supporting" weight="semibold" color={change.kind === "unchanged" ? "secondary" : "primary"}>
-                  <span aria-hidden="true">{changeLabels[change.kind].mark}</span> {changeLabels[change.kind].label}
-                </Text>
-                <WrittenText as="p" dir="auto" color={change.kind === "removed" ? "secondary" : "primary"}>
-                  {change.text.replace(edgeNewlines, "")}
-                </WrittenText>
-              </VStack>
-            </li>
+            <TightStack key={index}>
+              <Text as="span" type="supporting" weight="semibold" color={change.kind === "unchanged" ? "secondary" : "primary"}>
+                <Text
+                  as="span"
+                  type="supporting"
+                  weight="semibold"
+                  color={change.kind === "unchanged" ? "secondary" : "primary"}
+                  aria-hidden="true"
+                >
+                  {changeLabels[change.kind].mark}
+                </Text>{" "}
+                {changeLabels[change.kind].label}
+              </Text>
+              <WrittenText as="p" dir="auto" color={change.kind === "removed" ? "secondary" : "primary"}>
+                {change.text.replace(edgeNewlines, "")}
+              </WrittenText>
+            </TightStack>
           ))}
-        </Panel>
+        </DividerRows>
       )}
     </Region>
   );

@@ -16,7 +16,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use super::{
-    evaluate::{CodeScanning, Evaluation, Gap, RepositoryFacts, Source},
+    evaluate::{CodeScanning, Evaluation, Gap, RepositoryFacts, Source, unread},
     rules::{
         CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_CRITICAL, DEPENDABOT_HIGH, DEPENDABOT_MEDIUM_LOW,
         SECRET_ALERTS_RESOLVED,
@@ -423,16 +423,6 @@ fn judge<const RULE: usize>(judged: &Judged<'_>) -> Option<Outcome> {
         .find(|parameters| parameters.rule_id == rule.rule.id)
         .is_some_and(|parameters| judged.settings.conforms(parameters.parameters));
     (grouped && dated && recorded).then(|| outcome(&inputs, &judged.settings, judged.finished_at))
-}
-
-fn unread(gap: &Gap) -> String {
-    match (gap.permission, gap.answer) {
-        (Some(permission), _) => {
-            format!("Not read: the GitHub App has not been granted {permission} (read).")
-        }
-        (None, Some(answer)) => format!("Not read: {answer}."),
-        (None, None) => format!("Not read: {}.", gap.reason.as_str().replace('_', " ")),
-    }
 }
 
 /// The fact that counts the alerts a recorded result leaves out to stay within its export size.

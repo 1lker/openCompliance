@@ -1,12 +1,11 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { CalendarDate } from "../WorkspaceOverview";
-import { Fact } from "../ui/Fact";
+import { useIsNarrow } from "../ui/breakpoints";
+import { ContentStack, InlineFacts, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { AccessEndText } from "./EngagementList";
 import { engagementHref } from "./helpers";
@@ -36,7 +35,7 @@ export function ReviewerStartList({
 
   return (
     <Region title="Your engagements" headingId="reviewer-engagements-heading" level={2}>
-      <VStack gap={3}>
+      <ContentStack>
         {engagements.length === 0 ? (
           <EmptyState
             isCompact
@@ -45,20 +44,18 @@ export function ReviewerStartList({
             description="The engagements changed since this page was read. Go back to the previous page."
           />
         ) : (
-          <List hasDividers edge="flush" aria-labelledby="reviewer-engagements-heading">
+          <Rows aria-labelledby="reviewer-engagements-heading">
             {engagements.map((engagement) => {
               const summaryLine = (
-                <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
-                  <Fact>
-                    {engagement.asOfOn
+                <InlineFacts
+                  items={[
+                    engagement.asOfOn
                       ? <>As of <CalendarDate value={engagement.asOfOn} /></>
-                      : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>}
-                  </Fact>
-                  <Fact><AccessEndText engagement={engagement} /></Fact>
-                  {engagement.invitedByDisplayName && (
-                    <Fact>Invited by {engagement.invitedByDisplayName}</Fact>
-                  )}
-                </Text>
+                      : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={engagement.periodUntil} /></>,
+                    <AccessEndText engagement={engagement} />,
+                    engagement.invitedByDisplayName && `Invited by ${engagement.invitedByDisplayName}`,
+                  ]}
+                />
               );
               return (
                 <ListItem
@@ -70,18 +67,18 @@ export function ReviewerStartList({
                     </Link>
                   )}
                   description={narrow ? (
-                    <VStack as="span" gap={1}>
+                    <TightStack as="span">
                       {summaryLine}
-                      <Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
-                    </VStack>
+                      <Text hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
+                    </TightStack>
                   ) : summaryLine}
                   endContent={narrow ? undefined : (
-                    <Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
+                    <Text hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
                   )}
                 />
               );
             })}
-          </List>
+          </Rows>
         )}
         {(page > 1 || hasMore) && (
           <Pagination
@@ -93,7 +90,7 @@ export function ReviewerStartList({
             isDisabled={loadingPage}
           />
         )}
-      </VStack>
+      </ContentStack>
     </Region>
   );
 }

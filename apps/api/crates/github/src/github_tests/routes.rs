@@ -3,16 +3,16 @@
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{report, run};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors,
     github_inventory::{Gate, gate, record_settings_run_health},
     github_repositories,
     github_routes::{self, denied},
@@ -62,20 +62,24 @@ fn respond(member: Member, installation: String, report: report::Report) -> Sett
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<SettingsTests>, ApiFailure> {
+) -> Result<Json<SettingsTests>, AppError> {
     let member = access::current_member(&state, &headers).await?;
     let workspace = member.workspace_id.clone();
     let connection = github_routes::connection_for(&state, &member, &workspace).await?;
     let installation = connection.installation_id();
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let selected = github_repositories::selected(&mut tx, &workspace, installation)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let report = report::read(&mut tx, &workspace, installation, &selected)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(respond(member, installation.to_string(), report)))
 }
 
@@ -84,14 +88,14 @@ pub async fn list(
 async fn require_collecting(
     tx: &mut sqlx::PgConnection,
     connection: &crate::github_routes::Connection,
-) -> Result<(), ApiFailure> {
-    match gate(tx, connection).await.map_err(access::unavailable)? {
+) -> Result<(), AppError> {
+    match gate(tx, connection)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
         Gate::Collect => Ok(()),
-        Gate::Disconnected => Err(api_error(StatusCode::CONFLICT, "connector_disconnected")),
-        Gate::NotSelected => Err(api_error(
-            StatusCode::CONFLICT,
-            "connector_repository_not_selected",
-        )),
+        Gate::Disconnected => Err(errors::conflict(ErrorCode::ConnectorDisconnected)),
+        Gate::NotSelected => Err(errors::conflict(ErrorCode::ConnectorRepositoryNotSelected)),
     }
 }
 
@@ -114,47 +118,55 @@ pub async fn run_now(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<RunRequest>, JsonRejection>,
-) -> Result<Json<SettingsTests>, ApiFailure> {
+) -> Result<Json<SettingsTests>, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if member.member_id != payload.member_id {
         return Err(denied());
     }
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
     let installation = connection.installation_id();
-    let (selected, settings) = {
-        let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let (selected, settings, roster) = {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
         require_collecting(&mut tx, connection).await?;
         let selected = github_repositories::selected(&mut tx, &member.workspace_id, installation)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         let settings = run::RunSettings::resolve(&mut tx, &member.workspace_id)
             .await
-            .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
-        (selected, settings)
+            .map_err(errors::database_unavailable)?;
+        let roster = crate::hr_roster::latest(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        (selected, settings, roster)
     };
     if selected.is_empty() {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "connector_repository_not_selected",
-        ));
+        return Err(errors::conflict(ErrorCode::ConnectorRepositoryNotSelected));
     }
-    let (health, results) = run::collect_with_status(connection, &selected, &settings).await;
+    let (health, results) =
+        run::collect_with_status(connection, &selected, &settings, roster.as_ref()).await;
 
     // Recheck the operator and the connection, then record in the same transaction, so a sign-in
     // mode change or a disconnect waits for the write, and one made while GitHub was read refuses
     // it.
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection).await?;
     run::record(&mut tx, &member.workspace_id, installation, &results)
         .await
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "storage_unavailable"))?;
+        .map_err(|_| AppError::internal(ErrorCode::StorageUnavailable))?;
     record_settings_run_health(
         &mut tx,
         &member.workspace_id,
@@ -163,10 +175,10 @@ pub async fn run_now(
         health.reached,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let report = report::read(&mut tx, &member.workspace_id, installation, &selected)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(respond(member, installation.to_string(), report)))
 }

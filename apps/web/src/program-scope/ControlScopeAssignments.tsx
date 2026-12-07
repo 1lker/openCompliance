@@ -1,10 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError, type Control } from "../controls/transport";
@@ -13,6 +10,7 @@ import { ScopePageActions, ScopeRecordTime } from "./ScopeRecords";
 import { assignScopeEntry, listScopeAssignments, scopeKinds, type ScopeEntry } from "./transport";
 import { bounded, useScopeRecords } from "./useScopeRecords";
 import { useActionToast } from "../ui/feedback";
+import { Region, Rows, TightStack } from "../ui/layout";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useControlSectionLevel } from "../controls/outline";
 
@@ -81,14 +79,15 @@ export default function ControlScopeAssignments({
   }
 
   return (
-    <VStack as="section" id="control-scope-assignments" aria-labelledby="scope-assignments-heading" gap={3}>
-      <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="scope-assignments-heading" level={sectionLevel}>Scope assignments</Heading>
-        {!needsReload && records.page && !formOpen && meets(access, MANAGE_CONTROL_REQUIRES) && (
-          <Button ref={assignButton} label="Assign scope entry" isDisabled={records.status === "loading"}
-            onClick={() => { setError(""); setFormOpen(true); }} />
-        )}
-      </HStack>
+    <Region
+      title="Scope assignments"
+      level={sectionLevel}
+      headingId="scope-assignments-heading"
+      actions={!needsReload && records.page && !formOpen && meets(access, MANAGE_CONTROL_REQUIRES) ? (
+        <Button ref={assignButton} label="Assign scope entry" isDisabled={records.status === "loading"}
+          onClick={() => { setError(""); setFormOpen(true); }} />
+      ) : undefined}
+    >
       {needsReload && (
         <Banner status="warning" role="alert" title="The control revision changed."
           description={error || "Reload the current revision, then choose the scope entry again."}
@@ -100,20 +99,20 @@ export default function ControlScopeAssignments({
           save={save} cancel={() => setFormOpen(false)} />
       )}
       {records.page?.items.length ? (
-        <List hasDividers aria-label="Control scope assignments">
+        <Rows aria-label="Control scope assignments">
           {records.page.items.map((link) => (
             <ListItem key={link.id} label={<Text weight="semibold">{link.scopeEntry.name}</Text>} description={(
-              <VStack gap={1}>
+              <TightStack>
                 <Text type="supporting">{scopeKinds[link.scopeEntry.kind]} · Control revision {link.controlRevision}</Text>
                 <Text as="p">{link.scopeEntry.description}</Text>
                 <ScopeRecordTime member={link.linkedBy} timestamp={link.linkedAt} label="Assigned by" />
-              </VStack>
+              </TightStack>
             )} />
           ))}
-        </List>
+        </Rows>
       ) : records.page && <Text as="p" color="secondary">No scope assignments recorded.</Text>}
       <ScopePageActions label="scope assignments" status={records.status} hasOlder={cursor !== null}
         disabled={busy || formOpen} load={() => void records.load(cursor)} />
-    </VStack>
+    </Region>
   );
 }

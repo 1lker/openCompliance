@@ -1,8 +1,7 @@
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { InlineFacts, Rows, TightStack } from "../ui/layout";
 import { personName } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { assuranceLabel, type AssuranceChange, type AssuranceValues } from "./assurance";
@@ -40,26 +39,28 @@ export default function AssuranceChanges({ items }: { items: readonly AssuranceC
       level={2}
       description="Each change to the audit type, framework, program scope or auditor firm after the audit team was given the engagement."
     >
-      <List hasDividers edge="flush" aria-label="Changes during fieldwork">
+      <Rows aria-label="Changes during fieldwork">
         {items.map((change) => {
           const lines = changedLines(change);
           return (
             <ListItem
               key={change.id}
-              label={<Text type="body" weight="semibold">{lines.length > 0 ? lines.join(" · ") : "Restated without a change"}</Text>}
+              label={<Text weight="semibold">{lines.length > 0 ? lines.join(" · ") : "Restated without a change"}</Text>}
               description={(
-                <VStack as="span" gap={1}>
-                  <Text type="supporting" color="secondary" className="oc-facts-line" hasTabularNumbers>
-                    <Fact>{personName(change.changedBy)}</Fact>
-                    <Fact><DateText value={change.changedAt} withTime /></Fact>
-                  </Text>
-                  <Text type="body">Reason: {change.reason}</Text>
-                </VStack>
+                <TightStack as="span">
+                  <InlineFacts
+                    items={[
+                      personName(change.changedBy),
+                      <DateText value={change.changedAt} withTime />,
+                    ]}
+                  />
+                  <Text>Reason: {change.reason}</Text>
+                </TightStack>
               )}
             />
           );
         })}
-      </List>
+      </Rows>
     </Region>
   );
 }

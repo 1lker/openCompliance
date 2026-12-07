@@ -1,16 +1,14 @@
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import type { EvidenceRequest, RequestAttempt } from "./evidenceRequestTransport";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import { MemberPerson } from "../people/useMemberPeople";
+import { ContentStack, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -37,13 +35,13 @@ export function SubmittedBy({ submission }: { submission: Submission }) {
 export function EvidenceRequestStatus({ request }: { request: EvidenceRequest }) {
   const waiting = request.status === "open" || request.status === "returned";
   return (
-    <HStack gap={2} vAlign="center" wrap="wrap">
+    <InlineRow>
       {request.status === "submitted"
         ? <LifecycleText kind="evidence_request" state="submitted" detail={<>due <DateText value={request.dueOn} /></>} />
         : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
       {request.status === "returned" && <LifecycleText kind="evidence_request" state="returned" />}
       {waiting && !request.assigneeActive && <LifecycleText kind="evidence_request" state="assignee_inactive" />}
-    </HStack>
+    </InlineRow>
   );
 }
 
@@ -57,14 +55,14 @@ function ReviewDecision({ review }: { review: Review }) {
 
 export function ReviewFacts({ review }: { review: Review }) {
   return (
-    <VStack gap={1}>
-      <HStack gap={2} vAlign="center" wrap="wrap">
+    <TightStack>
+      <InlineRow>
         <ReviewDecision review={review} />
         {review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
-      </HStack>
+      </InlineRow>
       <RecordedBy label="Reviewed" person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />
       <WrittenText as="p">{review.reason}</WrittenText>
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -95,48 +93,48 @@ export function RequestHistory({ request, canDownload, level }: {
   const changes = changesOf(request);
   if (!history.length && !changes.length) return null;
   const list = (
-    <List hasDividers edge="flush" density="compact" aria-label="Request history">
+    <Rows kind="log" aria-label="Request history">
       {history.map(({ submission, review }) => (
         <ListItem key={`attempt-${submission.attempt}`}
           label={submission.evidence.title}
           description={(
-            <VStack gap={1}>
+            <TightStack>
               <SubmittedBy submission={submission} />
               <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} />
               <ReviewFacts review={review} />
-            </VStack>
+            </TightStack>
           )} />
       ))}
       {changes.map((entry, index) => entry.kind === "reassigned" ? (
         <ListItem key={`reassigned-${index}`}
           label={`Reassigned from ${entry.change.from.displayName} to ${entry.change.to.displayName}`}
           description={(
-            <VStack gap={1}>
+            <TightStack>
               <Person person={entry.change.reassignedBy} secondary={`Reassigned ${formatDateTime(entry.change.reassignedAt)}`} inline />
               <WrittenText as="p">{entry.change.reason}</WrittenText>
-            </VStack>
+            </TightStack>
           )} />
       ) : (
         <ListItem key={`due-${index}`}
           label={<>Due date changed from <DateText value={entry.change.fromDueOn} /> to <DateText value={entry.change.toDueOn} /></>}
           description={(
-            <VStack gap={1}>
+            <TightStack>
               <Person person={entry.change.changedBy} secondary={`Changed ${formatDateTime(entry.change.changedAt)}`} inline />
               <WrittenText as="p">{entry.change.reason}</WrittenText>
-            </VStack>
+            </TightStack>
           )} />
       ))}
-    </List>
+    </Rows>
   );
   const effectiveLevel = level ?? subsectionLevel;
   if (effectiveLevel === 2 || effectiveLevel === 3) {
     return <Region title="History" level={effectiveLevel}>{list}</Region>;
   }
   return (
-    <VStack as="section" aria-labelledby={headingId} gap={2}>
+    <ContentStack as="section" aria-labelledby={headingId}>
       <Heading level={3} accessibilityLevel={4} id={headingId}>History</Heading>
       {list}
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -147,24 +145,26 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
   const level = useControlSubsectionLevel();
   const headingId = useId();
   return (
-    <VStack gap={2}>
-      <Text type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
-      <EvidenceRequestStatus request={request} />
-      {request.period && (
-        <Text type="supporting">
-          Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
-          {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
-        </Text>
-      )}
-      <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
-      <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />
+    <ContentStack>
+      <TightStack>
+        <Text type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
+        <EvidenceRequestStatus request={request} />
+        {request.period && (
+          <Text type="supporting">
+            Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
+            {request.period.reassignedFromMemberId && " · Asked of the control owner because the named assignee is no longer an active operator"}
+          </Text>
+        )}
+        <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
+        <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />
+      </TightStack>
       {request.submission && !hideSubmission && (
-        <VStack gap={1}>
+        <TightStack>
           <SubmittedBy submission={request.submission} />
           <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
           <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
             canDownload={canDownload} />
-        </VStack>
+        </TightStack>
       )}
       {request.review && (
         level === 3 ? (
@@ -172,13 +172,15 @@ export default function EvidenceRequestFacts({ request, hideSubmission, canDownl
             <ReviewFacts review={request.review} />
           </Region>
         ) : (
-          <VStack as="section" aria-labelledby={headingId} gap={1}>
-            <Heading level={3} accessibilityLevel={4} id={headingId}>Internal review</Heading>
-            <ReviewFacts review={request.review} />
-          </VStack>
+          <ContentStack as="section" aria-labelledby={headingId}>
+            <TightStack>
+              <Heading level={3} accessibilityLevel={4} id={headingId}>Internal review</Heading>
+              <ReviewFacts review={request.review} />
+            </TightStack>
+          </ContentStack>
         )
       )}
       {!hideSubmission && <RequestHistory request={request} canDownload={canDownload} />}
-    </VStack>
+    </ContentStack>
   );
 }

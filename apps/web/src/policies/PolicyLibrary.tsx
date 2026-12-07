@@ -1,88 +1,35 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
+import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
-import { useActionToast } from "../ui/feedback";
-import { Panel } from "../ui/Panel";
-import { Region } from "../ui/Region";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
+import { useRecordTitle } from "../ui/documentTitle";
+import { useActionToast } from "../ui/feedback";
+import { Page, Region, Rows, TightStack } from "../ui/layout";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import { listRequiredPolicies } from "./linksTransport";
-import { policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyRecord from "./PolicyRecord";
 import PolicyRegister from "./PolicyRegister";
+import { policyLinkKeys, reportAccessError, useLinkQuery } from "./queries";
 import RequiredPolicies, { type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
-import { entryOfControl, templateForEntry } from "./templatePlan";
 import TemplateDrawer, { type TemplateDraft } from "./TemplateDrawer";
+import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
 import type { PolicyDetail } from "./transport";
-import "./policies.css";
 import { usePolicyLibrary } from "./usePolicyLibrary";
-import { PageHeader, PageHeaderActions, PageHeaderDescription } from "../ui/PageHeader";
-import { useRecordTitle } from "../ui/documentTitle";
-
-function PolicyRecordPending() {
-  return (
-    <VStack gap={4} aria-busy="true">
-      <VisuallyHidden role="status">Loading policy</VisuallyHidden>
-      <VStack gap={4} aria-hidden="true">
-        <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
-          <Skeleton width="min(100%, 22rem)" height="var(--spacing-6)" radius={1} />
-          <HStack gap={2} vAlign="center">
-            <Skeleton width="9rem" height="var(--spacing-8)" radius={1} />
-            <Skeleton width="var(--spacing-8)" height="var(--spacing-8)" radius={1} />
-          </HStack>
-        </HStack>
-        <Panel layout="columns">
-          {[0, 1, 2, 3, 4].map((item) => (
-            <VStack key={item} gap={1.5}>
-              <Skeleton width="min(65%, 5rem)" height="var(--spacing-3)" radius={1} />
-              <Skeleton width="min(85%, 9rem)" height="var(--spacing-4)" radius={1} />
-            </VStack>
-          ))}
-        </Panel>
-        <VStack gap={3}>
-          <HStack gap={4} wrap="wrap">
-            <Skeleton width="min(100%, 4.5rem)" height="var(--spacing-5)" radius={1} />
-            <Skeleton width="min(100%, 4.5rem)" height="var(--spacing-5)" radius={1} />
-            <Skeleton width="min(100%, 8rem)" height="var(--spacing-5)" radius={1} />
-            <Skeleton width="min(100%, 4rem)" height="var(--spacing-5)" radius={1} />
-          </HStack>
-          <Divider />
-          <VStack gap={3}>
-            <VStack gap={1.5}>
-              <Skeleton width="min(100%, 8rem)" height="var(--spacing-5)" radius={1} />
-              <Skeleton width="min(100%, 18rem)" height="var(--spacing-3)" radius={1} />
-              <Skeleton width="min(100%, 22rem)" height="var(--spacing-3)" radius={1} />
-            </VStack>
-            <VStack gap={2}>
-              <Skeleton width="min(100%, 42rem)" height="var(--spacing-4)" radius={1} />
-              <Skeleton width="min(92%, 38rem)" height="var(--spacing-4)" radius={1} />
-              <Skeleton width="min(80%, 32rem)" height="var(--spacing-4)" radius={1} />
-            </VStack>
-          </VStack>
-        </VStack>
-      </VStack>
-    </VStack>
-  );
-}
 
 export default function PolicyLibrary({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -152,85 +99,77 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
     vm.close();
   };
 
-  if (records.status === "unavailable") return <EmptyState title="Policies unavailable" headingLevel={2} />;
+  if (records.status === "unavailable") {
+    return (
+      <Page type="register">
+        <EmptyState title="Policies unavailable" headingLevel={2} />
+      </Page>
+    );
+  }
   if (!records.page && records.status === "loading") return <WorkspacePending view="policies" />;
 
   if (inRecord) {
     const title = recordTitle ?? "Policy";
+    const crumbs = (
+      <Breadcrumbs label="Policy navigation">
+        <BreadcrumbItem
+          href={workspaceHref("policies")}
+          onClick={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            closeRecord();
+          }}
+        >
+          Policies
+        </BreadcrumbItem>
+        <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+      </Breadcrumbs>
+    );
+    if (panel.kind === "loading") return <PageSkeleton kind="record" label="Loading policy" hideHeader />;
+    if (panel.kind === "error") {
+      return (
+        <Page type="record" title={title} breadcrumbs={crumbs}>
+          <Banner status={receipt ? "warning" : "error"} role="alert" title={receipt ? receipt.message : "Could not load the policy."}
+            description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
+            endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />} />
+        </Page>
+      );
+    }
+    if (panel.kind === "stale") {
+      return (
+        <Page type="record" title={title} breadcrumbs={crumbs}>
+          <Banner status="warning" role="alert" title="The policy revision changed."
+            description="Load the current policy before continuing."
+            endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />} />
+        </Page>
+      );
+    }
+    if (panel.kind !== "ready") return null;
     return (
-      <VStack gap={4} className="policy-view">
-        <Breadcrumbs label="Policy navigation">
-          <BreadcrumbItem
-            href={workspaceHref("policies")}
-            onClick={(event) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              closeRecord();
-            }}
-          >
-            Policies
-          </BreadcrumbItem>
-          <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
-        </Breadcrumbs>
-        {panel.kind === "loading" && <PolicyRecordPending />}
-        {panel.kind === "error" && (
-          <>
-            <PageHeader title={title} />
-            <Banner status={receipt ? "warning" : "error"} role="alert" title={receipt ? receipt.message : "Could not load the policy."}
-              description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
-              endContent={<Button label="Retry" variant="secondary" onClick={vm.retry} />} />
-          </>
-        )}
-        {panel.kind === "stale" && (
-          <>
-            <PageHeader title={title} />
-            <Banner status="warning" role="alert" title="The policy revision changed."
-              description="Load the current policy before continuing."
-              endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />} />
-          </>
-        )}
-        {panel.kind === "ready" && (
-          <PolicyRecord key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`} detail={panel.detail} access={access} vm={vm}
-            onAccessChange={onAccessChange}
-            notice={templateDraft && startsFrom(templateDraft, panel.detail) ? <TemplateDraftNotice draft={templateDraft} /> : undefined} />
-        )}
-      </VStack>
+      <PolicyRecord
+        key={`${panel.detail.policy.id}:${panel.detail.policy.currentRevision}`}
+        detail={panel.detail}
+        access={access}
+        vm={vm}
+        breadcrumbs={crumbs}
+        onAccessChange={onAccessChange}
+        notice={templateDraft && startsFrom(templateDraft, panel.detail) ? <TemplateDraftNotice draft={templateDraft} /> : undefined}
+      />
     );
   }
 
-  return (
-    <VStack gap={4} className="policy-view">
-      <PageHeaderDescription>Policy versions with their approvals, effective dates and review dates.</PageHeaderDescription>
-      <PageHeaderActions>
-        {canUseTemplates && (
-          <Button label="Start from template" variant="secondary" isDisabled={!vm.canChoose}
-            onClick={(event) => openTemplates(event.currentTarget)} />
-        )}
-        <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
-      </PageHeaderActions>
-      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
-        canAct={vm.canChoose && records.page !== undefined}
-        onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
-        createdFromRow={createdFromRow}
-        templateOf={canUseTemplates ? templateOf : () => undefined}
-        onUseTemplate={(id, opener) => openTemplates(opener, id)}
-        onAddStarter={(entryId, opener) => {
-          // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
-          opener.focus();
-          toast.clearFailures();
-          setStarterEntry(entryId);
-        }}
-        onRetry={required.refetch} />
-      {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
-      {requiredState.status !== "loading" && (
-        <Region title="All policies" headingId="all-policies-heading">
-          {records.page && (
-            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={vm.select} rowRef={rowRef} />
-          )}
-          <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
-            disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
-        </Region>
+  const headerActions = (
+    <>
+      {canUseTemplates && (
+        <Button label="Start from template" variant="secondary" isDisabled={!vm.canChoose}
+          onClick={(event) => openTemplates(event.currentTarget)} />
       )}
+      <Button label="New policy" variant="primary" ref={newButton} isDisabled={!vm.canChoose} onClick={vm.create} />
+    </>
+  );
+
+  const overlays = (
+    <>
       <LinkControlsDrawer access={access} isOpen={linkStart !== undefined}
         start={linkStart ?? { controls: [] }} onClose={() => setLinkStart(undefined)} onScopeFailure={required.rejectScope}
         onLinked={(links) => {
@@ -258,7 +197,40 @@ export default function PolicyLibrary({ access, search, onNavigateSearch, onAcce
       {panel.kind === "new" && (
         <PolicyDraftForm busy={vm.writing} error={vm.error} onCancel={vm.cancel} onSave={(draft) => vm.submit({ kind: "create", draft })} />
       )}
-    </VStack>
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      description="Policy versions with their approvals, effective dates and review dates."
+      actions={headerActions}
+      overlays={overlays}
+    >
+      <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"} hasPolicies={hasPolicies}
+        canAct={vm.canChoose && records.page !== undefined}
+        onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
+        createdFromRow={createdFromRow}
+        templateOf={canUseTemplates ? templateOf : () => undefined}
+        onUseTemplate={(id, opener) => openTemplates(opener, id)}
+        onAddStarter={(entryId, opener) => {
+          // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+          opener.focus();
+          toast.clearFailures();
+          setStarterEntry(entryId);
+        }}
+        onRetry={required.refetch} />
+      {/* All policies waits below the required policies' skeleton, so their rows arriving never push it down the page. */}
+      {requiredState.status !== "loading" && (
+        <Region title="All policies" headingId="all-policies-heading">
+          {records.page && (
+            <PolicyRegister policies={records.page.items} canOpen={vm.canChoose} onOpen={vm.select} rowRef={rowRef} />
+          )}
+          <ScopePageActions label="policies" status={records.status} hasOlder={cursor !== null}
+            disabled={vm.writing || panel.kind === "new"} load={() => void records.load(cursor)} />
+        </Region>
+      )}
+    </Page>
   );
 }
 
@@ -282,15 +254,15 @@ function TemplateDraftNotice({ draft }: { draft: TemplateDraft }) {
       description={count > 0
         ? "Edit the text in a new draft revision and replace each bracketed placeholder. Submitting is refused while one is left." : undefined}>
       {notLinked.length > 0 && (
-        <VStack gap={2}>
+        <TightStack>
           <Text as="p">
             {notLinked.length === 1 ? "Not linked to this control, because it is not added yet:"
               : "Not linked to these controls, because they are not added yet:"}
           </Text>
-          <List aria-label="Controls the draft is not linked to" hasDividers edge="flush">
+          <Rows aria-label="Controls the draft is not linked to">
             {notLinked.map((control) => <ListItem key={control.entryId} label={<Text dir="auto">{control.title}</Text>} />)}
-          </List>
-        </VStack>
+          </Rows>
+        </TightStack>
       )}
     </Banner>
   );

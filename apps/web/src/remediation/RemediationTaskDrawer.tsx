@@ -3,15 +3,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
@@ -19,8 +16,10 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { ContentStack, Facts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
@@ -55,44 +54,44 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
  */
 function TaskCheck({ check, href }: { check: NonNullable<RemediationTaskRecord["checkDetail"]>; href?: string }) {
   return (
-    <VStack as="section" gap={2} aria-labelledby="remediation-task-check-heading">
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+    <ContentStack as="section" aria-labelledby="remediation-task-check-heading">
+      <InlineRow justify="between">
         <Heading level={3} id="remediation-task-check-heading">Check</Heading>
         {href && <Button label="Open check" variant="secondary" href={href} />}
-      </HStack>
+      </InlineRow>
       <WrittenText as="p">{check.description}</WrittenText>
       {check.observations.length > 0 && (
-        <List aria-label="Observations" hasDividers edge="flush">
+        <Rows aria-label="Observations">
           {check.observations.map((observation) => (
             <ListItem
               key={`${observation.recordedAt}-${observation.label}`}
               label={observation.label}
               description={(
-                <VStack gap={1}>
+                <TightStack>
                   <WrittenText type="supporting">{observation.detail}</WrittenText>
                   <Text type="supporting" color="secondary"><DateText value={observation.recordedAt} withTime /></Text>
-                </VStack>
+                </TightStack>
               )}
             />
           ))}
-        </List>
+        </Rows>
       )}
-    </VStack>
+    </ContentStack>
   );
 }
 
 /** Link to the external finding record for members who may open External findings. */
 function TaskFinding({ href }: { href: string }) {
   return (
-    <VStack as="section" gap={2} aria-labelledby="remediation-task-finding-heading">
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+    <ContentStack as="section" aria-labelledby="remediation-task-finding-heading">
+      <InlineRow justify="between">
         <Heading level={3} id="remediation-task-finding-heading">External finding</Heading>
         <Button label="Open finding" variant="secondary" href={href} />
-      </HStack>
+      </InlineRow>
       <Text type="supporting" color="secondary">
         Inspect the finding scope, tester reports, and remediation details.
       </Text>
-    </VStack>
+    </ContentStack>
   );
 }
 
@@ -159,11 +158,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
     return (
       <FormDrawer title="Remediation task" onClose={onClose} isSubmitting={false} isDirty={false} cancelLabel="Close">
         {loaded.kind === "loading" && (
-          <VStack gap={2} aria-busy="true" aria-label="Loading remediation task">
-            <Skeleton width="60%" height={20} />
-            <Skeleton width="90%" height={20} />
-            <Skeleton width="80%" height={20} />
-          </VStack>
+          <RegionSkeleton label="Loading remediation task" rows={3} />
         )}
         {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This task is not available to you." />}
         {loaded.kind === "error" && (
@@ -298,6 +293,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
 
   const fixFacts = byFix && task.fixedAt !== null;
   const verified = task.status === "verified";
+  const closed = verified || task.status === "closed_without_proof";
   const hint = showFixForm || verifies ? undefined : closureHint(task);
 
   const secondaryActions = replacing ? (
@@ -343,12 +339,12 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
         error={error}
         disabledReason={disabledReason}
       >
-        <MetadataList label={{ position: "top" }} orientation="horizontal">
+        <Facts placement="page">
           <MetadataListItem label="Status">
-            <VStack gap={0.5}>
+            <TightStack>
               <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
               {hint && <Text type="supporting" color="secondary">{hint}</Text>}
-            </VStack>
+            </TightStack>
           </MetadataListItem>
           {task.checkDetail && (
             <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
@@ -356,7 +352,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
           {!fixFacts && task.sourceKind === "external_finding" && task.owner && (
             <MetadataListItem label="Assignee"><Person person={task.owner} /></MetadataListItem>
           )}
-          {task.dueOn && !verified && (
+          {task.dueOn && !closed && (
             <MetadataListItem label="Due">
               <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
             </MetadataListItem>
@@ -372,7 +368,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
               <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
             </MetadataListItem>
           )}
-        </MetadataList>
+        </Facts>
         {task.checkDetail && (
           <>
             <Divider />
@@ -388,16 +384,16 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
         {task.history.length > 0 && (
           <>
             <Divider />
-            <VStack as="section" gap={2} aria-labelledby="remediation-task-history-heading">
+            <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
               <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
               <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
-            </VStack>
+            </ContentStack>
           </>
         )}
         {showFixForm && (
           <>
             <Divider />
-            <VStack as="section" gap={4} aria-labelledby="remediation-task-fix-heading">
+            <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
               <Heading level={3} id="remediation-task-fix-heading">
                 {replacing ? "Replace the fix" : "Record the fix"}
               </Heading>
@@ -433,7 +429,7 @@ export default function RemediationTaskDrawer({ access, taskId, onClose, onFixed
                   label: classificationLabels[value],
                 }))}
               />
-            </VStack>
+            </ContentStack>
           </>
         )}
       </FormDrawer>

@@ -14,6 +14,7 @@ pub mod evidence_documents;
 pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;
+pub mod restore_drills;
 pub mod test_catalog;
 pub mod vulnerabilities;
 
@@ -22,8 +23,9 @@ use open_compliance_azure::azure;
 use open_compliance_cloudflare::cloudflare;
 use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, capabilities, config, evidence_store,
-    limits, oidc_provider, page_cursor, people, route_guard, valid_id,
+    ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
+    installation_identity, limits, oidc_provider, page_cursor, people, route_guard, valid_id,
+    validation,
 };
 use open_compliance_email_domain::email_domain;
 use open_compliance_entra::entra;
@@ -36,3 +38,6 @@ use open_compliance_okta::okta_connector;
 use open_compliance_slack::slack_connector;
 use open_compliance_supabase::supabase;
 use open_compliance_vercel::vercel;
+
+#[cfg(test)]
+mod identity_evidence_tests;

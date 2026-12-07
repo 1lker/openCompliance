@@ -1,14 +1,12 @@
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { decidedAsLabel, singleOperatorText } from "../check-exceptions/approvalMark";
 import type { CheckException } from "../check-exceptions/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import { ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
 import { type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
@@ -24,15 +22,15 @@ export function PinnedException({ exception }: { exception: CheckException }) {
   const { decision } = exception;
   const expiry = exception.state === "expired" ? null : expiryLabel(exception.state);
   return (
-    <VStack as="section" gap={3} aria-labelledby="pinned-check-exception-heading">
-      <VStack gap={1}>
-        <HStack gap={2} wrap="wrap" vAlign="center">
+    <ContentStack as="section" aria-labelledby="pinned-check-exception-heading">
+      <TightStack>
+        <InlineRow>
           <Heading level={3} id="pinned-check-exception-heading">Exception</Heading>
           <ExceptionStateText state={exception.state} proposedAt={exception.proposedAt} expiresAt={exception.expiresAt} />
-        </HStack>
+        </InlineRow>
         {decision?.singleOperator && <Text as="p" type="supporting" color="secondary">{singleOperatorText(exception)}</Text>}
-      </VStack>
-      <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+      </TightStack>
+      <Facts placement="page">
         <MetadataListItem label="Owner"><MemberPerson person={exception.owner} /></MetadataListItem>
         {expiry && <MetadataListItem label={expiry}><DateText value={exception.expiresAt} withTime /></MetadataListItem>}
         {exception.riskTitle && <MetadataListItem label="Accepted risk">{exception.riskTitle}</MetadataListItem>}
@@ -41,30 +39,34 @@ export function PinnedException({ exception }: { exception: CheckException }) {
             {exception.compensatingControl.controlTitle}, revision {exception.compensatingControl.controlRevision}
           </MetadataListItem>
         )}
-      </MetadataList>
-      <List hasDividers edge="flush">
-        <ListItem label={<Text type="body">Proposal</Text>} description={(
-          <VStack gap={1}>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{named(exception.proposedBy)}</Fact>
-              <Fact><DateText value={exception.proposedAt} withTime /></Fact>
-            </Text>
+      </Facts>
+      <Rows>
+        <ListItem label={<Text>Proposal</Text>} description={(
+          <TightStack>
+            <InlineFacts
+              items={[
+                named(exception.proposedBy),
+                <DateText value={exception.proposedAt} withTime />,
+              ]}
+            />
             <WrittenText><bdi>{exception.reason}</bdi></WrittenText>
-          </VStack>
+          </TightStack>
         )} />
         {decision && (
-          <ListItem label={<Text type="body">Decision</Text>} description={(
-            <VStack gap={1}>
-              <Text type="supporting" color="secondary" className="oc-facts-line">
-                <Fact>{named(decision.decidedBy)}</Fact>
-                {decision.decidedAs && <Fact>{decidedAsLabel(decision.decidedAs)}</Fact>}
-                <Fact><DateText value={decision.decidedAt} withTime /></Fact>
-              </Text>
+          <ListItem label={<Text>Decision</Text>} description={(
+            <TightStack>
+              <InlineFacts
+                items={[
+                  named(decision.decidedBy),
+                  decision.decidedAs && decidedAsLabel(decision.decidedAs),
+                  <DateText value={decision.decidedAt} withTime />,
+                ]}
+              />
               <WrittenText><bdi>{decision.reason}</bdi></WrittenText>
-            </VStack>
+            </TightStack>
           )} />
         )}
-      </List>
-    </VStack>
+      </Rows>
+    </ContentStack>
   );
 }

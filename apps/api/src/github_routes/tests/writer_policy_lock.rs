@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 50] {
+fn writers() -> [Writer; 54] {
     [
         Writer {
             name: "record a remediation fix",
@@ -55,6 +55,18 @@ fn writers() -> [Writer; 50] {
                 json!({
                     "workspaceId": workspace, "memberId": member,
                     "reason": "Upload the updated configuration export.",
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "close a remediation task",
+            method: Method::POST,
+            path: "/api/remediations/1/close",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "note": "Connector disconnected; closing without proof.",
                 })
             },
             event: None,
@@ -465,6 +477,41 @@ fn writers() -> [Writer; 50] {
             },
             event: Some("processing_activity_created"),
         },
+        Writer {
+            name: "confirm installation identity",
+            method: Method::POST,
+            path: "/api/installation/identity",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "mode": "production"}),
+            event: Some("installation_identity_confirmed"),
+        },
+        Writer {
+            name: "record a restore drill",
+            method: Method::POST,
+            path: "/api/recovery/drills",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "drill-lock-1",
+                    "performedAt": "2026-12-07T09:00:00Z",
+                    "sourceBackupDigest": "a".repeat(64),
+                    "verifyRecoveryResult": {
+                        "database": "current",
+                        "transientSignIn": "absent",
+                        "privateEvidence": "not_referenced"
+                    },
+                    "durationSeconds": 30
+                })
+            },
+            event: Some("restore_drill_recorded"),
+        },
+        Writer {
+            name: "attach a restore drill to a control",
+            method: Method::POST,
+            path: "/api/controls/1/restore-drills",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "restoreDrillId": "1"}),
+            event: None,
+        },
     ]
 }
 
@@ -565,7 +612,7 @@ struct HeldWriter {
     reads_github_settings: bool,
 }
 
-fn held_writers() -> [HeldWriter; 4] {
+fn held_writers() -> [HeldWriter; 5] {
     [
         HeldWriter {
             name: "add a vendor",
@@ -616,6 +663,27 @@ fn held_writers() -> [HeldWriter; 4] {
                 })
             },
             table: "vulnerabilities",
+            reads_github_settings: false,
+        },
+        HeldWriter {
+            name: "record a restore drill",
+            path: "/api/recovery/drills",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "drill-held-1",
+                    "performedAt": "2026-12-07T09:00:00Z",
+                    "sourceBackupDigest": "a".repeat(64),
+                    "verifyRecoveryResult": {
+                        "database": "current",
+                        "transientSignIn": "absent",
+                        "privateEvidence": "not_referenced"
+                    },
+                    "durationSeconds": 30
+                })
+            },
+            table: "restore_drills",
             reads_github_settings: false,
         },
     ]

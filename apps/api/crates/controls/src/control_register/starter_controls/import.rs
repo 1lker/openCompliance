@@ -21,11 +21,11 @@ use super::{
     lock_workspace, map_requirements, request_digest, require_owner, today,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     config::setting,
     control_register::{TEXT_MAX, TITLE_MAX, evidence_schedule::EvidenceSchedule, invalid, text},
+    errors,
     framework_packs::{
         REQUIREMENT_IS_SECTION, WriteBinding,
         format::{PackProblem, ProblemCode, csv_rows},
@@ -82,7 +82,7 @@ pub async fn limit_body(
             next.run(Request::from_parts(parts, Body::from(bytes)))
                 .await
         }
-        Err(_) => api_error(StatusCode::PAYLOAD_TOO_LARGE, "import_too_large").into_response(),
+        Err(_) => AppError::payload_too_large(ErrorCode::ImportTooLarge).into_response(),
     }
 }
 
@@ -127,7 +127,7 @@ struct ControlRow {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct InvalidControlList {
-    error: &'static str,
+    error: ErrorCode,
     /// Problems in file order; `line` is the CSV line or the 1-based control position in JSON.
     problems: Vec<PackProblem>,
 }
@@ -319,7 +319,7 @@ pub async fn import(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<ImportControls>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<(StatusCode, Json<AdoptionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -328,7 +328,7 @@ pub async fn import(
     lock_workspace(&mut tx, &member).await?;
     if let Some((id, recorded)) = by_request(&mut tx, &member, request_id).await? {
         if recorded != digest {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         return finish(tx, member, id, StatusCode::OK).await;
     }
@@ -342,14 +342,14 @@ pub async fn import(
     {
         Ok(rows) => rows,
         Err(problems) => {
-            return Ok((
+            return Err(AppError::with_payload(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(InvalidControlList {
-                    error: "invalid_control_list",
+                ErrorCode::InvalidControlList,
+                InvalidControlList {
+                    error: ErrorCode::InvalidControlList,
                     problems,
-                }),
-            )
-                .into_response());
+                },
+            ));
         }
     };
 
@@ -365,7 +365,7 @@ pub async fn import(
     .bind(request_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     let today = today(&mut tx).await?;
     for (position, row) in rows.iter().enumerate() {
         let definition = definition(
@@ -402,7 +402,7 @@ pub async fn import(
         .bind(control_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     finish(tx, member, adoption_id, StatusCode::CREATED).await
 }
@@ -412,17 +412,16 @@ async fn finish(
     member: Member,
     id: i64,
     status: StatusCode,
-) -> Result<Response, ApiFailure> {
+) -> Result<(StatusCode, Json<AdoptionResponse>), AppError> {
     let adoption = read(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(AdoptionResponse {
             access: member,
             adoption,
         }),
-    )
-        .into_response())
+    ))
 }
 
 /// Requirement codes controls can be mapped to in the active packs, with the index of each
@@ -431,7 +430,7 @@ async fn mappable_requirements(
     connection: &mut sqlx::PgConnection,
     member: &Member,
     packs: &[ActivePack],
-) -> Result<HashMap<String, Vec<usize>>, ApiFailure> {
+) -> Result<HashMap<String, Vec<usize>>, AppError> {
     let ids: Vec<i64> = packs.iter().map(|pack| pack.id).collect();
     let rows = sqlx::query_as::<_, (i64, String)>(&format!(
         "SELECT r.pack_id, r.identifier FROM framework_pack_requirements r
@@ -441,7 +440,7 @@ async fn mappable_requirements(
     .bind(&ids)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut requirements: HashMap<String, Vec<usize>> = HashMap::new();
     for (pack_id, identifier) in rows {
         if let Some(index) = packs.iter().position(|pack| pack.id == pack_id) {

@@ -1,19 +1,18 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { listControls } from "../../controls/transport";
 import { classificationLabels, listDocuments } from "../../evidence-documents/transport";
 import { listScopeEntries, scopeKinds } from "../../program-scope/transport";
 import { listRisks } from "../../risk-register/transport";
+import { Actions, InlineRow, ItemLines, TightStack } from "../../ui/layout";
+import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { MAX_LINKED_SELECTIONS } from "./formHelpers";
 
 export type LinkedOption = {
@@ -134,13 +133,13 @@ function LinkedRecordPicker({
   const statusError = externalError ?? limitError;
 
   return (
-    <VStack gap={2} hAlign="stretch">
-      <VStack gap={0.5}>
+    <TightStack>
+      <ItemLines>
         <Text type="label">{label} (Optional)</Text>
         {description && <Text type="supporting" color="secondary">{description}</Text>}
-      </VStack>
+      </ItemLines>
       {selected.length > 0 && (
-        <HStack gap={1.5} wrap="wrap" vAlign="center">
+        <InlineRow>
           {selected.map((item) => (
             <Token
               key={item.id}
@@ -152,22 +151,24 @@ function LinkedRecordPicker({
               }}
             />
           ))}
-        </HStack>
+        </InlineRow>
       )}
       {!activated ? (
-        <VStack gap={1.5} hAlign="start">
-          <Button
-            type="button"
-            label={buttonLabel}
-            variant="secondary"
-            size="sm"
-            isDisabled={isDisabled}
-            onClick={openChoices}
-          />
+        <TightStack>
+          <Actions align="start">
+            <Button
+              type="button"
+              label={buttonLabel}
+              variant="secondary"
+              size="sm"
+              isDisabled={isDisabled}
+              onClick={openChoices}
+            />
+          </Actions>
           {statusError && <Banner status="error" role="alert" title={statusError} />}
-        </VStack>
+        </TightStack>
       ) : (
-        <VStack gap={2} hAlign="stretch">
+        <TightStack>
           {searchable && (
             <TextInput
               label={`Search ${noun}`}
@@ -179,7 +180,6 @@ function LinkedRecordPicker({
               value={search}
               onChange={handleSearchChange}
               isDisabled={isDisabled}
-              width="100%"
             />
           )}
           {loadError && (
@@ -199,7 +199,7 @@ function LinkedRecordPicker({
             />
           )}
           {loading ? (
-            <Skeleton width="100%" height="var(--spacing-10)" />
+            <RegionSkeleton label={`Loading ${noun}`} rows={1} />
           ) : allOptions.length === 0 ? (
             !loadError && (
               <Text type="supporting" color="secondary">
@@ -241,9 +241,9 @@ function LinkedRecordPicker({
               onChange={goToPage}
             />
           )}
-        </VStack>
+        </TightStack>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 

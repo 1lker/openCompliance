@@ -1,6 +1,7 @@
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
+import { ListItem } from "@astryxdesign/core/List";
+import { Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { WrittenText } from "../ui/WrittenText";
 import ProwlerEvidenceMetadata from "./ProwlerEvidenceMetadata";
 import type { SelectedProwlerEvidence } from "./types";
 
@@ -21,20 +22,20 @@ export default function PinnedProwlerEvidence({
       level={headingLevel}
       description="Frozen scanner projections captured when this engagement was created. Scanner reported verdicts, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition."
     >
-      <List hasDividers edge="flush" aria-label="Pinned Prowler scanner results">
+      <Rows aria-label="Pinned Prowler scanner results">
         {items.map(({ controlId, evidence }) => (
           <ListItem
             key={`${controlId}:${evidence.id}`}
             align="start"
             label={
-              <Text className="oc-written-text">
+              <WrittenText>
                 Prowler {evidence.scannerVersion} · {evidence.checkId}
-              </Text>
+              </WrittenText>
             }
             description={<ProwlerEvidenceMetadata controlId={controlId} evidence={evidence} />}
           />
         ))}
-      </List>
+      </Rows>
     </Region>
   );
 }
