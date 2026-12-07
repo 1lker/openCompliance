@@ -567,8 +567,9 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     assert_eq!(status, StatusCode::OK, "{remediations_none}");
     assert_eq!(remediation_ids(&remediations_none), Vec::<String>::new());
 
-    // Digest work (`due_work`, which has no connector state) does not silently drop overdue GitHub
-    // organization remediation items.
+    // Digest work (`due_work`) scopes GitHub organization items to the current installation,
+    // matching My work: installation A lists installation A's overdue items, installation B drops
+    // them until installation B's own task is overdue, and no installation lists none.
     let priya_member = access::Member::new(
         &workspace,
         "priya-shah",
@@ -576,11 +577,46 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
         &UNCHANGED_INTERNAL_MEMBER,
     );
     let mut connection = pool.acquire().await.unwrap();
-    let due = due_work(&mut connection, &priya_member, None)
+    let due_a = due_work(&mut connection, &priya_member, None, NonZeroU64::new(101))
+        .await
+        .unwrap();
+    assert_eq!(due_a.items.len(), 2);
+    assert!(due_a.items.iter().all(|item| item.overdue));
+
+    let due_b_before = due_work(&mut connection, &priya_member, None, NonZeroU64::new(202))
         .await
         .unwrap();
     assert!(
-        due.items.iter().any(|item| item.overdue),
-        "expected overdue organization work in due_work digest"
+        due_b_before.items.is_empty(),
+        "expected installation A's overdue organization work to be dropped on installation B"
     );
+
+    let due_none = due_work(&mut connection, &priya_member, None, None)
+        .await
+        .unwrap();
+    assert!(
+        due_none.items.is_empty(),
+        "expected no GitHub organization work when no installation is configured"
+    );
+
+    sqlx::query(
+        "UPDATE remediation_tasks SET default_due_on = $3, due_on = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(task_b_id.parse::<i64>().unwrap())
+    .bind(yesterday)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let due_b_after = due_work(&mut connection, &priya_member, None, NonZeroU64::new(202))
+        .await
+        .unwrap();
+    assert_eq!(due_b_after.items.len(), 1);
+    assert_eq!(due_b_after.items[0].title, collaborators_2fa.title);
+    assert!(due_b_after.items[0].overdue);
+    let due_none_after = due_work(&mut connection, &priya_member, None, None)
+        .await
+        .unwrap();
+    assert!(due_none_after.items.is_empty());
 }

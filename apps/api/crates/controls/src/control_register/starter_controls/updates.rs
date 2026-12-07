@@ -22,14 +22,14 @@ use super::{
     map_requirements, request_digest, require_owner,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{
         ControlActivity, ControlDefinition, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, invalid,
         not_found, positive_id, record_activity,
         revisions::{insert_revision, require_control},
     },
+    errors,
     framework_packs::{Origin, WriteBinding},
 };
 
@@ -150,7 +150,7 @@ async fn adopted(
     connection: &mut PgConnection,
     member: &Member,
     control_id: Option<i64>,
-) -> Result<Vec<AdoptedRow>, ApiFailure> {
+) -> Result<Vec<AdoptedRow>, AppError> {
     sqlx::query_as::<_, AdoptedRow>(&format!(
         "SELECT e.control_id, COALESCE(u.library_version, a.library_version) AS version,
                 COALESCE(u.library_entry, e.library_entry) AS entry,
@@ -173,7 +173,7 @@ async fn adopted(
     .bind(control_id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Requirements of shipped packs each control is mapped to, at any revision.
@@ -181,7 +181,7 @@ async fn mapped(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
-) -> Result<HashMap<i64, HashSet<RequirementRef>>, ApiFailure> {
+) -> Result<HashMap<i64, HashSet<RequirementRef>>, AppError> {
     let rows = sqlx::query_as::<_, (i64, String, String, String)>(
         "SELECT m.control_id, p.framework, p.edition, r.identifier
          FROM framework_requirement_mappings m
@@ -193,7 +193,7 @@ async fn mapped(
     .bind(controls)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut by_control: HashMap<i64, HashSet<RequirementRef>> = HashMap::new();
     for (control, framework, edition, identifier) in rows {
         by_control
@@ -213,7 +213,7 @@ async fn declined(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
-) -> Result<HashMap<i64, HashSet<RequirementRef>>, ApiFailure> {
+) -> Result<HashMap<i64, HashSet<RequirementRef>>, AppError> {
     let rows = sqlx::query_as::<_, (i64, DbJson<Vec<RequirementRef>>)>(
         "SELECT control_id, declined_requirements FROM starter_control_updates
          WHERE workspace_id = $1 AND control_id = ANY($2)",
@@ -222,7 +222,7 @@ async fn declined(
     .bind(controls)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut by_control: HashMap<i64, HashSet<RequirementRef>> = HashMap::new();
     for (control, DbJson(requirements)) in rows {
         by_control.entry(control).or_default().extend(requirements);
@@ -289,7 +289,7 @@ pub(super) async fn mapping_updates(
     member: &Member,
     library: &Library,
     active: &[ActivePack],
-) -> Result<Vec<MappingUpdate>, ApiFailure> {
+) -> Result<Vec<MappingUpdate>, AppError> {
     let rows = adopted(connection, member, None).await?;
     let ids: Vec<i64> = rows.iter().map(|row| row.control_id).collect();
     let mapped = mapped(connection, member, &ids).await?;
@@ -336,7 +336,7 @@ async fn current(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
-) -> Result<(ControlDefinition, i32), ApiFailure> {
+) -> Result<(ControlDefinition, i32), AppError> {
     let (DbJson(definition), revision) =
         sqlx::query_as::<_, (DbJson<ControlDefinition>, i32)>(&format!(
             "SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}), COALESCE(latest.revision, 1)
@@ -348,7 +348,7 @@ async fn current(
         .bind(control_id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
     Ok((definition, revision))
 }
@@ -359,7 +359,7 @@ pub async fn difference(
     member: Member,
     control_id: i64,
     library: &Library,
-) -> Result<LibraryUpdate, ApiFailure> {
+) -> Result<LibraryUpdate, AppError> {
     require_control(connection, &member, control_id, false).await?;
     let row = adopted(connection, &member, Some(control_id))
         .await?
@@ -430,12 +430,12 @@ pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
-) -> Result<Json<LibraryUpdate>, ApiFailure> {
+) -> Result<Json<LibraryUpdate>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(id) = path.map_err(|_| not_found())?;
     let id = positive_id(&id)?;
     let update = difference(&mut tx, member, id, library::shipped()?).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(update))
 }
 
@@ -471,7 +471,7 @@ pub async fn apply(
     control_id: i64,
     library: &Library,
     mut input: ApplyLibraryUpdate,
-) -> Result<(StatusCode, AppliedLibraryUpdate), ApiFailure> {
+) -> Result<(StatusCode, AppliedLibraryUpdate), AppError> {
     input.binding.authorize(&member)?;
     let request_id = std::mem::take(&mut input.binding.request_id);
     input.fields.sort();
@@ -500,10 +500,10 @@ pub async fn apply(
     .bind(&request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((recorded, version, revision)) = replay {
         if recorded != digest {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         return Ok((
             StatusCode::OK,
@@ -516,7 +516,7 @@ pub async fn apply(
         ));
     }
     if input.library_version != library.version {
-        return Err(api_error(StatusCode::CONFLICT, "library_changed"));
+        return Err(errors::conflict(ErrorCode::LibraryChanged));
     }
     let update = difference(connection, member.clone(), control_id, library).await?;
     let offered: Vec<RequirementRef> = update
@@ -529,9 +529,9 @@ pub async fn apply(
         .entry(&update.entry_id)
         .filter(|_| library.version >= update.adopted_version)
         .filter(|_| !update.changes.is_empty() || !offered.is_empty())
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "no_library_update"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::NoLibraryUpdate))?;
     if update.current_revision != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     if input
         .fields
@@ -553,7 +553,7 @@ pub async fn apply(
     let revision = update
         .current_revision
         .checked_add(1)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::RevisionLimitReached))?;
     insert_revision(
         connection,
         &member,
@@ -606,7 +606,7 @@ pub async fn apply(
     .bind(&request_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok((
         StatusCode::CREATED,
         AppliedLibraryUpdate {
@@ -639,12 +639,12 @@ pub async fn apply_update(
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     payload: Result<Json<ApplyLibraryUpdate>, JsonRejection>,
-) -> Result<(StatusCode, Json<AppliedLibraryUpdate>), ApiFailure> {
+) -> Result<(StatusCode, Json<AppliedLibraryUpdate>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(id) = path.map_err(|_| not_found())?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let (status, applied) = apply(&mut tx, member, id, library::shipped()?, input).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((status, Json(applied)))
 }

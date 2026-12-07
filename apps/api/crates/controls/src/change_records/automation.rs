@@ -10,19 +10,20 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use open_compliance_core::api_tokens::{self, TokenRefusal};
+use open_compliance_core::api_tokens;
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
-    control_register::{TEXT_MAX, invalid, not_found},
+    ApiError, AppError, AppState, ErrorCode,
     custom_rules::IDEMPOTENCY_KEY_HEADER,
+    errors::{conflict, database_input, database_unavailable, invalid, invalid_code, not_found},
+    limits::TEXT_MAX,
     valid_id,
 };
 
 use super::{
     model::{
         ChangeCategory, ChangeHistoryAction, ChangeOutcome, ChangeRecord, ChangeState, ChangeType,
-        TICKET_REF_MAX, conflict, emergency_due_at, optional_bounded_text, valid_timestamp,
+        TICKET_REF_MAX, emergency_due_at, optional_bounded_text, valid_timestamp,
         validate_change_fields,
     },
     store::{
@@ -74,14 +75,14 @@ pub struct RecordedAutomationChange {
     pub change: ChangeRecord,
 }
 
-fn idempotency_key(headers: &HeaderMap) -> Result<String, ApiFailure> {
+fn idempotency_key(headers: &HeaderMap) -> Result<String, AppError> {
     let mut keys = headers.get_all(IDEMPOTENCY_KEY_HEADER).iter();
     keys.next()
         .filter(|_| keys.next().is_none())
         .and_then(|value| value.to_str().ok())
         .filter(|key| valid_id(key))
         .map(str::to_owned)
-        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "idempotency_key_required"))
+        .ok_or_else(|| invalid_code(ErrorCode::IdempotencyKeyRequired))
 }
 
 #[utoipa::path(
@@ -104,7 +105,7 @@ pub async fn record(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<(StatusCode, Json<RecordedAutomationChange>), TokenRefusal> {
+) -> Result<(StatusCode, Json<RecordedAutomationChange>), AppError> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     let key = idempotency_key(&headers)?;
 
@@ -137,7 +138,7 @@ pub async fn record(
     let implementation_notes =
         optional_bounded_text(input.implementation_notes.as_deref(), TEXT_MAX)?;
     if input.outcome.is_none() && (actual_at.is_some() || implementation_notes.is_some()) {
-        return Err(invalid().into());
+        return Err(invalid());
     }
 
     // Check existing submission for idempotent replay before mutating anything.
@@ -150,15 +151,15 @@ pub async fn record(
     .bind(&key)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(database_unavailable)?
     {
         if saved_digest != request_digest {
-            return Err(conflict("idempotency_key_reused").into());
+            return Err(conflict(ErrorCode::IdempotencyKeyReused));
         }
         let change = fetch_change(&mut tx, &token.workspace_id, existing_id)
             .await?
             .ok_or_else(not_found)?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(database_unavailable)?;
         return Ok((StatusCode::OK, Json(RecordedAutomationChange { change })));
     }
 
@@ -167,7 +168,7 @@ pub async fn record(
     let now: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
 
     let (state, without_approval, emergency_window, emergency_due, recorded_actual_at) =
         if input.outcome.is_some() {
@@ -273,7 +274,7 @@ pub async fn record(
     .bind(emergency_due)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
 
     let recorded_key = sqlx::query_scalar::<_, i64>(
         "INSERT INTO change_record_api_submissions
@@ -289,7 +290,7 @@ pub async fn record(
     .bind(change_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
 
     let (status, final_id) = match recorded_key {
         Some(id) => {
@@ -323,7 +324,7 @@ pub async fn record(
                 .bind(change_id)
                 .execute(&mut *tx)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(database_unavailable)?;
             let (saved_digest, existing_id) = sqlx::query_as::<_, (Vec<u8>, i64)>(
                 "SELECT request_digest, change_id FROM change_record_api_submissions
                  WHERE workspace_id = $1 AND api_token_id = $2 AND idempotency_key = $3",
@@ -333,9 +334,9 @@ pub async fn record(
             .bind(&key)
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(database_unavailable)?;
             if saved_digest != request_digest {
-                return Err(conflict("idempotency_key_reused").into());
+                return Err(conflict(ErrorCode::IdempotencyKeyReused));
             }
             (StatusCode::OK, existing_id)
         }
@@ -344,6 +345,6 @@ pub async fn record(
     let change = fetch_change(&mut tx, &token.workspace_id, final_id)
         .await?
         .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok((status, Json(RecordedAutomationChange { change })))
 }

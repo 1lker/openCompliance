@@ -11,13 +11,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{Applicability, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, text};
+use super::{Applicability, ControlQuery, PAGE_SIZE};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
+    limits,
     people::{NamesPeople, PersonRef, person_sql},
     valid_id,
+    validation::{positive_id, text},
 };
 
 pub mod export;
@@ -89,7 +91,7 @@ struct AuthoredEntry {
 }
 
 impl TryFrom<ApplicabilityEntryInput> for AuthoredEntry {
-    type Error = ApiFailure;
+    type Error = AppError;
 
     fn try_from(input: ApplicabilityEntryInput) -> Result<Self, Self::Error> {
         if input.control_revision < 1 {
@@ -200,8 +202,8 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<StatementPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<StatementPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut statements = sqlx::query_as::<_, StatementHeader>(&format!(
@@ -214,14 +216,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if statements.len() > PAGE_SIZE {
         statements.truncate(PAGE_SIZE);
         statements.last().map(|statement| statement.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(StatementPage {
         access: member,
         statements,
@@ -248,14 +250,14 @@ pub async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<StatementDetail>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<StatementDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let statement = read_header(&mut tx, &member, id, true).await?;
     let detail = read_page(&mut tx, member, id, statement, before).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
 
@@ -265,7 +267,7 @@ pub async fn read_page(
     id: i64,
     statement: StatementHeader,
     before: Option<i64>,
-) -> Result<StatementDetail, ApiFailure> {
+) -> Result<StatementDetail, AppError> {
     let mut entries = read_entries(connection, &member, id, before, (PAGE_SIZE + 1) as i64).await?;
     let next_before = if entries.len() > PAGE_SIZE {
         entries.truncate(PAGE_SIZE);
@@ -300,30 +302,24 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateApplicabilityStatement>, JsonRejection>,
-) -> Result<(StatusCode, Json<StatementResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<StatementResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if input.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }
-    let title = text(&input.title, 160)?;
+    let title = text(&input.title, limits::TITLE_MAX)?;
     if input.entries.is_empty() {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "statement_entries_required",
-        ));
+        return Err(invalid_code(ErrorCode::StatementEntriesRequired));
     }
     if input.entries.len() > MAX_ENTRIES {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "statement_too_many_entries",
-        ));
+        return Err(invalid_code(ErrorCode::StatementTooManyEntries));
     }
     let mut entries = input
         .entries
@@ -335,7 +331,7 @@ pub async fn create(
         .windows(2)
         .any(|pair| pair[0].control_id == pair[1].control_id)
     {
-        return Err(api_error(StatusCode::BAD_REQUEST, "duplicate_control"));
+        return Err(invalid_code(ErrorCode::DuplicateControl));
     }
 
     let (status, statement) = if let Some(existing) =
@@ -359,7 +355,7 @@ pub async fn create(
         .bind(&control_revisions)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if available != control_ids {
             return Err(not_found());
         }
@@ -373,7 +369,7 @@ pub async fn create(
         .bind(&input.request_id)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         let status = if let Some(id) = created {
             let inserted = sqlx::query(&format!(
                 "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision,rationale,implementation_status,framework_citations)
@@ -396,12 +392,9 @@ pub async fn create(
             .bind(MAX_CITATIONS_PER_ENTRY + 1)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             if inserted.rows_affected() != entries.len() as u64 {
-                return Err(api_error(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "statement_too_many_framework_citations",
-                ));
+                return Err(unprocessable(ErrorCode::StatementTooManyFrameworkCitations));
             }
             let captured = sqlx::query(
                 "INSERT INTO applicability_statement_receipt_links
@@ -416,12 +409,9 @@ pub async fn create(
             .bind(MAX_STATEMENT_RECEIPT_LINKS + 1)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             if captured.rows_affected() > MAX_STATEMENT_RECEIPT_LINKS as u64 {
-                return Err(api_error(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "statement_too_many_receipt_links",
-                ));
+                return Err(unprocessable(ErrorCode::StatementTooManyReceiptLinks));
             }
             StatusCode::CREATED
         } else {
@@ -429,7 +419,7 @@ pub async fn create(
         };
         let statement = by_request(&mut tx, &member, &input.request_id)
             .await?
-            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+            .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
         (status, statement)
     };
     if status == StatusCode::OK {
@@ -441,12 +431,12 @@ pub async fn create(
         .bind(positive_id(&statement.id)?)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if statement.title != title || saved != entries {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(StatementResponse {
@@ -461,7 +451,7 @@ pub async fn read_header(
     member: &Member,
     id: i64,
     with_author: bool,
-) -> Result<StatementHeader, ApiFailure> {
+) -> Result<StatementHeader, AppError> {
     let fields = if with_author {
         HEADER_FIELDS
     } else {
@@ -475,7 +465,7 @@ pub async fn read_header(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }
 
@@ -485,7 +475,7 @@ async fn read_entries(
     id: i64,
     before: Option<i64>,
     limit: i64,
-) -> Result<Vec<StatementEntry>, ApiFailure> {
+) -> Result<Vec<StatementEntry>, AppError> {
     sqlx::query_as::<_, StatementEntry>(
         "SELECT entry.control_id::text AS control_id, entry.control_revision, entry.framework_citations, entry.rationale, entry.implementation_status,
              CASE WHEN entry.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
@@ -507,14 +497,14 @@ async fn read_entries(
     .bind(limit)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<StatementHeader>, ApiFailure> {
+) -> Result<Option<StatementHeader>, AppError> {
     sqlx::query_as(&format!(
         "SELECT {HEADER_FIELDS} FROM program_applicability_statements statement
          WHERE statement.workspace_id=$1 AND statement.created_by_member_id=$2 AND statement.request_id=$3"
@@ -524,5 +514,5 @@ async fn by_request(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

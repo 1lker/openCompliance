@@ -1,15 +1,15 @@
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    api_error, valid_id,
+    errors, valid_id,
 };
 
 pub(crate) const PAGE_SIZE: usize = 30;
@@ -69,23 +69,21 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<MemberQuery>, QueryRejection>,
-) -> Result<Json<MemberPage>, ApiFailure> {
+) -> Result<Json<MemberPage>, AppError> {
     let (mut tx, access) = access::guard(&state, &headers).await?;
-    let not_found = || api_error(StatusCode::NOT_FOUND, "not_found");
-    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     if query.workspace_id != access.workspace_id {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     if query.member_id != access.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     let prefix = query.prefix.as_deref().unwrap_or_default();
     if prefix.chars().count() > 64
         || prefix.chars().any(char::is_control)
         || query.after.as_deref().is_some_and(|id| !valid_id(id))
     {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     let mut members = sqlx::query_as::<_, AssignmentMember>(
         "SELECT member.member_id, COALESCE(profile.display_name, '') AS display_name, member.role,
@@ -105,7 +103,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_after = if members.len() > PAGE_SIZE {
         members.truncate(PAGE_SIZE);
         members.last().map(|member| member.member_id.clone())
@@ -116,7 +114,7 @@ pub async fn list(
         .iter()
         .map(|member| member.member_id.clone())
         .collect();
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MemberPage {
         access,
         member_ids,

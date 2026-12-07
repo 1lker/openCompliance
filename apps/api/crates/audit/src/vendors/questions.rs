@@ -12,7 +12,7 @@ use std::{
 use axum::{
     Json,
     extract::{Path, Query, State, rejection::QueryRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,10 +21,11 @@ use utoipa::ToSchema;
 
 use super::{DataShared, ExaminedKind, Tier, tiering};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{invalid, not_found, positive_id, starter_controls::library},
+    control_register::starter_controls::library,
+    errors::{self, conflict, invalid, not_found},
+    validation::positive_id,
 };
 
 const SHIPPED: &str = include_str!(concat!(
@@ -280,7 +281,7 @@ impl QuestionSet {
         (domains, questions)
     }
 
-    fn parse_answers(&self, raw: Option<&str>) -> Result<BTreeMap<String, String>, ApiFailure> {
+    fn parse_answers(&self, raw: Option<&str>) -> Result<BTreeMap<String, String>, AppError> {
         let mut parsed = BTreeMap::new();
         let Some(raw) = raw.map(str::trim).filter(|raw| !raw.is_empty()) else {
             return Ok(parsed);
@@ -579,13 +580,10 @@ pub fn require_valid() -> io::Result<()> {
     startup_check(loaded())
 }
 
-fn shipped() -> Result<&'static QuestionSet, ApiFailure> {
-    loaded().as_ref().map_err(|_| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "vendor_review_questions_unavailable",
-        )
-    })
+fn shipped() -> Result<&'static QuestionSet, AppError> {
+    loaded()
+        .as_ref()
+        .map_err(|_| AppError::internal(ErrorCode::VendorReviewQuestionsUnavailable))
 }
 
 #[utoipa::path(
@@ -611,7 +609,7 @@ pub async fn for_vendor(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ReviewQuestionsQuery>, QueryRejection>,
-) -> Result<Json<VendorReviewQuestionsResponse>, ApiFailure> {
+) -> Result<Json<VendorReviewQuestionsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let vendor_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -626,12 +624,12 @@ pub async fn for_vendor(
     .bind(vendor_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let tier = scope
         .tier
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "tier_required"))?;
+        .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
     let review_must_examine_one_of = tiering::rule()?.review_must_examine_one_of(tier);
     let (domains, questions) = set.for_vendor(
         tier,

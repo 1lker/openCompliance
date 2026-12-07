@@ -38,7 +38,7 @@ use axum::{
         Path, Query, State,
         rejection::{PathRejection, QueryRejection},
     },
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -51,9 +51,8 @@ use super::{
     packs,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     checks::{CheckStatus, SelfReportedSource, self_reported_json},
     config::DueSoonWindow,
     control_register::{
@@ -64,10 +63,10 @@ use crate::{
         evidence_schedule::{
             Freshness, FreshnessState, OnDay, freshness_join_on, period_answer_on,
         },
-        invalid, not_found,
         policies::links::{self as policy_links, PolicyStanding},
     },
     custom_rules::check_not_reported,
+    errors::{database_unavailable, invalid, not_found, not_found_code},
     people::{PersonRef, person_json},
     valid_id,
 };
@@ -431,7 +430,7 @@ pub(crate) async fn compute(
     path: &PackPath,
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
-) -> Result<Judged, ApiFailure> {
+) -> Result<Judged, AppError> {
     let workspace = &member.workspace_id;
     // As of a day, records made from the start of the next one are left out. The cut-off is null
     // for today, which keeps every record.
@@ -445,7 +444,7 @@ pub(crate) async fn compute(
     .bind(on)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let requirements = sqlx::query_as::<_, (i64, String, String, bool)>(&format!(
         "SELECT r.id, r.identifier, r.title, {REQUIREMENT_IS_SECTION}
          FROM framework_pack_requirements r WHERE r.workspace_id = $1 AND r.pack_id = $2
@@ -455,7 +454,7 @@ pub(crate) async fn compute(
     .bind(pack)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let mappings = sqlx::query_as::<_, (i64, i64)>(
         "SELECT m.requirement_id, m.control_id FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
@@ -468,7 +467,7 @@ pub(crate) async fn compute(
     .bind(before)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let mapped: Vec<i64> = mappings
         .iter()
         .map(|(_, control)| *control)
@@ -540,7 +539,7 @@ pub(crate) async fn compute(
         .bind(before)
         .fetch_all(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
     };
     let applicable: Vec<i64> = controls
         .iter()
@@ -577,7 +576,7 @@ pub(crate) async fn compute(
         .bind(before)
         .fetch_all(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
     };
     let required: Vec<RequiredRead> = listed
         .iter()
@@ -630,7 +629,7 @@ pub(crate) async fn compute(
         .bind(before)
         .fetch_all(&mut *connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
     };
     Ok(judge(Reads {
         as_of,
@@ -1094,7 +1093,7 @@ pub async fn of_pack(
     edition: &str,
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
-) -> Result<Option<FrameworkReadiness>, ApiFailure> {
+) -> Result<Option<FrameworkReadiness>, AppError> {
     let path = PackPath {
         origin,
         framework: framework.to_owned(),
@@ -1131,7 +1130,7 @@ async fn closed_periods(
     connection: &mut PgConnection,
     member: &Member,
     pack: i64,
-) -> Result<Vec<AuditPeriod>, ApiFailure> {
+) -> Result<Vec<AuditPeriod>, AppError> {
     sqlx::query_as(&format!(
         "SELECT e.id AS engagement_id, e.title,
                 CASE WHEN e.as_of_on IS NULL THEN e.period_from END AS starts_on,
@@ -1145,7 +1144,7 @@ async fn closed_periods(
     .bind(pack)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(database_unavailable)
 }
 
 /// Whether a schedule period of a control had evidence, judged as of an audit period's last day.
@@ -1193,7 +1192,7 @@ async fn evidence_periods(
     controls: &[ControlName],
     starts_on: NaiveDate,
     last_day: NaiveDate,
-) -> Result<Vec<ControlPeriods>, ApiFailure> {
+) -> Result<Vec<ControlPeriods>, AppError> {
     let before = recorded_before(last_day).ok_or_else(invalid)?;
     let ids: Vec<i64> = controls
         .iter()
@@ -1227,7 +1226,7 @@ async fn evidence_periods(
     .bind(before)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let mut by_control: HashMap<i64, Vec<SchedulePeriod>> = rows
         .into_iter()
         .map(|(id, DbJson(periods))| (id, periods))
@@ -1293,7 +1292,7 @@ pub async fn read(
     window: Option<Extension<DueSoonWindow>>,
     path: Result<Path<PackPath>, PathRejection>,
     query: Result<Query<ReadinessQuery>, QueryRejection>,
-) -> Result<Json<ReadinessView>, ApiFailure> {
+) -> Result<Json<ReadinessView>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1312,7 +1311,7 @@ pub async fn read(
                 .iter()
                 .find(|period| &period.engagement_id == id)
                 .cloned()
-                .ok_or_else(|| api_error(StatusCode::NOT_FOUND, AUDIT_PERIOD_UNAVAILABLE))?,
+                .ok_or_else(|| not_found_code(ErrorCode::AuditPeriodUnavailable))?,
         ),
         None => None,
     };
@@ -1339,7 +1338,7 @@ pub async fn read(
             .clone(),
     };
     let pack = summary.with_readiness(Some(today));
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ReadinessView {
         access: member,
         pack,
@@ -1349,10 +1348,6 @@ pub async fn read(
         evidence_periods,
     }))
 }
-
-/// The refusal for a `period` that is not a closed audit period of the framework: another
-/// workspace's, another framework's, revoked, still running, or no engagement at all.
-pub const AUDIT_PERIOD_UNAVAILABLE: &str = "audit_period_unavailable";
 
 #[cfg(test)]
 mod tests {

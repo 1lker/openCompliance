@@ -18,15 +18,14 @@ use super::{
     rules::{self, Assessment, Outcome, Parameters, Receipt, SourceError},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
-    test_settings,
+    errors, test_settings,
 };
 
 /// What each CrowdStrike Falcon API scope allows the connector to read.
@@ -134,19 +133,11 @@ pub fn configured_for(falcon: &CrowdstrikeFalcon, workspace: &str) -> Option<Arc
 
 /// The request body must name the signed-in member; naming any other workspace or member is
 /// refused.
-fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), ApiFailure> {
+fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
     if member.workspace_id != workspace || member.member_id != member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "permission_denied"));
+        return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
     Ok(())
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
 fn unread_scopes() -> Vec<Scope> {
@@ -293,13 +284,13 @@ pub async fn read(
     State(state): State<AppState>,
     falcon: CrowdstrikeFalcon,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&falcon, &member.workspace_id);
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -323,23 +314,23 @@ pub async fn run_now(
     falcon: CrowdstrikeFalcon,
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<Connection>), ApiFailure> {
+) -> Result<(StatusCode, Json<Connection>), AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&falcon, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&falcon, &member.workspace_id).ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, PROVIDER).await?;
     let claim = super::claim_now(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "crowdstrike_falcon_run_in_progress"))?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| errors::conflict(ErrorCode::CrowdstrikeFalconRunInProgress))?;
     let requested_by = member.member_id.clone();
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let pool = state.pool.clone();
     tokio::spawn(async move {
         super::run_logged(
@@ -375,17 +366,14 @@ pub async fn configure_schedule(
     falcon: CrowdstrikeFalcon,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&falcon, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&falcon, &member.workspace_id).ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         connector_inventory::require_connected(&mut tx, &member.workspace_id, PROVIDER).await?;
@@ -412,7 +400,7 @@ pub async fn configure_schedule(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -421,10 +409,10 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }

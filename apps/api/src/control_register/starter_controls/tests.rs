@@ -83,10 +83,10 @@ fn requirement<'a>(view: &'a Value, identifier: &str) -> &'a Value {
 }
 
 /// Unwraps a domain result; the failure's status is the panic message.
-fn ok<T>(result: Result<T, crate::ApiFailure>) -> T {
+fn ok<T>(result: Result<T, crate::AppError>) -> T {
     match result {
         Ok(value) => value,
-        Err((status, _)) => panic!("{status}"),
+        Err(error) => panic!("{}", error.status()),
     }
 }
 
@@ -773,7 +773,7 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     let mut tx = pool.begin().await.unwrap();
     let stale = updates::apply(&mut tx, member(), id, &v2, input("stale", 1)).await;
     assert_eq!(
-        stale.err().map(|(status, _)| status),
+        stale.err().map(|error| error.status()),
         Some(StatusCode::CONFLICT)
     );
     tx.rollback().await.unwrap();

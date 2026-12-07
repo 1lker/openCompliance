@@ -260,7 +260,9 @@ async fn reviews_in_one_group_are_one_row_with_their_count_and_the_register_filt
         &UNCHANGED_INTERNAL_MEMBER,
     );
     let mut connection = pool.acquire().await.unwrap();
-    let due = due_work(&mut connection, &member, Some(7)).await.unwrap();
+    let due = due_work(&mut connection, &member, Some(7), None)
+        .await
+        .unwrap();
     assert_eq!(due.items.len(), 4);
 }
 

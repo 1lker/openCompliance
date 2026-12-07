@@ -1221,6 +1221,6 @@ fn evidence_dated_on_a_members_own_today_is_never_after_the_upload() {
         (day("2026-03-15"), Some(day("2026-03-16"))),
     ] {
         let refused = dated_by_upload(uploaded_at, evidence_on, declared_end).unwrap_err();
-        assert_eq!(refused.0, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }

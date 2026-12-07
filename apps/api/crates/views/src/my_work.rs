@@ -14,12 +14,12 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, setting},
-    control_register::{PAGE_SIZE, date_state, invalid},
-    github_inventory,
+    control_register::{PAGE_SIZE, date_state},
+    errors, github_inventory,
     route_guard::Admits,
 };
 use sources::{SOURCES, exception_decisions};
@@ -534,16 +534,10 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
     )
 }
 
-/// How a queue read scopes GitHub organization checks: HTTP routes bind the workspace's current
-/// GitHub App installation, while background digests (`due_work`, which has no connector state)
-/// skip the installation filter so current-installation items are never silently dropped.
-enum OrganizationScope {
-    Current(Option<NonZeroU64>),
-    Any,
-}
-
 /// Reads the member's queue: the first page of every group, or with `page` the group it names
 /// from the position it gives. `undecidable` names the exception proposals the queue leaves out.
+/// `github_installation` scopes GitHub organization checks to the workspace's current GitHub App
+/// installation; `None` excludes all GitHub organization work.
 async fn read_queue(
     connection: &mut PgConnection,
     member: &Member,
@@ -551,16 +545,11 @@ async fn read_queue(
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
     undecidable: &[i64],
-    organization_scope: OrganizationScope,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
-    let (organization_rules, github_installation) = match organization_scope {
-        OrganizationScope::Current(installation) => (
-            github_inventory::organization_rule_ids(),
-            installation.map(|id| id.to_string()),
-        ),
-        OrganizationScope::Any => (Vec::new(), None),
-    };
+    let organization_rules = github_inventory::organization_rule_ids();
+    let github_installation = github_installation.map(|id| id.to_string());
     sqlx::query_as::<_, Snapshot>(&queue_sql(member, rows))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -612,10 +601,12 @@ impl DueWork {
 
 /// The member's overdue and due soon work, by the same rule as My work. Exception decisions and
 /// checks have no deadline, so a reminder never lists one and has no proposals to leave out.
+/// `github_installation` scopes GitHub organization work to the workspace's current installation.
 pub async fn due_work(
     connection: &mut PgConnection,
     member: &Member,
     due_soon_days: Option<u16>,
+    github_installation: Option<NonZeroU64>,
 ) -> Result<DueWork, sqlx::Error> {
     let snapshot = read_queue(
         connection,
@@ -624,7 +615,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &[],
-        OrganizationScope::Any,
+        github_installation,
     )
     .await?;
     Ok(DueWork::from_groups(snapshot.groups.0))
@@ -640,7 +631,7 @@ async fn undecidable_exceptions(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     github_installation: Option<NonZeroU64>,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     let offered = |kind: fn(WorkKind) -> bool| {
         SOURCES
             .iter()
@@ -653,7 +644,7 @@ async fn undecidable_exceptions(
             Some(
                 exception_decisions::candidate_ids(tx, member, github_installation)
                     .await
-                    .map_err(access::unavailable)?,
+                    .map_err(errors::database_unavailable)?,
             )
         } else {
             return Ok(Vec::new());
@@ -661,7 +652,7 @@ async fn undecidable_exceptions(
     if candidates.as_ref().is_some_and(Vec::is_empty) {
         return Ok(Vec::new());
     }
-    Ok(undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await?)
+    undecidable_ids(state, tx, &member.workspace_id, candidates.as_deref()).await
 }
 
 #[utoipa::path(
@@ -679,9 +670,9 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<QueueQuery>, QueryRejection>,
-) -> Result<Json<MyWork>, ApiFailure> {
+) -> Result<Json<MyWork>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    query.map_err(|_| invalid())?;
+    query.map_err(|_| errors::invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
     let undecidable = undecidable_exceptions(&state, &mut tx, &member, github_installation).await?;
@@ -692,11 +683,11 @@ pub async fn list(
         Rows::Grouped,
         None,
         &undecidable,
-        OrganizationScope::Current(github_installation),
+        github_installation,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     // Two sources may ask one member for the same kind of work; the kind is named once.
     let mut asked: Vec<WorkKind> = Vec::new();
     for kind in asking(&member).map(|source| source.kind) {
@@ -733,14 +724,14 @@ pub async fn list_group(
     window: Option<Extension<DueSoonWindow>>,
     group: Result<Path<WorkState>, PathRejection>,
     query: Result<Query<PageQuery>, QueryRejection>,
-) -> Result<Json<MyWorkPage>, ApiFailure> {
+) -> Result<Json<MyWorkPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Path(group) = group.map_err(|_| invalid())?;
-    let Query(query) = query.map_err(|_| invalid())?;
+    let Path(group) = group.map_err(|_| errors::invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let cursor = query
         .cursor
         .as_deref()
-        .map(|cursor| Cursor::parse(cursor).ok_or_else(invalid))
+        .map(|cursor| Cursor::parse(cursor).ok_or_else(errors::invalid))
         .transpose()?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
@@ -752,11 +743,11 @@ pub async fn list_group(
         Rows::Grouped,
         Some((group, cursor.as_ref())),
         &undecidable,
-        OrganizationScope::Current(github_installation),
+        github_installation,
     )
     .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MyWorkPage {
         access: member,
         as_of: snapshot.as_of,

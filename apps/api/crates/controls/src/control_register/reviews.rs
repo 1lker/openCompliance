@@ -18,27 +18,21 @@ use utoipa::ToSchema;
 
 use super::{
     Applicability, CONTROL_OWNERS, ControlActivity, ControlDefinition, ControlQuery,
-    ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX, TODAY_UTC, date_overdue, invalid, positive_id,
-    record_activity, revisions, text,
+    ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX, TODAY_UTC, date_overdue, record_activity, revisions,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     config::DueSoonWindow,
+    errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     people::{PersonRef, person_sql},
     valid_id,
+    validation::{positive_id, text},
 };
 
 /// The database refuses a review or an interval that would put the next review after the last
 /// day a review may fall due (`program_control_review_due_in_range`).
 const DUE_IN_RANGE: &str = "program_control_review_due_in_range";
-
-/// Error code for an interval that would put the next review after the last due day.
-const INTERVAL_TOO_LONG: &str = "review_interval_too_long";
-
-/// Error code for a next review date given for a control that has a review interval.
-const INTERVAL_SET: &str = "review_interval_set";
 
 /// SQL: the UTC day the next review of control `control` in workspace `workspace` is due, given
 /// its definition `definition`; null when its latest review left the date empty. The rule is
@@ -194,12 +188,12 @@ impl ControlReviewInput {
         &self.request_id
     }
 
-    fn validate(&mut self, member: &Member) -> Result<(), ApiFailure> {
+    fn validate(&mut self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
-            return Err(super::not_found());
+            return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) || self.expected_revision < 1 {
             return Err(invalid());
@@ -257,15 +251,15 @@ pub async fn schedule(
     member: &Member,
     id: i64,
     window: Option<Extension<DueSoonWindow>>,
-) -> Result<ControlReviewSchedule, ApiFailure> {
+) -> Result<ControlReviewSchedule, AppError> {
     sqlx::query_as(&schedule_sql())
         .bind(&member.workspace_id)
         .bind(id)
         .bind(window.map(|Extension(window)| i32::from(window.days())))
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(super::not_found)
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)
 }
 
 const REVIEW_FIELDS: &str = concat!(
@@ -285,7 +279,7 @@ pub async fn read(
     member: &Member,
     control: i64,
     id: i64,
-) -> Result<ControlReview, ApiFailure> {
+) -> Result<ControlReview, AppError> {
     sqlx::query_as(&format!(
         "{REVIEW_FIELDS} WHERE review.workspace_id=$1 AND review.control_id=$2 AND review.id=$3"
     ))
@@ -294,8 +288,8 @@ pub async fn read(
     .bind(id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(super::not_found)
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 /// The response of the review route: the review and the schedule after it.
@@ -305,7 +299,7 @@ pub async fn response(
     control: i64,
     id: i64,
     window: Option<Extension<DueSoonWindow>>,
-) -> Result<ControlReviewResponse, ApiFailure> {
+) -> Result<ControlReviewResponse, AppError> {
     let review = read(&mut *connection, &member, control, id).await?;
     let schedule = schedule(connection, &member, control, window).await?;
     Ok(ControlReviewResponse {
@@ -320,7 +314,7 @@ async fn current_definition(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<(i32, ControlDefinition), ApiFailure> {
+) -> Result<(i32, ControlDefinition), AppError> {
     let (revision, DbJson(definition)) =
         sqlx::query_as::<_, (i32, DbJson<ControlDefinition>)>(&format!(
             "SELECT COALESCE(latest.revision,1), COALESCE(latest.definition,{ORIGINAL_DEFINITION})
@@ -333,8 +327,8 @@ async fn current_definition(
         .bind(id)
         .fetch_optional(connection)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(super::not_found)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
     Ok((revision, definition))
 }
 
@@ -347,7 +341,7 @@ pub async fn record(
     member: &Member,
     id: i64,
     input: &mut ControlReviewInput,
-) -> Result<Recorded, ApiFailure> {
+) -> Result<Recorded, AppError> {
     input.validate(member)?;
     revisions::require_control(&mut *connection, member, id, true).await?;
     revisions::require_own_control(&mut *connection, member, id).await?;
@@ -378,7 +372,7 @@ pub async fn record(
     .bind(&input.request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((review_id, revision, outcome, note, result, sets_next_review, next_review_on)) =
         saved
     {
@@ -393,7 +387,7 @@ pub async fn record(
             || !same_definition
             || input.next_review_on != sets_next_review.then_some(next_review_on)
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         return Ok(Recorded {
             review_id,
@@ -403,17 +397,17 @@ pub async fn record(
 
     let (current, mut definition) = current_definition(&mut *connection, member, id).await?;
     if current != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     if input.next_review_on.is_some() && has_interval(&mut *connection, member, id).await? {
-        return Err(api_error(StatusCode::CONFLICT, INTERVAL_SET));
+        return Err(conflict(ErrorCode::ReviewIntervalSet));
     }
     let result = match input.outcome {
         ControlReviewOutcome::ConfirmedUnchanged | ControlReviewOutcome::NeedsWork => None,
         ControlReviewOutcome::Changed => {
             let changed = input.definition.as_ref().ok_or_else(invalid)?;
             if *changed == definition {
-                return Err(api_error(StatusCode::CONFLICT, "control_unchanged"));
+                return Err(conflict(ErrorCode::ControlUnchanged));
             }
             access::require_admitted_member(
                 &mut *connection,
@@ -437,7 +431,7 @@ pub async fn record(
         }
         ControlReviewOutcome::NotApplicable => {
             if definition.applicability == Applicability::Excluded {
-                return Err(api_error(StatusCode::CONFLICT, "control_excluded"));
+                return Err(conflict(ErrorCode::ControlExcluded));
             }
             definition.applicability = Applicability::Excluded;
             definition.applicability_rationale = Some(input.note.clone());
@@ -485,7 +479,7 @@ async fn has_interval(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     sqlx::query_scalar(
         "SELECT review_interval_months IS NOT NULL FROM program_controls
          WHERE workspace_id=$1 AND id=$2",
@@ -494,17 +488,17 @@ async fn has_interval(
     .bind(id)
     .fetch_one(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
-/// A trigger's refusal of a next review past the last due day as `status`; any other error as
-/// unavailable.
-fn refuse_out_of_range(error: sqlx::Error, status: StatusCode) -> ApiFailure {
+/// A trigger's refusal of a next review past the last due day as `status`; any other error
+/// mapped through `database_input`.
+fn refuse_out_of_range(error: sqlx::Error, status: StatusCode) -> AppError {
     match &error {
         sqlx::Error::Database(database) if database.constraint() == Some(DUE_IN_RANGE) => {
-            api_error(status, INTERVAL_TOO_LONG)
+            AppError::new(status, ErrorCode::ReviewIntervalTooLong)
         }
-        _ => access::unavailable(error),
+        _ => errors::database_input(error),
     }
 }
 
@@ -527,12 +521,12 @@ async fn append(
     definition: &ControlDefinition,
     request_id: &str,
     assignee: Assignee,
-) -> Result<i32, ApiFailure> {
+) -> Result<i32, AppError> {
     let revision = current
         .checked_add(1)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     if revisions::request_recorded(&mut *connection, member, id, request_id).await? {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     if assignee == Assignee::Required {
         definition
@@ -574,7 +568,7 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ControlReviewPage>, ApiFailure> {
+) -> Result<Json<ControlReviewPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -591,14 +585,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if reviews.len() > PAGE_SIZE {
         reviews.truncate(PAGE_SIZE);
         reviews.last().map(|review| review.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ControlReviewPage {
         access: member,
         schedule,
@@ -626,15 +620,15 @@ pub async fn set_interval(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<SetControlReviewInterval>, JsonRejection>,
-) -> Result<Json<ControlReviewScheduleResponse>, ApiFailure> {
+) -> Result<Json<ControlReviewScheduleResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.workspace_id != member.workspace_id {
-        return Err(super::not_found());
+        return Err(not_found());
     }
     if input.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     if input.interval_months.is_some_and(|months| months < 1) {
         return Err(invalid());
@@ -653,10 +647,10 @@ pub async fn set_interval(
     .await
     .map_err(|error| refuse_out_of_range(error, StatusCode::BAD_REQUEST))?;
     if saved.rows_affected() == 0 {
-        return Err(api_error(StatusCode::BAD_REQUEST, INTERVAL_TOO_LONG));
+        return Err(invalid_code(ErrorCode::ReviewIntervalTooLong));
     }
     let schedule = schedule(&mut tx, &member, id, window).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ControlReviewScheduleResponse {
         access: member,
         schedule,

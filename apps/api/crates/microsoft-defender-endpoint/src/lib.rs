@@ -8,4 +8,6 @@ pub mod microsoft_defender_endpoint;
 use open_compliance_connectors::{
     connector_contract, connector_inventory, device_roster, test_settings,
 };
-use open_compliance_core::{ApiError, ApiFailure, AppState, access, api_error, config, valid_id};
+use open_compliance_core::{
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
+};

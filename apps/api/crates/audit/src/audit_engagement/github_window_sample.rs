@@ -14,15 +14,17 @@ use sqlx::{FromRow, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, conflict, engagement_in_scope,
-    event, invalid, not_found, selected_check,
+    AuditEngagement, AuditTarget, EngagementActor, MAX_SELECTIONS, engagement_in_scope, event,
+    selected_check,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     check_review,
-    control_register::{ControlQuery, positive_id},
+    control_register::ControlQuery,
+    errors::{self, conflict, invalid, not_found},
     github_approval::Outcome,
+    validation::positive_id,
 };
 
 mod population;
@@ -77,7 +79,7 @@ pub(crate) struct PinGitHubWindowSample {
 }
 
 impl PinGitHubWindowSample {
-    pub(super) fn normalize(&mut self) -> Result<(), ApiFailure> {
+    pub(super) fn normalize(&mut self) -> Result<(), AppError> {
         positive_id(&self.collection_run_id)?;
         if self.samples.len() > MAX_POPULATION
             || self.samples.iter().any(|sample| {
@@ -162,7 +164,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<GitHubCollectionWindowPage>, ApiFailure> {
+) -> Result<Json<GitHubCollectionWindowPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -171,7 +173,7 @@ pub async fn list(
          WHERE workspace_id=$1 AND failure IS NULL AND captured <= $2 AND ($3::bigint IS NULL OR id < $3)
          ORDER BY id DESC LIMIT $4",
     )).bind(&member.workspace_id).bind(MAX_POPULATION as i64).bind(before).bind((PAGE_SIZE+1) as i64)
-      .fetch_all(&mut *tx).await.map_err(access::unavailable)?;
+      .fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
     let next_before = if windows.len() > PAGE_SIZE {
         windows.truncate(PAGE_SIZE);
         windows
@@ -180,7 +182,7 @@ pub async fn list(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(GitHubCollectionWindowPage {
         access: member,
         windows,
@@ -204,7 +206,7 @@ pub async fn detail(
     State(state): State<AppState>,
     Path(run_id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<GitHubCollectionWindowDetail>, ApiFailure> {
+) -> Result<Json<GitHubCollectionWindowDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let run = window(&mut tx, &member, positive_id(&run_id)?).await?;
     let population = validated_population(&state, &mut tx, &member, &run).await?;
@@ -215,7 +217,7 @@ pub async fn detail(
             pull_request: capture.pull_request.to_string(),
         })
         .collect();
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(GitHubCollectionWindowDetail {
         access: member,
         window: run.window,
@@ -242,7 +244,7 @@ pub async fn attach(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AttachGitHubWindowSample>, JsonRejection>,
-) -> Result<(StatusCode, Json<GitHubWindowSampleResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<GitHubWindowSampleResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     EngagementActor {
@@ -260,18 +262,18 @@ pub async fn attach(
         if saved.window.collection_run_id != selection.collection_run_id
             || saved.samples != selection.samples
         {
-            return Err(conflict("github_window_sample_already_pinned"));
+            return Err(conflict(ErrorCode::GithubWindowSampleAlreadyPinned));
         }
         (StatusCode::OK, saved)
     } else {
         if engagement.revoked_at.is_some() {
-            return Err(conflict("engagement_revoked"));
+            return Err(conflict(ErrorCode::EngagementRevoked));
         }
         super::team::require_not_completed(&engagement)?;
         let saved = pin(&state, &mut tx, &member, &engagement, selection).await?;
         (StatusCode::CREATED, saved)
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(GitHubWindowSampleResponse {
@@ -287,9 +289,9 @@ pub(super) async fn pin(
     member: &Member,
     engagement: &AuditEngagement,
     input: PinGitHubWindowSample,
-) -> Result<GitHubWindowSample, ApiFailure> {
+) -> Result<GitHubWindowSample, AppError> {
     if super::pinned_records(tx, engagement).await? >= MAX_SELECTIONS {
-        return Err(conflict("audit_selection_limit"));
+        return Err(conflict(ErrorCode::AuditSelectionLimit));
     }
     let run_id = positive_id(&input.collection_run_id)?;
     let run = window(tx, member, run_id).await?;
@@ -300,7 +302,7 @@ pub(super) async fn pin(
         .is_some_and(|from| range.window_from < from.and_time(NaiveTime::MIN).and_utc())
         || range.window_until > period.until.and_time(NaiveTime::MIN).and_utc()
     {
-        return Err(conflict("github_window_outside_engagement_period"));
+        return Err(conflict(ErrorCode::GithubWindowOutsideEngagementPeriod));
     }
     let population = validated_population(state, tx, member, &run).await?;
     if input.samples.is_empty() != population.is_empty() {
@@ -320,7 +322,7 @@ pub(super) async fn pin(
         )
         .await
         .map_err(|error| {
-            if error.0 == StatusCode::NOT_FOUND {
+            if error.is_not_found() {
                 invalid_sample()
             } else {
                 error
@@ -342,7 +344,7 @@ pub(super) async fn pin(
          VALUES ($1,$2,$3,$4::text::numeric,$5::text::numeric,$6,$7,$8,$9)",
     ).bind(&member.workspace_id).bind(&engagement.id).bind(run_id).bind(&range.installation_id).bind(&range.repository_id)
       .bind(range.window_from).bind(range.window_until).bind(range.recorded_at).bind(range.population_count)
-      .execute(&mut **tx).await.map_err(access::unavailable)?;
+      .execute(&mut **tx).await.map_err(errors::database_input)?;
     let ids: Vec<_> = population.iter().map(|row| row.check_id.as_str()).collect();
     let pulls: Vec<_> = population
         .iter()
@@ -356,7 +358,7 @@ pub(super) async fn pin(
         "INSERT INTO audit_engagement_github_population (workspace_id,engagement_id,check_id,pull_request,capture_digest)
          SELECT $1,$2,check_id,pr::numeric,digest FROM unnest($3::text[],$4::text[],$5::text[]) AS member(check_id,pr,digest)",
     ).bind(&member.workspace_id).bind(&engagement.id).bind(ids).bind(pulls).bind(digests)
-      .execute(&mut **tx).await.map_err(access::unavailable)?;
+      .execute(&mut **tx).await.map_err(errors::database_input)?;
     let checks: Vec<_> = input
         .samples
         .iter()
@@ -371,7 +373,7 @@ pub(super) async fn pin(
         "INSERT INTO audit_engagement_github_samples (workspace_id,engagement_id,check_id,evidence_revision_digest)
          SELECT $1,$2,check_id,digest FROM unnest($3::text[],$4::text[]) AS sample(check_id,digest)",
     ).bind(&member.workspace_id).bind(&engagement.id).bind(checks).bind(receipts)
-      .execute(&mut **tx).await.map_err(access::unavailable)?;
+      .execute(&mut **tx).await.map_err(errors::database_input)?;
     event(
         tx,
         member,
@@ -388,11 +390,11 @@ pub(super) async fn pin(
 pub(super) async fn read(
     tx: &mut Transaction<'_, Postgres>,
     engagement: &AuditEngagement,
-) -> Result<Option<GitHubWindowSample>, ApiFailure> {
+) -> Result<Option<GitHubWindowSample>, AppError> {
     let window:Option<GitHubCollectionWindow>=sqlx::query_as(
         "SELECT collection_run_id::text,installation_id::text,repository_id::text,window_from,window_until,recorded_at,population_count
          FROM audit_engagement_github_windows WHERE workspace_id=$1 AND engagement_id=$2",
-    ).bind(&engagement.workspace_id).bind(&engagement.id).fetch_optional(&mut **tx).await.map_err(access::unavailable)?;
+    ).bind(&engagement.workspace_id).bind(&engagement.id).fetch_optional(&mut **tx).await.map_err(errors::database_unavailable)?;
     let Some(window) = window else {
         return Ok(None);
     };
@@ -403,7 +405,7 @@ pub(super) async fn read(
     .bind(&engagement.id)
     .fetch_one(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if retained_count != window.population_count {
         return Err(invalid_population());
     }
@@ -415,7 +417,7 @@ pub(super) async fn read(
     .bind(&engagement.id)
     .fetch_all(&mut **tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if samples.is_empty() != (retained_count == 0) {
         return Err(invalid_sample());
     }
@@ -426,7 +428,7 @@ async fn window(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: i64,
-) -> Result<RecordedWindow, ApiFailure> {
+) -> Result<RecordedWindow, AppError> {
     let window: RecordedWindow = sqlx::query_as(&format!(
         "SELECT {WINDOW_FIELDS},failure IS NULL AS complete,
                 CASE WHEN captured <= $3 THEN check_ids ELSE ARRAY[]::text[] END AS check_ids
@@ -437,10 +439,10 @@ async fn window(
     .bind(MAX_POPULATION as i64)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
     if !window.complete {
-        return Err(conflict("github_window_incomplete"));
+        return Err(conflict(ErrorCode::GithubWindowIncomplete));
     }
     Ok(window)
 }
@@ -450,7 +452,7 @@ async fn validated_population(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     run: &RecordedWindow,
-) -> Result<Vec<population::PopulationCapture>, ApiFailure> {
+) -> Result<Vec<population::PopulationCapture>, AppError> {
     let window = &run.window;
     let repository_id = window
         .repository_id
@@ -476,9 +478,9 @@ fn outcome(outcome: Outcome) -> &'static str {
     }
 }
 
-fn invalid_population() -> ApiFailure {
-    conflict("invalid_github_population")
+fn invalid_population() -> AppError {
+    conflict(ErrorCode::InvalidGithubPopulation)
 }
-fn invalid_sample() -> ApiFailure {
-    conflict("invalid_github_window_sample")
+fn invalid_sample() -> AppError {
+    conflict(ErrorCode::InvalidGithubWindowSample)
 }

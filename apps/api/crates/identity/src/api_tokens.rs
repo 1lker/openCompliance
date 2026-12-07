@@ -8,7 +8,7 @@ use axum::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -18,13 +18,12 @@ use utoipa::ToSchema;
 use open_compliance_core::api_tokens::{self, Scope, Settings, TokenControl, TokenEvidenceRequest};
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     assignment_members::PAGE_SIZE,
-    members::types::{DISPLAY_NAME_MAX_CHARS, bounded_text},
+    errors, limits,
     people::{PersonRef, person_json},
-    route_guard, valid_id,
+    route_guard, valid_id, validation,
 };
 
 /// Whether a token still works, as the server's clock decides it.
@@ -318,17 +317,9 @@ fn settings(extension: Option<Extension<Settings>>) -> Settings {
         .unwrap_or_default()
 }
 
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
 /// A token ID from the path; anything else reads as a token that does not exist.
-fn token_id(value: &str) -> Result<i64, ApiFailure> {
-    value
-        .parse::<i64>()
-        .ok()
-        .filter(|id| *id > 0 && id.to_string() == value)
-        .ok_or_else(not_found)
+fn token_id(value: &str) -> Result<i64, AppError> {
+    validation::parse_positive_id(value).ok_or_else(errors::not_found)
 }
 
 #[utoipa::path(
@@ -346,13 +337,13 @@ pub async fn list(
     headers: HeaderMap,
     extension: Option<Extension<Settings>>,
     query: Result<Query<RegisterQuery>, QueryRejection>,
-) -> Result<Json<ApiTokenRegister>, ApiFailure> {
+) -> Result<Json<ApiTokenRegister>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| access::invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     let after = query
         .after
         .as_deref()
-        .map(|after| token_id(after).map_err(|_| access::invalid()))
+        .map(|after| token_id(after).map_err(|_| errors::invalid()))
         .transpose()?;
     let settings = settings(extension);
     let mut tokens: Vec<ApiTokenRow> = sqlx::query_as::<_, StoredRow>(&row_statement(
@@ -363,7 +354,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(ApiTokenRow::from)
     .collect();
@@ -375,9 +366,9 @@ pub async fn list(
     };
     let expiry = expiry_choice(&mut tx, settings)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .choice;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ApiTokenRegister {
         access: actor,
         tokens,
@@ -406,12 +397,7 @@ struct ValidCreate {
 fn record_ids(values: &[String]) -> Option<Vec<i64>> {
     let mut ids = values
         .iter()
-        .map(|value| {
-            value
-                .parse::<i64>()
-                .ok()
-                .filter(|id| *id > 0 && id.to_string() == *value)
-        })
+        .map(|value| validation::parse_positive_id(value))
         .collect::<Option<Vec<i64>>>()?;
     ids.sort_unstable();
     ids.dedup();
@@ -419,16 +405,17 @@ fn record_ids(values: &[String]) -> Option<Vec<i64>> {
 }
 
 impl CreateApiToken {
-    fn validate(self) -> Result<ValidCreate, ApiFailure> {
+    fn validate(self) -> Result<ValidCreate, AppError> {
         if !valid_id(&self.request_id) {
-            return Err(access::invalid());
+            return Err(errors::invalid());
         }
-        let name = bounded_text(&self.name, DISPLAY_NAME_MAX_CHARS).ok_or_else(access::invalid)?;
+        let name = validation::single_line_text(&self.name, limits::TITLE_MAX)
+            .ok_or_else(errors::invalid)?;
         let mut scopes = self.scopes;
         scopes.sort();
         scopes.dedup();
         if scopes.is_empty() {
-            return Err(access::invalid());
+            return Err(errors::invalid());
         }
         let mut custom_rules = self.custom_rules;
         custom_rules.sort();
@@ -437,9 +424,9 @@ impl CreateApiToken {
         if scopes.contains(&Scope::PushResults) == custom_rules.is_empty()
             || custom_rules.iter().any(|rule| rule.contains('\0'))
         {
-            return Err(api_error(StatusCode::BAD_REQUEST, "invalid_custom_rules"));
+            return Err(errors::invalid_code(ErrorCode::InvalidCustomRules));
         }
-        let invalid_targets = || api_error(StatusCode::BAD_REQUEST, "invalid_evidence_targets");
+        let invalid_targets = || errors::invalid_code(ErrorCode::InvalidEvidenceTargets);
         let controls = record_ids(&self.controls).ok_or_else(invalid_targets)?;
         let evidence_requests = record_ids(&self.evidence_requests).ok_or_else(invalid_targets)?;
         // An upload token names where it may upload; any other token names nothing.
@@ -482,21 +469,18 @@ pub async fn create(
     headers: HeaderMap,
     extension: Option<Extension<Settings>>,
     payload: Result<Json<CreateApiToken>, JsonRejection>,
-) -> Result<Json<CreatedApiToken>, ApiFailure> {
+) -> Result<Json<CreatedApiToken>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| access::invalid())?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
     let input = input.validate()?;
     let ExpiryAt { at, choice: expiry } = expiry_choice(&mut tx, settings(extension))
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if input.expires_on < expiry.earliest_expires_on {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_expiry"));
+        return Err(errors::invalid_code(ErrorCode::InvalidExpiry));
     }
     if input.expires_on > expiry.latest_expires_on {
-        return Err(api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "expiry_too_late",
-        ));
+        return Err(errors::unprocessable(ErrorCode::ExpiryTooLate));
     }
     let scopes = scope_names(&input.scopes);
     let known_rules = sqlx::query_scalar::<_, i64>(
@@ -506,23 +490,20 @@ pub async fn create(
     .bind(&input.custom_rules)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if usize::try_from(known_rules).ok() != Some(input.custom_rules.len()) {
-        return Err(api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "unknown_custom_rule",
-        ));
+        return Err(errors::unprocessable(ErrorCode::UnknownCustomRule));
     }
     // A token never carries more than its creator can do in the browser: check capability
     // before reading target rows so a member who cannot act learns nothing about IDs.
     if input.scopes.contains(&Scope::RecordChanges) && !route_guard::MANAGE_PROGRAM.admits(&actor) {
-        return Err(route_guard::wrong_role());
+        return Err(route_guard::wrong_role_error());
     }
     if !input.controls.is_empty() && !route_guard::OWN_CONTROLS.admits(&actor) {
-        return Err(route_guard::wrong_role());
+        return Err(route_guard::wrong_role_error());
     }
     if !input.evidence_requests.is_empty() && !route_guard::ASSIGNED_WORK.admits(&actor) {
-        return Err(route_guard::wrong_role());
+        return Err(route_guard::wrong_role_error());
     }
     let known_controls = if input.controls.is_empty() {
         0
@@ -539,7 +520,7 @@ pub async fn create(
         .bind(own)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM program_controls WHERE workspace_id = $1 AND id = ANY($2)",
@@ -548,7 +529,7 @@ pub async fn create(
         .bind(&input.controls)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     };
     let known_requests = if input.evidence_requests.is_empty() {
         0
@@ -564,15 +545,12 @@ pub async fn create(
         .bind(&actor.member_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     };
     if usize::try_from(known_controls).ok() != Some(input.controls.len())
         || usize::try_from(known_requests).ok() != Some(input.evidence_requests.len())
     {
-        return Err(api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "unknown_evidence_target",
-        ));
+        return Err(errors::unprocessable(ErrorCode::UnknownEvidenceTarget));
     }
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,
@@ -603,10 +581,10 @@ pub async fn create(
     .bind(&input.evidence_requests)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let (id, value) = match earlier {
         Some((_, false, _)) => {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         Some((id, true, true)) => {
             let minted = api_tokens::mint()?;
@@ -620,7 +598,7 @@ pub async fn create(
             .bind(&minted.secret_digest)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             (id, Some(minted.value))
         }
         Some((id, true, false)) => (id, None),
@@ -644,7 +622,7 @@ pub async fn create(
             .bind(at)
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             sqlx::query(
                 "INSERT INTO api_token_custom_rules (workspace_id, token_id, rule_id)
                  SELECT $1, $2, rule FROM unnest($3::text[]) rule",
@@ -654,7 +632,7 @@ pub async fn create(
             .bind(&input.custom_rules)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             sqlx::query(
                 "INSERT INTO api_token_controls (workspace_id, token_id, control_id)
                  SELECT $1, $2, control FROM unnest($3::bigint[]) control",
@@ -664,7 +642,7 @@ pub async fn create(
             .bind(&input.controls)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             sqlx::query(
                 "INSERT INTO api_token_evidence_requests
                      (workspace_id, token_id, control_id, evidence_request_id)
@@ -677,18 +655,18 @@ pub async fn create(
             .bind(&input.evidence_requests)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_input)?;
             record(&mut tx, &actor, id, "api_token_created")
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
             (id, Some(minted.value))
         }
     };
     let token = row(&mut tx, &actor.workspace_id, id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(CreatedApiToken {
         access: actor,
         token,
@@ -730,7 +708,7 @@ pub async fn revoke(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<RevokedApiToken>, ApiFailure> {
+) -> Result<Json<RevokedApiToken>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let id = token_id(&id)?;
     let revoked = sqlx::query_scalar::<_, i64>(
@@ -743,17 +721,17 @@ pub async fn revoke(
     .bind(&actor.member_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if revoked.is_some() {
         record(&mut tx, &actor, id, "api_token_revoked")
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     let token = row(&mut tx, &actor.workspace_id, id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RevokedApiToken {
         access: actor,
         token,

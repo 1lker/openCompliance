@@ -1,8 +1,6 @@
 use axum::{
-    Json,
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
@@ -10,8 +8,9 @@ use utoipa::ToSchema;
 
 use super::{PAGE_SIZE, documents_operator, workspace_document};
 use crate::{
-    ApiError, ApiFailure, AppState, access,
-    control_register::{invalid, not_found, positive_id},
+    ApiError, AppError, AppState, ErrorCode,
+    errors::{database_unavailable, invalid, not_found},
+    validation::positive_id,
 };
 
 /// What keeps a document version: a control pin or evidence request submission, or an audit
@@ -47,29 +46,9 @@ pub(crate) struct VersionHolder {
 /// Body of the 409 that refuses to delete a version.
 #[derive(Serialize, ToSchema)]
 pub struct VersionKept {
-    error: &'static str,
+    error: ErrorCode,
     /// Controls that pin the version and engagements that selected it, up to 30.
     holders: Vec<VersionHolder>,
-}
-
-pub enum DeleteFailure {
-    Api(ApiFailure),
-    Kept(VersionKept),
-}
-
-impl From<ApiFailure> for DeleteFailure {
-    fn from(failure: ApiFailure) -> Self {
-        Self::Api(failure)
-    }
-}
-
-impl IntoResponse for DeleteFailure {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Api(failure) => failure.into_response(),
-            Self::Kept(kept) => (StatusCode::CONFLICT, Json(kept)).into_response(),
-        }
-    }
 }
 
 #[utoipa::path(
@@ -91,22 +70,26 @@ pub async fn delete_version(
     State(state): State<AppState>,
     Path((id, version)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<StatusCode, DeleteFailure> {
+) -> Result<StatusCode, AppError> {
     let (mut tx, member) = documents_operator(&state, &headers, Some(&id)).await?;
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     workspace_document(&mut tx, &member, id, true).await?;
     if !super::version_exists(&mut tx, &member, id, version).await? {
-        return Err(not_found().into());
+        return Err(not_found());
     }
     let holders = holders(&mut tx, &member.workspace_id, id, version).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let error = if holders.is_empty() {
-        "document_version_retained"
+        ErrorCode::DocumentVersionRetained
     } else {
-        "document_version_held"
+        ErrorCode::DocumentVersionHeld
     };
-    Err(DeleteFailure::Kept(VersionKept { error, holders }))
+    Err(AppError::with_payload(
+        StatusCode::CONFLICT,
+        error,
+        VersionKept { error, holders },
+    ))
 }
 
 /// Controls pinning the version or holding it as a submission, then engagements that selected it.
@@ -115,7 +98,7 @@ pub(crate) async fn holders(
     workspace_id: &str,
     document: i64,
     version: i32,
-) -> Result<Vec<VersionHolder>, ApiFailure> {
+) -> Result<Vec<VersionHolder>, AppError> {
     sqlx::query_as(
         "SELECT kind, id, title FROM (
              SELECT 'control'::text AS kind, c.id::text AS id,
@@ -149,5 +132,5 @@ pub(crate) async fn holders(
     .bind(PAGE_SIZE as i64)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(database_unavailable)
 }

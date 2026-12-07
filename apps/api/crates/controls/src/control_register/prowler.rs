@@ -17,16 +17,17 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, record_activity,
+    ControlActivity, ControlQuery, PAGE_SIZE, record_activity,
     revisions::{current_revision, require_control},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     config::setting,
+    errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     people::{NamesPeople, PersonRef, person_sql},
     valid_id,
+    validation::positive_id,
 };
 use report::{CHECK_ID, ReportError, ReportedVerdict, SCANNER_VERSION};
 
@@ -106,12 +107,12 @@ pub struct AttachProwlerEvidence {
 }
 
 impl AttachProwlerEvidence {
-    fn validate(&self, member: &Member) -> Result<(), ApiFailure> {
+    fn validate(&self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) || self.expected_revision < 1 {
             return Err(invalid());
@@ -213,7 +214,7 @@ pub async fn list(
     scope: Option<Extension<ImportScope>>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ProwlerEvidencePage>, ApiFailure> {
+) -> Result<Json<ProwlerEvidencePage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -230,14 +231,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if evidence.len() > PAGE_SIZE {
         evidence.truncate(PAGE_SIZE);
         evidence.last().map(|item| item.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let configured_account_id = scope
         .as_ref()
         .and_then(|scope| scope.account_for(&member))
@@ -271,7 +272,7 @@ pub async fn attach(
     scope: Option<Extension<ImportScope>>,
     headers: HeaderMap,
     payload: Result<Json<AttachProwlerEvidence>, JsonRejection>,
-) -> Result<(StatusCode, Json<ProwlerEvidenceResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ProwlerEvidenceResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -290,15 +291,15 @@ pub async fn attach(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some(evidence) = saved {
         if evidence.control_revision != input.expected_revision
             || evidence.source_digest != source_digest
             || evidence.reported_coverage != coverage
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(ProwlerEvidenceResponse {
@@ -313,18 +314,15 @@ pub async fn attach(
         .and_then(|scope| scope.account_for(&member))
         .ok_or_else(not_found)?;
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     let finding = report::parse(&input.report, account_id).map_err(report_error)?;
     let recorded_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if finding.observed_at > recorded_at {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "prowler_observation_in_future",
-        ));
+        return Err(invalid_code(ErrorCode::ProwlerObservationInFuture));
     }
     let evidence = sqlx::query_as::<_, ProwlerEvidence>(&format!(
         "INSERT INTO control_prowler_evidence
@@ -350,8 +348,8 @@ pub async fn attach(
     .bind(&input.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .ok_or_else(|| api_error(StatusCode::CONFLICT, "prowler_report_already_attached"))?;
+    .map_err(errors::database_input)?
+    .ok_or_else(|| conflict(ErrorCode::ProwlerReportAlreadyAttached))?;
     record_activity(
         &mut tx,
         &member,
@@ -360,7 +358,7 @@ pub async fn attach(
         ControlActivity::EvidenceAttached,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(ProwlerEvidenceResponse {
@@ -370,16 +368,13 @@ pub async fn attach(
     ))
 }
 
-fn report_error(error: ReportError) -> ApiFailure {
-    api_error(
-        StatusCode::BAD_REQUEST,
-        match error {
-            ReportError::Invalid => "invalid_prowler_report",
-            ReportError::Unsupported => "unsupported_prowler_report",
-            ReportError::Missing => "prowler_finding_missing",
-            ReportError::Ambiguous => "prowler_report_ambiguous",
-            ReportError::WrongScope => "prowler_scope_mismatch",
-            ReportError::Suppressed => "prowler_finding_suppressed",
-        },
-    )
+fn report_error(error: ReportError) -> AppError {
+    invalid_code(match error {
+        ReportError::Invalid => ErrorCode::InvalidProwlerReport,
+        ReportError::Unsupported => ErrorCode::UnsupportedProwlerReport,
+        ReportError::Missing => ErrorCode::ProwlerFindingMissing,
+        ReportError::Ambiguous => ErrorCode::ProwlerReportAmbiguous,
+        ReportError::WrongScope => ErrorCode::ProwlerScopeMismatch,
+        ReportError::Suppressed => ErrorCode::ProwlerFindingSuppressed,
+    })
 }

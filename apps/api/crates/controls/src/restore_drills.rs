@@ -21,19 +21,19 @@ use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     control_register::{
         ControlActivity, ControlQuery, PAGE_SIZE, TEXT_MAX, invalid, not_found, positive_id,
         record_activity,
         revisions::{current_revision, require_control, require_own_control},
     },
+    errors,
     installation_identity::{
         RecoveryVerificationReport, format_sha256_digest, normalize_sha256_digest,
     },
     people::{self, NamesPeople, PersonRef, person_sql},
-    valid_id,
+    valid_id, validation,
 };
 
 /// `access_events.kind` recorded when an administrator logs a restore drill.
@@ -92,31 +92,19 @@ struct ValidatedDrill {
 }
 
 impl RecordRestoreDrill {
-    fn validate(&self, member: &Member) -> Result<ValidatedDrill, ApiFailure> {
+    fn validate(&self, member: &Member) -> Result<ValidatedDrill, AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         if !valid_id(&self.request_id) || self.duration_seconds < 0 {
             return Err(invalid());
         }
         let source_backup_digest_hex =
             normalize_sha256_digest(&self.source_backup_digest).ok_or_else(invalid)?;
-        let notes = match &self.notes {
-            None => None,
-            Some(raw) => {
-                let trimmed = raw.trim();
-                if trimmed.is_empty() {
-                    None
-                } else if trimmed.contains('\0') || trimmed.chars().count() > TEXT_MAX {
-                    return Err(invalid());
-                } else {
-                    Some(trimmed.to_owned())
-                }
-            }
-        };
+        let notes = validation::optional_text(self.notes.as_deref(), TEXT_MAX)?;
         Ok(ValidatedDrill {
             request_id: self.request_id.clone(),
             performed_at: self.performed_at,
@@ -189,12 +177,12 @@ pub struct AttachRestoreDrill {
 }
 
 impl AttachRestoreDrill {
-    fn validate(&self, member: &Member) -> Result<i64, ApiFailure> {
+    fn validate(&self, member: &Member) -> Result<i64, AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         positive_id(&self.restore_drill_id)
     }
@@ -274,7 +262,7 @@ async fn existing_drill_by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<RestoreDrill>, ApiFailure> {
+) -> Result<Option<RestoreDrill>, AppError> {
     sqlx::query_as::<_, RestoreDrill>(&format!(
         "{DRILL_SELECT} AND restore_drills.performed_by_member_id = $2 AND restore_drills.request_id = $3"
     ))
@@ -283,7 +271,7 @@ async fn existing_drill_by_request(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 async fn existing_control_link(
@@ -291,7 +279,7 @@ async fn existing_control_link(
     workspace_id: &str,
     control_id: i64,
     restore_drill_id: i64,
-) -> Result<Option<ControlRestoreDrillLink>, ApiFailure> {
+) -> Result<Option<ControlRestoreDrillLink>, AppError> {
     sqlx::query_as::<_, ControlRestoreDrillLink>(&format!(
         "{CONTROL_LINK_SELECT} AND link.restore_drill_id = $3"
     ))
@@ -300,7 +288,7 @@ async fn existing_control_link(
     .bind(restore_drill_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -320,7 +308,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<RestoreDrillPage>, ApiFailure> {
+) -> Result<Json<RestoreDrillPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -333,7 +321,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if drills.len() > PAGE_SIZE {
         drills.truncate(PAGE_SIZE);
         drills.last().map(|drill| drill.id.clone())
@@ -341,7 +329,7 @@ pub async fn list(
         None
     };
     people::as_seen_by(member.role, &mut drills);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RestoreDrillPage {
         access: member,
         drills,
@@ -367,7 +355,7 @@ pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<RestoreDrillResponse>, ApiFailure> {
+) -> Result<Json<RestoreDrillResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let mut drill =
@@ -376,10 +364,10 @@ pub async fn read(
             .bind(id)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut drill]);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RestoreDrillResponse {
         access: member,
         drill,
@@ -406,7 +394,7 @@ pub async fn record(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<RecordRestoreDrill>, JsonRejection>,
-) -> Result<(StatusCode, Json<RestoreDrillResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<RestoreDrillResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let validated = input.validate(&member)?;
@@ -415,10 +403,10 @@ pub async fn record(
         existing_drill_by_request(&mut tx, &member, &validated.request_id).await?
     {
         if !matches_validated(&existing, &validated) {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         people::as_seen_by(member.role, [&mut existing]);
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(RestoreDrillResponse {
@@ -462,17 +450,17 @@ pub async fn record(
     .bind(&validated.notes)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let Some(mut drill) = inserted else {
         let mut existing = existing_drill_by_request(&mut tx, &member, &validated.request_id)
             .await?
-            .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
+            .ok_or_else(|| errors::conflict(ErrorCode::RequestIdReused))?;
         if !matches_validated(&existing, &validated) {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         people::as_seen_by(member.role, [&mut existing]);
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(RestoreDrillResponse {
@@ -493,10 +481,10 @@ pub async fn record(
     .bind(drill_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     people::as_seen_by(member.role, [&mut drill]);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(RestoreDrillResponse {
@@ -528,7 +516,7 @@ pub async fn list_for_control(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<ControlRestoreDrillPage>, ApiFailure> {
+) -> Result<Json<ControlRestoreDrillPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let control_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -544,7 +532,7 @@ pub async fn list_for_control(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if links.len() > PAGE_SIZE {
         links.truncate(PAGE_SIZE);
         links.last().map(|link| link.id.clone())
@@ -552,7 +540,7 @@ pub async fn list_for_control(
         None
     };
     people::as_seen_by(member.role, &mut links);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ControlRestoreDrillPage {
         access: member,
         links,
@@ -581,7 +569,7 @@ pub async fn attach_to_control(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AttachRestoreDrill>, JsonRejection>,
-) -> Result<(StatusCode, Json<ControlRestoreDrillResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ControlRestoreDrillResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let control_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -597,14 +585,14 @@ pub async fn attach_to_control(
     .bind(restore_drill_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     if let Some(mut existing) =
         existing_control_link(&mut tx, &member.workspace_id, control_id, restore_drill_id).await?
     {
         people::as_seen_by(member.role, [&mut existing]);
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(ControlRestoreDrillResponse {
@@ -630,7 +618,7 @@ pub async fn attach_to_control(
     .bind(&member.member_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     let status = if inserted.is_some() {
         record_activity(
@@ -651,7 +639,7 @@ pub async fn attach_to_control(
             .await?
             .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut link]);
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(ControlRestoreDrillResponse {

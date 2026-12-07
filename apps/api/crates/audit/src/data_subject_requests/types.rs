@@ -2,31 +2,29 @@
 
 use std::collections::BTreeSet;
 
-use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::deadline::{DeadlineError, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, valid_calendar_date};
+pub use crate::validation::optional_text;
 use crate::{
-    ApiFailure,
+    AppError, ErrorCode,
     access::Member,
-    api_error,
     audit_engagement::MAX_SELECTIONS,
-    control_register::{
-        BODY_LIMIT as CONTROL_BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX, invalid,
-        not_found, positive_id, text,
-    },
+    errors::{conflict, forbidden, invalid, invalid_code, not_found},
     evidence_store::MAX_OBJECT_BYTES,
+    limits::{BODY_LIMIT as CORE_BODY_LIMIT, EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef},
     valid_id,
+    validation::{positive_id, text},
 };
 
-pub const BODY_LIMIT: usize = CONTROL_BODY_LIMIT;
+pub const BODY_LIMIT: usize = CORE_BODY_LIMIT;
 pub const NOTE_MAX: usize = TEXT_MAX;
 /// RFC 5321 maximum email address length (`members::types::CONTACT_EMAIL_MAX_CHARS`).
-pub const EMAIL_MAX: usize = 254;
+pub const EMAIL_MAX: usize = crate::limits::EMAIL_MAX;
 pub const IDENTIFYING_NOTES_MAX: usize = TEXT_MAX;
 pub const REQUESTER_REF_MAX: usize = EXTERNAL_CODE_MAX;
 pub const MAX_AFFECTED_SYSTEMS: usize = MAX_SELECTIONS;
@@ -407,7 +405,7 @@ pub struct RequesterDetailsInput {
 }
 
 impl RequesterDetailsInput {
-    pub fn normalize(self) -> Result<Option<Self>, ApiFailure> {
+    pub fn normalize(self) -> Result<Option<Self>, AppError> {
         let full_name = optional_text(self.full_name.as_deref(), TITLE_MAX)?;
         let contact_email = optional_text(self.contact_email.as_deref(), EMAIL_MAX)?;
         let contact_details = optional_text(self.contact_details.as_deref(), NOTE_MAX)?;
@@ -1015,24 +1013,17 @@ pub struct SelectDsrEngagement {
 
 // --- Validation & normalization helpers ---
 
-pub fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), ApiFailure> {
+pub fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     Ok(())
 }
 
-pub fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, ApiFailure> {
-    value
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| text(value, maximum))
-        .transpose()
-}
-
-pub fn normalize_requester_ref(value: Option<&str>) -> Result<Option<String>, ApiFailure> {
+pub fn normalize_requester_ref(value: Option<&str>) -> Result<Option<String>, AppError> {
     let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
@@ -1046,7 +1037,7 @@ pub fn normalize_requester_ref(value: Option<&str>) -> Result<Option<String>, Ap
     Ok(Some(raw.to_owned()))
 }
 
-pub fn normalize_request_types(types: &[DsrRightType]) -> Result<Vec<DsrRightType>, ApiFailure> {
+pub fn normalize_request_types(types: &[DsrRightType]) -> Result<Vec<DsrRightType>, AppError> {
     let unique: BTreeSet<DsrRightType> = types.iter().copied().collect();
     if unique.is_empty() {
         return Err(invalid());
@@ -1054,7 +1045,7 @@ pub fn normalize_request_types(types: &[DsrRightType]) -> Result<Vec<DsrRightTyp
     Ok(unique.into_iter().collect())
 }
 
-pub fn normalize_system_ids(ids: &[String]) -> Result<Vec<i64>, ApiFailure> {
+pub fn normalize_system_ids(ids: &[String]) -> Result<Vec<i64>, AppError> {
     if ids.len() > MAX_AFFECTED_SYSTEMS {
         return Err(invalid());
     }
@@ -1065,7 +1056,7 @@ pub fn normalize_system_ids(ids: &[String]) -> Result<Vec<i64>, ApiFailure> {
     Ok(unique.into_iter().collect())
 }
 
-pub fn validate_date(date: NaiveDate) -> Result<NaiveDate, ApiFailure> {
+pub fn validate_date(date: NaiveDate) -> Result<NaiveDate, AppError> {
     if valid_calendar_date(date) {
         Ok(date)
     } else {
@@ -1073,7 +1064,7 @@ pub fn validate_date(date: NaiveDate) -> Result<NaiveDate, ApiFailure> {
     }
 }
 
-pub fn validate_retention_days(retention_days: Option<i32>) -> Result<Option<u16>, ApiFailure> {
+pub fn validate_retention_days(retention_days: Option<i32>) -> Result<Option<u16>, AppError> {
     match retention_days {
         None => Ok(None),
         Some(days) => {
@@ -1088,7 +1079,7 @@ pub fn validate_retention_days(retention_days: Option<i32>) -> Result<Option<u16
 pub fn normalize_optional_text_patch(
     patch: Option<Option<String>>,
     maximum: usize,
-) -> Result<Option<Option<String>>, ApiFailure> {
+) -> Result<Option<Option<String>>, AppError> {
     match patch {
         None => Ok(None),
         Some(None) => Ok(Some(None)),
@@ -1096,14 +1087,14 @@ pub fn normalize_optional_text_patch(
     }
 }
 
-pub fn validate_member_id(value: &str) -> Result<(), ApiFailure> {
+pub fn validate_member_id(value: &str) -> Result<(), AppError> {
     if !valid_id(value) {
         return Err(invalid());
     }
     Ok(())
 }
 
-pub fn request_digest(payload: &impl Serialize) -> Result<[u8; 32], ApiFailure> {
+pub fn request_digest(payload: &impl Serialize) -> Result<[u8; 32], AppError> {
     let bytes = serde_json::to_vec(payload).map_err(|_| invalid())?;
     let mut hasher = Sha256::new();
     hasher.update(b"create_dsr\0");
@@ -1111,31 +1102,23 @@ pub fn request_digest(payload: &impl Serialize) -> Result<[u8; 32], ApiFailure> 
     Ok(hasher.finalize().into())
 }
 
-pub fn deadline_error(error: DeadlineError) -> ApiFailure {
+pub fn deadline_error(error: DeadlineError) -> AppError {
     match error {
         DeadlineError::DateOutOfRange
         | DeadlineError::PauseOverflow
         | DeadlineError::NegativePauseInterval => invalid(),
-        DeadlineError::InvalidExtensionMonths => {
-            api_error(StatusCode::BAD_REQUEST, "invalid_extension_months")
+        DeadlineError::InvalidExtensionMonths => invalid_code(ErrorCode::InvalidExtensionMonths),
+        DeadlineError::ExtensionReasonRequired => invalid_code(ErrorCode::ExtensionReasonRequired),
+        DeadlineError::ExtensionNotificationDateRequired => {
+            invalid_code(ErrorCode::ExtensionNotificationDateRequired)
         }
-        DeadlineError::ExtensionReasonRequired => {
-            api_error(StatusCode::BAD_REQUEST, "extension_reason_required")
+        DeadlineError::ExtensionNoticeOutsideInitialMonth => {
+            invalid_code(ErrorCode::ExtensionNoticeOutsideInitialMonth)
         }
-        DeadlineError::ExtensionNotificationDateRequired => api_error(
-            StatusCode::BAD_REQUEST,
-            "extension_notification_date_required",
-        ),
-        DeadlineError::ExtensionNoticeOutsideInitialMonth => api_error(
-            StatusCode::BAD_REQUEST,
-            "extension_notice_outside_initial_month",
-        ),
-        DeadlineError::ExtensionAlreadyApplied => {
-            api_error(StatusCode::CONFLICT, "extension_already_applied")
-        }
+        DeadlineError::ExtensionAlreadyApplied => conflict(ErrorCode::ExtensionAlreadyApplied),
     }
 }
 
-pub fn require_summary(value: &str) -> Result<String, ApiFailure> {
+pub fn require_summary(value: &str) -> Result<String, AppError> {
     text(value, TEXT_MAX)
 }

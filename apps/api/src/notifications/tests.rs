@@ -31,6 +31,8 @@ use crate::{
     oidc_provider::REQUEST_TIMEOUT,
 };
 
+mod github_installation;
+
 const NOTIFICATIONS: &str = "/api/notifications";
 const TEST_SEND: &str = "/api/notifications/test";
 const WEBHOOK_SECRET: &[u8] = b"synthetic-webhook-secret-of-32-bytes-or-more";
@@ -82,21 +84,29 @@ fn config(smtp_port: Option<u16>, webhook: Option<String>) -> Config {
     }
 }
 
-fn app(pool: &PgPool, config: Option<Config>) -> Router {
-    let router = crate::app(
-        AppState {
-            pool: pool.clone(),
-            evidence_store: None,
-            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-            oidc: None,
-            github: None,
-        },
-        Path::new("unused"),
-    );
-    match config {
-        Some(config) => router.layer(Extension(Arc::new(config))),
-        None => router,
+fn app_state(pool: &PgPool, github: Option<Arc<dyn std::any::Any + Send + Sync>>) -> AppState {
+    AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github,
     }
+}
+
+fn app_with_state(state: AppState, config: Option<Config>) -> Router {
+    let mut router = crate::app(state, Path::new("unused"));
+    if let Some(config) = config {
+        if let Some(days) = config.due_soon_days {
+            router = router.layer(Extension(crate::config::DueSoonWindow(days)));
+        }
+        router = router.layer(Extension(Arc::new(config)));
+    }
+    router
+}
+
+fn app(pool: &PgPool, config: Option<Config>) -> Router {
+    app_with_state(app_state(pool, None), config)
 }
 
 /// Holds a message before the relay accepts it, until the test releases it.
@@ -335,7 +345,9 @@ async fn digest_lists_work_due_tomorrow_and_overdue_with_links_that_require_sign
     let address = format!("{workspace}@northwind.example");
     assignee_with_work(&pool, &workspace, "priya", &address).await;
 
-    worker::prepare_digests(&pool, &config).await.unwrap();
+    worker::prepare_digests(&app_state(&pool, None), &config)
+        .await
+        .unwrap();
     deliver(&pool, &config, &workspace).await;
 
     let messages = received_by(&received, &address);
@@ -378,15 +390,16 @@ async fn a_repeated_or_concurrent_digest_run_sends_no_second_digest() {
     let address = format!("{workspace}@northwind.example");
     assignee_with_work(&pool, &workspace, "priya", &address).await;
 
+    let state = app_state(&pool, None);
     let (first, second) = tokio::join!(
-        worker::prepare_digests(&pool, &config),
-        worker::prepare_digests(&pool, &config)
+        worker::prepare_digests(&state, &config),
+        worker::prepare_digests(&state, &config)
     );
     first.unwrap();
     second.unwrap();
-    worker::run_once(&pool, &config).await.unwrap();
+    worker::run_once(&state, &config).await.unwrap();
     deliver(&pool, &config, &workspace).await;
-    worker::run_once(&pool, &config).await.unwrap();
+    worker::run_once(&state, &config).await.unwrap();
 
     assert_eq!(received_by(&received, &address).len(), 1);
     assert_eq!(deliveries(&pool, &workspace).await.len(), 1);
@@ -530,7 +543,9 @@ async fn unreachable_smtp_is_logged_retried_a_bounded_number_of_times_and_the_ap
     let workspace = unique("notify-down");
     assignee_with_work(&pool, &workspace, "priya", "priya@northwind.example").await;
 
-    worker::prepare_digests(&pool, &config).await.unwrap();
+    worker::prepare_digests(&app_state(&pool, None), &config)
+        .await
+        .unwrap();
     deliver(&pool, &config, &workspace).await;
     assert_eq!(
         deliveries(&pool, &workspace).await,
@@ -609,7 +624,9 @@ async fn a_deactivated_member_receives_nothing() {
 
     // Deactivated before the digest: nothing is prepared.
     deactivate("gone").await;
-    worker::prepare_digests(&pool, &config).await.unwrap();
+    worker::prepare_digests(&app_state(&pool, None), &config)
+        .await
+        .unwrap();
     // Deactivated after the digest was queued: it is suppressed, not sent.
     deactivate("leaving").await;
     deliver(&pool, &config, &workspace).await;
@@ -978,7 +995,9 @@ async fn a_webhook_message_for_a_member_deactivated_after_queueing_is_not_sent()
     let workspace = unique("notify-hook-left");
     member(&pool, &workspace, "olivia", Role::Operator, None).await;
     assignee_with_work(&pool, &workspace, "leaving", "leaving@northwind.example").await;
-    worker::prepare_digests(&pool, &config).await.unwrap();
+    worker::prepare_digests(&app_state(&pool, None), &config)
+        .await
+        .unwrap();
     let mut tx = pool.begin().await.unwrap();
     members::store::deactivate(&mut tx, &workspace, "leaving", "olivia")
         .await

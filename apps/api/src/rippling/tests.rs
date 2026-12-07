@@ -101,7 +101,7 @@ async fn shown(state: &AppState, rippling: &Rippling, headers: &HeaderMap) -> An
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn listed(
@@ -125,7 +125,7 @@ async fn listed(
     )
     .await
     .map(|Json(listed)| (StatusCode::OK, body(listed)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn started(
@@ -149,7 +149,7 @@ async fn started(
     )
     .await
     .map(|(status, Json(connection))| (status, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn scheduled(
@@ -191,7 +191,7 @@ async fn scheduled_every(
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
@@ -243,7 +243,7 @@ async fn end_date_checks(state: &AppState, operator: &HeaderMap, workspace: &str
             ),
         )
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|err| err.status())
         .unwrap();
         assert_eq!(exported.status(), StatusCode::OK);
         let digest = exported.headers()["x-content-sha256"]
@@ -888,7 +888,7 @@ async fn a_company_with_many_devices_records_a_check_that_exports() {
         ),
     )
     .await
-    .map_err(|(status, _)| status)
+    .map_err(|err| err.status())
     .unwrap();
     assert_eq!(exported.status(), StatusCode::OK);
     let digest = exported.headers()["x-content-sha256"]

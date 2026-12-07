@@ -7,7 +7,6 @@ use axum::{
         rejection::{JsonRejection, PathRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -21,11 +20,12 @@ use super::{
     recorded_pack,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     config::DueSoonWindow,
-    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id},
+    control_register::{ControlQuery, PAGE_SIZE},
+    errors::{conflict, database_input, database_unavailable, invalid, not_found},
+    validation::positive_id,
 };
 
 /// The columns and joins every pack summary reads; a caller appends its `WHERE` clause. Both counts
@@ -139,7 +139,7 @@ async fn add_readiness(
     member: &Member,
     packs: &mut [PackSummary],
     window: Option<DueSoonWindow>,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     for pack in packs.iter_mut().filter(|pack| pack.active) {
         if let Some(id) = pack.id {
             let path = PackPath {
@@ -221,7 +221,7 @@ pub(super) async fn summary(
     member: &Member,
     path: &PackPath,
     window: Option<DueSoonWindow>,
-) -> Result<PackSummary, ApiFailure> {
+) -> Result<PackSummary, AppError> {
     let mut pack = [bare_summary(connection, member, path).await?];
     add_readiness(connection, member, &mut pack, window).await?;
     let [pack] = pack;
@@ -233,7 +233,7 @@ pub(super) async fn bare_summary(
     connection: &mut PgConnection,
     member: &Member,
     path: &PackPath,
-) -> Result<PackSummary, ApiFailure> {
+) -> Result<PackSummary, AppError> {
     let row = sqlx::query_as::<_, SummaryRow>(&format!(
         "{} WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = $3 AND p.edition = $4",
         summary_select()
@@ -244,7 +244,7 @@ pub(super) async fn bare_summary(
     .bind(&path.edition)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     match row {
         Some(row) => Ok(row.into()),
         None if path.origin == Origin::Shipped => catalogue::find(&path.framework, &path.edition)
@@ -280,7 +280,7 @@ pub async fn list(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PackList>, ApiFailure> {
+) -> Result<Json<PackList>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -293,7 +293,7 @@ pub async fn list(
         .bind(&member.workspace_id)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
         let mut shipped: Vec<Option<SummaryRow>> = shipped.into_iter().map(Some).collect();
         for pack in catalogue::all() {
             let recorded = shipped.iter_mut().find(|row| {
@@ -317,7 +317,7 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let next_before = if custom.len() > PAGE_SIZE {
         custom.truncate(PAGE_SIZE);
         custom.last().map(|row| row.id.to_string())
@@ -332,7 +332,7 @@ pub async fn list(
         window.map(|Extension(window)| window),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(PackList {
         access: member,
         packs,
@@ -436,7 +436,7 @@ pub async fn preview(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<ImportPack>, JsonRejection>,
-) -> Result<Json<ImportPreview>, ApiFailure> {
+) -> Result<Json<ImportPreview>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
@@ -460,7 +460,7 @@ pub async fn preview(
             .bind(&pack.file.edition)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(database_unavailable)?;
             ImportPreview {
                 access: member.clone(),
                 problems: Vec::new(),
@@ -481,19 +481,19 @@ pub async fn preview(
             }
         }
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(preview))
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct PackResponse {
+pub struct PackResponse {
     access: Member,
     pack: PackSummary,
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct InvalidPack {
-    error: &'static str,
+    error: ErrorCode,
     problems: Vec<PackProblem>,
 }
 
@@ -517,7 +517,7 @@ pub async fn import(
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ImportPack>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<(StatusCode, Json<PackResponse>), AppError> {
     let window = window.map(|Extension(window)| window);
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -526,14 +526,14 @@ pub async fn import(
     let pack = match input.source.parse() {
         Ok(pack) => pack,
         Err(problems) => {
-            return Ok((
+            return Err(AppError::with_payload(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(InvalidPack {
-                    error: "invalid_pack",
+                ErrorCode::InvalidPack,
+                InvalidPack {
+                    error: ErrorCode::InvalidPack,
                     problems,
-                }),
-            )
-                .into_response());
+                },
+            ));
         }
     };
     let path = PackPath {
@@ -550,10 +550,10 @@ pub async fn import(
     .bind(&request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if let Some(recorded) = replay {
         if recorded != (path.framework.clone(), path.edition.clone(), pack.digest) {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         return finish(tx, member, &path, StatusCode::OK, window).await;
     }
@@ -569,15 +569,15 @@ pub async fn import(
         .bind(&path.edition)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
         if digest != pack.digest {
-            return Err(api_error(StatusCode::CONFLICT, "pack_edition_exists"));
+            return Err(conflict(ErrorCode::PackEditionExists));
         }
         return finish(tx, member, &path, StatusCode::OK, window).await;
     }
     let pack_row = recorded_pack(&mut tx, &member, &path, true)
         .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
     record_activation(&mut tx, &member, pack_row.id, true, &request_id).await?;
     finish(tx, member, &path, StatusCode::CREATED, window).await
 }
@@ -588,17 +588,16 @@ async fn finish(
     path: &PackPath,
     status: StatusCode,
     window: Option<DueSoonWindow>,
-) -> Result<Response, ApiFailure> {
+) -> Result<(StatusCode, Json<PackResponse>), AppError> {
     let pack = summary(&mut tx, &member, path, window).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok((
         status,
         Json(PackResponse {
             access: member,
             pack,
         }),
-    )
-        .into_response())
+    ))
 }
 
 /// Ensures a shipped framework pack is recorded and active in the workspace, returning its pack ID.
@@ -608,7 +607,7 @@ pub async fn ensure_shipped_pack_active(
     framework: &str,
     edition: &str,
     request_id: &str,
-) -> Result<i64, ApiFailure> {
+) -> Result<i64, AppError> {
     let path = PackPath {
         origin: Origin::Shipped,
         framework: framework.to_owned(),
@@ -620,7 +619,7 @@ pub async fn ensure_shipped_pack_active(
         insert_pack(connection, member, &path, shipped, request_id).await?;
         pack = recorded_pack(connection, member, &path, true).await?;
     }
-    let pack = pack.ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let pack = pack.ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
     if !pack.active {
         record_activation(connection, member, pack.id, true, request_id).await?;
     }
@@ -635,7 +634,7 @@ async fn insert_pack(
     path: &PackPath,
     pack: &ValidPack,
     request_id: &str,
-) -> Result<bool, ApiFailure> {
+) -> Result<bool, AppError> {
     let file = &pack.file;
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO framework_packs
@@ -658,7 +657,7 @@ async fn insert_pack(
     .bind(&file.source_edition)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     let Some(id) = id else {
         return Ok(false);
     };
@@ -721,7 +720,7 @@ async fn insert_pack(
     .bind(&details)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     Ok(true)
 }
 
@@ -731,7 +730,7 @@ async fn record_activation(
     pack_id: i64,
     active: bool,
     request_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO framework_pack_activations
             (workspace_id, pack_id, active, recorded_by_member_id, request_id)
@@ -744,7 +743,7 @@ async fn record_activation(
     .bind(request_id)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     Ok(())
 }
 
@@ -781,7 +780,7 @@ pub async fn set_activation(
     window: Option<Extension<DueSoonWindow>>,
     path: Result<Path<PackPath>, PathRejection>,
     payload: Result<Json<SetActivation>, JsonRejection>,
-) -> Result<Response, ApiFailure> {
+) -> Result<(StatusCode, Json<PackResponse>), AppError> {
     let window = window.map(|Extension(window)| window);
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Path(path) = path.map_err(|_| not_found())?;
@@ -799,7 +798,7 @@ pub async fn set_activation(
     .bind(request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     if let Some((origin, framework, edition, active)) = replay {
         if (origin, framework, edition, active)
             != (
@@ -809,7 +808,7 @@ pub async fn set_activation(
                 input.active,
             )
         {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         return finish(tx, member, &path, StatusCode::OK, window).await;
     }

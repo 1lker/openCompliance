@@ -3,7 +3,7 @@
 use crate::{
     access,
     control_register::{self, policies},
-    evidence_documents, evidence_store,
+    evidence_documents, evidence_store, limits,
 };
 
 /// Source platform identifier for CISO Assistant `clica.py backup-full` archives.
@@ -50,17 +50,17 @@ pub const DEFAULT_REPORT_PAGE_SIZE: usize = 200;
 /// Maximum page size for report lists on `GET /api/migrations/{id}`.
 pub const MAX_REPORT_PAGE_SIZE: usize = 500;
 
-/// Control and document title character limit. Reuses `control_register::TITLE_MAX` (160).
-pub const TITLE_MAX: usize = control_register::TITLE_MAX;
+/// Control and document title character limit. Reuses `limits::TITLE_MAX` (160).
+pub const TITLE_MAX: usize = limits::TITLE_MAX;
 
-/// Control objective, scope, rationale, and detail character limit. Reuses `control_register::TEXT_MAX` (2000).
-pub const TEXT_MAX: usize = control_register::TEXT_MAX;
+/// Control objective, scope, rationale, and detail character limit. Reuses `limits::TEXT_MAX` (2000).
+pub const TEXT_MAX: usize = limits::TEXT_MAX;
 
 /// Plain-text policy character limit. Reuses `control_register::policies::CONTENT_MAX` (16,000).
 pub const POLICY_CONTENT_MAX: usize = policies::CONTENT_MAX;
 
-/// Optional external control code character limit. Reuses `control_register::EXTERNAL_CODE_MAX` (64).
-pub const EXTERNAL_CODE_MAX: usize = control_register::EXTERNAL_CODE_MAX;
+/// Optional external control code character limit. Reuses `limits::EXTERNAL_CODE_MAX` (64).
+pub const EXTERNAL_CODE_MAX: usize = limits::EXTERNAL_CODE_MAX;
 
 /// Evidence file name character limit. Reuses `evidence_documents::FILE_NAME_LIMIT` (255).
 pub const FILE_NAME_MAX: usize = evidence_documents::FILE_NAME_LIMIT;
