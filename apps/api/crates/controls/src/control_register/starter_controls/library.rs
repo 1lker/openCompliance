@@ -726,6 +726,573 @@ mod tests {
     }
 
     #[test]
+    fn the_us_packs_keep_their_reviewed_links_and_gaps() {
+        let library = parse(SHIPPED).unwrap();
+        // Out-of-scope and non-direct requirements stay unmapped gaps rather than guessed links.
+        for (entry, framework, edition, code) in [
+            ("data-protection-policy", "ccpa-cpra", "2026", "CCR-7011"),
+            (
+                "data-protection-policy",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "PT-1",
+            ),
+            ("encryption", "fedramp", "cr26-v33", "CMU-CSO-UVM"),
+            ("encryption", "fedramp", "cr26-v33", "CMU-CSO-CMD"),
+            ("encryption", "fedramp", "cr26-v33", "KSI-SVC-VCM"),
+            ("encryption", "cmmc", "2.0-32cfr170", "SC.L2-3.13.11"),
+            ("risk-assessment", "nist-ai-rmf", "1.0", "GOVERN 3.1"),
+            (
+                "roles-and-responsibilities",
+                "cmmc",
+                "2.0-32cfr170",
+                "AT.L2-3.2.2",
+            ),
+            (
+                "leadership-oversight",
+                "cmmc",
+                "2.0-32cfr170",
+                "CA.L2-3.12.3",
+            ),
+            (
+                "change-management-policy",
+                "cmmc",
+                "2.0-32cfr170",
+                "CM.L2-3.4.8",
+            ),
+            ("security-policy", "cmmc", "2.0-32cfr170", "AT.L2-3.2.1"),
+            ("internal-audit", "nist-sp-800-171", "r3", "03.12.03"),
+            ("legal-requirements", "nist-sp-800-171", "r3", "03.14.08"),
+            (
+                "admin-two-step-verification",
+                "fedramp",
+                "cr26-v33",
+                "KSI-IAM-APM",
+            ),
+            (
+                "information-classification",
+                "fedramp",
+                "cr26-v33",
+                "KSI-MLA-ALA",
+            ),
+            ("business-continuity", "nist-ai-rmf", "1.0", "MEASURE 2.7"),
+            (
+                "vulnerability-management",
+                "nist-ai-rmf",
+                "1.0",
+                "MEASURE 2.7",
+            ),
+            ("security-policy", "nist-sp-800-53", "r5-5.2.0", "PL-1"),
+            (
+                "supplier-security-policy",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "SR-2",
+            ),
+            (
+                "authentication-standard",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "AC-7",
+            ),
+            (
+                "logging-and-monitoring",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "CA-7",
+            ),
+            ("information-transfer", "nist-sp-800-53", "r5-5.2.0", "MP-5"),
+            (
+                "admin-two-step-verification",
+                "nist-sp-800-171",
+                "r3",
+                "03.05.03",
+            ),
+            (
+                "admin-two-step-verification",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "IA-2(2)",
+            ),
+            (
+                "change-management-policy",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "CM-3",
+            ),
+            (
+                "change-management-policy",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "CM-3(2)",
+            ),
+            (
+                "change-management-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.04.03",
+            ),
+            (
+                "change-management-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.04.04",
+            ),
+            ("change-management-policy", "nist-csf", "2.0", "ID.RA-07"),
+            (
+                "logging-and-monitoring-policy",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "AU-11",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.03.01",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.03.03",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.03.05",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.12.03",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "nist-csf",
+                "2.0",
+                "PR.PS-04",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "nist-csf",
+                "2.0",
+                "DE.AE-02",
+            ),
+            (
+                "supplier-security-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.17.02",
+            ),
+            ("backup-policy", "nist-csf", "2.0", "PR.DS-11"),
+            ("remote-working", "nist-csf", "2.0", "PR.DS-02"),
+            ("corrective-action", "nist-csf", "2.0", "RS.AN-03"),
+            ("code-of-conduct", "nist-sp-800-171", "r3", "03.15.03"),
+            ("endpoint-management", "nist-sp-800-53", "r5-5.2.0", "SI-2"),
+            ("endpoint-management", "nist-sp-800-171", "r3", "03.14.01"),
+            ("acceptable-use", "nist-sp-800-171", "r3", "03.01.10"),
+            ("remote-working", "nist-sp-800-171", "r3", "03.01.12"),
+            ("records-protection", "nist-sp-800-171", "r3", "03.03.03"),
+            (
+                "data-leakage-prevention",
+                "nist-sp-800-171",
+                "r3",
+                "03.14.06",
+            ),
+            (
+                "outsourced-development",
+                "nist-sp-800-171",
+                "r3",
+                "03.17.03",
+            ),
+            (
+                "information-classification",
+                "nist-sp-800-53",
+                "r5-5.2.0",
+                "PT-7",
+            ),
+            ("security-policy", "cmmc", "2.0-32cfr170", "CA.L2-3.12.4"),
+            (
+                "program-scope-and-context",
+                "cmmc",
+                "2.0-32cfr170",
+                "CA.L2-3.12.4",
+            ),
+            (
+                "supplier-security-policy",
+                "cmmc",
+                "2.0-32cfr170",
+                "RA.L3-3.11.7e",
+            ),
+            (
+                "admin-two-step-verification",
+                "cmmc",
+                "2.0-32cfr170",
+                "IA.L2-3.5.3",
+            ),
+            (
+                "admin-two-step-verification",
+                "cmmc",
+                "2.0-32cfr170",
+                "MA.L2-3.7.5",
+            ),
+            (
+                "change-management-policy",
+                "cmmc",
+                "2.0-32cfr170",
+                "CM.L2-3.4.3",
+            ),
+            (
+                "change-management-policy",
+                "cmmc",
+                "2.0-32cfr170",
+                "CM.L2-3.4.4",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "cmmc",
+                "2.0-32cfr170",
+                "AU.L2-3.3.1",
+            ),
+            ("malware-protection", "cmmc", "2.0-32cfr170", "MA.L2-3.7.4"),
+            (
+                "authentication-standard",
+                "cmmc",
+                "2.0-32cfr170",
+                "MA.L2-3.7.5",
+            ),
+            ("awareness-training", "cmmc", "2.0-32cfr170", "AT.L2-3.2.2"),
+            ("awareness-training", "cmmc", "2.0-32cfr170", "AT.L2-3.2.3"),
+            (
+                "threat-intelligence",
+                "cmmc",
+                "2.0-32cfr170",
+                "SI.L3-3.14.6e",
+            ),
+            ("remote-working", "cmmc", "2.0-32cfr170", "AC.L2-3.1.12"),
+            (
+                "change-management-policy",
+                "fedramp",
+                "cr26-v33",
+                "KSI-CMT-LMC",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "fedramp",
+                "cr26-v33",
+                "KSI-MLA-RVL",
+            ),
+            (
+                "supplier-security-policy",
+                "fedramp",
+                "cr26-v33",
+                "KSI-SCR-MON",
+            ),
+            ("backup-policy", "fedramp", "cr26-v33", "KSI-RPL-ABO"),
+            ("network-security", "fedramp", "cr26-v33", "KSI-SVC-VCM"),
+            ("external-contacts", "fedramp", "cr26-v33", "AFC-CSO-CRA"),
+            ("incident-response", "fedramp", "cr26-v33", "IEC-CSO-EFR"),
+            (
+                "authentication-standard",
+                "fedramp",
+                "cr26-v33",
+                "KSI-IAM-APM",
+            ),
+            ("access-control-rules", "fedramp", "cr26-v33", "KSI-IAM-JIT"),
+            (
+                "vulnerability-management",
+                "fedramp",
+                "cr26-v33",
+                "VDR-TFR-PVR",
+            ),
+            ("security-testing", "fedramp", "cr26-v33", "VDR-CSO-DAC"),
+            ("asset-inventory", "fedramp", "cr26-v33", "KSI-PIY-GIV"),
+            ("access-review", "fedramp", "cr26-v33", "KSI-IAM-AAM"),
+            (
+                "configuration-management",
+                "fedramp",
+                "cr26-v33",
+                "KSI-SVC-ACM",
+            ),
+            ("encryption", "fedramp", "cr26-v33", "KSI-SVC-ASM"),
+            ("security-testing", "fedramp", "cr26-v33", "KSI-CMT-VTD"),
+            (
+                "admin-two-step-verification",
+                "hipaa-security-rule",
+                "45cfr164c-2020",
+                "164.312(d)",
+            ),
+            (
+                "admin-two-step-verification",
+                "nydfs-500",
+                "23nycrr500-2023",
+                "500.12(a)",
+            ),
+            (
+                "admin-two-step-verification",
+                "ftc-safeguards",
+                "16cfr314-2024",
+                "314.4(c)(5)",
+            ),
+            (
+                "business-continuity-policy",
+                "nydfs-500",
+                "23nycrr500-2023",
+                "500.16(d)(1)",
+            ),
+            ("risk-management-policy", "nist-ai-rmf", "1.0", "MANAGE 1.3"),
+            (
+                "logging-and-monitoring-policy",
+                "hipaa-security-rule",
+                "45cfr164c-2020",
+                "164.312(b)",
+            ),
+            (
+                "logging-and-monitoring-policy",
+                "nydfs-500",
+                "23nycrr500-2023",
+                "500.6(b)",
+            ),
+            ("backup-policy", "nydfs-500", "23nycrr500-2023", "500.16(e)"),
+            (
+                "change-management-policy",
+                "nist-ai-rmf",
+                "1.0",
+                "MANAGE 4.1",
+            ),
+            ("incident-response", "nist-ai-rmf", "1.0", "MANAGE 4.1"),
+            ("legal-requirements", "nist-ai-rmf", "1.0", "GOVERN 6.1"),
+            (
+                "program-scope-and-context",
+                "nydfs-500",
+                "23nycrr500-2023",
+                "500.2(a)",
+            ),
+            (
+                "security-policy",
+                "hipaa-security-rule",
+                "45cfr164c-2020",
+                "164.306(a)",
+            ),
+            (
+                "security-policy",
+                "hipaa-security-rule",
+                "45cfr164c-2020",
+                "164.316(b)(2)(i)",
+            ),
+            (
+                "risk-assessment",
+                "ftc-safeguards",
+                "16cfr314-2024",
+                "314.3(b)",
+            ),
+            ("processing-arrangements", "ccpa-cpra", "2026", "CCR-7050"),
+            (
+                "cloud-services",
+                "nydfs-500",
+                "23nycrr500-2023",
+                "500.11(a)(2)",
+            ),
+            (
+                "information-transfer",
+                "hipaa-security-rule",
+                "45cfr164c-2020",
+                "164.312(e)(1)",
+            ),
+            ("automated-decisions", "ccpa-cpra", "2026", "CCR-7222"),
+            (
+                "authentication-standard",
+                "hipaa-security-rule",
+                "45cfr164c-2020",
+                "164.312(a)(2)(i)",
+            ),
+            (
+                "backups",
+                "hipaa-security-rule",
+                "45cfr164c-2020",
+                "164.308(a)(7)(ii)(D)",
+            ),
+            (
+                "authentication-standard",
+                "nist-sp-800-171",
+                "r3",
+                "03.01.08",
+            ),
+            (
+                "authentication-standard",
+                "cmmc",
+                "2.0-32cfr170",
+                "AC.L2-3.1.8",
+            ),
+            (
+                "logging-and-monitoring",
+                "nist-sp-800-171",
+                "r3",
+                "03.12.03",
+            ),
+            (
+                "logging-and-monitoring",
+                "cmmc",
+                "2.0-32cfr170",
+                "CA.L2-3.12.3",
+            ),
+            (
+                "supplier-security-policy",
+                "nist-sp-800-171",
+                "r3",
+                "03.17.01",
+            ),
+            ("information-transfer", "nist-sp-800-171", "r3", "03.08.05"),
+            (
+                "information-transfer",
+                "cmmc",
+                "2.0-32cfr170",
+                "MP.L2-3.8.5",
+            ),
+            ("access-control-rules", "nist-sp-800-171", "r3", "03.01.01"),
+            ("source-code-access", "nist-sp-800-171", "r3", "03.04.05"),
+            ("security-testing", "nist-sp-800-171", "r3", "03.04.04"),
+            ("information-transfer", "nist-sp-800-171", "r3", "03.01.03"),
+            ("network-security", "nist-sp-800-171", "r3", "03.04.06"),
+            ("cloud-services", "nist-sp-800-171", "r3", "03.01.20"),
+            ("security-in-projects", "nist-sp-800-171", "r3", "03.16.01"),
+            ("risk-assessment", "cmmc", "2.0-32cfr170", "RA.L2-3.11.3"),
+            (
+                "access-control-rules",
+                "cmmc",
+                "2.0-32cfr170",
+                "AC.L2-3.1.3",
+            ),
+            ("access-requests", "cmmc", "2.0-32cfr170", "AU.L2-3.3.2"),
+            ("privileged-access", "cmmc", "2.0-32cfr170", "AC.L1-b.1.ii"),
+            ("privileged-access", "cmmc", "2.0-32cfr170", "AC.L2-3.1.2"),
+            ("privileged-access", "cmmc", "2.0-32cfr170", "AC.L2-3.1.15"),
+            ("privileged-access", "cmmc", "2.0-32cfr170", "SC.L2-3.13.3"),
+            ("source-code-access", "cmmc", "2.0-32cfr170", "CM.L2-3.4.5"),
+            ("change-approval", "cmmc", "2.0-32cfr170", "CM.L2-3.4.5"),
+            ("endpoint-management", "cmmc", "2.0-32cfr170", "CM.L2-3.4.9"),
+            (
+                "vulnerability-management",
+                "cmmc",
+                "2.0-32cfr170",
+                "SI.L2-3.14.3",
+            ),
+            (
+                "configuration-management",
+                "cmmc",
+                "2.0-32cfr170",
+                "CM.L2-3.4.9",
+            ),
+            (
+                "information-transfer",
+                "cmmc",
+                "2.0-32cfr170",
+                "AC.L2-3.1.3",
+            ),
+            ("encryption", "cmmc", "2.0-32cfr170", "AC.L2-3.1.17"),
+            ("encryption", "cmmc", "2.0-32cfr170", "AC.L2-3.1.19"),
+            ("encryption", "cmmc", "2.0-32cfr170", "IA.L2-3.5.10"),
+            ("encryption", "cmmc", "2.0-32cfr170", "SC.L2-3.13.15"),
+            (
+                "logging-and-monitoring",
+                "cmmc",
+                "2.0-32cfr170",
+                "AU.L2-3.3.4",
+            ),
+            ("network-security", "cmmc", "2.0-32cfr170", "AC.L1-b.1.iii"),
+            ("network-security", "cmmc", "2.0-32cfr170", "AC.L2-3.1.16"),
+            ("network-security", "cmmc", "2.0-32cfr170", "AC.L2-3.1.17"),
+            ("network-security", "cmmc", "2.0-32cfr170", "AC.L2-3.1.20"),
+            ("network-security", "cmmc", "2.0-32cfr170", "CM.L2-3.4.7"),
+            ("network-security", "cmmc", "2.0-32cfr170", "SC.L2-3.13.3"),
+            ("network-security", "cmmc", "2.0-32cfr170", "SC.L2-3.13.15"),
+            ("network-security", "cmmc", "2.0-32cfr170", "SI.L2-3.14.6"),
+            ("cloud-services", "cmmc", "2.0-32cfr170", "AC.L1-b.1.iii"),
+            ("cloud-services", "cmmc", "2.0-32cfr170", "AC.L2-3.1.20"),
+            ("physical-access", "cmmc", "2.0-32cfr170", "MP.L2-3.8.1"),
+            (
+                "equipment-protection",
+                "cmmc",
+                "2.0-32cfr170",
+                "MA.L2-3.7.1",
+            ),
+            (
+                "risk-management-policy",
+                "cmmc",
+                "2.0-32cfr170",
+                "RA.L2-3.11.1",
+            ),
+        ] {
+            let pack = catalogue::find(framework, edition)
+                .unwrap_or_else(|| panic!("{framework}/{edition} is not shipped"));
+            // A code the pack does not have (or a non-mappable section) would make the check below vacuous.
+            assert!(
+                pack.mappable().contains(code),
+                "{framework}/{edition} has no mappable requirement {code}"
+            );
+            let found = library
+                .entry(entry)
+                .unwrap_or_else(|| panic!("{entry} is not in the library"));
+            assert!(
+                !found.codes(framework, edition).iter().any(|c| c == code),
+                "{entry} should not map {framework} {code}"
+            );
+            let asks_for_the_policy = catalogue::required_policies(framework, edition)
+                .iter()
+                .filter(|item| item.starter_control == entry)
+                .any(|item| item.requirements.iter().any(|listed| listed == code));
+            assert!(
+                !asks_for_the_policy,
+                "{framework}/{edition} lists {code} under the policy of {entry}"
+            );
+        }
+        for (framework, edition, covered, total, links) in [
+            ("nist-csf", "2.0", 78, 106, 127),
+            ("nist-sp-800-53", "r5-5.2.0", 149, 1014, 172),
+            ("nist-sp-800-171", "r3", 67, 97, 84),
+            ("cmmc", "2.0-32cfr170", 86, 149, 105),
+            ("fedramp", "cr26-v33", 42, 289, 61),
+            ("nist-ai-rmf", "1.0", 20, 72, 31),
+            ("hipaa-security-rule", "45cfr164c-2020", 50, 74, 85),
+            ("ccpa-cpra", "2026", 47, 67, 72),
+            ("nydfs-500", "23nycrr500-2023", 55, 75, 86),
+            ("ftc-safeguards", "16cfr314-2024", 35, 43, 62),
+        ] {
+            let pack = catalogue::find(framework, edition).unwrap();
+            let linked: usize = library
+                .entries
+                .iter()
+                .map(|entry| entry.codes(framework, edition).len())
+                .sum();
+            assert_eq!(
+                (coverage(&library, pack, ""), linked),
+                ((covered, total), links),
+                "{framework}"
+            );
+        }
+        // Non-Provider FedRAMP rules (Agency, FedRAMP PMO, Assessor/Marketplace) carry no starter control.
+        let fedramp =
+            catalogue::find("fedramp", "cr26-v33").expect("fedramp/cr26-v33 is not shipped");
+        let fedramp_mappable = fedramp.mappable();
+        for non_provider in ["AGU-AGC-AIP", "REC-IAS-ACC", "MKT-FRP-SOF"] {
+            assert!(
+                fedramp_mappable.contains(non_provider),
+                "fedramp/cr26-v33 has no mappable requirement {non_provider}"
+            );
+            assert!(
+                library.entries.iter().all(|entry| !entry
+                    .codes("fedramp", "cr26-v33")
+                    .iter()
+                    .any(|c| c == non_provider)),
+                "non-provider FedRAMP rule {non_provider} should stay unmapped"
+            );
+        }
+    }
+
+    #[test]
     fn a_code_missing_from_its_pack_or_a_section_fails_validation() {
         let library = parse(SHIPPED).unwrap();
         for code in ["CC99.9", "CC6", "A.5"] {

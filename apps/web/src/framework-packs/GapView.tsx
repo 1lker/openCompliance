@@ -5,6 +5,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
@@ -18,6 +19,14 @@ import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
 import RequirementControlTests from "./RequirementControlTests";
 import RequirementLevels from "./RequirementLevels";
+import {
+  REQUIREMENT_FACETS,
+  deriveRequirementFacets,
+  matchesFacetFilters,
+  resolveFacetFilters,
+  type RequirementFacetFilters,
+  type RequirementFacetKey,
+} from "./requirementDetails";
 import { OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
 import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource } from "./useFrameworkPacks";
@@ -53,24 +62,29 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { controlHref } from "../controls/links";
 import { ControlApiError } from "../controls/transport";
 
-/** True when a non-section requirement matches the active state filter and search query. */
-function matchesFilter(requirement: Pick<Requirement, "identifier" | "title" | "state">, filter: GapFilter, query: string): boolean {
+/** True when a non-section requirement matches the active state, metadata facet, and search filters. */
+function matchesFilter(
+  requirement: Pick<Requirement, "identifier" | "title" | "state" | "details">,
+  filters: PackSearchFilters,
+): boolean {
   if (requirement.state === "section") return false;
-  if (filter !== "all" && requirement.state !== filter) return false;
-  const needle = query.trim().toLowerCase();
+  const state = filters.state ?? "all";
+  if (state !== "all" && requirement.state !== state) return false;
+  if (!matchesFacetFilters(requirement, filters)) return false;
+  const needle = (filters.q ?? "").trim().toLowerCase();
   return !needle || `${requirement.identifier} ${requirement.title}`.toLowerCase().includes(needle);
 }
 
 /**
- * The requirements that match the filter and search, and every node to keep in the tree: the
+ * The requirements that match the active filters and search, and every node to keep in the tree: the
  * matches and their ancestors. An ancestor may itself be a requirement that does not match.
  */
-function visibleIdentifiers(requirements: Requirement[], filter: GapFilter, query: string) {
+function visibleIdentifiers(requirements: Requirement[], filters: PackSearchFilters) {
   const byId = new Map(requirements.map((requirement) => [requirement.identifier, requirement]));
   const keep = new Set<string>();
   const matched = new Set<string>();
   for (const requirement of requirements) {
-    if (!matchesFilter(requirement, filter, query)) continue;
+    if (!matchesFilter(requirement, filters)) continue;
     matched.add(requirement.identifier);
     let current: Requirement | undefined = requirement;
     while (current && !keep.has(current.identifier)) {
@@ -82,9 +96,9 @@ function visibleIdentifiers(requirements: Requirement[], filter: GapFilter, quer
 }
 
 /** True when a currently selected requirement (or section) still belongs to the filtered requirement tree. */
-function requirementMatches(requirements: Requirement[], id: string | null, filter: GapFilter, query: string): boolean {
+function requirementMatches(requirements: Requirement[], id: string | null, filters: PackSearchFilters): boolean {
   if (!id) return false;
-  return visibleIdentifiers(requirements, filter, query).keep.has(id);
+  return visibleIdentifiers(requirements, filters).keep.has(id);
 }
 
 /** Ancestor sections/requirements of `selected` from root down to its immediate parent, cycle-guarded. */
@@ -270,7 +284,14 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
   const filter = parseGapFilter(searchParams.get("state"));
   const query = searchParams.get("q") ?? "";
-  const filters: PackSearchFilters = useMemo(() => ({ state: filter, q: query }), [filter, query]);
+  const rawFacets: RequirementFacetFilters = useMemo(() => {
+    const parsed: RequirementFacetFilters = {};
+    for (const key of REQUIREMENT_FACETS) {
+      const value = searchParams.get(key);
+      if (value) parsed[key] = value;
+    }
+    return parsed;
+  }, [searchParams]);
   const [mapOpen, setMapOpen] = useState(false);
   const [licenceOpen, setLicenceOpen] = useState(false);
   const [mapStart, setMapStart] = useState<MapStart>({ requirement: null, controlId: null });
@@ -279,10 +300,16 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
+  const facets = useMemo(() => deriveRequirementFacets(requirements), [requirements]);
+  const activeFacets = useMemo(() => resolveFacetFilters(rawFacets, facets), [rawFacets, facets]);
+  const filters: PackSearchFilters = useMemo(
+    () => ({ state: filter, q: query, ...activeFacets }),
+    [filter, query, activeFacets],
+  );
 
   const { keep, matches: shown } = useMemo(
-    () => visibleIdentifiers(requirements, filter, query),
-    [requirements, filter, query],
+    () => visibleIdentifiers(requirements, filters),
+    [requirements, filters],
   );
   const selected = useMemo(() => {
     if (!requirement || !keep.has(requirement)) return undefined;
@@ -296,12 +323,28 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const readOn = useCallback((next: string | null) => {
     onNavigateSearch(packSearch(pack, selectedId ?? undefined, missing, next, filters));
   }, [onNavigateSearch, pack, selectedId, missing, filters]);
-  const updateFilters = useCallback((nextFilter: GapFilter, nextQuery: string) => {
-    const nextRequirement = requirementMatches(requirements, requirement, nextFilter, nextQuery)
+  const updateFilters = useCallback((patch: Partial<PackSearchFilters>) => {
+    const nextFilters: PackSearchFilters = { ...filters, ...patch };
+    const nextRequirement = requirementMatches(requirements, requirement, nextFilters)
       ? requirement ?? undefined
       : undefined;
     onNavigateSearch(
-      packSearch(pack, nextRequirement, undefined, period, { state: nextFilter, q: nextQuery }),
+      packSearch(pack, nextRequirement, undefined, period, nextFilters),
+      { replace: true, settled: true },
+    );
+  }, [filters, onNavigateSearch, pack, period, requirement, requirements]);
+  const updateFacet = useCallback((key: RequirementFacetKey, value: string | undefined) => {
+    const patch: RequirementFacetFilters = {};
+    patch[key] = value;
+    updateFilters(patch);
+  }, [updateFilters]);
+  const clearFilters = useCallback(() => {
+    const empty: PackSearchFilters = { state: "all", q: "" };
+    const nextRequirement = requirementMatches(requirements, requirement, empty)
+      ? requirement ?? undefined
+      : undefined;
+    onNavigateSearch(
+      packSearch(pack, nextRequirement, undefined, period, empty),
       { replace: true, settled: true },
     );
   }, [onNavigateSearch, pack, period, requirement, requirements]);
@@ -448,17 +491,38 @@ export default function GapView({ access, pack, requirement, missing, period, se
       {missingList ?? (
         <>
           <Region title="Requirements" level={2} headingId="framework-requirements-heading" description={judgedTodayText}>
-            <FilterBar count={shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}>
-              <TextInput label="Search requirements" value={query} onChange={(value) => updateFilters(filter, value)} />
-              <SegmentedControl label="Requirement state" value={filter} onChange={(value) => updateFilters(value as GapFilter, query)}>
+            <FilterBar label="Filter requirements" count={shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}>
+              <TextInput
+                label="Search requirements"
+                isLabelHidden
+                placeholder="Search requirements"
+                startIcon="search"
+                hasClear
+                value={query}
+                onChange={(value) => updateFilters({ q: value })}
+              />
+              <SegmentedControl label="Requirement state" value={filter} onChange={(value) => updateFilters({ state: value as GapFilter })}>
                 <SegmentedControlItem value="all" label="All" />
                 <SegmentedControlItem value="no_control" label="No control" />
                 <SegmentedControlItem value="mapped" label="Mapped" />
               </SegmentedControl>
+              {facets.map((facet) => (
+                <Selector
+                  key={facet.key}
+                  label={facet.label}
+                  isLabelHidden
+                  placeholder={facet.placeholder}
+                  hasClear
+                  isOptional
+                  value={activeFacets[facet.key] ?? null}
+                  options={facet.options}
+                  onChange={(value) => updateFacet(facet.key, value ?? undefined)}
+                />
+              ))}
             </FilterBar>
             {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
               : <EmptyState title="No requirements match" headingLevel={3}
-                actions={<Button label="Clear filters" variant="secondary" onClick={() => updateFilters("all", "")} />} />}
+                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
           </Region>
           {view.unmappedCitations.length > 0 && (
             <Region title="Unmapped citations" level={2} headingId="framework-citations-heading"
@@ -577,7 +641,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           const nextRequirements = requirements.map((item) =>
             item.identifier === identifier ? { ...item, state: "mapped" as const } : item,
           );
-          const { keep: nextKeep } = visibleIdentifiers(nextRequirements, filter, query);
+          const { keep: nextKeep } = visibleIdentifiers(nextRequirements, filters);
           if (nextKeep.has(identifier)) {
             open(identifier);
           } else if (requirement && !nextKeep.has(requirement)) {
