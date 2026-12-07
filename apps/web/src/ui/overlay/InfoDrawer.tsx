@@ -1,14 +1,17 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
+import "../ui.css";
 
 /**
- * The drawer every read-only side panel uses: a header with a close button, the content, and an optional
- * footer with end-aligned actions. It takes no input, so a scrim click closes it; a panel that takes input
- * is a `FormDrawer`. Astryx's `Drawer` is imported only under src/ui/overlay.
+ * Non-modal read-only side peek (LAYOUT-SPEC §2, §3 and Q5, DESIGN 1.1):
+ * renders `Drawer hasScrim={false}` so the list behind is never dimmed, stacks child `PeekBlock`s
+ * at `gap={4}` with a divider between blocks ([T:incident-console:426, 478-481]), and pins an
+ * end-aligned `Actions` footer when `footer` is passed.
  */
 export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = false, footer, children }: {
   title: string;
@@ -26,13 +29,34 @@ export function InfoDrawer({ title, mark, subtitle, isOpen, onClose, isBusy = fa
   const close = (open: boolean) => { if (!open && !isBusy) onClose(); };
 
   return (
-    <Drawer isOpen={isOpen} onOpenChange={close} label={title} purpose="info" experimental={{ isFullWidthOnMobile: true }}>
+    <Drawer
+      isOpen={isOpen}
+      onOpenChange={close}
+      label={title}
+      side="end"
+      hasScrim={false}
+      purpose="info"
+      experimental={{ isFullWidthOnMobile: true }}
+    >
       <Layout
-        header={<DrawerHeader title={mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title} subtitle={subtitle} onOpenChange={close} />}
-        content={<LayoutContent><div className="oc-drawer-content">{children}</div></LayoutContent>}
+        header={(
+          <DrawerHeader
+            title={mark ? <Mark {...mark} size="lg" inline>{title}</Mark> : title}
+            subtitle={subtitle}
+            hasDivider
+            onOpenChange={close}
+          />
+        )}
+        content={(
+          <LayoutContent>
+            <VStack gap={4} className="oc-drawer-content oc-peek-blocks">
+              {children}
+            </VStack>
+          </LayoutContent>
+        )}
         footer={footer ? (
           <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center" justify="end">{footer}</HStack>
+            <Actions align="end">{footer}</Actions>
           </LayoutFooter>
         ) : undefined}
       />

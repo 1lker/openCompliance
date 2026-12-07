@@ -3,7 +3,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, type ReactNode } from "react";
+import { Actions } from "../layout/Actions";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
@@ -38,10 +40,9 @@ export type PeekPanelProps = {
 };
 
 /**
- * Non-modal side peek over a list (DESIGN.md 1.1, 1.3 and 1.5): slides in from the end edge with
- * `hasScrim={false}`, leaving the list behind interactive. Supports `Escape` to close, optional
- * Previous/Next stepping (`K`/`J`), and full width below 640 px. Astryx's `Drawer` is imported
- * only under `src/ui/overlay`.
+ * Non-modal side peek over a list (DESIGN.md 1.1, 1.3 and 1.5, LAYOUT-SPEC §2 and §3):
+ * slides in from the end edge with `hasScrim={false}`, stacks `PeekBlock`s at `gap={4}` with dividers,
+ * supports `Escape` to close, `K`/`J` stepping, and full width below 640 px.
  */
 export function PeekPanel({
   title,
@@ -77,9 +78,6 @@ export function PeekPanel({
   }, [isOpen, onNext, onPrevious]);
 
   const close = (open: boolean) => { if (!open) onClose(); };
-  // Set the native `autofocus` attribute before `Drawer`'s `showPopover()` runs so Chromium's
-  // dialog focusing steps land on the title directly instead of transiently focusing a header
-  // button whose tooltip would queue a deferred popover show and absorb the next Escape press.
   const focusTitleRef = useCallback((el: HTMLSpanElement | null) => {
     if (el) el.setAttribute("autofocus", "");
   }, []);
@@ -130,10 +128,16 @@ export function PeekPanel({
             onOpenChange={close}
           />
         )}
-        content={<LayoutContent><div className="oc-drawer-content">{children}</div></LayoutContent>}
+        content={(
+          <LayoutContent>
+            <VStack gap={4} className="oc-drawer-content oc-peek-blocks">
+              {children}
+            </VStack>
+          </LayoutContent>
+        )}
         footer={footer ? (
           <LayoutFooter hasDivider>
-            <HStack gap={3} wrap="wrap" vAlign="center" justify="end">{footer}</HStack>
+            <Actions align="end">{footer}</Actions>
           </LayoutFooter>
         ) : undefined}
       />

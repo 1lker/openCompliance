@@ -1,9 +1,4 @@
 {
-  "src/appearance.tsx": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "src/controls/ExactControlPicker.tsx": {
     "no-restricted-syntax": {
       "count": 2

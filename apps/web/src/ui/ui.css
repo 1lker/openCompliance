@@ -1,99 +1,99 @@
-.oc-page-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-3);
+html, body {
+  background-color: var(--color-background-surface);
+  color: var(--color-text-primary);
 }
 
-.oc-page-header-text {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.oc-page-header-title-row,
-.oc-page-header-title-row > * {
-  min-inline-size: 0;
-}
-
-.oc-page-header-status-area {
+.workspace-app {
   display: contents;
 }
 
-.oc-page-header-status-area:empty {
+.accent-swatch {
+  display: block;
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.oc-portal-slot {
+  display: contents;
+}
+
+.oc-portal-slot:empty {
   display: none;
 }
 
-.oc-page-header-actions {
+.oc-actions {
+  min-inline-size: 0;
+}
+
+.oc-actions-stretched {
   inline-size: 100%;
 }
 
-.oc-page-header-description-area {
-  display: contents;
-}
-
-.oc-page-header-action-area {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-2);
-}
-
-.oc-page-header-action-area:empty {
-  display: none;
-}
-
-.oc-page-header-primary {
-  display: flex;
+.oc-actions-stretched > :not(.oc-action-fixed),
+.oc-actions-stretched > :not(.oc-action-fixed) > :is(button, a[href]) {
   flex: 1 1 auto;
 }
 
-.oc-page-header-primary > * {
-  flex: 1 1 auto;
-}
-
-/* Stacked, the actions a screen puts in the header fill the row, as the header's own primary action does. */
-.oc-page-header-action-area > *,
-.oc-page-header-action-area > * > :is(button, a[href]) {
-  flex: 1 1 auto;
-}
-
-@media (width >= 64rem) {
-  .oc-page-header {
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-  }
-
-  .oc-page-header-text {
-    flex: 1 1 auto;
-  }
-
-  .oc-page-header-actions {
-    inline-size: auto;
-    flex: none;
-  }
-
-  .oc-page-header-primary {
-    flex: none;
-  }
-
-  .oc-page-header-primary > *,
-  .oc-page-header-action-area > *,
-  .oc-page-header-action-area > * > :is(button, a[href]) {
-    flex: none;
-  }
-}
-
-/* A view's MoreMenu keeps its own size at the end of the stacked actions; the actions before it fill the row. */
-.oc-page-header-action-area > .oc-page-header-menu {
+.oc-actions-stretched > .oc-action-fixed {
   flex: none;
   margin-inline-start: auto;
 }
 
-/* Header actions keep the full touch height wherever the header stacks, not only below 40rem. */
-@media (width < 64rem), (pointer: coarse) {
-  .oc-page-header-actions :is(button, a[href]) {
-    min-block-size: var(--spacing-11);
-  }
+.oc-page-regions > :not([hidden]) + :not([hidden]) {
+  padding-block-start: var(--spacing-6);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-peek-blocks > :not([hidden]) + :not([hidden]) {
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-divider-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.oc-divider-row {
+  padding-block: var(--spacing-3);
+}
+
+.oc-divider-rows[data-rows-kind="log"] .oc-divider-row {
+  padding-block: var(--spacing-2);
+}
+
+.oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
+  padding-block: var(--spacing-4);
+}
+
+.oc-filter-bar-narrow .oc-filter-bar-controls > * {
+  inline-size: 100%;
+}
+
+.oc-indented-row {
+  padding-inline-start: var(--spacing-4);
+}
+
+.oc-skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  padding-block: var(--spacing-3);
+}
+
+.oc-sign-in-content {
+  inline-size: min(100%, 26rem);
+  margin-inline: auto;
+}
+
+.oc-written-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
 }
 
 .oc-person,
@@ -201,52 +201,12 @@
   outline: none;
 }
 
-.oc-written-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .oc-region,
 .oc-region-header,
 .oc-region-title-row > *,
 .oc-region-tools {
   min-inline-size: 0;
   overflow-wrap: anywhere;
-}
-
-/* A list row with one trailing action (`RowWithAction`): the action never shrinks or wraps beside the summary. */
-.oc-row-with-action {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1-5);
-  min-inline-size: 0;
-}
-
-.oc-row-summary {
-  min-inline-size: 0;
-}
-
-@media (width >= 40rem) {
-  .oc-row-with-action {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-3);
-  }
-
-  .oc-row-summary {
-    flex: 1 1 auto;
-  }
-
-  .oc-row-action {
-    flex: none;
-    white-space: nowrap;
-  }
-}
-
-/* A region whose heading row holds only its menu: the title takes the space the menu leaves and wraps inside it. */
-.oc-region-menu-only > .oc-region-header > .oc-region-title-row > :first-child {
-  flex: 1 1 0;
 }
 
 /* DESIGN.md 4.1: the one frame of a region. Nothing inside it draws a border of its own. */

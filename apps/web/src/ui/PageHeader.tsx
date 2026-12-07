@@ -1,70 +1,109 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
+import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { createContext, useContext, useId, useMemo, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
+import { useIsNarrow } from "./breakpoints";
+import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
 
-type PageHeaderProps = {
+export type PageHeaderProps = {
   title: string;
   /** The connector or framework the view is about; its mark sits before the title, level with the title's first line. */
   mark?: MarkRef;
   /** Status shown beside the title, such as a connector's connection health (DESIGN.md pattern 18). */
   status?: ReactNode;
   description?: string;
+  /** Breadcrumbs row shown above the title on record and connection pages (LAYOUT-SPEC §2, §3). */
+  breadcrumbs?: ReactNode;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
-  /** Optional ID for the level-1 heading; when omitted inside `PageWithHeader`, one is generated. */
+  /** Combined actions slot (alternative to primaryAction / secondaryActions). */
+  actions?: ReactNode;
+  /** Optional ID for the level-1 heading; when omitted inside `Page` or `PageWithHeader`, one is generated. */
   headingId?: string;
   /** A record view passes a ref so opening the record can move focus to its heading. */
   headingRef?: Ref<HTMLHeadingElement>;
 };
 
+type HeaderAreaRefs = {
+  status: Ref<HTMLDivElement>;
+  description: Ref<HTMLDivElement>;
+  actions: Ref<HTMLDivElement>;
+};
+
 /**
- * The one header every view opens with: the title, an optional one-line
- * description, and the view's actions. A view has one primary action; everything
- * else is a secondary action or sits in a MoreMenu. At 1024 px and wider the
- * actions share the heading's row at the end; below that they stack at full width.
+ * The one header every view opens with (LAYOUT-SPEC §1, §2, §3 and §6):
+ * `VStack gap={1}` holding the title row (`HStack gap={2} hAlign="between" wrap`) and body-size secondary description,
+ * with an optional `Breadcrumbs` row above. Actions sit on the title row at 640 px and up and stack full-width below 640 px
+ * via `useMediaQuery` (`useIsNarrow`).
  */
 export function PageHeader({
   title,
   mark,
   status,
   description,
+  breadcrumbs,
   primaryAction,
   secondaryActions,
+  actions,
   headingId,
   headingRef,
   areaRefs,
 }: PageHeaderProps & {
-  /** The elements screens fill through `PageHeaderStatus`, `PageHeaderDescription` and `PageHeaderActions`; `PageWithHeader` passes them. */
-  areaRefs?: { status: Ref<HTMLDivElement>; description: Ref<HTMLDivElement>; actions: Ref<HTMLDivElement> };
+  /** The elements screens fill through `PageHeaderStatus`, `PageHeaderDescription` and `PageHeaderActions`. */
+  areaRefs?: HeaderAreaRefs;
 }) {
-  const heading = <Heading level={1} id={headingId} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</Heading>;
+  const narrow = useIsNarrow();
+  const heading = (
+    <Heading level={1} id={headingId} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+      {title}
+    </Heading>
+  );
   const markedTitle = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
+
+  const hasDirectActions = Boolean(primaryAction || secondaryActions || actions);
+  const actionsContent = (hasDirectActions || areaRefs) ? (
+    <Actions align={narrow ? "start" : "end"} stretchBelow="narrow">
+      {primaryAction}
+      {secondaryActions}
+      {actions}
+      {areaRefs && <div ref={areaRefs.actions} className="oc-portal-slot" />}
+    </Actions>
+  ) : null;
+
+  const titleBlock = (
+    <VStack gap={1}>
+      <HStack gap={2} vAlign="center" wrap="wrap">
+        {markedTitle}
+        {status}
+        {areaRefs && <div ref={areaRefs.status} className="oc-portal-slot" />}
+      </HStack>
+      {description && <Text color="secondary">{description}</Text>}
+      {areaRefs && <div ref={areaRefs.description} className="oc-portal-slot" />}
+    </VStack>
+  );
+
   return (
-    <header className="oc-page-header">
-      <VStack gap={1} className="oc-page-header-text">
-        <HStack gap={3} vAlign="center" wrap="wrap" className="oc-page-header-title-row">
-          {markedTitle}
-          {status}
-          {areaRefs && <div ref={areaRefs.status} className="oc-page-header-status-area" />}
-        </HStack>
-        {description && <Text type="body" color="secondary" className="oc-page-header-description">{description}</Text>}
-        {areaRefs && <div ref={areaRefs.description} className="oc-page-header-description-area" />}
-      </VStack>
-      {(primaryAction || secondaryActions) && (
-        <HStack gap={2} vAlign="center" wrap="wrap" className="oc-page-header-actions">
-          {primaryAction && <span className="oc-page-header-primary">{primaryAction}</span>}
-          {secondaryActions}
+    <VStack as="header" gap={narrow ? 3 : 2}>
+      {breadcrumbs}
+      {narrow ? (
+        <VStack gap={3}>
+          {titleBlock}
+          {actionsContent}
+        </VStack>
+      ) : (
+        <HStack gap={2} justify="between" vAlign="start" wrap="wrap">
+          <StackItem size="fill">{titleBlock}</StackItem>
+          {actionsContent}
         </HStack>
       )}
-      {areaRefs && <div ref={areaRefs.actions} className="oc-page-header-actions oc-page-header-action-area" />}
-    </header>
+    </VStack>
   );
 }
 
@@ -75,36 +114,38 @@ type HeaderAreas = {
   actions: HTMLElement | null;
 };
 
-/** Undefined outside a `PageWithHeader`; holds null areas inside one until its header has drawn them. */
+/** Undefined outside a `Page` or `PageWithHeader`; holds null areas inside one until its header has drawn them. */
 const HeaderAreasContext = createContext<HeaderAreas | undefined>(undefined);
 const noAreas: HeaderAreas = { headingId: undefined, status: null, description: null, actions: null };
 
-/**
- * A view: its one `PageHeader`, then its content. A screen anywhere in the content puts the view's
- * status, description and actions in the header with `PageHeaderStatus`, `PageHeaderDescription`
- * and `PageHeaderActions`, so every view's header reads and lines up the same. Without `header` the
- * content draws its own `PageHeader`, as a record does with its own title.
- */
-export function PageWithHeader({ header, children }: { header?: PageHeaderProps; children: ReactNode }) {
+export function useHeaderAreasController(providedHeadingId?: string, active = true) {
   const generatedHeadingId = useId();
   const [status, setStatus] = useState<HTMLDivElement | null>(null);
   const [description, setDescription] = useState<HTMLDivElement | null>(null);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
-  const hasHeader = header !== undefined;
-  const headingId = hasHeader ? (header.headingId ?? generatedHeadingId) : undefined;
+  const headingId = active ? (providedHeadingId ?? generatedHeadingId) : undefined;
   const areas = useMemo(
-    () => (hasHeader ? { headingId, status, description, actions } : noAreas),
-    [hasHeader, headingId, status, description, actions],
+    () => (active ? { headingId, status, description, actions } : noAreas),
+    [active, headingId, status, description, actions],
   );
+  const areaRefs = useMemo<HeaderAreaRefs>(
+    () => ({ status: setStatus, description: setDescription, actions: setActions }),
+    [],
+  );
+  return { headingId, areas, areaRefs };
+}
+
+export { HeaderAreasContext };
+
+/**
+ * Legacy compatibility wrapper while screens migrate to `Page` (LAYOUT-SPEC §3).
+ * Deleted once every screen mounts `Page` directly.
+ */
+export function PageWithHeader({ header, children }: { header?: PageHeaderProps; children: ReactNode }) {
+  const { headingId, areas, areaRefs } = useHeaderAreasController(header?.headingId, header !== undefined);
   return (
     <HeaderAreasContext.Provider value={areas}>
-      {header && (
-        <PageHeader
-          {...header}
-          headingId={headingId}
-          areaRefs={{ status: setStatus, description: setDescription, actions: setActions }}
-        />
-      )}
+      {header && <PageHeader {...header} headingId={headingId} areaRefs={areaRefs} />}
       {children}
     </HeaderAreasContext.Provider>
   );
@@ -119,7 +160,7 @@ function HeaderArea({ area, children }: { area: HeaderAreaSlot; children: ReactN
   return element ? createPortal(children, element) : null;
 }
 
-/** The id of the `<h1>` rendered by the enclosing `PageWithHeader`, for `aria-labelledby` (e.g. `NotSetUp`). */
+/** The id of the `<h1>` rendered by the enclosing `Page` or `PageWithHeader`, for `aria-labelledby` (e.g. `NotSetUp`). */
 export function usePageHeadingId(): string | undefined {
   return useContext(HeaderAreasContext)?.headingId;
 }
@@ -131,7 +172,7 @@ export function PageHeaderStatus({ children }: { children: ReactNode }) {
 
 /** Draws a view's one-line description under the title of its page header, wherever the screen renders it. */
 export function PageHeaderDescription({ children }: { children: string }) {
-  return <HeaderArea area="description"><Text type="body" color="secondary" className="oc-page-header-description">{children}</Text></HeaderArea>;
+  return <HeaderArea area="description"><Text color="secondary">{children}</Text></HeaderArea>;
 }
 
 /** Draws a view's actions in the action area of its page header, wherever the screen renders it. */
@@ -140,9 +181,9 @@ export function PageHeaderActions({ children }: { children: ReactNode }) {
 }
 
 /**
- * A view's `MoreMenu` among its page header actions (DESIGN.md pattern 18: the links that leave the page). It comes last,
- * and keeps its own size where the stacked actions fill the row.
+ * A view's `MoreMenu` among its page header actions (LAYOUT-SPEC §3 and §5):
+ * default (`md`) control size so every control in the header row shares one height.
  */
 export function PageHeaderMenu(props: MoreMenuProps) {
-  return <span className="oc-page-header-menu"><MoreMenu size="lg" alignment="end" {...props} /></span>;
+  return <span className="oc-action-fixed"><MoreMenu alignment="end" {...props} /></span>;
 }
