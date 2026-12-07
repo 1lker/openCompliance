@@ -496,30 +496,6 @@ mod tests {
     #[test]
     fn the_us_packs_keep_their_reviewed_links_and_gaps() {
         let library = parse(SHIPPED).unwrap();
-        for (framework, edition, covered, total, links) in [
-            ("nist-csf", "2.0", 78, 106, 127),
-            ("nist-sp-800-53", "r5-5.2.0", 148, 1014, 171),
-            ("nist-sp-800-171", "r3", 71, 97, 95),
-            ("cmmc", "2.0-32cfr170", 97, 149, 135),
-            ("fedramp", "cr26-v33", 42, 289, 61),
-            ("nist-ai-rmf", "1.0", 20, 72, 31),
-            ("hipaa-security-rule", "45cfr164c-2020", 50, 74, 85),
-            ("ccpa-cpra", "2026", 47, 67, 72),
-            ("nydfs-500", "23nycrr500-2023", 55, 75, 86),
-            ("ftc-safeguards", "16cfr314-2024", 35, 43, 62),
-        ] {
-            let pack = catalogue::find(framework, edition).unwrap();
-            let linked: usize = library
-                .entries
-                .iter()
-                .map(|entry| entry.codes(framework, edition).len())
-                .sum();
-            assert_eq!(
-                (coverage(&library, pack, ""), linked),
-                ((covered, total), links),
-                "{framework}"
-            );
-        }
         // Out-of-scope and non-direct requirements stay unmapped gaps rather than guessed links.
         for (entry, framework, edition, code) in [
             ("data-protection-policy", "ccpa-cpra", "2026", "CCR-7011"),
@@ -949,6 +925,30 @@ mod tests {
             assert!(
                 !asks_for_the_policy,
                 "{framework}/{edition} lists {code} under the policy of {entry}"
+            );
+        }
+        for (framework, edition, covered, total, links) in [
+            ("nist-csf", "2.0", 78, 106, 127),
+            ("nist-sp-800-53", "r5-5.2.0", 148, 1014, 171),
+            ("nist-sp-800-171", "r3", 71, 97, 95),
+            ("cmmc", "2.0-32cfr170", 97, 149, 135),
+            ("fedramp", "cr26-v33", 42, 289, 61),
+            ("nist-ai-rmf", "1.0", 20, 72, 31),
+            ("hipaa-security-rule", "45cfr164c-2020", 50, 74, 85),
+            ("ccpa-cpra", "2026", 47, 67, 72),
+            ("nydfs-500", "23nycrr500-2023", 55, 75, 86),
+            ("ftc-safeguards", "16cfr314-2024", 35, 43, 62),
+        ] {
+            let pack = catalogue::find(framework, edition).unwrap();
+            let linked: usize = library
+                .entries
+                .iter()
+                .map(|entry| entry.codes(framework, edition).len())
+                .sum();
+            assert_eq!(
+                (coverage(&library, pack, ""), linked),
+                ((covered, total), links),
+                "{framework}"
             );
         }
         // Non-Provider FedRAMP rules (Agency, FedRAMP PMO, Assessor/Marketplace) carry no starter control.
