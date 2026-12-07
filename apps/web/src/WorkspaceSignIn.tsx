@@ -42,6 +42,8 @@ const signInHeadings: Record<ProtectedView, string> = {
   entra: "Sign in to view Microsoft Entra ID",
   okta: "Sign in to view the Okta connection",
   rippling: "Sign in to view the Rippling connection",
+  intune: "Sign in to view Microsoft Intune",
+  "jamf-pro": "Sign in to view Jamf Pro",
   "setup-check": "Sign in to run the setup check",
   migrations: "Sign in to run migrations",
   connectors: "Sign in to manage connectors",

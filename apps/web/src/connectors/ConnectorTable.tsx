@@ -77,6 +77,8 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   okta: ({ resources }) => count(resources.length, "org", "orgs"),
   // Rippling's settings name no company, so the inventory lists none for it.
   rippling: () => providerDisplay.rippling.resources,
+  intune: ({ resources }) => count(resources.length, "tenant", "tenants"),
+  jamf_pro: ({ resources }) => count(resources.length, "server", "servers"),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
 };

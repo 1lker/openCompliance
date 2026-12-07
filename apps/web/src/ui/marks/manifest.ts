@@ -323,6 +323,28 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Rippling's own three-stroke symbol, cut from its press logo file: black on light, white on dark.",
     checkedOn: "2026-12-06",
   },
+  intune: {
+    decision: "file",
+    tile: "directory",
+    researchId: "microsoft-intune",
+    researchDecision: "use-official-mark",
+    owner: "Microsoft Corporation",
+    sourceUrl: "https://learn.microsoft.com/en-us/azure/architecture/icons/",
+    guidelinesUrl: "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general",
+    rule: "Microsoft's own Intune service icon from its Azure architecture icon set, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
+  jamf_pro: {
+    decision: "file",
+    tile: "directory",
+    researchId: "jamf-pro",
+    researchDecision: "use-official-mark",
+    owner: "Jamf Software, LLC",
+    sourceUrl: "https://www.jamf.com/about/media-kit/",
+    guidelinesUrl: "https://www.jamf.com/brand/",
+    rule: "Jamf's own blue icon symbol from its media kit, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-07",
+  },
 };
 
 /** One `markAssets` entry: the file as its owner published it, with the owner's pages and the day they were read taken from the decision it belongs to. */
@@ -355,6 +377,8 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "okta", connectorMarks.okta, "okta-dark.svg", "dark", 33.01, 33.01, "https://www.okta.com/newsroom/"),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-light.svg", "light", 150.72, 114),
   assetOf("connector", "rippling", connectorMarks.rippling, "rippling-dark.svg", "dark", 150.72, 114),
+  assetOf("connector", "intune", connectorMarks.intune, "intune.svg", "any", 18, 18),
+  assetOf("connector", "jamf_pro", connectorMarks.jamf_pro, "jamf-pro.svg", "any", 43, 42),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),

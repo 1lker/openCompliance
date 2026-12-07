@@ -42,6 +42,8 @@ export type WorkspaceView =
   | "entra"
   | "okta"
   | "rippling"
+  | "intune"
+  | "jamf-pro"
   | "setup-check"
   | "migrations"
   | "connectors"

@@ -71,6 +71,16 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Company",
     setup: { href: workspaceHref("rippling"), label: "Open Rippling", guideAnchor: "rippling-setup" },
   },
+  intune: {
+    label: "Microsoft Intune",
+    resources: "Tenant",
+    setup: { href: workspaceHref("intune"), label: "Open Microsoft Intune", guideAnchor: "microsoft-intune-setup" },
+  },
+  jamf_pro: {
+    label: "Jamf Pro",
+    resources: "Server",
+    setup: { href: workspaceHref("jamf-pro"), label: "Open Jamf Pro", guideAnchor: "jamf-pro-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */

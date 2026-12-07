@@ -57,6 +57,8 @@ function sourceNoun(source: CheckSource | null | undefined): { label: string; id
   if (source?.provider === "entra") return { label: "Microsoft Entra tenant", identifier: false };
   if (source?.provider === "okta") return { label: "Okta org", identifier: false };
   if (source?.provider === "rippling") return { label: "Rippling company", identifier: false };
+  if (source?.provider === "intune") return { label: "Microsoft Intune tenant", identifier: false };
+  if (source?.provider === "jamf_pro") return { label: "Jamf Pro server", identifier: false };
   return { label: "Repository", identifier: true };
 }
 
