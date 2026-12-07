@@ -16,6 +16,7 @@ use super::{
     },
     manual_evidence_on,
     program_scope::ScopeKind,
+    restore_drill_evidence_on,
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -195,6 +196,7 @@ pub async fn list(
             SELECT control.*,
                    linked_current AND {current_manual} AS has_manual,
                    pinned.total > 0 AS has_check,
+                   linked_current AND {current_restore_drill} AS has_restore_drill,
                    pinned.passed,pinned.failed,pinned.insufficient_evidence,pinned.not_applicable,
                    pinned.not_reported,
                    freshness.freshness,freshness.freshness_on,
@@ -220,7 +222,7 @@ pub async fn list(
                    CASE
                        WHEN NOT linked_current THEN 'earlier_scope_only'
                        WHEN freshness IN ('current','due_soon') THEN 'current'
-                       WHEN has_manual OR has_check THEN 'stale'
+                       WHEN has_manual OR has_check OR has_restore_drill THEN 'stale'
                        WHEN EXISTS (
                            SELECT 1 FROM scoped_links earlier
                            WHERE (earlier.workspace_id,earlier.control_id)=(control.workspace_id,control.id)
@@ -280,6 +282,11 @@ pub async fn list(
         owner = person("page.owner_member_id"),
         owner_may_own = super::CONTROL_OWNERS.member_sql("owner"),
         current_manual = manual_evidence_on("control.workspace_id", "control.id", "control.revision"),
+        current_restore_drill = restore_drill_evidence_on(
+            "control.workspace_id",
+            "control.id",
+            "control.revision"
+        ),
         freshness = freshness_join(
             "control.workspace_id",
             "control.id",

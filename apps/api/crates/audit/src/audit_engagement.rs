@@ -33,7 +33,7 @@ use crate::{
     limits,
     page_cursor::{AfterQuery, after_cursor},
     people::{self, NamesPeople, PersonRef, person_sql},
-    valid_id,
+    remediation_tasks, valid_id,
     validation::positive_id,
     vendors,
 };
@@ -506,6 +506,11 @@ pub struct AuditCheckEvidence {
     /// The approved exception that covered this failed connector run when it arrived, if one did.
     #[schema(required = true)]
     covered_by: Option<check_review::exceptions::coverage::CoveringException>,
+    /// Connector remediation tasks following this check that an operator closed without proof while
+    /// the connector was disconnected, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    remediation_closures_without_proof: Vec<remediation_tasks::RemediationClosureWithoutProof>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -1057,8 +1062,13 @@ pub async fn read_check(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    let mut remediation_closures_without_proof =
+        remediation_tasks::store::closures_without_proof(&mut tx, &member.workspace_id, &check_id)
+            .await
+            .map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut exception);
     people::as_seen_by(member.role, &mut covered_by);
+    people::as_seen_by(member.role, &mut remediation_closures_without_proof);
     event(
         &mut tx,
         &member,
@@ -1072,6 +1082,7 @@ pub async fn read_check(
         receipt,
         exception,
         covered_by,
+        remediation_closures_without_proof,
     }))
 }
 

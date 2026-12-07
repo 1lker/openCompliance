@@ -198,6 +198,24 @@ async fn write(
     Ok(tx)
 }
 
+/// Like [`write`], but acquires `FOR NO KEY UPDATE` on `workspaces` before locking the membership
+/// row (matching `access::guard_locking_workspace`). This serializes Slack connect and disconnect
+/// against closing disconnected Slack remediation tasks without proof, which hold `FOR SHARE` on
+/// the same `workspaces` row (PostgreSQL Explicit Locking:
+/// <https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS>).
+async fn write_locking_workspace(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &access::Member,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ApiFailure> {
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    access::lock_workspace(&mut tx, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?;
+    access::require_same_member(&mut tx, state, headers, member).await?;
+    Ok(tx)
+}
+
 /// The stored connection, read without a transaction.
 async fn stored(state: &AppState, workspace: &str) -> Result<Option<store::Stored>, ApiFailure> {
     let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
@@ -364,7 +382,7 @@ async fn connect(
     identity: &Identity,
     choice: Choice,
 ) -> Result<(), ApiFailure> {
-    let mut tx = write(state, headers, member).await?;
+    let mut tx = write_locking_workspace(state, headers, member).await?;
     let replaced = store_connection(&mut tx, config, member, token, identity, choice).await?;
     tx.commit().await.map_err(access::unavailable)?;
     revoke_replaced(config, &member.workspace_id, replaced, token).await;
@@ -742,7 +760,7 @@ pub async fn disconnect(
             .await
             .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "slack_revoke_failed"))?;
     }
-    let mut tx = write(&state, &headers, &member).await?;
+    let mut tx = write_locking_workspace(&state, &headers, &member).await?;
     if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
         .await
         .map_err(access::unavailable)?

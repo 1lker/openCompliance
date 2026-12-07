@@ -308,6 +308,9 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     if !oidc_store::require_current_policy(&mut claim_tx, generation).await? {
         return Ok(false);
     }
+    if open_compliance_core::installation_identity::is_paused_held(&mut claim_tx).await? {
+        return Ok(false);
+    }
     // Checked under the claim: a disconnect or scope change waits for it, then stops later runs.
     if github_inventory::gate(&mut claim_tx, connection).await? != github_inventory::Gate::Collect {
         return Ok(false);

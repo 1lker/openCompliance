@@ -34,6 +34,8 @@ function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assign
     case "verified":
       if (!entry.actor) return "Verified by passing run";
       return entry.note ? "Closed by decision" : "Fix verified";
+    case "closed_without_proof":
+      return "Closed without proof";
   }
 }
 

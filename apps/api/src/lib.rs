@@ -1,8 +1,11 @@
 mod approval_example;
 mod deployment_check;
+mod installation_cli;
 mod logging;
 mod ops_health;
 mod ops_metrics;
+#[cfg(test)]
+mod recovery_tests;
 mod route_guard_app;
 mod setup_check;
 
@@ -464,10 +467,10 @@ use utoipa::OpenApi;
 use open_compliance_connectors::collection_catch_up;
 #[cfg(test)]
 use open_compliance_controls::check_review_store;
-use open_compliance_controls::connector_record;
+use open_compliance_controls::{connector_record, restore_drills};
 use open_compliance_core::{
-    access, api_core, api_tokens::Scope, config, errors, evidence_store, limits, oidc_provider,
-    route_guard,
+    access, api_core, api_tokens::Scope, config, errors, evidence_store, installation_identity,
+    limits, oidc_provider, route_guard,
 };
 #[cfg(test)]
 use open_compliance_core::{capabilities, server_secret};
@@ -495,7 +498,8 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS,
     ADMINISTER_OR_MANAGE_PROGRAM, ANY_INTERNAL_MEMBER, ANY_MEMBER, APPROVE, ASSIGNED_WORK, Admits,
-    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS, READ_TESTS,
+    ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
+    READ_RESTORE_DRILLS, READ_TESTS,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public, Token},
     SET_TEST_SETTINGS,
 };
@@ -933,7 +937,14 @@ const DEFAULT_BIND: &str = "127.0.0.1:3000";
         trust_center::publish_document,
         trust_center::withdraw_document,
         trust_center::public_view,
-        trust_center::public_download
+        trust_center::public_download,
+        installation_identity::get_identity,
+        installation_identity::confirm_identity,
+        restore_drills::list,
+        restore_drills::read,
+        restore_drills::record,
+        restore_drills::list_for_control,
+        restore_drills::attach_to_control
     ),
     components(schemas(
         ops_health::Health,
@@ -979,6 +990,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         println!("{}", serde_json::to_string(&report)?);
         if !report.ready() {
             std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if let Some(exit_code) = installation_cli::maybe_run(&arguments).await {
+        if exit_code != 0 {
+            std::process::exit(exit_code);
         }
         return Ok(());
     }
@@ -1242,6 +1259,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         oidc,
         github: github.map(|connection| connection as Arc<dyn Any + Send + Sync>),
     };
+    let identity =
+        installation_identity::reconcile_on_startup(&state.pool, state.access.origin()).await?;
+    if identity.collection_paused {
+        tracing::warn!(
+            mode = identity.mode.as_str(),
+            restored_from_backup_at = ?identity.restored_from_backup_at,
+            "Installation collection is paused until an administrator confirms this instance"
+        );
+    }
     if seed_example {
         approval_example::content::seed(&state).await?;
     }
@@ -1547,7 +1573,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | instance-identity | confirm-instance <production|drill> | verify-bundle <path> | verify-handoff <package> [--fingerprint <fingerprint>] | fetch-drata-snapshot --output <file.tar.gz> [--region us|eu|apac | --base-url <url>] [--workspace-id <id>] [--token-file <path>] [--no-artifacts] | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -1654,12 +1680,28 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
             ),
         )
         .route(
+            "/installation/identity",
+            route_guard::get(Members(ADMINISTER), installation_identity::get_identity)
+                .post(Members(ADMINISTER), installation_identity::confirm_identity)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/recovery/drills",
+            route_guard::get(Members(READ_RESTORE_DRILLS), restore_drills::list)
+                .post(Members(ADMINISTER), restore_drills::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/recovery/drills/{id}",
+            route_guard::get(Members(READ_RESTORE_DRILLS), restore_drills::read),
+        )
+        .route(
             "/connectors/google-workspace/runs/{id}/export",
             route_guard::post(Members(ADMINISTER), google_routes::export),
         )
         .route(
             "/connectors/google-workspace/start",
-            route_guard::post(Members(ADMINISTER), google_routes::start),
+            route_guard::post_collecting(Members(ADMINISTER), google_routes::start),
         )
         .route(
             "/connectors/google-workspace/callback",
@@ -1670,7 +1712,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/complete",
-            route_guard::post(Members(ADMINISTER), google_routes::complete)
+            route_guard::post_collecting(Members(ADMINISTER), google_routes::complete)
                 .presenting_refusals(google_routes::consent_not_allowed)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
@@ -1699,7 +1741,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/disconnect",
-            route_guard::post(Members(ADMINISTER), google_routes::screen::disconnect),
+            route_guard::post_collecting(Members(ADMINISTER), google_routes::screen::disconnect),
         )
         .route(
             "/connectors/google-cloud",
@@ -1707,11 +1749,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/google-cloud/verify",
-            route_guard::post(Members(ADMINISTER), google_cloud::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::verify),
         )
         .route(
             "/connectors/google-cloud/runs",
-            route_guard::post(Members(ADMINISTER), google_cloud::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::run_now),
         )
         .route(
             "/connectors/google-cloud/schedule",
@@ -1726,7 +1768,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/slack/start",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::start),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::start),
         )
         .route(
             "/connectors/slack/callback",
@@ -1737,7 +1779,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/slack/complete",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::complete)
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::complete)
                 .presenting_refusals(slack_connector::routes::install_not_allowed)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
@@ -1747,15 +1789,15 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/slack/verify",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::verify),
         )
         .route(
             "/connectors/slack/run",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::run_now),
         )
         .route(
             "/connectors/slack/disconnect",
-            route_guard::post(Members(ADMINISTER), slack_connector::routes::disconnect),
+            route_guard::post_collecting(Members(ADMINISTER), slack_connector::routes::disconnect),
         )
         .route(
             "/connectors/azure",
@@ -1763,11 +1805,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/azure/verify",
-            route_guard::post(Members(ADMINISTER), azure::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), azure::routes::verify),
         )
         .route(
             "/connectors/azure/runs",
-            route_guard::post(Members(ADMINISTER), azure::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), azure::routes::run_now),
         )
         .route(
             "/connectors/azure/schedule",
@@ -1780,11 +1822,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/aws/verify",
-            route_guard::post(Members(ADMINISTER), aws_connector::routes::verify),
+            route_guard::post_collecting(Members(ADMINISTER), aws_connector::routes::verify),
         )
         .route(
             "/connectors/aws/runs",
-            route_guard::post(Members(ADMINISTER), aws_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), aws_connector::routes::run_now),
         )
         .route(
             "/connectors/aws/schedule",
@@ -1799,7 +1841,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/entra/runs",
-            route_guard::post(Members(ADMINISTER), entra::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), entra::routes::run_now),
         )
         .route(
             "/connectors/entra/schedule",
@@ -1812,7 +1854,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/okta/runs",
-            route_guard::post(Members(ADMINISTER), okta_connector::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), okta_connector::routes::run_now),
         )
         .route(
             "/connectors/okta/schedule",
@@ -1835,7 +1877,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/rippling/runs",
-            route_guard::post(Members(ADMINISTER), rippling::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), rippling::routes::run_now),
         )
         .route(
             "/connectors/rippling/schedule",
@@ -1847,7 +1889,10 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/inventory/{provider}/validate",
-            route_guard::post(Members(ADMINISTER), connector_inventory_routes::validate),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                connector_inventory_routes::validate,
+            ),
         )
         .route(
             "/connectors/inventory/{provider}/scope",
@@ -1858,14 +1903,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/inventory/{provider}/secret-reference",
-            route_guard::put(
+            route_guard::put_collecting(
                 Members(ADMINISTER),
                 connector_inventory_routes::rotate_secret_reference,
             ),
         )
         .route(
             "/connectors/inventory/{provider}/disconnect",
-            route_guard::post(Members(ADMINISTER), connector_inventory_routes::disconnect),
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                connector_inventory_routes::disconnect,
+            ),
         )
         .route(
             "/connectors/inventory/{provider}/reconnect",
@@ -1880,7 +1928,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/verify",
-            route_guard::post(Members(ADMINISTER), github_routes::verify)
+            route_guard::post_collecting(Members(ADMINISTER), github_routes::verify)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -1889,7 +1937,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/repositories/verify",
-            route_guard::post(Members(ADMINISTER), github_repositories::routes::verify)
+            route_guard::post_collecting(Members(ADMINISTER), github_repositories::routes::verify)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -1903,7 +1951,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/tests/run",
-            route_guard::post(Members(ADMINISTER), github_tests::routes::run_now)
+            route_guard::post_collecting(Members(ADMINISTER), github_tests::routes::run_now)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -1912,17 +1960,17 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/github/app-manifest/conversions",
-            route_guard::post(Members(ADMINISTER), github_tests::manifest::convert)
+            route_guard::post_collecting(Members(ADMINISTER), github_tests::manifest::convert)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/capture",
-            route_guard::post(Members(ADMINISTER), github_routes::capture)
+            route_guard::post_collecting(Members(ADMINISTER), github_routes::capture)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/window",
-            route_guard::post(Members(ADMINISTER), github_routes::capture_window)
+            route_guard::post_collecting(Members(ADMINISTER), github_routes::capture_window)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -1931,7 +1979,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
                 github_schedule::history,
             )
-            .post(Members(ADMINISTER), github_schedule::configure)
+            .post_collecting(Members(ADMINISTER), github_schedule::configure)
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -1942,7 +1990,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/remediations/github/{id}/verify",
-            route_guard::post(Members(MANAGE_PROGRAM), github_remediation::verify)
+            route_guard::post_collecting(Members(MANAGE_PROGRAM), github_remediation::verify)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -2323,6 +2371,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
                 control_register::manual_evidence::record,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/controls/{id}/restore-drills",
+            route_guard::get(Members(OWN_CONTROLS), restore_drills::list_for_control)
+                .post(Members(OWN_CONTROLS), restore_drills::attach_to_control)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/controls/{id}/evidence-periods",
@@ -3098,7 +3152,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/email-domains",
             route_guard::get(Members(ADMINISTER), email_domain::routes::list)
-                .post(Members(ADMINISTER), email_domain::routes::add_domain)
+                .post_collecting(Members(ADMINISTER), email_domain::routes::add_domain)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
@@ -3109,7 +3163,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/email-domains/run",
-            route_guard::post(Members(ADMINISTER), email_domain::routes::run_now)
+            route_guard::post_collecting(Members(ADMINISTER), email_domain::routes::run_now)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -3156,7 +3210,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/checks/{id}/drafts",
             route_guard::get(Members(MANAGE_PROGRAM), check_drafts::read)
-                .post(Members(MANAGE_PROGRAM), check_drafts::generate)
+                .post_collecting(Members(MANAGE_PROGRAM), check_drafts::generate)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -3178,7 +3232,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/notifications/test",
-            route_guard::post(Members(ADMINISTER), notifications::routes::send_test)
+            route_guard::post_collecting(Members(ADMINISTER), notifications::routes::send_test)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .merge(approval_example::switch::routes(access))

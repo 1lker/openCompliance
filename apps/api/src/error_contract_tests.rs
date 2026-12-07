@@ -761,6 +761,7 @@ fn openapi_contract_lists_error_code_enum_and_shared_limits() {
 
     for schema_name in [
         "ApiError",
+        "ConfirmIdentityConflict",
         "ReviewErrorBody",
         "AccessEndedRefusal",
         "VersionKept",

@@ -1,44 +1,23 @@
-use serde::Serialize;
 use sqlx::Connection;
 
 use super::{DATABASE_CHECK_TIMEOUT, Database, connect, inspect_ledger, ledger_error};
-use crate::configured_evidence_store;
+use crate::{
+    configured_evidence_store,
+    installation_identity::{
+        RecoveryDatabaseState, RecoveryPrivateEvidence, RecoveryTransientSignIn,
+        RecoveryVerificationReport,
+    },
+};
 
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum TransientSignIn {
-    Absent,
-    Present,
-    NotChecked,
-}
+pub(crate) type Report = RecoveryVerificationReport;
 
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum PrivateEvidence {
-    Verified,
-    NotReferenced,
-    StoreRequired,
-    InvalidStore,
-    Unverified,
-    NotChecked,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Report {
-    database: Database,
-    transient_sign_in: TransientSignIn,
-    private_evidence: PrivateEvidence,
-}
-
-impl Report {
-    pub(crate) fn ready(&self) -> bool {
-        matches!(self.database, Database::Current)
-            && matches!(self.transient_sign_in, TransientSignIn::Absent)
-            && matches!(
-                self.private_evidence,
-                PrivateEvidence::Verified | PrivateEvidence::NotReferenced
-            )
+fn map_database(database: Database) -> RecoveryDatabaseState {
+    match database {
+        Database::Unavailable => RecoveryDatabaseState::Unavailable,
+        Database::Empty => RecoveryDatabaseState::Empty,
+        Database::Pending => RecoveryDatabaseState::Pending,
+        Database::Incompatible => RecoveryDatabaseState::Incompatible,
+        Database::Current => RecoveryDatabaseState::Current,
     }
 }
 
@@ -48,17 +27,17 @@ pub(crate) async fn inspect() -> Report {
         .unwrap_or((Database::Unavailable, None));
     let Some((has_sign_in, references)) = snapshot else {
         return Report {
-            database,
-            transient_sign_in: TransientSignIn::NotChecked,
-            private_evidence: PrivateEvidence::NotChecked,
+            database: map_database(database),
+            transient_sign_in: RecoveryTransientSignIn::NotChecked,
+            private_evidence: RecoveryPrivateEvidence::NotChecked,
         };
     };
     Report {
-        database,
+        database: map_database(database),
         transient_sign_in: if has_sign_in {
-            TransientSignIn::Present
+            RecoveryTransientSignIn::Present
         } else {
-            TransientSignIn::Absent
+            RecoveryTransientSignIn::Absent
         },
         private_evidence: verify_private_evidence(&references).await,
     }
@@ -101,18 +80,18 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
     inspected.unwrap_or_else(|error| (ledger_error(error), None))
 }
 
-async fn verify_private_evidence(references: &[String]) -> PrivateEvidence {
+async fn verify_private_evidence(references: &[String]) -> RecoveryPrivateEvidence {
     match configured_evidence_store() {
-        Err(_) => PrivateEvidence::InvalidStore,
-        Ok(_) if references.is_empty() => PrivateEvidence::NotReferenced,
-        Ok(None) => PrivateEvidence::StoreRequired,
+        Err(_) => RecoveryPrivateEvidence::InvalidStore,
+        Ok(_) if references.is_empty() => RecoveryPrivateEvidence::NotReferenced,
+        Ok(None) => RecoveryPrivateEvidence::StoreRequired,
         Ok(Some(store)) => {
             for digest in references {
                 if store.read(digest).await.is_err() {
-                    return PrivateEvidence::Unverified;
+                    return RecoveryPrivateEvidence::Unverified;
                 }
             }
-            PrivateEvidence::Verified
+            RecoveryPrivateEvidence::Verified
         }
     }
 }

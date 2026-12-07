@@ -182,6 +182,11 @@ struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     risk_acceptance: Option<ActivityRiskAcceptance>,
+    /// The restore drill recorded by a `restore_drill_recorded` event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    restore_drill: Option<ActivityRestoreDrill>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -193,6 +198,19 @@ struct ActivityRiskAcceptance {
     /// An approval by the proposer or the risk owner without an independent approver; false on a
     /// proposal and a rejection.
     single_operator: bool,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ActivityRestoreDrill {
+    id: String,
+    performed_at: DateTime<Utc>,
+    source_backup_digest: String,
+    verify_recovery_passed: bool,
+    duration_seconds: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    notes: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -331,7 +349,8 @@ pub async fn list(
                  WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
                      = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.risk_revision))
                     AS risk_title,
-                {risk_acceptance}
+                {risk_acceptance},
+                {restore_drill}
          FROM access_events a
          LEFT JOIN checks check_record
            ON (check_record.workspace_id, check_record.id) = (a.workspace_id, a.check_id)
@@ -399,6 +418,8 @@ pub async fn list(
            ON a.kind = 'risk_acceptance_approved'
           AND (risk_decision.workspace_id, risk_decision.risk_id, risk_decision.acceptance_id)
             = (risk_acceptance.workspace_id, risk_acceptance.risk_id, risk_acceptance.id)
+         LEFT JOIN restore_drills restore_drill
+           ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
          WHERE a.workspace_id=$1 {cursor}
          ORDER BY a.id DESC LIMIT $2",
         member = format_args!("{} AS member", person_json("$1", "a.member_id")),
@@ -420,6 +441,13 @@ pub async fn list(
                   'singleOperator', COALESCE(risk_decision.single_operator, false)) END AS risk_acceptance",
             person_json("$1", "risk_acceptance.proposed_by_member_id")
         ),
+        restore_drill = "CASE WHEN restore_drill.id IS NOT NULL THEN jsonb_build_object(
+                  'id', restore_drill.id::text,
+                  'performedAt', restore_drill.performed_at,
+                  'sourceBackupDigest', 'sha256:' || restore_drill.source_backup_digest,
+                  'verifyRecoveryPassed', restore_drill.verify_recovery_passed,
+                  'durationSeconds', restore_drill.duration_seconds,
+                  'notes', restore_drill.notes) END AS restore_drill",
         reviewer = format_args!(
             "CASE WHEN a.kind IN ('audit_reviewer_invited', 'audit_reviewer_removed')
                   THEN {} END AS reviewer",

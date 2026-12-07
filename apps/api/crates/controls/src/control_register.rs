@@ -218,12 +218,26 @@ fn check_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     )
 }
 
-/// SQL predicate: the given control revision has manual or pinned check evidence.
+/// SQL predicate: a passing restore-drill record is attached to the given control revision.
+fn restore_drill_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM control_restore_drill_links drill_link
+            JOIN restore_drills drill
+              ON (drill.workspace_id,drill.id)=(drill_link.workspace_id,drill_link.restore_drill_id)
+            WHERE (drill_link.workspace_id,drill_link.control_id,drill_link.control_revision)=({workspace},{control},{revision})
+              AND drill.verify_recovery_passed
+         )"
+    )
+}
+
+/// SQL predicate: the given control revision has manual, pinned check, or passing restore-drill evidence.
 fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
-        "({} OR {})",
+        "({} OR {} OR {})",
         manual_evidence_on(workspace, control, revision),
-        check_evidence_on(workspace, control, revision)
+        check_evidence_on(workspace, control, revision),
+        restore_drill_evidence_on(workspace, control, revision)
     )
 }
 
@@ -705,7 +719,7 @@ async fn insert_control(
     .map_err(errors::database_input)
 }
 
-enum ControlActivity {
+pub(crate) enum ControlActivity {
     Created,
     Revised,
     EvidenceAttached,
@@ -718,7 +732,7 @@ enum ControlActivity {
     EvidenceRequestDueDateChanged(i64),
 }
 
-async fn record_activity(
+pub(crate) async fn record_activity(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
