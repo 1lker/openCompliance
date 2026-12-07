@@ -526,11 +526,10 @@ fn enforcement_outcome(inputs: &EnforcementInputs, settings: &Settings) -> Optio
         Some(excluded) => enforcement_judged(inputs, &excluded),
         None => {
             let none = enforcement_judged(inputs, &[])?;
-            let widest = inputs
-                .accounts
-                .as_ref()
-                .map(|_| enforcement_judged_with_failing(inputs, 0))
-                .transpose()?;
+            let widest = match &inputs.accounts {
+                Some(_) => Some(enforcement_judged_with_failing(inputs, 0)?),
+                None => None,
+            };
             Some(if widest.is_some_and(|widest| widest != none) {
                 Outcome::InsufficientEvidence
             } else {
