@@ -98,14 +98,16 @@ impl AccessToken {
 /// Why `POST /api/v1/oauth/token` failed to issue a bearer token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenFailure {
-    /// Jamf Pro refused the client ID or secret (HTTP 400, 401, or 403 per RFC 6749 §5.2 and
-    /// Jamf's token reference: invalid, disabled, or secret not rotated after changing API roles).
+    /// Jamf Pro refused the client ID or secret (HTTP 400 or 401 per RFC 6749 §5.2 and Jamf's
+    /// `postoauthtoken` reference: invalid, disabled, or secret not rotated after changing API
+    /// roles).
     Refused,
     /// Jamf Pro returned HTTP 404 on `POST /api/v1/oauth/token`: the server is below
     /// [`MIN_JAMF_PRO_VERSION`] (or the configured URL does not serve the Jamf Pro API).
     UnsupportedVersion,
     /// Jamf Pro's token endpoint could not be reached, timed out, rate limited the request, or
-    /// returned an unexpected non-auth status (for example HTTP 405, 415, 429, or 5xx).
+    /// returned an unexpected non-refusal status (for example HTTP 403, 405, 408, 415, 429, or
+    /// 5xx).
     Unavailable,
 }
 
@@ -432,18 +434,19 @@ impl JamfPro {
             .await
             .map_err(|_| TokenFailure::Unavailable)?
             .map_err(|_| TokenFailure::Unavailable)?;
-        // RFC 6749 §5.2 (<https://datatracker.ietf.org/doc/html/rfc6749#section-5.2>) specifies
-        // HTTP 400 (`invalid_client` / `unauthorized_client`) and HTTP 401 for refused client
-        // credentials, and Jamf's `POST /api/v1/oauth/token` reference
-        // (<https://developer.jamf.com/jamf-pro/reference/postoauthtoken>) documents 400/401/403
-        // for refused or unauthorized client credentials. HTTP 404 indicates a server below
-        // Jamf Pro 11.30.0 (specifically < 11.12.0 where `/api/v1/oauth/token` did not exist:
+        // Jamf's `POST /api/v1/oauth/token` OpenAPI reference
+        // (<https://developer.jamf.com/jamf-pro/reference/postoauthtoken>) documents HTTP 200 and
+        // HTTP 400 referencing RFC 6749 §5.2 (`invalid_client`), and RFC 6749 §5.2
+        // (<https://datatracker.ietf.org/doc/html/rfc6749#section-5.2>) specifies only HTTP 400
+        // (Bad Request) and HTTP 401 (Unauthorized, for `invalid_client`) for refused client
+        // credentials — never 403. HTTP 404 indicates a server below Jamf Pro 11.30.0 (specifically
+        // < 11.12.0 where `/api/v1/oauth/token` did not exist:
         // <https://developer.jamf.com/jamf-pro/v11.12.0/reference/postoauthtoken>) or a
-        // misconfigured URL. Other non-2xx statuses (405, 408, 415, 429, 5xx) are non-revoked
-        // availability errors.
+        // misconfigured URL. Other non-2xx statuses (403, 405, 408, 415, 429, 5xx) are reported
+        // as non-revoked availability errors.
         let status = response.status();
         match status {
-            StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+            StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED => {
                 return Err(TokenFailure::Refused);
             }
             StatusCode::NOT_FOUND => return Err(TokenFailure::UnsupportedVersion),

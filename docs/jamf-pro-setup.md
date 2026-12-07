@@ -28,10 +28,10 @@ If the API role lacks `Read Computers`, Jamf Pro returns HTTP `403`, the run rec
 
 ### Error classification
 
-- **Refused credentials (`revoked`):** HTTP `400`, `401`, or `403` from `POST /api/v1/oauth/token` (per RFC 6749 §5.2 and Jamf's token reference), or a persistent HTTP `401` on `GET /api/v4/computers-inventory` after one token refresh.
+- **Refused credentials (`revoked`):** HTTP `400` or `401` from `POST /api/v1/oauth/token` (per RFC 6749 §5.2 and Jamf's `postoauthtoken` reference), or a persistent HTTP `401` on `GET /api/v4/computers-inventory` after one token refresh.
 - **Server below Jamf Pro 11.30.0 (`degraded`):** HTTP `404` from `POST /api/v1/oauth/token` or `GET /api/v4/computers-inventory`. Connection health is degraded (not revoked) with a reason naming the Jamf Pro 11.30.0+ version requirement.
 - **Unreadable local secret file (`degraded`):** When `OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE` is missing, unreadable, empty, or contains control characters, the server makes zero HTTP calls to Jamf Pro, degrades health, and records that the secret file could not be read on the server.
-- **Transient or transport errors (`degraded`):** Other non-auth `4xx` responses (such as `405`, `408`, `415`, `429`) and `5xx` responses degrade health without marking credentials revoked. `GET /api/v4/computers-inventory` backs off on HTTP `429` (`Retry-After` or exponential backoff within the run lease) and fails immediately without retrying on `5xx`.
+- **Transient or transport errors (`degraded`):** Other non-refusal `4xx` responses (such as `403` on the token endpoint, `405`, `408`, `415`, `429`) and `5xx` responses degrade health without marking credentials revoked. `GET /api/v4/computers-inventory` backs off on HTTP `429` (`Retry-After` or exponential backoff within the run lease) and fails immediately without retrying on `5xx`.
 
 ## Connect the server
 

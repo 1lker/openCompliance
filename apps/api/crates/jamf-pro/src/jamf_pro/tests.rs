@@ -1484,12 +1484,9 @@ async fn server_below_minimum_version_reports_version_requirement_reason_not_rev
 
 #[tokio::test]
 async fn token_endpoint_classifies_only_rfc6749_refusal_statuses_as_revoked() {
-    // Credential-refusal statuses per RFC 6749 §5.2 and Jamf's postoauthtoken reference.
-    for status in [
-        StatusCode::BAD_REQUEST,
-        StatusCode::UNAUTHORIZED,
-        StatusCode::FORBIDDEN,
-    ] {
+    // Only HTTP 400 and 401 are credential-refusal statuses per RFC 6749 §5.2 and Jamf's
+    // postoauthtoken reference (which documents 200 and 400 referencing RFC 6749 §5.2).
+    for status in [StatusCode::BAD_REQUEST, StatusCode::UNAUTHORIZED] {
         let fake = FakeJamfPro::start().await;
         fake.set_token_status(status);
         let collected =
@@ -1541,8 +1538,10 @@ async fn token_endpoint_classifies_only_rfc6749_refusal_statuses_as_revoked() {
     );
     assert_eq!(not_found.inventory_hits(), 0);
 
-    // Other non-auth 4xx and 5xx statuses report Unavailable / Degraded, never Revoked.
+    // Other 4xx (including 403, 405, 408, 415, 429) and 5xx statuses report Unavailable / Degraded,
+    // never Revoked.
     for status in [
+        StatusCode::FORBIDDEN,
         StatusCode::METHOD_NOT_ALLOWED,
         StatusCode::REQUEST_TIMEOUT,
         StatusCode::UNSUPPORTED_MEDIA_TYPE,

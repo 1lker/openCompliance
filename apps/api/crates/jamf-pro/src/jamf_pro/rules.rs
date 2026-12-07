@@ -183,8 +183,9 @@ pub enum SourceError {
     /// The local client secret file on the server could not be read, is empty, or holds an
     /// invalid secret. Jamf Pro was not contacted.
     SecretUnreadable,
-    /// Jamf Pro rejected the API client credentials or bearer token (HTTP 400/401/403 on token
-    /// exchange or persistent HTTP 401 on inventory). Distinct from a missing API role privilege.
+    /// Jamf Pro rejected the API client credentials or bearer token (HTTP 400 or 401 on token
+    /// exchange per RFC 6749 §5.2 and Jamf's `postoauthtoken` reference, or persistent HTTP 401 on
+    /// inventory). Distinct from a missing API role privilege.
     Authentication,
     /// Jamf Pro returned HTTP 403 because the API role lacks the `Read Computers` privilege.
     PrivilegeDenied,
