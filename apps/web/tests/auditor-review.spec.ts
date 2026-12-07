@@ -265,7 +265,8 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(article.getByText("Outdated check list observation", { exact: false })).toHaveCount(0);
 
   const recordButton = reviewRegion.getByRole("button", { name: "Record disposition", exact: true });
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+  const touchTargets = await page.evaluate(() => window.matchMedia("(width < 40rem), (pointer: coarse)").matches);
+  if (touchTargets) {
     const box = await recordButton.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
