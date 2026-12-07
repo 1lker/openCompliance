@@ -19,9 +19,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use super::{
     evaluate::{Account, Evaluation, Gap, Source, unread},
+    owners::github_login,
     rules::ACCOUNTS_LINKED_TO_PEOPLE,
     run,
 };
@@ -29,34 +31,19 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, Observation, Outcome, Provider, Target,
         catalog::{CatalogRule, RuleVersion},
-        portable::{Judge, Judged},
+        portable::{self, Judge, Judged},
     },
     hr_roster::{MatchKey, Person, Recorded, Status},
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
-/// The longest GitHub username: 39 characters.
-/// https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication
-const LOGIN_MAX: usize = 39;
 /// Maximum length of an email address (RFC 5321).
 const EMAIL_MAX: usize = 254;
 /// Maximum length of the local part of an email address (RFC 5321).
 const EMAIL_LOCAL_MAX: usize = 64;
 
-/// Whether `name` can be a GitHub username (including Enterprise Managed User logins with `_`).
-pub fn valid_github_login(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= LOGIN_MAX
-        && !name.starts_with('-')
-        && !name.ends_with('-')
-        && name.bytes().any(|b| b.is_ascii_alphanumeric())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-}
-
 /// Whether `email` is a well-formed work email without whitespace, control characters or `:`.
-pub fn valid_email(email: &str) -> bool {
+fn valid_email(email: &str) -> bool {
     if email.is_empty()
         || email.len() > EMAIL_MAX
         || !email.is_ascii()
@@ -86,11 +73,11 @@ pub fn valid_email(email: &str) -> bool {
 }
 
 /// Whether `entry` is one canonical `login:work_email` link without inner whitespace or extra `:`.
-pub fn valid_account_link(entry: &str) -> bool {
+fn valid_account_link(entry: &str) -> bool {
     let Some((login, email)) = entry.split_once(':') else {
         return false;
     };
-    valid_github_login(login) && valid_email(email)
+    github_login(login) && valid_email(email)
 }
 
 /// Links from GitHub logins to work emails on the HR people roster. Specific to the organisation,
@@ -114,7 +101,7 @@ pub const APPROVED_SERVICE_ACCOUNTS: Parameter = Parameter {
     description: "GitHub logins of machine or service accounts approved to hold organization membership or outside collaborator access without belonging to a person on the people roster.",
     kind: Kind::Names,
     default: None,
-    valid_name: valid_github_login,
+    valid_name: github_login,
     name_hint: "GitHub username",
     ignore_case: true,
 };
@@ -367,6 +354,114 @@ struct DualInvitation {
     count: usize,
 }
 
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Overflow `linked_logins` omitted when a large account listing would exceed
+/// `portable::MAX_BYTES`, summarized by roster standing so offline replay reproduces the verdict
+/// (including grace days).
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OmittedLinked {
+    /// Distinct linked logins omitted from `linked_logins`.
+    logins: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    current: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    not_on_roster: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    leavers: BTreeMap<NaiveDate, usize>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    undecided: usize,
+}
+
+impl OmittedLinked {
+    fn is_empty(&self) -> bool {
+        self.logins == 0
+            && self.current == 0
+            && self.not_on_roster == 0
+            && self.leavers.is_empty()
+            && self.undecided == 0
+    }
+
+    fn total_accounts(&self) -> Option<usize> {
+        self.current
+            .checked_add(self.not_on_roster)
+            .and_then(|acc| acc.checked_add(self.undecided))
+            .and_then(|acc| {
+                self.leavers
+                    .values()
+                    .try_fold(acc, |sum, &count| sum.checked_add(count))
+            })
+    }
+
+    fn consistent(&self) -> bool {
+        self.logins > 0
+            && self.leavers.values().all(|&count| count > 0)
+            && self
+                .total_accounts()
+                .is_some_and(|accounts| accounts >= self.logins)
+    }
+}
+
+/// Overflow `dual_invitations` omitted when a large invitation listing would exceed
+/// `portable::MAX_BYTES`, summarized by evaluated category so offline replay reproduces the
+/// verdict.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OmittedDualInvitations {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    current: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    service_account: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    unmatched: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    leavers: BTreeMap<NaiveDate, usize>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    waiting_service_accounts: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    undecided: usize,
+}
+
+impl OmittedDualInvitations {
+    fn is_empty(&self) -> bool {
+        self.current == 0
+            && self.service_account == 0
+            && self.unmatched == 0
+            && self.leavers.is_empty()
+            && self.waiting_service_accounts == 0
+            && self.undecided == 0
+    }
+
+    fn total_accounts(&self) -> Option<usize> {
+        self.current
+            .checked_add(self.service_account)
+            .and_then(|acc| acc.checked_add(self.unmatched))
+            .and_then(|acc| acc.checked_add(self.waiting_service_accounts))
+            .and_then(|acc| acc.checked_add(self.undecided))
+            .and_then(|acc| {
+                self.leavers
+                    .values()
+                    .try_fold(acc, |sum, &count| sum.checked_add(count))
+            })
+    }
+
+    fn consistent(&self) -> bool {
+        self.leavers.values().all(|&count| count > 0)
+            && (self.service_account == 0 || self.waiting_service_accounts == 0)
+            && self.total_accounts().is_some_and(|accounts| accounts > 0)
+    }
+}
+
 /// What the rule judged, compactly recorded so offline replay re-evaluates the outcome strictly
 /// from recorded inputs, recorded settings and `finished_at` without touching the live roster.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -381,6 +476,33 @@ struct LinkedPeopleInputs {
     dual_invitations: Vec<DualInvitation>,
     unlinked_logins: Vec<String>,
     conflicting_logins: Vec<String>,
+    /// Overflow `linked_logins` compacted when the full record would exceed `portable::MAX_BYTES`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    omitted_linked: Option<OmittedLinked>,
+    /// Overflow `dual_invitations` compacted when the full record would exceed
+    /// `portable::MAX_BYTES`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    omitted_dual_invitations: Option<OmittedDualInvitations>,
+    /// Overflow approved service account logins omitted from `unlinked_logins` so the record fits
+    /// `portable::MAX_BYTES`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    omitted_service_accounts: usize,
+    /// Overflow unmatched logins omitted from `unlinked_logins` when both `account_links` and
+    /// `approved_service_accounts` are set.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    omitted_unlinked_unmatched: usize,
+    /// Overflow unlinked logins omitted from `unlinked_logins` while `account_links` or
+    /// `approved_service_accounts` is unset.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    omitted_unlinked_waiting: usize,
+    /// Overflow conflicting logins omitted from `conflicting_logins` so the record fits
+    /// `portable::MAX_BYTES`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    omitted_conflicting: usize,
+    /// SHA-256 hex digest of the recorded `account_links` and `approved_service_accounts` settings
+    /// whenever any login-bearing list was compacted; absent when nothing was omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    omitted_settings_digest: Option<String>,
 }
 
 fn is_normalized_token(value: &str) -> bool {
@@ -395,6 +517,15 @@ fn strictly_sorted_unique<T: Ord>(items: &[T]) -> bool {
 }
 
 impl LinkedPeopleInputs {
+    fn has_omitted(&self) -> bool {
+        self.omitted_linked.is_some()
+            || self.omitted_dual_invitations.is_some()
+            || self.omitted_service_accounts > 0
+            || self.omitted_unlinked_unmatched > 0
+            || self.omitted_unlinked_waiting > 0
+            || self.omitted_conflicting > 0
+    }
+
     /// Whether one complete run could produce these inputs, using checked arithmetic throughout.
     fn consistent(&self) -> bool {
         if !self.sources_complete {
@@ -405,7 +536,32 @@ impl LinkedPeopleInputs {
                 && self.linked_logins.is_empty()
                 && self.dual_invitations.is_empty()
                 && self.unlinked_logins.is_empty()
-                && self.conflicting_logins.is_empty();
+                && self.conflicting_logins.is_empty()
+                && !self.has_omitted()
+                && self.omitted_settings_digest.is_none();
+        }
+        let digest_ok = if self.has_omitted() {
+            self.omitted_settings_digest
+                .as_deref()
+                .is_some_and(is_sha256_hex)
+        } else {
+            self.omitted_settings_digest.is_none()
+        };
+        if !digest_ok {
+            return false;
+        }
+        if self.omitted_unlinked_unmatched > 0 && self.omitted_unlinked_waiting > 0 {
+            return false;
+        }
+        if let Some(omitted) = &self.omitted_linked
+            && !omitted.consistent()
+        {
+            return false;
+        }
+        if let Some(omitted) = &self.omitted_dual_invitations
+            && !omitted.consistent()
+        {
+            return false;
         }
         if !self.email_leavers.values().all(|&count| count > 0) {
             return false;
@@ -413,7 +569,7 @@ impl LinkedPeopleInputs {
         if !self.linked_logins.iter().all(|entry| {
             entry.count > 0
                 && is_normalized_token(&entry.login)
-                && valid_github_login(&entry.login)
+                && github_login(&entry.login)
                 && is_normalized_token(&entry.email)
                 && valid_email(&entry.email)
         }) || !self
@@ -446,7 +602,7 @@ impl LinkedPeopleInputs {
         if !self
             .conflicting_logins
             .iter()
-            .all(|login| is_normalized_token(login) && valid_github_login(login))
+            .all(|login| is_normalized_token(login) && github_login(login))
             || !strictly_sorted_unique(&self.conflicting_logins)
         {
             return false;
@@ -464,13 +620,32 @@ impl LinkedPeopleInputs {
                 return false;
             }
         }
+        let omitted_linked_accounts = match &self.omitted_linked {
+            Some(omitted) => match omitted.total_accounts() {
+                Some(accounts) => accounts,
+                None => return false,
+            },
+            None => 0,
+        };
+        let omitted_dual_accounts = match &self.omitted_dual_invitations {
+            Some(omitted) => match omitted.total_accounts() {
+                Some(accounts) => accounts,
+                None => return false,
+            },
+            None => 0,
+        };
         // Every GitHub organization has at least one member (a login-only account).
         let login_accounts = self
             .linked_logins
             .iter()
             .try_fold(0usize, |acc, entry| acc.checked_add(entry.count))
+            .and_then(|acc| acc.checked_add(omitted_linked_accounts))
             .and_then(|acc| acc.checked_add(self.unlinked_logins.len()))
-            .and_then(|acc| acc.checked_add(self.conflicting_logins.len()));
+            .and_then(|acc| acc.checked_add(self.omitted_service_accounts))
+            .and_then(|acc| acc.checked_add(self.omitted_unlinked_unmatched))
+            .and_then(|acc| acc.checked_add(self.omitted_unlinked_waiting))
+            .and_then(|acc| acc.checked_add(self.conflicting_logins.len()))
+            .and_then(|acc| acc.checked_add(self.omitted_conflicting));
         let Some(login_accounts) = login_accounts.filter(|&count| count > 0) else {
             return false;
         };
@@ -488,6 +663,7 @@ impl LinkedPeopleInputs {
                     .iter()
                     .try_fold(acc, |sum, entry| sum.checked_add(entry.count))
             })
+            .and_then(|acc| acc.checked_add(omitted_dual_accounts))
             .and_then(|acc| acc.checked_add(login_accounts));
         total.is_some_and(|count| count > 0)
     }
@@ -514,6 +690,9 @@ impl ParsedSettings {
                     }
                 }
             }
+            for list in map.values_mut() {
+                list.sort();
+            }
             map
         });
         let service_accounts = settings.names(APPROVED_SERVICE_ACCOUNTS.key).map(|names| {
@@ -529,6 +708,14 @@ impl ParsedSettings {
             grace,
         }
     }
+}
+
+/// Canonical SHA-256 hex digest of `account_links` and `approved_service_accounts` (excluding
+/// `leaver_grace_days` so grace-day replay edits still evaluate against recorded leaver dates).
+fn links_and_services_digest(parsed: &ParsedSettings) -> String {
+    let payload =
+        serde_json::to_vec(&(&parsed.links, &parsed.service_accounts)).unwrap_or_default();
+    format!("{:x}", Sha256::digest(payload))
 }
 
 fn apply_roster(
@@ -551,8 +738,9 @@ fn apply_roster(
 }
 
 /// Computes the outcome strictly from `inputs`, `settings` and `today`. Returns `None` when
-/// `settings` introduces a link target that is not present in the recorded roster snapshot or
-/// removes a recorded conflict without an independent roster snapshot.
+/// `settings` introduces a link target that is not present in the recorded roster snapshot,
+/// removes a recorded conflict without an independent roster snapshot, or disagrees with
+/// compacted omitted-list counts.
 fn decide_inputs(
     inputs: &LinkedPeopleInputs,
     settings: &Settings,
@@ -562,6 +750,13 @@ fn decide_inputs(
         return Some(Outcome::InsufficientEvidence);
     }
     let parsed = ParsedSettings::from_settings(settings);
+    if inputs.has_omitted()
+        && inputs.omitted_settings_digest.as_deref()
+            != Some(links_and_services_digest(&parsed).as_str())
+    {
+        return None;
+    }
+
     let mut failed = inputs.email_unmatched > 0;
     let mut undecided = inputs.email_undecided > 0;
 
@@ -667,6 +862,130 @@ fn decide_inputs(
             undecided = true;
         } else {
             failed = true;
+        }
+    }
+
+    let listed_login_only: BTreeSet<&str> = inputs
+        .linked_logins
+        .iter()
+        .map(|entry| entry.login.as_str())
+        .chain(inputs.unlinked_logins.iter().map(String::as_str))
+        .chain(inputs.conflicting_logins.iter().map(String::as_str))
+        .collect();
+
+    if let Some(omitted) = &inputs.omitted_linked {
+        let links = parsed.links.as_ref()?;
+        let available_unique_links = links
+            .iter()
+            .filter(|(login, emails)| {
+                emails.len() == 1
+                    && !parsed
+                        .service_accounts
+                        .as_ref()
+                        .is_some_and(|set| set.contains(login.as_str()))
+                    && !listed_login_only.contains(login.as_str())
+            })
+            .count();
+        if available_unique_links < omitted.logins {
+            return None;
+        }
+        if omitted.not_on_roster > 0 {
+            failed = true;
+        }
+        if omitted.undecided > 0 {
+            undecided = true;
+        }
+        for &end_date in omitted.leavers.keys() {
+            apply_roster(
+                RosterMatch::Leaver {
+                    end_date: Some(end_date),
+                },
+                parsed.grace,
+                today,
+                &mut failed,
+                &mut undecided,
+            );
+        }
+    }
+
+    if inputs.omitted_service_accounts > 0 {
+        let services = parsed.service_accounts.as_ref()?;
+        let available_services = services
+            .iter()
+            .filter(|login| {
+                !parsed
+                    .links
+                    .as_ref()
+                    .is_some_and(|map| map.contains_key(login.as_str()))
+                    && !listed_login_only.contains(login.as_str())
+            })
+            .count();
+        if available_services < inputs.omitted_service_accounts {
+            return None;
+        }
+    }
+
+    if inputs.omitted_unlinked_unmatched > 0 {
+        if parsed.links.is_none() || parsed.service_accounts.is_none() {
+            return None;
+        }
+        failed = true;
+    }
+
+    if inputs.omitted_unlinked_waiting > 0 {
+        if parsed.links.is_some() && parsed.service_accounts.is_some() {
+            return None;
+        }
+        undecided = true;
+    }
+
+    if inputs.omitted_conflicting > 0 {
+        let links = parsed.links.as_ref()?;
+        let available_conflicts = links
+            .iter()
+            .filter(|(login, emails)| {
+                (emails.len() > 1
+                    || parsed
+                        .service_accounts
+                        .as_ref()
+                        .is_some_and(|set| set.contains(login.as_str())))
+                    && !listed_login_only.contains(login.as_str())
+            })
+            .count();
+        if available_conflicts < inputs.omitted_conflicting {
+            return None;
+        }
+        undecided = true;
+    }
+
+    if let Some(omitted) = &inputs.omitted_dual_invitations {
+        if omitted.service_account > 0
+            && !parsed
+                .service_accounts
+                .as_ref()
+                .is_some_and(|set| !set.is_empty())
+        {
+            return None;
+        }
+        if omitted.waiting_service_accounts > 0 && parsed.service_accounts.is_some() {
+            return None;
+        }
+        if omitted.unmatched > 0 {
+            failed = true;
+        }
+        if omitted.waiting_service_accounts > 0 || omitted.undecided > 0 {
+            undecided = true;
+        }
+        for &end_date in omitted.leavers.keys() {
+            apply_roster(
+                RosterMatch::Leaver {
+                    end_date: Some(end_date),
+                },
+                parsed.grace,
+                today,
+                &mut failed,
+                &mut undecided,
+            );
         }
     }
 
@@ -1029,6 +1348,66 @@ fn roster_standing(
     }
 }
 
+/// Insufficient-evidence fallback when even the smallest trimmed form cannot fit in one portable
+/// export, matching `google_directory::export_too_large`.
+fn export_too_large(
+    workspace: &str,
+    target: Target,
+    settings: &Settings,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let base = run::result(
+        workspace,
+        ACCOUNTS_LINKED_TO_PEOPLE,
+        target,
+        Evaluation {
+            outcome: Outcome::InsufficientEvidence,
+            gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
+            facts: vec![fact(
+                "evidence-gap-export-size".to_owned(),
+                "Evidence gap",
+                "The check record could not fit in one portable export even after omitting every optional list, so the check could not be judged for offline replay.".to_owned(),
+            )],
+            named: None,
+        },
+        started_at,
+        finished_at,
+    )
+    .with_judged(serde_json::to_value(LinkedPeopleInputs::default()).unwrap_or_default());
+    if settings.conforms(PARAMETERS.parameters) {
+        let with_recorded = base.clone().with_settings(settings.clone());
+        if portable::fits(workspace, &with_recorded) {
+            return with_recorded;
+        }
+    }
+    base.with_settings(Settings::defaults(PARAMETERS.parameters))
+}
+
+fn ensure_fits(
+    workspace: &str,
+    target: Target,
+    settings: &Settings,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    result: CheckResult,
+) -> CheckResult {
+    if portable::fits(workspace, &result) {
+        result
+    } else {
+        export_too_large(workspace, target, settings, started_at, finished_at)
+    }
+}
+
+/// Normalized key tying each evaluated account observation to the login-bearing list entry in
+/// [`LinkedPeopleInputs`] that backs it, so export trimming compacts observations and judged
+/// lists in lockstep.
+enum AccountKey {
+    LoginOnly(String),
+    Dual(String, String),
+    EmailOnly,
+}
+
 /// Evaluates `github.accounts-linked-to-current-people` over one run's organization account
 /// listings and the latest recorded HR people roster, recording judged inputs and settings so
 /// offline replay reproduces the outcome without reading live state.
@@ -1103,10 +1482,10 @@ pub fn result(
         if roster_ready.is_none() {
             facts.push(roster_gap_fact(roster));
         }
-        return run::result(
+        let result = run::result(
             workspace,
             ACCOUNTS_LINKED_TO_PEOPLE,
-            target,
+            target.clone(),
             Evaluation {
                 outcome: Outcome::InsufficientEvidence,
                 gaps,
@@ -1118,6 +1497,7 @@ pub fn result(
         )
         .with_judged(serde_json::to_value(LinkedPeopleInputs::default()).unwrap_or_default())
         .with_settings(settings.clone());
+        return ensure_fits(workspace, target, settings, started_at, finished_at, result);
     }
 
     let (Ok(raw_members), Ok(raw_collaborators), Ok(raw_invitations)) = (
@@ -1165,10 +1545,10 @@ pub fn result(
         if roster_ready.is_none() {
             facts.push(roster_gap_fact(roster));
         }
-        return run::result(
+        let result = run::result(
             workspace,
             ACCOUNTS_LINKED_TO_PEOPLE,
-            target,
+            target.clone(),
             Evaluation {
                 outcome: Outcome::InsufficientEvidence,
                 gaps: vec![gap],
@@ -1180,6 +1560,7 @@ pub fn result(
         )
         .with_judged(serde_json::to_value(LinkedPeopleInputs::default()).unwrap_or_default())
         .with_settings(settings.clone());
+        return ensure_fits(workspace, target, settings, started_at, finished_at, result);
     }
 
     let members = dedup_accounts(raw_members);
@@ -1199,10 +1580,10 @@ pub fn result(
         if roster_ready.is_none() {
             facts.push(roster_gap_fact(roster));
         }
-        return run::result(
+        let result = run::result(
             workspace,
             ACCOUNTS_LINKED_TO_PEOPLE,
-            target,
+            target.clone(),
             Evaluation {
                 outcome: Outcome::InsufficientEvidence,
                 gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
@@ -1214,6 +1595,7 @@ pub fn result(
         )
         .with_judged(serde_json::to_value(LinkedPeopleInputs::default()).unwrap_or_default())
         .with_settings(settings.clone());
+        return ensure_fits(workspace, target, settings, started_at, finished_at, result);
     }
 
     // Without a complete, non-empty people roster, never pass.
@@ -1222,10 +1604,10 @@ pub fn result(
         if let Some(recorded) = roster {
             facts.push(roster_fact(recorded));
         }
-        return run::result(
+        let result = run::result(
             workspace,
             ACCOUNTS_LINKED_TO_PEOPLE,
-            target,
+            target.clone(),
             Evaluation {
                 outcome: Outcome::InsufficientEvidence,
                 gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
@@ -1237,6 +1619,7 @@ pub fn result(
         )
         .with_judged(serde_json::to_value(LinkedPeopleInputs::default()).unwrap_or_default())
         .with_settings(settings.clone());
+        return ensure_fits(workspace, target, settings, started_at, finished_at, result);
     };
 
     // Index the HR roster by normalized work email.
@@ -1590,18 +1973,188 @@ pub fn result(
         .iter()
         .map(|account| account.observation(source, parsed.grace, today))
         .collect();
-    let judged = serde_json::to_value(&inputs).unwrap_or_default();
+    let evaluated_keys: Vec<AccountKey> = evaluated
+        .iter()
+        .map(|account| match (account.login, account.email) {
+            (Some(login), None) => AccountKey::LoginOnly(login.trim().to_ascii_lowercase()),
+            (Some(login), Some(email)) => AccountKey::Dual(
+                login.trim().to_ascii_lowercase(),
+                email.trim().to_ascii_lowercase(),
+            ),
+            _ => AccountKey::EmailOnly,
+        })
+        .collect();
+    let settings_digest = links_and_services_digest(&parsed);
+
+    let inputs_for = |kept: usize| -> LinkedPeopleInputs {
+        if kept >= evaluated_keys.len() {
+            return inputs.clone();
+        }
+        let mut kept_login_only: BTreeSet<&str> = BTreeSet::new();
+        let mut kept_dual: BTreeSet<(&str, &str)> = BTreeSet::new();
+        for key in &evaluated_keys[..kept] {
+            match key {
+                AccountKey::LoginOnly(login) => {
+                    kept_login_only.insert(login.as_str());
+                }
+                AccountKey::Dual(login, email) => {
+                    kept_dual.insert((login.as_str(), email.as_str()));
+                }
+                AccountKey::EmailOnly => {}
+            }
+        }
+
+        let mut linked_logins = Vec::new();
+        let mut omitted_linked = OmittedLinked::default();
+        for entry in &inputs.linked_logins {
+            if kept_login_only.contains(entry.login.as_str()) {
+                linked_logins.push(entry.clone());
+            } else {
+                omitted_linked.logins = omitted_linked.logins.saturating_add(1);
+                match entry.roster {
+                    RosterMatch::Current => {
+                        omitted_linked.current = omitted_linked.current.saturating_add(entry.count);
+                    }
+                    RosterMatch::NotOnRoster => {
+                        omitted_linked.not_on_roster =
+                            omitted_linked.not_on_roster.saturating_add(entry.count);
+                    }
+                    RosterMatch::Leaver {
+                        end_date: Some(end),
+                    } => {
+                        let slot = omitted_linked.leavers.entry(end).or_default();
+                        *slot = slot.saturating_add(entry.count);
+                    }
+                    RosterMatch::Ambiguous
+                    | RosterMatch::UnmappedStatus
+                    | RosterMatch::Leaver { end_date: None } => {
+                        omitted_linked.undecided =
+                            omitted_linked.undecided.saturating_add(entry.count);
+                    }
+                }
+            }
+        }
+
+        let mut dual_invitations = Vec::new();
+        let mut omitted_dual = OmittedDualInvitations::default();
+        for entry in &inputs.dual_invitations {
+            if kept_dual.contains(&(entry.login.as_str(), entry.email.as_str())) {
+                dual_invitations.push(entry.clone());
+            } else {
+                let linked = parsed.links.as_ref().and_then(|map| map.get(&entry.login));
+                let is_service = parsed
+                    .service_accounts
+                    .as_ref()
+                    .is_some_and(|set| set.contains(&entry.login));
+                let conflict = (linked.is_some() && is_service)
+                    || linked.is_some_and(|emails| emails.len() > 1 || emails[0] != entry.email)
+                    || (is_service && entry.roster != RosterMatch::NotOnRoster);
+                if conflict {
+                    omitted_dual.undecided = omitted_dual.undecided.saturating_add(entry.count);
+                } else if is_service {
+                    omitted_dual.service_account =
+                        omitted_dual.service_account.saturating_add(entry.count);
+                } else {
+                    match entry.roster {
+                        RosterMatch::Current => {
+                            omitted_dual.current = omitted_dual.current.saturating_add(entry.count);
+                        }
+                        RosterMatch::Leaver {
+                            end_date: Some(end),
+                        } => {
+                            let slot = omitted_dual.leavers.entry(end).or_default();
+                            *slot = slot.saturating_add(entry.count);
+                        }
+                        RosterMatch::Ambiguous
+                        | RosterMatch::UnmappedStatus
+                        | RosterMatch::Leaver { end_date: None } => {
+                            omitted_dual.undecided =
+                                omitted_dual.undecided.saturating_add(entry.count);
+                        }
+                        RosterMatch::NotOnRoster => {
+                            if linked.is_none() && parsed.service_accounts.is_none() {
+                                omitted_dual.waiting_service_accounts = omitted_dual
+                                    .waiting_service_accounts
+                                    .saturating_add(entry.count);
+                            } else {
+                                omitted_dual.unmatched =
+                                    omitted_dual.unmatched.saturating_add(entry.count);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut unlinked_logins = Vec::new();
+        let mut omitted_service_accounts = 0usize;
+        let mut omitted_unlinked_unmatched = 0usize;
+        let mut omitted_unlinked_waiting = 0usize;
+        for login in &inputs.unlinked_logins {
+            if kept_login_only.contains(login.as_str()) {
+                unlinked_logins.push(login.clone());
+            } else if parsed
+                .service_accounts
+                .as_ref()
+                .is_some_and(|set| set.contains(login))
+            {
+                omitted_service_accounts = omitted_service_accounts.saturating_add(1);
+            } else if parsed.links.is_none() || parsed.service_accounts.is_none() {
+                omitted_unlinked_waiting = omitted_unlinked_waiting.saturating_add(1);
+            } else {
+                omitted_unlinked_unmatched = omitted_unlinked_unmatched.saturating_add(1);
+            }
+        }
+
+        let mut conflicting_logins = Vec::new();
+        let mut omitted_conflicting = 0usize;
+        for login in &inputs.conflicting_logins {
+            if kept_login_only.contains(login.as_str()) {
+                conflicting_logins.push(login.clone());
+            } else {
+                omitted_conflicting = omitted_conflicting.saturating_add(1);
+            }
+        }
+
+        let mut trimmed = LinkedPeopleInputs {
+            sources_complete: true,
+            email_current: inputs.email_current,
+            email_unmatched: inputs.email_unmatched,
+            email_leavers: inputs.email_leavers.clone(),
+            email_undecided: inputs.email_undecided,
+            linked_logins,
+            dual_invitations,
+            unlinked_logins,
+            conflicting_logins,
+            omitted_linked: (!omitted_linked.is_empty()).then_some(omitted_linked),
+            omitted_dual_invitations: (!omitted_dual.is_empty()).then_some(omitted_dual),
+            omitted_service_accounts,
+            omitted_unlinked_unmatched,
+            omitted_unlinked_waiting,
+            omitted_conflicting,
+            omitted_settings_digest: None,
+        };
+        if trimmed.has_omitted() {
+            trimmed.omitted_settings_digest = Some(settings_digest.clone());
+        }
+        trimmed
+    };
 
     let keeping = |kept: usize| {
         let mut facts = summary_facts.clone();
         facts.extend(account_facts[..kept].iter().cloned());
         if kept < account_facts.len() {
+            let omitted = account_facts.len() - kept;
+            let (noun, verb) = if omitted == 1 {
+                ("account", "is")
+            } else {
+                ("accounts", "are")
+            };
             facts.push(fact(
                 "accounts-not-listed".to_owned(),
                 "Not listed",
                 format!(
-                    "{} more organization accounts are counted in the summary and not listed here, so that the record fits in one export.",
-                    account_facts.len() - kept,
+                    "{omitted} more organization {noun} {verb} counted in the summary and not listed here, so that the record fits in one export.",
                 ),
             ));
         }
@@ -1630,9 +2183,30 @@ pub fn result(
                 observed_at: finished_at,
             }]);
         }
-        result
-            .with_judged(judged.clone())
-            .with_settings(settings.clone())
+        let judged = serde_json::to_value(inputs_for(kept)).unwrap_or_default();
+        result.with_judged(judged).with_settings(settings.clone())
     };
-    run::fitting(workspace, account_facts.len(), keeping)
+
+    let whole = keeping(account_facts.len());
+    if portable::fits(workspace, &whole) {
+        return whole;
+    }
+    let smallest = keeping(0);
+    if !portable::fits(workspace, &smallest) {
+        return export_too_large(workspace, target, settings, started_at, finished_at);
+    }
+    let (mut fitting, mut over) = (0usize, account_facts.len());
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &keeping(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    if fitting == 0 {
+        smallest
+    } else {
+        keeping(fitting)
+    }
 }

@@ -33,22 +33,38 @@ use crate::{
     test_settings::{Kind, Parameter, RuleParameters, Settings},
 };
 
-/// The longest GitHub username allowed: at most 39 characters.
+/// The longest GitHub username allowed: at most 39 characters (including `_shortcode` for
+/// Enterprise Managed Users).
 /// https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication
 const LOGIN_MAX: usize = 39;
 
-/// Whether `name` can be a GitHub username: 1 to 39 ASCII alphanumeric characters, hyphens or
-/// underscores (for Enterprise Managed Users shortcodes), not beginning or ending with `-` or `_`.
-fn github_login(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= LOGIN_MAX
-        && !name.starts_with('-')
-        && !name.ends_with('-')
-        && !name.starts_with('_')
-        && !name.ends_with('_')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+/// Whether `name` can be a GitHub username under GitHub's standard and Enterprise Managed Users
+/// rules: 1 to 39 ASCII characters, alphanumeric or single hyphens (not beginning or ending with
+/// `-`, no consecutive `--`), optionally followed by `_` and an alphanumeric Enterprise Managed
+/// Users suffix (such as `<user>_<shortcode>` or `<shortcode>_admin`).
+/// https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication
+/// https://docs.github.com/en/enterprise-cloud@latest/admin/concepts/identity-and-access-management/enterprise-managed-users
+pub(super) fn github_login(name: &str) -> bool {
+    if name.is_empty() || name.len() > LOGIN_MAX {
+        return false;
+    }
+    let standard = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with('-')
+            && !part.ends_with('-')
+            && !part.contains("--")
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
+    match name.split_once('_') {
+        None => standard(name),
+        Some((base, suffix)) => {
+            standard(base)
+                && !suffix.is_empty()
+                && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        }
+    }
 }
 
 fn normalize_login(login: &str) -> Option<String> {
@@ -97,6 +113,10 @@ pub const JUDGE: Judge = Judge {
     judge,
 };
 
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
 /// What the organization owners rule judged, recorded in canonical normalized form so offline
 /// replay evaluates strictly from recorded evidence and recorded settings.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -109,19 +129,35 @@ struct OwnersInputs {
     /// Distinct normalized (trimmed, ASCII-lowercased), strictly sorted owner logins recorded for
     /// replay. Empty when `listed` is false.
     owners: Vec<String>,
-    /// Additional unapproved owners omitted from `owners` only when an extraordinarily large owner
-    /// list would exceed the portable export size bound; 0 whenever the full list fits or when
-    /// `listed` is false.
-    #[serde(default)]
+    /// Additional unapproved owners omitted from `owners` when a large owner list would exceed the
+    /// portable export size bound while `approved_owners` is set; 0 whenever the full list fits,
+    /// `approved_owners` is unset, or `listed` is false.
+    #[serde(default, skip_serializing_if = "is_zero")]
     omitted_unapproved: usize,
+    /// Additional owners omitted from `owners` when a large owner list would exceed the portable
+    /// export size bound while `approved_owners` is unset; 0 whenever the full list fits,
+    /// `approved_owners` is set, or `listed` is false.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    omitted_unset: usize,
 }
 
 impl OwnersInputs {
+    fn empty() -> Self {
+        Self {
+            listed: false,
+            listed_count: 0,
+            owners: Vec::new(),
+            omitted_unapproved: 0,
+            omitted_unset: 0,
+        }
+    }
+
     fn consistent(&self, settings: &Settings) -> bool {
         if !self.listed {
             return self.listed_count == 0
                 && self.owners.is_empty()
-                && self.omitted_unapproved == 0;
+                && self.omitted_unapproved == 0
+                && self.omitted_unset == 0;
         }
         let valid_owners = self.owners.iter().all(|login| is_normalized_login(login))
             && self.owners.windows(2).all(|pair| pair[0] < pair[1]);
@@ -129,8 +165,12 @@ impl OwnersInputs {
             .owners
             .len()
             .checked_add(self.omitted_unapproved)
+            .and_then(|sum| sum.checked_add(self.omitted_unset))
             .is_some_and(|total| total == self.listed_count);
         if !valid_owners || !counts_match {
+            return false;
+        }
+        if self.omitted_unapproved > 0 && self.omitted_unset > 0 {
             return false;
         }
         if self.omitted_unapproved > 0 {
@@ -144,6 +184,11 @@ impl OwnersInputs {
             {
                 return false;
             }
+        }
+        if self.omitted_unset > 0
+            && (settings.names(APPROVED_OWNERS.key).is_some() || self.owners.is_empty())
+        {
+            return false;
         }
         true
     }
@@ -163,6 +208,9 @@ fn outcome(inputs: &OwnersInputs, settings: &Settings) -> Option<Outcome> {
     let Some(approved) = settings.names(APPROVED_OWNERS.key) else {
         return Some(Outcome::InsufficientEvidence);
     };
+    if inputs.omitted_unset > 0 {
+        return None;
+    }
     let listed_unapproved = inputs
         .owners
         .iter()
@@ -247,55 +295,138 @@ fn left_out(count: usize) -> (String, String, String) {
     )
 }
 
-/// Keeps every recorded owner login in `OwnersInputs` whenever the export fits within
-/// `portable::MAX_BYTES`. Only if an extraordinarily large unapproved owner list would exceed that
-/// bound does it move overflow unapproved logins into `omitted_unapproved` while preserving every
-/// approved owner and at least one unapproved owner so replay still proves failure.
-fn fit_inputs(
+/// How `OwnersInputs` trims in lockstep with listed owner observations when a large owner list
+/// would exceed `portable::MAX_BYTES`, following `google_directory`'s largest-fitting-prefix rule.
+enum InputsSource {
+    Fixed(OwnersInputs),
+    Approved {
+        listed_count: usize,
+        all_logins: Vec<String>,
+        approved_logins: Vec<String>,
+        unapproved_logins: Vec<String>,
+    },
+    Unset {
+        listed_count: usize,
+        all_logins: Vec<String>,
+    },
+}
+
+impl InputsSource {
+    fn full(&self) -> OwnersInputs {
+        match self {
+            Self::Fixed(inputs) => inputs.clone(),
+            Self::Approved {
+                listed_count,
+                all_logins,
+                ..
+            }
+            | Self::Unset {
+                listed_count,
+                all_logins,
+            } => OwnersInputs {
+                listed: true,
+                listed_count: *listed_count,
+                owners: all_logins.clone(),
+                omitted_unapproved: 0,
+                omitted_unset: 0,
+            },
+        }
+    }
+
+    /// Trims `OwnersInputs` in lockstep with keeping the first `kept` observations (which list
+    /// unapproved owners first when `approved_owners` is set). Always keeps every approved owner
+    /// and at least one unapproved/unset owner login so offline replay still proves the verdict.
+    fn keeping(&self, kept: usize) -> OwnersInputs {
+        match self {
+            Self::Fixed(inputs) => inputs.clone(),
+            Self::Approved {
+                listed_count,
+                all_logins,
+                approved_logins,
+                unapproved_logins,
+            } => {
+                if unapproved_logins.is_empty() || kept >= unapproved_logins.len() {
+                    return OwnersInputs {
+                        listed: true,
+                        listed_count: *listed_count,
+                        owners: all_logins.clone(),
+                        omitted_unapproved: 0,
+                        omitted_unset: 0,
+                    };
+                }
+                let keep_unapproved = kept.max(1);
+                let mut owners = Vec::with_capacity(approved_logins.len() + keep_unapproved);
+                owners.extend(approved_logins.iter().cloned());
+                owners.extend(unapproved_logins[..keep_unapproved].iter().cloned());
+                owners.sort();
+                OwnersInputs {
+                    listed: true,
+                    listed_count: *listed_count,
+                    owners,
+                    omitted_unapproved: unapproved_logins.len() - keep_unapproved,
+                    omitted_unset: 0,
+                }
+            }
+            Self::Unset {
+                listed_count,
+                all_logins,
+            } => {
+                if kept >= all_logins.len() {
+                    return OwnersInputs {
+                        listed: true,
+                        listed_count: *listed_count,
+                        owners: all_logins.clone(),
+                        omitted_unapproved: 0,
+                        omitted_unset: 0,
+                    };
+                }
+                let keep_logins = kept.max(1);
+                OwnersInputs {
+                    listed: true,
+                    listed_count: *listed_count,
+                    owners: all_logins[..keep_logins].to_vec(),
+                    omitted_unapproved: 0,
+                    omitted_unset: all_logins.len() - keep_logins,
+                }
+            }
+        }
+    }
+}
+
+/// Insufficient-evidence fallback when even the smallest trimmed form cannot fit in one portable
+/// export, matching `google_directory::export_too_large`.
+fn export_too_large(
     workspace: &str,
-    inputs: OwnersInputs,
-    approved: Option<&[String]>,
-    check: impl Fn(&OwnersInputs) -> CheckResult,
-) -> OwnersInputs {
-    if portable::fits(workspace, &check(&inputs)) {
-        return inputs;
-    }
-    let Some(approved) = approved else {
-        return inputs;
-    };
-    let (approved_owners, unapproved_owners): (Vec<String>, Vec<String>) = inputs
-        .owners
-        .iter()
-        .cloned()
-        .partition(|owner| is_approved(approved, owner));
-    if unapproved_owners.is_empty() {
-        return inputs;
-    }
-    let candidate = |keep_unapproved: usize| -> OwnersInputs {
-        let mut kept = approved_owners.clone();
-        kept.extend(unapproved_owners[..keep_unapproved].iter().cloned());
-        kept.sort();
-        OwnersInputs {
-            listed: true,
-            listed_count: inputs.listed_count,
-            owners: kept,
-            omitted_unapproved: unapproved_owners.len() - keep_unapproved,
-        }
-    };
-    let mut low = 1usize;
-    let mut high = unapproved_owners.len();
-    if !portable::fits(workspace, &check(&candidate(low))) {
-        return candidate(low);
-    }
-    while high - low > 1 {
-        let mid = low + (high - low) / 2;
-        if portable::fits(workspace, &check(&candidate(mid))) {
-            low = mid;
-        } else {
-            high = mid;
+    target: Target,
+    settings: &Settings,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let base = run::result(
+        workspace,
+        ORGANIZATION_OWNERS,
+        target,
+        Evaluation {
+            outcome: Outcome::InsufficientEvidence,
+            gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
+            facts: vec![fact(
+                "evidence-gap-export-size",
+                "Evidence gap",
+                "The check record could not fit in one portable export even after omitting every optional list, so the check could not be judged for offline replay.".to_owned(),
+            )],
+            named: None,
+        },
+        started_at,
+        finished_at,
+    )
+    .with_judged(serde_json::to_value(OwnersInputs::empty()).unwrap_or_default());
+    if settings.conforms(PARAMETERS.parameters) {
+        let with_recorded = base.clone().with_settings(settings.clone());
+        if portable::fits(workspace, &with_recorded) {
+            return with_recorded;
         }
     }
-    candidate(low)
+    base.with_settings(Settings::defaults(PARAMETERS.parameters))
 }
 
 /// The rule's result on the installation's organization, judged with `settings` and recorded with
@@ -314,16 +445,11 @@ pub fn result(
     let mut named: Vec<(String, String, String)> = Vec::new();
     let mut waiting_for_setting = false;
 
-    let inputs = match owners {
+    let inputs_source = match owners {
         Err(gap) => {
             gaps.push(*gap);
             detail.push(fact("owners-listing", "Organization owners", unread(gap)));
-            OwnersInputs {
-                listed: false,
-                listed_count: 0,
-                owners: Vec::new(),
-                omitted_unapproved: 0,
-            }
+            InputsSource::Fixed(OwnersInputs::empty())
         }
         Ok(accounts) => match prepare(accounts) {
             None => {
@@ -333,12 +459,7 @@ pub fn result(
                     "Organization owners",
                     "Not read: GitHub returned an invalid or inconsistent owner entry.".to_owned(),
                 ));
-                OwnersInputs {
-                    listed: false,
-                    listed_count: 0,
-                    owners: Vec::new(),
-                    omitted_unapproved: 0,
-                }
+                InputsSource::Fixed(OwnersInputs::empty())
             }
             Some(listed_owners) if listed_owners.is_empty() => {
                 gaps.push(Gap::answered(
@@ -350,15 +471,20 @@ pub fn result(
                     "Organization owners",
                     "GitHub returned 0 organization owners. Every organization has at least one owner, and concealed memberships may hide owners from an installation token, so this listing cannot confirm ownership.".to_owned(),
                 ));
-                OwnersInputs {
+                InputsSource::Fixed(OwnersInputs {
                     listed: true,
                     listed_count: 0,
                     owners: Vec::new(),
                     omitted_unapproved: 0,
-                }
+                    omitted_unset: 0,
+                })
             }
             Some(listed_owners) => {
                 let total = listed_owners.len();
+                let all_logins: Vec<String> = listed_owners
+                    .iter()
+                    .map(|owner| owner.login.clone())
+                    .collect();
                 match &approved {
                     Some(approved_names) => {
                         let (unapproved, ok): (Vec<&NormalizedOwner>, Vec<&NormalizedOwner>) =
@@ -377,7 +503,7 @@ pub fn result(
                         ));
                         // List unapproved owners first so export-size fitting always keeps them
                         // ahead of approved owners.
-                        for owner in unapproved {
+                        for owner in &unapproved {
                             named.push(fact(
                                 format!("unapproved-owner-{}", owner.id),
                                 "Unapproved organization owner",
@@ -387,7 +513,7 @@ pub fn result(
                                 ),
                             ));
                         }
-                        for owner in ok {
+                        for owner in &ok {
                             named.push(fact(
                                 format!("approved-owner-{}", owner.id),
                                 "Approved organization owner",
@@ -396,6 +522,17 @@ pub fn result(
                                     owner.display, owner.id
                                 ),
                             ));
+                        }
+                        let approved_logins = ok.iter().map(|owner| owner.login.clone()).collect();
+                        let unapproved_logins = unapproved
+                            .iter()
+                            .map(|owner| owner.login.clone())
+                            .collect();
+                        InputsSource::Approved {
+                            listed_count: total,
+                            all_logins,
+                            approved_logins,
+                            unapproved_logins,
                         }
                     }
                     None => {
@@ -418,22 +555,21 @@ pub fn result(
                                 ),
                             ));
                         }
+                        InputsSource::Unset {
+                            listed_count: total,
+                            all_logins,
+                        }
                     }
-                }
-                OwnersInputs {
-                    listed: true,
-                    listed_count: total,
-                    owners: listed_owners.into_iter().map(|owner| owner.login).collect(),
-                    omitted_unapproved: 0,
                 }
             }
         },
     };
 
-    let decided = outcome(&inputs, settings).unwrap_or(Outcome::InsufficientEvidence);
-    let listed_total = inputs.listed_count;
+    let full_inputs = inputs_source.full();
+    let decided = outcome(&full_inputs, settings).unwrap_or(Outcome::InsufficientEvidence);
+    let listed_total = full_inputs.listed_count;
 
-    let build = |judged: &serde_json::Value, kept: usize| -> CheckResult {
+    let build = |kept: usize| -> CheckResult {
         let mut facts = detail.clone();
         facts.extend(named[..kept].iter().cloned());
         if kept < named.len() {
@@ -465,14 +601,30 @@ pub fn result(
                 observed_at: finished_at,
             }]);
         }
-        result
-            .with_judged(judged.clone())
-            .with_settings(settings.clone())
+        let judged = serde_json::to_value(inputs_source.keeping(kept)).unwrap_or_default();
+        result.with_judged(judged).with_settings(settings.clone())
     };
 
-    let judged_inputs = fit_inputs(workspace, inputs, approved.as_deref(), |candidate| {
-        build(&serde_json::to_value(candidate).unwrap_or_default(), 0)
-    });
-    let judged = serde_json::to_value(&judged_inputs).unwrap_or_default();
-    run::fitting(workspace, named.len(), |kept| build(&judged, kept))
+    let whole = build(named.len());
+    if portable::fits(workspace, &whole) {
+        return whole;
+    }
+    let smallest = build(0);
+    if !portable::fits(workspace, &smallest) {
+        return export_too_large(workspace, target, settings, started_at, finished_at);
+    }
+    let (mut fitting, mut over) = (0usize, named.len());
+    while over - fitting > 1 {
+        let middle = fitting + (over - fitting) / 2;
+        if portable::fits(workspace, &build(middle)) {
+            fitting = middle;
+        } else {
+            over = middle;
+        }
+    }
+    if fitting == 0 {
+        smallest
+    } else {
+        build(fitting)
+    }
 }

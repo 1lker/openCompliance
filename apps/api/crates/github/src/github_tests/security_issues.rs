@@ -19,6 +19,7 @@ use super::{
     evaluate::{Gap, RepositoryFacts, unread},
     rules::SECURITY_ISSUES_RESOLVED,
     run,
+    visibility::repository_full_name,
 };
 use crate::{
     connector_contract::{
@@ -33,31 +34,6 @@ use crate::{
 const COLLECTOR_VERSION: &str = "github-settings-collector@1";
 const SOURCE: &str = "GitHub REST API";
 const SECONDS_PER_DAY: i64 = 86_400;
-
-/// The longest owner GitHub allows: an account name has at most 39 characters.
-/// https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication
-const OWNER_MAX: usize = 39;
-/// The longest repository name GitHub allows: 100 characters.
-/// https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-new-repository
-const NAME_MAX: usize = 100;
-
-/// Whether `name` can be a repository's full name: an owner and a repository name, each of the
-/// letters, digits and punctuation GitHub allows in them, within GitHub's lengths, and neither
-/// `.` nor `..`.
-fn repository_full_name(name: &str) -> bool {
-    let allowed = |part: &str, longest: usize| {
-        !part.is_empty()
-            && part.len() <= longest
-            && !matches!(part, "." | "..")
-            && part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-    };
-    matches!(
-        name.split_once('/'),
-        Some((owner, repository)) if allowed(owner, OWNER_MAX) && allowed(repository, NAME_MAX)
-    )
-}
 
 /// The GitHub issue label used to track security findings or incidents.
 pub const SECURITY_LABEL: Parameter = Parameter {

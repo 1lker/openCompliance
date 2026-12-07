@@ -4,10 +4,11 @@
 
 use chrono::{DateTime, Duration as ChronoDuration, NaiveDate, Utc};
 use open_compliance_connectors::{
-    connector_contract::{CheckResult, Provider, portable},
+    connector_contract::{CheckResult, Provider, portable, store},
     hr_roster::{self, Person, Recorded, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
+use open_compliance_google_workspace::portable::{MAX_BYTES, digest as portable_digest};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -16,6 +17,7 @@ use crate::github_tests::{
         self, ACCOUNT_LINKS, APPROVED_SERVICE_ACCOUNTS, Invitation, JUDGE, LEAVER_GRACE_DAYS,
         OrganizationAccountsFacts, PARAMETERS,
     },
+    owners,
     rules::ACCOUNTS_LINKED_TO_PEOPLE,
 };
 
@@ -203,6 +205,45 @@ fn set_recorded_setting(document: &mut Value, key: &str, state: Value) {
         replaced[name] = value.clone();
     }
     *setting = replaced;
+}
+
+fn assert_exports_and_replays(result: &CheckResult, expected: Outcome) -> portable::Bundle {
+    assert_eq!(result.outcome(), expected);
+    assert!(portable::fits(WORKSPACE, result));
+    let bundle = portable::export(WORKSPACE, result).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    assert!(
+        bytes.len() <= MAX_BYTES,
+        "export size {} exceeds MAX_BYTES ({MAX_BYTES})",
+        bytes.len()
+    );
+    let digest = portable_digest(&bytes);
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        &digest,
+        test_catalog::replayable_rules(),
+        &test_catalog::replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, expected);
+    for forged_outcome in [Outcome::Passed, Outcome::Failed, Outcome::InsufficientEvidence] {
+        if forged_outcome == expected {
+            continue;
+        }
+        let forged = edited(result, |doc| {
+            doc["outcome"] = json!(forged_outcome.as_str());
+        });
+        assert!(
+            forged
+                .replay_judged(
+                    test_catalog::replayable_rules(),
+                    &test_catalog::replay_judges(),
+                )
+                .is_err(),
+            "forged outcome {forged_outcome:?} should fail replay when expected is {expected:?}"
+        );
+    }
+    bundle
 }
 
 #[test]
@@ -781,6 +822,10 @@ fn parameter_validation_enforces_canonical_links_and_github_logins_with_no_defau
         "priya-shah:priya@northwind.example",
         "a:a@b.co",
         "alice_corp:ana.silva+eng@sub.northwind.co.uk",
+        "alice_northwind:alice@northwind.example",
+        "mona-cat_octo:mona@northwind.example",
+        "octo_admin:admin@northwind.example",
+        "2abvd19d_admin:setup@northwind.example",
     ])));
     for bad_link in [
         "priya-shah",
@@ -791,6 +836,16 @@ fn parameter_validation_enforces_canonical_links_and_github_logins_with_no_defau
         "priya-shah:a:b@northwind.example",
         "-bad:priya@northwind.example",
         "bad-:priya@northwind.example",
+        "_alice:priya@northwind.example",
+        "alice_:priya@northwind.example",
+        "alice--bob:priya@northwind.example",
+        "-alice_octo:priya@northwind.example",
+        "alice--bob_octo:priya@northwind.example",
+        "alice__corp:priya@northwind.example",
+        "alice_a_b:priya@northwind.example",
+        "alice-_corp:priya@northwind.example",
+        "alice_-corp:priya@northwind.example",
+        "alice_octo-1:priya@northwind.example",
         "___:priya@northwind.example",
         "priya-shah:priya@localhost",
         "priya-shah:priya@@northwind.example",
@@ -804,11 +859,25 @@ fn parameter_validation_enforces_canonical_links_and_github_logins_with_no_defau
         "a",
         "ci-bot",
         "alice_corp",
+        "alice_northwind",
+        "mona-cat_octo",
+        "octo_admin",
+        "2abvd19d_admin",
         &"a".repeat(39),
     ])));
     for bad_login in [
         "-bot",
         "bot-",
+        "_alice",
+        "alice_",
+        "alice--bob",
+        "-alice_octo",
+        "alice--bob_octo",
+        "alice__corp",
+        "alice_a_b",
+        "alice-_corp",
+        "alice_-corp",
+        "alice_octo-1",
         "___",
         "bot name",
         "org/bot",
@@ -818,6 +887,39 @@ fn parameter_validation_enforces_canonical_links_and_github_logins_with_no_defau
         assert!(
             !APPROVED_SERVICE_ACCOUNTS.accepts(&names(&[bad_login])),
             "{bad_login}"
+        );
+    }
+
+    // Both `owners` and `linked_people` share one GitHub login validator and agree identically.
+    for (login, valid) in [
+        ("priya-shah", true),
+        ("alice_northwind", true),
+        ("mona-cat_octo", true),
+        ("octo_admin", true),
+        ("_alice", false),
+        ("alice_", false),
+        ("-alice", false),
+        ("alice-", false),
+        ("alice--bob", false),
+        ("alice__corp", false),
+        ("alice-_corp", false),
+        ("alice_-corp", false),
+    ] {
+        let link = format!("{login}:user@northwind.example");
+        assert_eq!(
+            owners::APPROVED_OWNERS.accepts(&names(&[login])),
+            valid,
+            "owners login {login}"
+        );
+        assert_eq!(
+            APPROVED_SERVICE_ACCOUNTS.accepts(&names(&[login])),
+            valid,
+            "service account login {login}"
+        );
+        assert_eq!(
+            ACCOUNT_LINKS.accepts(&names(&[&link])),
+            valid,
+            "account link login {login}"
         );
     }
 
@@ -886,8 +988,7 @@ fn many_accounts_fit_within_portable_export_listing_failures_first() {
         Some(14),
     );
     let result = judged(&accounts, Some(&people), &settings);
-    assert_eq!(result.outcome(), Outcome::Failed);
-    assert!(portable::fits(WORKSPACE, &result));
+    assert_exports_and_replays(&result, Outcome::Failed);
     assert!(
         result
             .observations()
@@ -901,7 +1002,383 @@ fn many_accounts_fit_within_portable_export_listing_failures_first() {
             .iter()
             .any(|fact| fact.key == "accounts-not-listed")
     );
-    assert_eq!(replayed(&result), Outcome::Failed);
+}
+
+#[test]
+fn large_linked_member_population_fits_export_keeps_failing_observations_and_replays() {
+    // 350 linked members (~15.4 KiB in `account_links` <= BODY_LIMIT = 16 KiB): untrimmed
+    // `judged.linkedLogins` plus `settings` and duplicated `setting-account_links` exceeds
+    // MAX_BYTES even at kept = 0. Coupled trimming compacts overflow linked logins while keeping
+    // failing per-account observations visible and preserving tamper-resistant replay.
+    let link_entries: Vec<String> = (0..350usize)
+        .map(|n| format!("user-{n:04}-dev:user-{n:04}@northwind.example"))
+        .collect();
+    assert!(ACCOUNT_LINKS.accepts(&SettingValue::Names {
+        names: link_entries.clone(),
+    }));
+    let link_refs: Vec<&str> = link_entries.iter().map(String::as_str).collect();
+    let settings = build_settings(Some(&link_refs), Some(&[]), Some(14));
+    let members: Vec<Account> = (0..350usize)
+        .map(|n| account((n + 1) as u64, &format!("user-{n:04}-dev")))
+        .collect();
+    let accounts = org_accounts(members, Vec::new(), Vec::new());
+
+    // Case 1: 348 current + 1 failing leaver (id 1) + 1 linked email not on roster (id 2).
+    let mut failing_people: Vec<Person> = (2..350usize)
+        .map(|n| active_person(&format!("w-{n}"), &format!("user-{n:04}@northwind.example")))
+        .collect();
+    failing_people.push(leaver_person(
+        "w-0",
+        Some("user-0000@northwind.example"),
+        Some(ago(30)),
+    ));
+    let failing_roster = roster(true, failing_people);
+    let failed = judged(&accounts, Some(&failing_roster), &settings);
+    let failed_bundle = assert_exports_and_replays(&failed, Outcome::Failed);
+    assert!(
+        failed
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "account-0-member-1"),
+        "failing leaver observation must remain listed"
+    );
+    assert!(
+        failed
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "account-0-member-2"),
+        "failing unmatched-link observation must remain listed"
+    );
+    assert!(
+        failed
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "accounts-not-listed")
+    );
+    assert!(
+        failed_bundle.record["judged"]["omittedLinked"]["logins"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+
+    // Tampering `account_links` on a compacted record (clearing, dropping one entry, or swapping
+    // an omitted link's email) MUST fail replay.
+    let mut dropped_one = link_entries.clone();
+    dropped_one.pop();
+    let mut swapped_one = link_entries.clone();
+    swapped_one[349] = "user-0349-dev:evil@northwind.example".to_owned();
+    for bad_state in [
+        json!({"state": "none"}),
+        json!({"state": "unset"}),
+        json!({"state": "operator", "value": {"kind": "names", "names": dropped_one}}),
+        json!({"state": "operator", "value": {"kind": "names", "names": swapped_one}}),
+    ] {
+        let tampered = edited(&failed, |doc| {
+            set_recorded_setting(doc, ACCOUNT_LINKS.key, bad_state);
+        });
+        assert!(
+            tampered
+                .replay_judged(
+                    test_catalog::replayable_rules(),
+                    &test_catalog::replay_judges(),
+                )
+                .is_err()
+        );
+    }
+
+    // Case 2: All 350 linked members are current -> Passed, fits MAX_BYTES, replays to Passed,
+    // and rejects tampered `account_links`.
+    let all_current_people: Vec<Person> = (0..350usize)
+        .map(|n| active_person(&format!("w-{n}"), &format!("user-{n:04}@northwind.example")))
+        .collect();
+    let all_current_roster = roster(true, all_current_people);
+    let passed = judged(&accounts, Some(&all_current_roster), &settings);
+    let passed_bundle = assert_exports_and_replays(&passed, Outcome::Passed);
+    assert!(
+        passed_bundle.record["judged"]["omittedLinked"]["current"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+    let tampered_passed = edited(&passed, |doc| {
+        set_recorded_setting(doc, ACCOUNT_LINKS.key, json!({"state": "none"}));
+    });
+    assert!(
+        tampered_passed
+            .replay_judged(
+                test_catalog::replayable_rules(),
+                &test_catalog::replay_judges(),
+            )
+            .is_err()
+    );
+
+    // Case 3: All 350 linked members are leavers from 30 days ago (so overflow leavers are
+    // compacted into `omittedLinked.leavers`): updating ONLY grace days fails replay, while
+    // updating BOTH grace days to 60 and outcome to passed replays cleanly to Passed.
+    let all_leaver_people: Vec<Person> = (0..350usize)
+        .map(|n| {
+            leaver_person(
+                &format!("w-{n}"),
+                Some(&format!("user-{n:04}@northwind.example")),
+                Some(ago(30)),
+            )
+        })
+        .collect();
+    let all_leaver_roster = roster(true, all_leaver_people);
+    let leaver_failed = judged(&accounts, Some(&all_leaver_roster), &settings);
+    let leaver_bundle = assert_exports_and_replays(&leaver_failed, Outcome::Failed);
+    assert!(
+        leaver_bundle.record["judged"]["omittedLinked"]["leavers"]
+            .as_object()
+            .is_some_and(|map| !map.is_empty())
+    );
+    let grace_only = edited(&leaver_failed, |doc| {
+        set_recorded_setting(
+            doc,
+            LEAVER_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 60}}),
+        );
+    });
+    assert!(
+        grace_only
+            .replay_judged(
+                test_catalog::replayable_rules(),
+                &test_catalog::replay_judges(),
+            )
+            .is_err()
+    );
+    let grace_and_pass = edited(&leaver_failed, |doc| {
+        set_recorded_setting(
+            doc,
+            LEAVER_GRACE_DAYS.key,
+            json!({"state": "operator", "value": {"kind": "days", "days": 60}}),
+        );
+        doc["outcome"] = json!("passed");
+    });
+    assert_eq!(
+        grace_and_pass
+            .replay_judged(
+                test_catalog::replayable_rules(),
+                &test_catalog::replay_judges(),
+            )
+            .unwrap()
+            .outcome,
+        Outcome::Passed
+    );
+}
+
+#[test]
+fn large_unlinked_dual_invitation_and_conflicting_populations_fit_export_and_replay() {
+    let base_roster = roster(true, vec![active_person("w-1", "priya@northwind.example")]);
+
+    // 1. 3,200 unlinked 18-char members with settings confirmed empty: overflows export without
+    // trimming; trimmed record fits MAX_BYTES, lists failing account-0-member-* observations, and
+    // replays to Failed.
+    let unlinked_members: Vec<Account> = (1..=3_200u64)
+        .map(|id| account(id, &format!("unlinked-user-{id:04}")))
+        .collect();
+    let unlinked_accounts = org_accounts(unlinked_members, Vec::new(), Vec::new());
+    let confirmed_empty = build_settings(Some(&[]), Some(&[]), Some(14));
+    let unlinked_failed = judged(&unlinked_accounts, Some(&base_roster), &confirmed_empty);
+    let unlinked_bundle = assert_exports_and_replays(&unlinked_failed, Outcome::Failed);
+    let listed_unmatched = unlinked_failed
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("account-0-member-"))
+        .count();
+    assert!(
+        listed_unmatched > 0,
+        "failing unmatched member observations must remain listed"
+    );
+    assert!(
+        unlinked_bundle.record["judged"]["omittedUnlinkedUnmatched"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+
+    // 2. 2,100 32-char EMU unlinked members with unset settings: fits MAX_BYTES, lists undecided
+    // account-1-member-* observations + setting-missing, replays to InsufficientEvidence, and
+    // rejects forging settings from unset to none + passed/failed.
+    let emu_members: Vec<Account> = (1..=2_100u64)
+        .map(|id| account(id, &format!("member-{id:05}-account-emu_northwd")))
+        .collect();
+    let emu_accounts = org_accounts(emu_members, Vec::new(), Vec::new());
+    let unset = build_settings(None, None, None);
+    let emu_waiting = judged(&emu_accounts, Some(&base_roster), &unset);
+    let emu_bundle = assert_exports_and_replays(&emu_waiting, Outcome::InsufficientEvidence);
+    assert!(
+        emu_waiting
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "setting-missing")
+    );
+    assert!(
+        emu_waiting
+            .observations()
+            .iter()
+            .any(|fact| fact.key.starts_with("account-1-member-"))
+    );
+    assert!(
+        emu_bundle.record["judged"]["omittedUnlinkedWaiting"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+    let forged_emu = edited(&emu_waiting, |doc| {
+        set_recorded_setting(doc, ACCOUNT_LINKS.key, json!({"state": "none"}));
+        set_recorded_setting(doc, APPROVED_SERVICE_ACCOUNTS.key, json!({"state": "none"}));
+        doc["outcome"] = json!("failed");
+    });
+    assert!(
+        forged_emu
+            .replay_judged(
+                test_catalog::replayable_rules(),
+                &test_catalog::replay_judges(),
+            )
+            .is_err()
+    );
+
+    // 3. 750 dual-key pending invitations (745 current + 5 unmatched strangers): fits MAX_BYTES,
+    // keeps all 5 failing account-0-invitation-* observations, and replays to Failed. Also verify
+    // 750 all-current dual invitations replay to Passed.
+    let mut dual_people: Vec<Person> = (0..750usize)
+        .map(|n| {
+            active_person(
+                &format!("w-dual-{n}"),
+                &format!("dual-invite-{n:04}@northwind.example"),
+            )
+        })
+        .collect();
+    dual_people.push(active_person("w-priya", "priya@northwind.example"));
+    let dual_roster = roster(true, dual_people);
+    let mut mixed_dual_invites: Vec<Invitation> = (0..745usize)
+        .map(|n| Invitation {
+            id: 1_000 + n as u64,
+            login: Some(format!("dual-invite-{n:04}")),
+            email: Some(format!("dual-invite-{n:04}@northwind.example")),
+        })
+        .collect();
+    for n in 0..5u64 {
+        mixed_dual_invites.push(Invitation {
+            id: 9_000 + n,
+            login: Some(format!("stranger-dual-{n:04}")),
+            email: Some(format!("stranger-dual-{n:04}@external.example")),
+        });
+    }
+    let dual_settings = build_settings(
+        Some(&["priya-shah:priya@northwind.example"]),
+        Some(&[]),
+        Some(14),
+    );
+    let mixed_dual_accounts = org_accounts(
+        vec![account(1, "priya-shah")],
+        Vec::new(),
+        mixed_dual_invites,
+    );
+    let dual_failed = judged(&mixed_dual_accounts, Some(&dual_roster), &dual_settings);
+    let dual_failed_bundle = assert_exports_and_replays(&dual_failed, Outcome::Failed);
+    for n in 0..5u64 {
+        let key = format!("account-0-invitation-{}", 9_000 + n);
+        assert!(
+            dual_failed
+                .observations()
+                .iter()
+                .any(|fact| fact.key == key),
+            "failing dual invitation observation {key} must remain listed"
+        );
+    }
+    assert!(
+        dual_failed_bundle.record["judged"]["omittedDualInvitations"]["current"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+
+    let all_current_dual_invites: Vec<Invitation> = (0..750usize)
+        .map(|n| Invitation {
+            id: 1_000 + n as u64,
+            login: Some(format!("dual-invite-{n:04}")),
+            email: Some(format!("dual-invite-{n:04}@northwind.example")),
+        })
+        .collect();
+    let passing_dual_accounts = org_accounts(
+        vec![account(1, "priya-shah")],
+        Vec::new(),
+        all_current_dual_invites,
+    );
+    let dual_passed = judged(&passing_dual_accounts, Some(&dual_roster), &dual_settings);
+    let dual_passed_bundle = assert_exports_and_replays(&dual_passed, Outcome::Passed);
+    assert!(
+        dual_passed_bundle.record["judged"]["omittedDualInvitations"]["current"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+
+    // 4. 300 conflicting logins (listed in both `account_links` and `approved_service_accounts`):
+    // fits MAX_BYTES, lists account-1-member-* observations, compacts overflow into
+    // `omittedConflicting`, and replays to InsufficientEvidence.
+    let conflict_logins: Vec<String> = (0..300usize).map(|n| format!("conflict-{n:04}")).collect();
+    let conflict_links: Vec<String> = conflict_logins
+        .iter()
+        .enumerate()
+        .map(|(n, login)| format!("{login}:c-{n:04}@n.co"))
+        .collect();
+    let conflict_login_refs: Vec<&str> = conflict_logins.iter().map(String::as_str).collect();
+    let conflict_link_refs: Vec<&str> = conflict_links.iter().map(String::as_str).collect();
+    let conflict_settings =
+        build_settings(Some(&conflict_link_refs), Some(&conflict_login_refs), Some(14));
+    let conflict_members: Vec<Account> = conflict_logins
+        .iter()
+        .enumerate()
+        .map(|(n, login)| account((n + 1) as u64, login))
+        .collect();
+    let conflict_accounts = org_accounts(conflict_members, Vec::new(), Vec::new());
+    let conflict_result = judged(&conflict_accounts, Some(&base_roster), &conflict_settings);
+    let conflict_bundle =
+        assert_exports_and_replays(&conflict_result, Outcome::InsufficientEvidence);
+    assert!(
+        conflict_result
+            .observations()
+            .iter()
+            .any(|fact| fact.key.starts_with("account-1-member-"))
+    );
+    assert!(
+        conflict_bundle.record["judged"]["omittedConflicting"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+
+    // 5. Combined max-size `account_links` (~16 KiB) + max-size `approved_service_accounts`
+    // (~16 KiB) whose duplicated `setting-*` observations alone exceed MAX_BYTES: falls back
+    // cleanly to `evidence-gap-export-size` InsufficientEvidence that still fits and replays.
+    let max_links: Vec<String> = (0..370usize)
+        .map(|n| format!("link-{n:04}-dev:link-{n:04}@northwind.example"))
+        .collect();
+    let max_services: Vec<String> = (0..395usize)
+        .map(|n| format!("svc-{n:04}-{}", "s".repeat(29)))
+        .collect();
+    assert!(ACCOUNT_LINKS.accepts(&SettingValue::Names {
+        names: max_links.clone(),
+    }));
+    assert!(APPROVED_SERVICE_ACCOUNTS.accepts(&SettingValue::Names {
+        names: max_services.clone(),
+    }));
+    let max_link_refs: Vec<&str> = max_links.iter().map(String::as_str).collect();
+    let max_svc_refs: Vec<&str> = max_services.iter().map(String::as_str).collect();
+    let oversized_settings = build_settings(Some(&max_link_refs), Some(&max_svc_refs), Some(14));
+    let fallback_accounts = org_accounts(vec![account(1, "link-0000-dev")], Vec::new(), Vec::new());
+    let fallback = judged(&fallback_accounts, Some(&base_roster), &oversized_settings);
+    assert_exports_and_replays(&fallback, Outcome::InsufficientEvidence);
+    assert!(
+        fallback
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "evidence-gap-export-size")
+    );
 }
 
 #[test]
@@ -1085,6 +1562,81 @@ fn offline_replay_refuses_tampered_settings_and_impossible_inputs() {
             "emailLeavers": {}, "emailUndecided": 0, "linkedLogins": [],
             "dualInvitations": [], "unlinkedLogins": [], "conflictingLogins": [],
             "extra": true
+        }),
+        // Incomplete sources with omitted counts or digest.
+        json!({
+            "sourcesComplete": false, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0, "linkedLogins": [],
+            "dualInvitations": [], "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedUnlinkedUnmatched": 1, "omittedSettingsDigest": "0".repeat(64)
+        }),
+        // Spurious digest when nothing was omitted.
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [{"login": "priya-shah", "email": "priya@northwind.example", "roster": {"status": "current"}, "count": 1}],
+            "dualInvitations": [], "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedSettingsDigest": "0".repeat(64)
+        }),
+        // Omitted count without digest.
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [], "dualInvitations": [],
+            "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedUnlinkedUnmatched": 1
+        }),
+        // Mutually exclusive omitted unmatched and waiting counts.
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [], "dualInvitations": [],
+            "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedUnlinkedUnmatched": 1, "omittedUnlinkedWaiting": 1,
+            "omittedSettingsDigest": "0".repeat(64)
+        }),
+        // OmittedLinked with logins > total accounts, or logins == 0.
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [], "dualInvitations": [],
+            "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedLinked": {"logins": 2, "current": 1},
+            "omittedSettingsDigest": "0".repeat(64)
+        }),
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [], "dualInvitations": [],
+            "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedLinked": {"logins": 0, "current": 1},
+            "omittedSettingsDigest": "0".repeat(64)
+        }),
+        // OmittedDualInvitations empty or with mutually exclusive serviceAccount + waiting.
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [{"login": "priya-shah", "email": "priya@northwind.example", "roster": {"status": "current"}, "count": 1}],
+            "dualInvitations": [], "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedDualInvitations": {},
+            "omittedSettingsDigest": "0".repeat(64)
+        }),
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [{"login": "priya-shah", "email": "priya@northwind.example", "roster": {"status": "current"}, "count": 1}],
+            "dualInvitations": [], "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedDualInvitations": {"serviceAccount": 1, "waitingServiceAccounts": 1},
+            "omittedSettingsDigest": "0".repeat(64)
+        }),
+        // Overflow in omitted counts.
+        json!({
+            "sourcesComplete": true, "emailCurrent": 0, "emailUnmatched": 0,
+            "emailLeavers": {}, "emailUndecided": 0,
+            "linkedLogins": [{"login": "priya-shah", "email": "priya@northwind.example", "roster": {"status": "current"}, "count": 1}],
+            "dualInvitations": [], "unlinkedLogins": [], "conflictingLogins": [],
+            "omittedUnlinkedUnmatched": usize::MAX,
+            "omittedSettingsDigest": "0".repeat(64)
         }),
     ] {
         assert_eq!(
@@ -1325,6 +1877,121 @@ async fn run_now_judges_org_accounts_against_hr_roster_and_replays_offline() {
     );
     assert_eq!(replay_export(test, &passed).await.outcome, Outcome::Passed);
     assert_eq!(replay_export(test, &failed).await.outcome, Outcome::Failed);
+
+    // 6. Large linked-member (350 linked + failing leaver), large unlinked-member (3,200 unlinked),
+    // and large dual-invitation (750 dual invitations) checks all store cleanly, return HTTP 200
+    // on POST /api/checks/{id}/connector-record, and replay offline.
+    let link_entries: Vec<String> = (0..350usize)
+        .map(|n| format!("user-{n:04}-dev:user-{n:04}@northwind.example"))
+        .collect();
+    let link_refs: Vec<&str> = link_entries.iter().map(String::as_str).collect();
+    let large_linked_settings = build_settings(Some(&link_refs), Some(&[]), Some(14));
+    let mut large_linked_people: Vec<Person> = (1..350usize)
+        .map(|n| active_person(&format!("w-l-{n}"), &format!("user-{n:04}@northwind.example")))
+        .collect();
+    large_linked_people.push(leaver_person(
+        "w-l-0",
+        Some("user-0000@northwind.example"),
+        Some(ago(30)),
+    ));
+    let large_linked_roster = roster(true, large_linked_people);
+    let large_linked_accounts = org_accounts(
+        (0..350usize)
+            .map(|n| account((n + 1) as u64, &format!("user-{n:04}-dev")))
+            .collect(),
+        Vec::new(),
+        Vec::new(),
+    );
+    let large_linked = linked_people::result(
+        &test.workspace,
+        org_target(),
+        &large_linked_accounts,
+        Some(&large_linked_roster),
+        &large_linked_settings,
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert!(
+        large_linked
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "account-0-member-1")
+    );
+
+    let large_unlinked_accounts = org_accounts(
+        (1..=3_200u64)
+            .map(|id| account(id, &format!("unlinked-user-{id:04}")))
+            .collect(),
+        Vec::new(),
+        Vec::new(),
+    );
+    let large_unlinked = linked_people::result(
+        &test.workspace,
+        org_target(),
+        &large_unlinked_accounts,
+        Some(&large_linked_roster),
+        &build_settings(Some(&[]), Some(&[]), Some(14)),
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert!(
+        large_unlinked
+            .observations()
+            .iter()
+            .any(|fact| fact.key.starts_with("account-0-member-"))
+    );
+
+    let dual_invites: Vec<Invitation> = (0..750usize)
+        .map(|n| Invitation {
+            id: 2_000 + n as u64,
+            login: Some(format!("dual-invite-{n:04}")),
+            email: Some(format!("dual-invite-{n:04}@external.example")),
+        })
+        .collect();
+    let large_dual_accounts = org_accounts(
+        vec![account(1, "user-0001-dev")],
+        Vec::new(),
+        dual_invites,
+    );
+    let large_dual = linked_people::result(
+        &test.workspace,
+        org_target(),
+        &large_dual_accounts,
+        Some(&large_linked_roster),
+        &build_settings(
+            Some(&["user-0001-dev:user-0001@northwind.example"]),
+            Some(&[]),
+            Some(14),
+        ),
+        finished() - ChronoDuration::minutes(1),
+        finished(),
+    );
+    assert!(
+        large_dual
+            .observations()
+            .iter()
+            .any(|fact| fact.key.starts_with("account-0-invitation-"))
+    );
+
+    let (linked_id, unlinked_id, dual_id) = {
+        let mut conn = test.pool.acquire().await.unwrap();
+        let a = store::record(&mut conn, &test.workspace, &large_linked)
+            .await
+            .unwrap();
+        let b = store::record(&mut conn, &test.workspace, &large_unlinked)
+            .await
+            .unwrap();
+        let c = store::record(&mut conn, &test.workspace, &large_dual)
+            .await
+            .unwrap();
+        (a, b, c)
+    };
+    assert_eq!(replay_export(test, &linked_id).await.outcome, Outcome::Failed);
+    assert_eq!(
+        replay_export(test, &unlinked_id).await.outcome,
+        Outcome::Failed
+    );
+    assert_eq!(replay_export(test, &dual_id).await.outcome, Outcome::Failed);
 
     test.server.abort();
 }

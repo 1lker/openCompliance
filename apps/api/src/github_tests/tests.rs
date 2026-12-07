@@ -2934,6 +2934,50 @@ fn alerts_format_authentication_gaps_with_shared_unread_detail() {
         "expected shared unread detail {expected:?} in {:?}",
         result.observations()
     );
+
+    let visibility_settings =
+        Settings::defaults(crate::github_tests::visibility::PARAMETERS.parameters);
+    let vis_auth = crate::github_tests::visibility::result(
+        "northwind",
+        Target {
+            id: REPOSITORY.to_string(),
+            name: "northwind/payments-api".to_owned(),
+        },
+        Err(Gap::authentication()),
+        &visibility_settings,
+        now,
+        now,
+    );
+    assert_eq!(vis_auth.outcome(), Outcome::InsufficientEvidence);
+    assert!(
+        vis_auth
+            .observations()
+            .iter()
+            .any(|fact| fact.detail == expected),
+        "expected shared unread detail {expected:?} in {:?}",
+        vis_auth.observations()
+    );
+
+    let answered_gap = Gap::answered(CoverageReason::SourceUnavailable, "GitHub answered 410");
+    let vis_answered = crate::github_tests::visibility::result(
+        "northwind",
+        Target {
+            id: REPOSITORY.to_string(),
+            name: "northwind/payments-api".to_owned(),
+        },
+        Err(answered_gap),
+        &visibility_settings,
+        now,
+        now,
+    );
+    assert!(
+        vis_answered
+            .observations()
+            .iter()
+            .any(|fact| fact.detail == evaluate::unread(&answered_gap)),
+        "expected shared answered unread detail in {:?}",
+        vis_answered.observations()
+    );
 }
 
 #[tokio::test]

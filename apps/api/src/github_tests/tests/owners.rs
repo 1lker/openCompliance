@@ -6,11 +6,12 @@
 use open_compliance_connectors::test_settings::{
     Kind, Setting, Settings, State, Value as SettingValue,
 };
-use open_compliance_google_workspace::portable::MAX_BYTES;
+use open_compliance_google_workspace::portable::{MAX_BYTES, digest as portable_digest};
+use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::{
-    connector_contract::{CheckResult, portable},
+    connector_contract::{CheckResult, portable, store},
     github_tests::owners,
 };
 
@@ -53,6 +54,54 @@ fn replayed(result: &CheckResult) -> Outcome {
         )
         .unwrap()
         .outcome
+}
+
+fn edited(result: &CheckResult, edit: impl FnOnce(&mut Value)) -> portable::Bundle {
+    let mut bundle = portable::export(WORKSPACE, result).unwrap();
+    edit(&mut bundle.record);
+    bundle.record.sort_all_objects();
+    let digest = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
+    bundle.check_id = format!("{}-{digest:x}", rules::ORGANIZATION_OWNERS.check_prefix);
+    bundle
+}
+
+fn assert_exports_and_replays(result: &CheckResult, expected: Outcome) -> portable::Bundle {
+    assert_eq!(result.outcome(), expected);
+    assert!(portable::fits(WORKSPACE, result));
+    let bundle = portable::export(WORKSPACE, result).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    assert!(
+        bytes.len() <= MAX_BYTES,
+        "export size {} exceeds MAX_BYTES ({MAX_BYTES})",
+        bytes.len()
+    );
+    let digest = portable_digest(&bytes);
+    let verified = portable::verify_judged(
+        bytes.as_slice(),
+        &digest,
+        test_catalog::replayable_rules(),
+        &test_catalog::replay_judges(),
+    )
+    .unwrap();
+    assert_eq!(verified.outcome, expected);
+    for forged_outcome in [Outcome::Passed, Outcome::Failed, Outcome::InsufficientEvidence] {
+        if forged_outcome == expected {
+            continue;
+        }
+        let forged = edited(result, |doc| {
+            doc["outcome"] = json!(forged_outcome.as_str());
+        });
+        assert!(
+            forged
+                .replay_judged(
+                    test_catalog::replayable_rules(),
+                    &test_catalog::replay_judges(),
+                )
+                .is_err(),
+            "forged outcome {forged_outcome:?} should fail replay when expected is {expected:?}"
+        );
+    }
+    bundle
 }
 
 /// The outcome of `owners::result`, verified to replay offline to the same outcome and to never
@@ -215,6 +264,9 @@ fn approved_owners_parameter_validates_github_usernames_and_has_no_default() {
         "priya-shah",
         "Priya-Shah",
         "alice_northwind",
+        "mona-cat_octo",
+        "octo_admin",
+        "2abvd19d_admin",
         "  octocat  ",
         &longest,
     ])));
@@ -226,6 +278,14 @@ fn approved_owners_parameter_validates_github_usernames_and_has_no_default() {
         "alice-",
         "_alice",
         "alice_",
+        "alice--bob",
+        "-alice_octo",
+        "alice--bob_octo",
+        "alice__northwind",
+        "alice_a_b",
+        "alice-_northwind",
+        "alice_-northwind",
+        "alice_octo-1",
         "-",
         "_",
         "@octocat",
@@ -291,6 +351,9 @@ fn unset_setting_and_empty_or_invalid_owner_listings_are_insufficient_evidence()
         vec![account(0, "priya-shah")],
         vec![account(1, "")],
         vec![account(1, "   ")],
+        vec![account(1, "_alice")],
+        vec![account(1, "alice_")],
+        vec![account(1, "alice--bob")],
         vec![account(1, "northwind/repo")],
         vec![account(1, "@priya-shah")],
         vec![account(1, "priya-shah"), account(2, "PRIYA-SHAH")],
@@ -410,6 +473,13 @@ fn offline_replay_refuses_impossible_counts_unnormalized_inputs_and_non_conformi
         ),
         Some(Outcome::InsufficientEvidence)
     );
+    assert_eq!(
+        replay_with(
+            settings(None),
+            json!({"listed": true, "listedCount": 3, "owners": ["priya-shah"], "omittedUnset": 2})
+        ),
+        Some(Outcome::InsufficientEvidence)
+    );
 
     // Impossible counts, arithmetic overflow, unnormalized/unsorted/duplicate logins, and unknown
     // fields are all refused (`None`).
@@ -417,13 +487,19 @@ fn offline_replay_refuses_impossible_counts_unnormalized_inputs_and_non_conformi
         json!({"listed": false, "listedCount": 1, "owners": []}),
         json!({"listed": false, "listedCount": 0, "owners": ["priya-shah"]}),
         json!({"listed": false, "listedCount": 0, "owners": [], "omittedUnapproved": 1}),
+        json!({"listed": false, "listedCount": 0, "owners": [], "omittedUnset": 1}),
         json!({"listed": true, "listedCount": 2, "owners": ["priya-shah"]}),
         json!({"listed": true, "listedCount": 0, "owners": ["priya-shah"]}),
         json!({"listed": true, "listedCount": usize::MAX, "owners": ["priya-shah", "tomas-berg"], "omittedUnapproved": usize::MAX}),
         json!({"listed": true, "listedCount": 1, "owners": [], "omittedUnapproved": 1}),
         json!({"listed": true, "listedCount": 2, "owners": ["priya-shah"], "omittedUnapproved": 1}),
+        json!({"listed": true, "listedCount": 2, "owners": ["priya-shah"], "omittedUnset": 1}),
+        json!({"listed": true, "listedCount": 3, "owners": ["tomas-berg"], "omittedUnapproved": 1, "omittedUnset": 1}),
         json!({"listed": true, "listedCount": 1, "owners": ["Priya-Shah"]}),
         json!({"listed": true, "listedCount": 1, "owners": [" priya-shah "]}),
+        json!({"listed": true, "listedCount": 1, "owners": ["_alice"]}),
+        json!({"listed": true, "listedCount": 1, "owners": ["alice_"]}),
+        json!({"listed": true, "listedCount": 1, "owners": ["alice--bob"]}),
         json!({"listed": true, "listedCount": 1, "owners": ["bad/login"]}),
         json!({"listed": true, "listedCount": 1, "owners": [""]}),
         json!({"listed": true, "listedCount": 2, "owners": ["priya-shah", "priya-shah"]}),
@@ -437,14 +513,36 @@ fn offline_replay_refuses_impossible_counts_unnormalized_inputs_and_non_conformi
         );
     }
 
-    // `omittedUnapproved > 0` while `approved_owners` is unset is refused.
+    // `omittedUnapproved > 0`, empty `owners` with `omittedUnset > 0`, both omitted fields > 0,
+    // or overflow while `approved_owners` is unset are refused.
+    for invalid_unset in [
+        json!({"listed": true, "listedCount": 2, "owners": ["tomas-berg"], "omittedUnapproved": 1}),
+        json!({"listed": true, "listedCount": 1, "owners": [], "omittedUnset": 1}),
+        json!({"listed": true, "listedCount": 3, "owners": ["tomas-berg"], "omittedUnapproved": 1, "omittedUnset": 1}),
+        json!({"listed": true, "listedCount": usize::MAX, "owners": ["tomas-berg"], "omittedUnset": usize::MAX}),
+        json!({"listed": true, "listedCount": 2, "owners": ["tomas-berg"], "omittedUnset": 2}),
+    ] {
+        assert_eq!(
+            replay_with(settings(None), invalid_unset.clone()),
+            None,
+            "{invalid_unset}"
+        );
+    }
+
+    // `omittedUnset > 0` is also refused when `approved_owners` is confirmed empty (`State::None`).
     assert_eq!(
         replay_with(
-            settings(None),
-            json!({"listed": true, "listedCount": 2, "owners": ["tomas-berg"], "omittedUnapproved": 1})
+            settings(Some(&[])),
+            json!({"listed": true, "listedCount": 2, "owners": ["tomas-berg"], "omittedUnset": 1})
         ),
         None
     );
+
+    // Untrimmed records omit `omittedUnapproved` and `omittedUnset`.
+    let small = judged(&Ok(vec![account(1, "priya-shah")]), &approved);
+    let small_bundle = portable::export(WORKSPACE, &small).unwrap();
+    assert!(small_bundle.record["judged"].get("omittedUnapproved").is_none());
+    assert!(small_bundle.record["judged"].get("omittedUnset").is_none());
 
     // Non-conforming recorded settings are refused: missing setting, wrong label, unnormalized
     // uppercase operator name, or empty `Operator` list instead of `State::None`.
@@ -518,22 +616,143 @@ fn large_unapproved_owner_list_fits_portable_export_and_prioritizes_unapproved_o
     );
     assert_eq!(replayed(&result), Outcome::Failed);
 
-    // Even an extreme 4,000-owner list stays under MAX_BYTES and replays offline to Failed.
+    // Even an extreme 4,000-owner list stays under MAX_BYTES, STILL lists `unapproved-owner-*`
+    // observations (never starved to 0), and replays offline to Failed.
     let mut huge = vec![account(1, "approved-a")];
     for id in 10..4010u64 {
         huge.push(account(id, &format!("owner-account-{id:05}")));
     }
     let result = judged(&Ok(huge), &approved);
-    assert_eq!(result.outcome(), Outcome::Failed);
-    assert!(portable::fits(WORKSPACE, &result));
-    let huge_bundle = portable::export(WORKSPACE, &result).unwrap();
+    let huge_bundle = assert_exports_and_replays(&result, Outcome::Failed);
+    let listed_unapproved = result
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("unapproved-owner-"))
+        .count();
+    assert!(
+        listed_unapproved > 0,
+        "large unapproved owner listing must still list unapproved-owner-* observations"
+    );
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "owners-not-listed")
+    );
     assert!(
         huge_bundle.record["judged"]["omittedUnapproved"]
             .as_u64()
             .unwrap_or(0)
             > 0
     );
-    assert_eq!(replayed(&result), Outcome::Failed);
+
+    // Near BODY_LIMIT approved owners (380 x 39-char logins) + 400 x 39-char unapproved owners:
+    // still fits MAX_BYTES, retains unapproved-owner-* observations, and replays to Failed.
+    let approved_long: Vec<String> = (0..380usize)
+        .map(|i| format!("approved-{i:04}-{}", "a".repeat(25)))
+        .collect();
+    assert!(approved_long.iter().all(|name| name.len() == 39));
+    let approved_long_refs: Vec<&str> = approved_long.iter().map(String::as_str).collect();
+    let approved_near_limit = settings(Some(&approved_long_refs));
+    assert!(owners::APPROVED_OWNERS.accepts(&SettingValue::Names {
+        names: approved_long.clone(),
+    }));
+    let mut near_limit_accounts: Vec<Account> = approved_long
+        .iter()
+        .enumerate()
+        .map(|(i, login)| account((i + 1) as u64, login))
+        .collect();
+    for i in 0..400u64 {
+        near_limit_accounts.push(account(
+            10_000 + i,
+            &format!("unapproved-{i:04}-{}", "u".repeat(23)),
+        ));
+    }
+    let near_limit = judged(&Ok(near_limit_accounts), &approved_near_limit);
+    let near_limit_bundle = assert_exports_and_replays(&near_limit, Outcome::Failed);
+    assert!(
+        near_limit
+            .observations()
+            .iter()
+            .any(|fact| fact.key.starts_with("unapproved-owner-")),
+        "unapproved-owner-* observations must remain visible even near BODY_LIMIT"
+    );
+    assert!(
+        near_limit_bundle.record["judged"]["omittedUnapproved"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+}
+
+#[test]
+fn large_unset_approved_owners_list_fits_portable_export_and_replays_insufficient_evidence() {
+    // 1,600 39-char owners and 3,100 19-char owners while `approved_owners` is unset both overflow
+    // MAX_BYTES if untrimmed; coupled trimming keeps owner-* observations, fits MAX_BYTES,
+    // replays to InsufficientEvidence, and rejects forged approved settings.
+    let long_owners: Vec<Account> = (1..=1_600u64)
+        .map(|id| account(id, &format!("unset-owner-{id:05}-{}", "x".repeat(21))))
+        .collect();
+    let medium_owners: Vec<Account> = (1..=3_100u64)
+        .map(|id| account(id, &format!("org-owner-user-{id:04}")))
+        .collect();
+
+    for accounts in [long_owners, medium_owners] {
+        let total = accounts.len();
+        let result = judged(&Ok(accounts), &settings(None));
+        let bundle = assert_exports_and_replays(&result, Outcome::InsufficientEvidence);
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|fact| fact.key == "setting-missing")
+        );
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|fact| fact.key == "owners-not-listed")
+        );
+        let listed_obs = result
+            .observations()
+            .iter()
+            .filter(|fact| fact.key.starts_with("owner-"))
+            .count();
+        assert!(
+            listed_obs > 0 && listed_obs < total,
+            "expected partial owner-* observations for {total} owners, got {listed_obs}"
+        );
+        let kept_logins = bundle.record["judged"]["owners"]
+            .as_array()
+            .unwrap()
+            .len();
+        let omitted_unset = bundle.record["judged"]["omittedUnset"]
+            .as_u64()
+            .unwrap() as usize;
+        assert!(omitted_unset > 0);
+        assert_eq!(kept_logins + omitted_unset, total);
+
+        // Tampering recorded settings to approve every kept owner and claim Passed MUST fail
+        // replay because `omittedUnset > 0` owners were not judged against an approved list.
+        let kept_names = bundle.record["judged"]["owners"].clone();
+        let forged_pass = edited(&result, |doc| {
+            doc["settings"] = json!([{
+                "key": owners::APPROVED_OWNERS.key,
+                "label": owners::APPROVED_OWNERS.label,
+                "state": "operator",
+                "value": {"kind": "names", "names": kept_names}
+            }]);
+            doc["outcome"] = json!("passed");
+        });
+        assert!(
+            forged_pass
+                .replay_judged(
+                    test_catalog::replayable_rules(),
+                    &test_catalog::replay_judges(),
+                )
+                .is_err()
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -742,6 +961,57 @@ async fn run_now_judges_org_owners_with_settings_and_live_setting_changes_do_not
     assert_eq!(replay_export(test, &passed).await.outcome, Outcome::Passed);
     assert_eq!(
         replay_export(test, &empty_owners).await.outcome,
+        Outcome::InsufficientEvidence
+    );
+
+    // Large trimmed records (4,000 unapproved owners and 1,600 39-char unset owners) both store
+    // cleanly, export HTTP 200 through POST /api/checks/{id}/connector-record, and replay offline.
+    let now = chrono::Utc::now();
+    let mut huge_unapproved = vec![account(1, "priya-shah")];
+    for id in 10..4010u64 {
+        huge_unapproved.push(account(id, &format!("owner-account-{id:05}")));
+    }
+    let large_failed = owners::result(
+        &test.workspace,
+        org_target(),
+        &Ok(huge_unapproved),
+        &settings(Some(&["priya-shah"])),
+        now,
+        now,
+    );
+    assert!(
+        large_failed
+            .observations()
+            .iter()
+            .any(|fact| fact.key.starts_with("unapproved-owner-"))
+    );
+    let huge_unset_accounts: Vec<Account> = (1..=1_600u64)
+        .map(|id| account(id, &format!("unset-owner-{id:05}-{}", "x".repeat(21))))
+        .collect();
+    let large_unset = owners::result(
+        &test.workspace,
+        org_target(),
+        &Ok(huge_unset_accounts),
+        &settings(None),
+        now,
+        now,
+    );
+    let (large_failed_id, large_unset_id) = {
+        let mut conn = test.pool.acquire().await.unwrap();
+        let failed_id = store::record(&mut conn, &test.workspace, &large_failed)
+            .await
+            .unwrap();
+        let unset_id = store::record(&mut conn, &test.workspace, &large_unset)
+            .await
+            .unwrap();
+        (failed_id, unset_id)
+    };
+    assert_eq!(
+        replay_export(test, &large_failed_id).await.outcome,
+        Outcome::Failed
+    );
+    assert_eq!(
+        replay_export(test, &large_unset_id).await.outcome,
         Outcome::InsufficientEvidence
     );
     test.server.abort();
