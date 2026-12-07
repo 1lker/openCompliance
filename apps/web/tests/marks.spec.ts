@@ -251,6 +251,8 @@ const connectorRows = ([
   { provider: "entra", label: "Microsoft Entra ID", reads: "directory", inventory: true },
   { provider: "okta", label: "Okta", reads: "directory", inventory: true },
   { provider: "rippling", label: "Rippling", reads: "directory", inventory: true },
+  { provider: "intune", label: "Microsoft Intune", reads: "directory", inventory: true },
+  { provider: "jamf_pro", label: "Jamf Pro", reads: "directory", inventory: true },
 ] as const).map((row) => ({ ...row, form: manifestForm("connector", row.provider) }));
 
 type ConnectorRow = (typeof connectorRows)[number];

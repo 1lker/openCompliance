@@ -103,6 +103,46 @@ const rippling: Connector = {
   actions: { validate: false, changeScope: false, rotateSecret: false },
 };
 
+/** Microsoft Intune reads one tenant with a client secret or certificate file reported by the inventory. */
+const intune: Connector = {
+  provider: "intune",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"],
+  secretReference: { source: "file", reference: "/run/secrets/intune_client_secret" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
+/** Jamf Pro reads one server with an API client secret file reported by the inventory. */
+const jamfPro: Connector = {
+  provider: "jamf_pro",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["northwind.jamfcloud.com"],
+  secretReference: { source: "file", reference: "/run/secrets/jamf_pro_client_secret" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-05T09:00:00Z",
+  lastCompleteRunAt: "2026-12-05T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-06T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
 const googleCloudOff: GoogleCloud = {
   access: operator, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
   credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
@@ -424,6 +464,8 @@ test("lists every connector with its state, and its name opens its own page", { 
     ["Azure", "/azure", "plain", false],
     ["AWS", "/aws", "plain", true],
     ["Okta", "/okta", "plain", true],
+    ["Microsoft Intune", "/intune", "plain", true],
+    ["Jamf Pro", "/jamf-pro", "plain", true],
   ];
   for (const [name, href, form, notEnabled] of expected) {
     await expect(row(name).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
@@ -516,6 +558,75 @@ test("Rippling disconnects and reconnects through the inventory from its actions
   await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "on");
 });
 
+test("Microsoft Intune and Jamf Pro are listed from the inventory, never from their own pages, and disconnect and reconnect through the inventory", { tag: "@matrix" }, async ({ page }) => {
+  let ownReads = 0;
+  for (const ownPath of [/\/api\/connectors\/intune$/, /\/api\/connectors\/jamf-pro$/]) {
+    await page.route(ownPath, (route) => {
+      ownReads += 1;
+      return route.fulfill({ status: 500, json: { error: "internal" } });
+    });
+  }
+  await openInventory(page, [github, intune, jamfPro]);
+
+  const intuneRow = connectorRow(page, "Microsoft Intune");
+  await expect(intuneRow.getByRole("link", { name: "Microsoft Intune", exact: true })).toHaveAttribute("href", "/intune");
+  await expect(statusOf(page, "Microsoft Intune")).toHaveAttribute("data-status-form", "on");
+  await expect(intuneRow).toContainText("1 tenant");
+  await expect(intuneRow.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  if (hasColumns(page, 1024)) await expect(intuneRow.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Actions for Microsoft Intune" })).toBeVisible();
+  if (hasColumns(page, 640)) {
+    const cell = await secretCell(page, "Microsoft Intune");
+    await expect(cell).toHaveText("…/intune_client_secret");
+    await expect(cell.getByRole("link")).toHaveCount(0);
+  }
+
+  const jamfRow = connectorRow(page, "Jamf Pro");
+  await expect(jamfRow.getByRole("link", { name: "Jamf Pro", exact: true })).toHaveAttribute("href", "/jamf-pro");
+  await expect(statusOf(page, "Jamf Pro")).toHaveAttribute("data-status-form", "on");
+  await expect(jamfRow).toContainText("1 server");
+  await expect(jamfRow.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  if (hasColumns(page, 1024)) await expect(jamfRow.locator("time[datetime='2026-12-06T09:00:00Z']")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Actions for Jamf Pro" })).toBeVisible();
+  if (hasColumns(page, 640)) {
+    const cell = await secretCell(page, "Jamf Pro");
+    await expect(cell).toHaveText("…/jamf_pro_client_secret");
+    await expect(cell.getByRole("link")).toHaveCount(0);
+  }
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(ownReads).toBe(0);
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/(intune|jamf_pro)\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const base = path.includes("/intune/") ? intune : jamfPro;
+    const updated: Connector = path.endsWith("/disconnect")
+      ? {
+        ...base, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : base;
+    return route.fulfill({ json: { access: operator, connector: updated } });
+  });
+
+  for (const [label, provider] of [["Microsoft Intune", "intune"], ["Jamf Pro", "jamf_pro"]] as const) {
+    await openMenu(page, label);
+    await page.getByRole("menuitem", { name: "Disconnect" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Disconnect ${label}?` });
+    await dialog.getByRole("button", { name: "Disconnect" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(connectorRow(page, label)).toContainText("Priya Shah");
+
+    await openMenu(page, label);
+    await page.getByRole("menuitem", { name: "Reconnect" }).click();
+    await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "on");
+    expect(posted).toContain(`/api/connectors/inventory/${provider}/disconnect`);
+    expect(posted).toContain(`/api/connectors/inventory/${provider}/reconnect`);
+  }
+  expect(ownReads).toBe(0);
+});
+
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@matrix" }, async ({ page }) => {
   await openInventory(page, [github, google], { googleCloud: googleCloudOn, slack: slackConnected, emailDomains: listedEmailDomains(true) });
   const table = page.getByRole("table", { name: "Connectors" });
@@ -558,6 +669,8 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/azure", "Azure"],
     ["/aws", "AWS"],
     ["/okta", "Okta"],
+    ["/intune", "Microsoft Intune"],
+    ["/jamf-pro", "Jamf Pro"],
   ];
   for (const [path, title] of pages) {
     await page.goto(path);
