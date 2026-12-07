@@ -16,10 +16,9 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PinTarget, ReadRecordQuery, ReadScope, Reader, WriteBinding, cadence, conflict,
-    governance_member, normalize_framework_codes, normalize_id_list, optional_text,
-    pinned_revision_for_reviewer, record_event, request_digest, resolve_detail_read, reviewed_by,
-    valid_date, valid_opt_date,
+    PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, cadence, conflict,
+    governance_member, normalize_framework_codes, normalize_id_list, optional_text, record_event,
+    request_digest, resolve_detail_read, reviewed_by, valid_date, valid_opt_date,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -410,12 +409,6 @@ pub struct ListInternalAuditsQuery {
     pub before: Option<String>,
     pub status: Option<InternalAuditStatus>,
     pub engagement_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RevisionQuery {
-    pub before: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
@@ -1490,11 +1483,13 @@ pub async fn read(
     get, path = "/api/internal-audits/{id}/revisions", operation_id = "listInternalAuditRevisions",
     params(
         ("id" = String, Path, description = "Internal audit ID"),
-        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding revision page")
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding revision page"),
+        ("revision" = Option<i32>, Query, description = "Optional maximum revision number to include"),
+        ("engagementId" = Option<String>, Query, description = "Optional audit engagement ID to cap revisions at its pinned snapshot")
     ),
     responses(
         (status = 200, description = "Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision", body = InternalAuditRevisionPage),
-        (status = 400, description = "Invalid audit ID or revision cursor", body = ApiError),
+        (status = 400, description = "Invalid audit ID, revision cursor or scope parameter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or reviewer role required", body = ApiError),
         (status = 404, description = "Internal audit unavailable in this scope", body = ApiError),
@@ -1515,28 +1510,26 @@ pub async fn list_revisions(
         .as_deref()
         .map(|v| i32::try_from(positive_id(v)?).map_err(|_| invalid()))
         .transpose()?;
-
-    let max_rev = if reader == Reader::Reviewer {
-        let Some(rev) =
-            pinned_revision_for_reviewer(&mut tx, &member, PIN_TARGET, audit_id).await?
-        else {
-            return Err(not_found());
-        };
-        Some(rev)
-    } else {
+    let read_query = query.read_scope();
+    let (target_revision, max_rev, scope) =
+        resolve_detail_read(&mut tx, &member, reader, PIN_TARGET, audit_id, &read_query).await?;
+    if matches!(scope, ReadScope::Operator) {
         let exists = sqlx::query_scalar::<_, bool>(
-            "SELECT true FROM internal_audits WHERE workspace_id = $1 AND id = $2",
+            "SELECT true FROM internal_audit_revisions
+             WHERE workspace_id = $1 AND audit_id = $2
+               AND ($3::integer IS NULL OR revision = $3)
+             LIMIT 1",
         )
         .bind(&member.workspace_id)
         .bind(audit_id)
+        .bind(target_revision)
         .fetch_optional(&mut *tx)
         .await
         .map_err(access::unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
-        None
-    };
+    }
 
     let mut revisions = sqlx::query_as::<_, InternalAuditSummary>(&format!(
         "SELECT {fields}

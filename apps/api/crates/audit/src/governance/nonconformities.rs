@@ -16,9 +16,9 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    PinTarget, ReadRecordQuery, ReadScope, Reader, WriteBinding, conflict, optional_text,
-    pinned_revision_for_reviewer, record_event, request_digest, resolve_detail_read, reviewed_by,
-    today_utc, valid_date, valid_opt_date,
+    PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, conflict,
+    optional_text, record_event, request_digest, resolve_detail_read, reviewed_by, today_utc,
+    valid_date, valid_opt_date,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -434,12 +434,6 @@ pub struct ListNonconformitiesQuery {
     pub source_kind: Option<NonconformitySourceKind>,
     pub engagement_id: Option<String>,
     pub audit_engagement_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RevisionQuery {
-    pub before: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize, ToSchema)]
@@ -1506,17 +1500,15 @@ async fn load_sources(
     ))
 }
 
-/// Masks source foreign IDs on list/revision summary rows that are not selected in any active
-/// open engagement reviewed by `member`.
+/// Masks source foreign IDs on list/revision summary rows that are outside `scope`.
 async fn redact_unselected_summary_sources(
     connection: &mut PgConnection,
-    member: &Member,
+    workspace_id: &str,
+    scope: ReadScope<'_>,
     summaries: &mut [NonconformitySummary],
 ) -> Result<(), ApiFailure> {
-    let scope = ReadScope::Reviewer(member);
     for summary in summaries {
-        let (ia, eng, chk, mr) =
-            load_sources(connection, &member.workspace_id, summary, scope).await?;
+        let (ia, eng, chk, mr) = load_sources(connection, workspace_id, summary, scope).await?;
         if let Some(ia) = ia {
             summary.internal_audit_finding_id = ia.finding_id;
         } else {
@@ -1810,7 +1802,15 @@ pub async fn list(
         .fetch_all(&mut *tx)
         .await
         .map_err(access::unavailable)?;
-        redact_unselected_summary_sources(&mut tx, &member, &mut rows).await?;
+        redact_unselected_summary_sources(
+            &mut tx,
+            &member.workspace_id,
+            engagement_id
+                .map(ReadScope::Engagement)
+                .unwrap_or(ReadScope::Reviewer(&member)),
+            &mut rows,
+        )
+        .await?;
         (total, rows)
     } else {
         if actor == NonconformityActor::AssignedOwner
@@ -2015,7 +2015,7 @@ pub async fn read(
             if latest_owner.as_deref() != Some(member.member_id.as_str()) {
                 return Err(not_found());
             }
-            (requested_rev, None, ReadScope::Operator)
+            (requested_rev, requested_rev, ReadScope::Operator)
         }
     };
     let mut nonconformity = load_detail(
@@ -2040,11 +2040,13 @@ pub async fn read(
     get, path = "/api/nonconformities/{id}/revisions", operation_id = "listNonconformityRevisions",
     params(
         ("id" = String, Path, description = "Nonconformity ID"),
-        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding revision page")
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding revision page"),
+        ("revision" = Option<i32>, Query, description = "Optional maximum revision number to include"),
+        ("engagementId" = Option<String>, Query, description = "Optional audit engagement ID to cap revisions at its pinned snapshot")
     ),
     responses(
         (status = 200, description = "Up to 30 immutable revisions, newest first; reviewers see revisions up to their pinned revision", body = NonconformityRevisionPage),
-        (status = 400, description = "Invalid nonconformity ID or cursor", body = ApiError),
+        (status = 400, description = "Invalid nonconformity ID, cursor or scope parameter", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Assigned work capability or reviewer role required", body = ApiError),
         (status = 404, description = "Nonconformity unavailable in this scope", body = ApiError),
@@ -2066,31 +2068,35 @@ pub async fn list_revisions(
         .as_deref()
         .map(|v| i32::try_from(positive_id(v)?).map_err(|_| invalid()))
         .transpose()?;
-
-    let max_rev = match actor {
-        NonconformityActor::Reviewer => {
-            let Some(rev) =
-                pinned_revision_for_reviewer(&mut tx, &member, PIN_TARGET, nc_id).await?
-            else {
-                return Err(not_found());
-            };
-            Some(rev)
-        }
+    let read_query = query.read_scope();
+    let (target_revision, max_rev, scope) = match actor {
         NonconformityActor::ProgramManager => {
-            let exists = sqlx::query_scalar::<_, bool>(
-                "SELECT true FROM nonconformities WHERE workspace_id = $1 AND id = $2",
+            resolve_detail_read(
+                &mut tx,
+                &member,
+                Reader::Operator,
+                PIN_TARGET,
+                nc_id,
+                &read_query,
             )
-            .bind(&member.workspace_id)
-            .bind(nc_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(access::unavailable)?;
-            if exists.is_none() {
-                return Err(not_found());
-            }
-            None
+            .await?
+        }
+        NonconformityActor::Reviewer => {
+            resolve_detail_read(
+                &mut tx,
+                &member,
+                Reader::Reviewer,
+                PIN_TARGET,
+                nc_id,
+                &read_query,
+            )
+            .await?
         }
         NonconformityActor::AssignedOwner => {
+            let (requested_rev, engagement_id) = read_query.validate()?;
+            if engagement_id.is_some() {
+                return Err(not_found());
+            }
             let latest_owner = sqlx::query_scalar::<_, String>(
                 "SELECT owner_member_id FROM nonconformity_revisions
                  WHERE workspace_id = $1 AND nonconformity_id = $2
@@ -2104,9 +2110,26 @@ pub async fn list_revisions(
             if latest_owner.as_deref() != Some(member.member_id.as_str()) {
                 return Err(not_found());
             }
-            None
+            (requested_rev, requested_rev, ReadScope::Operator)
         }
     };
+    if matches!(scope, ReadScope::Operator) {
+        let exists = sqlx::query_scalar::<_, bool>(
+            "SELECT true FROM nonconformity_revisions
+             WHERE workspace_id = $1 AND nonconformity_id = $2
+               AND ($3::integer IS NULL OR revision = $3)
+             LIMIT 1",
+        )
+        .bind(&member.workspace_id)
+        .bind(nc_id)
+        .bind(target_revision)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if exists.is_none() {
+            return Err(not_found());
+        }
+    }
 
     let mut revisions = sqlx::query_as::<_, NonconformitySummary>(&format!(
         "SELECT {fields}
@@ -2137,8 +2160,9 @@ pub async fn list_revisions(
     } else {
         None
     };
-    if actor == NonconformityActor::Reviewer {
-        redact_unselected_summary_sources(&mut tx, &member, &mut revisions).await?;
+    if !matches!(scope, ReadScope::Operator) {
+        redact_unselected_summary_sources(&mut tx, &member.workspace_id, scope, &mut revisions)
+            .await?;
     }
     tx.commit().await.map_err(access::unavailable)?;
     people::as_seen_by(member.role, &mut revisions);

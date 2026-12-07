@@ -154,7 +154,7 @@ export default function CadenceDialog({
       />
       <DateField
         label="Next management review due (UTC)"
-        description="Used to surface overdue management reviews in Overview."
+        description="Used to surface overdue management reviews in Home."
         value={toDateValue(reviewNextDue)}
         onChange={(value) => setReviewNextDue(value ?? "")}
         isOptional

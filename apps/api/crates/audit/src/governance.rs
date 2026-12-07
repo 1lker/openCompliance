@@ -45,6 +45,24 @@ pub struct ReadRecordQuery {
     pub engagement_id: Option<String>,
 }
 
+/// Optional pagination cursor and pinned scope parameters on governance revision list reads.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevisionQuery {
+    pub before: Option<String>,
+    pub revision: Option<i32>,
+    pub engagement_id: Option<String>,
+}
+
+impl RevisionQuery {
+    pub(crate) fn read_scope(&self) -> ReadRecordQuery {
+        ReadRecordQuery {
+            revision: self.revision,
+            engagement_id: self.engagement_id.clone(),
+        }
+    }
+}
+
 impl ReadRecordQuery {
     pub(crate) fn validate(&self) -> Result<(Option<i32>, Option<&str>), ApiFailure> {
         if self.revision.is_some_and(|rev| rev < 1) {
@@ -389,7 +407,7 @@ pub(crate) async fn resolve_detail_read<'a>(
                     ReadScope::Engagement(eid),
                 ))
             } else {
-                Ok((requested_rev, None, ReadScope::Operator))
+                Ok((requested_rev, requested_rev, ReadScope::Operator))
             }
         }
         Reader::Reviewer => {
@@ -429,7 +447,7 @@ pub(crate) async fn resolve_detail_read<'a>(
                 record_reviewer_read(connection, member, target, record_id, None).await?;
                 Ok((
                     Some(target_rev),
-                    Some(max_pinned),
+                    Some(target_rev),
                     ReadScope::Reviewer(member),
                 ))
             }

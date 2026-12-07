@@ -52,19 +52,35 @@ function ProseBlock({ label, children }: { label: string; children: ReactNode })
 function InternalAuditHistory({
   access,
   audit,
+  pinned,
   revisionCount,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   audit: InternalAudit;
+  pinned?: PinnedGovernanceRead;
   revisionCount: number;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [page, setPage] = useState(1);
-  const queryKey = useMemo(() => governanceKeys.auditRevisions(access, audit.id), [access, audit.id]);
+  const pinnedRevision = pinned?.revision;
+  const pinnedEngagementId = pinned?.engagementId;
+  const pinnedScope = useMemo<PinnedGovernanceRead | undefined>(
+    () => (pinnedRevision !== undefined || pinnedEngagementId
+      ? {
+          ...(pinnedRevision !== undefined ? { revision: pinnedRevision } : {}),
+          ...(pinnedEngagementId ? { engagementId: pinnedEngagementId } : {}),
+        }
+      : undefined),
+    [pinnedRevision, pinnedEngagementId],
+  );
+  const queryKey = useMemo(
+    () => governanceKeys.auditRevisions(access, audit.id, pinnedScope),
+    [access, audit.id, pinnedScope],
+  );
   const readRevisions = useCallback(
-    (before: string | null, signal: AbortSignal) => listInternalAuditRevisions(access, audit.id, before, signal),
-    [access, audit.id],
+    (before: string | null, signal: AbortSignal) => listInternalAuditRevisions(access, audit.id, before, signal, pinnedScope),
+    [access, audit.id, pinnedScope],
   );
   const revisions = useGovernanceRevisionHistory({
     queryKey,
@@ -462,9 +478,6 @@ export default function InternalAuditRecord({
                   description={canMutate
                     ? "Record nonconformities, observations, or opportunities for improvement from this audit."
                     : "No findings were recorded on the revisions shared with you."}
-                  actions={canMutate
-                    ? <Button label="Record finding" variant="secondary" onClick={() => onAddFinding(detail)} />
-                    : undefined}
                 />
               ) : (
                 <List aria-label="Audit findings" hasDividers edge="flush">
@@ -524,9 +537,10 @@ export default function InternalAuditRecord({
 
           {tab === "history" && (
             <InternalAuditHistory
-              key={audit.id}
+              key={`${audit.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
               access={access}
               audit={audit}
+              pinned={pinned}
               revisionCount={detail.revisionCount}
               onAccessChange={onAccessChange}
             />

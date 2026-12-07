@@ -20,7 +20,6 @@ import { buildEngagementsSearch } from "../audit-engagements/helpers";
 import { useIsNarrow } from "../my-work/useIsNarrow";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Fact } from "../ui/Fact";
@@ -61,19 +60,35 @@ function ProseBlock({ label, children }: { label: string; children: ReactNode })
 function NonconformityHistory({
   access,
   nc,
+  pinned,
   revisionCount,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   nc: Nonconformity;
+  pinned?: PinnedGovernanceRead;
   revisionCount: number;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [page, setPage] = useState(1);
-  const queryKey = useMemo(() => governanceKeys.nonconformityRevisions(access, nc.id), [access, nc.id]);
+  const pinnedRevision = pinned?.revision;
+  const pinnedEngagementId = pinned?.engagementId;
+  const pinnedScope = useMemo<PinnedGovernanceRead | undefined>(
+    () => (pinnedRevision !== undefined || pinnedEngagementId
+      ? {
+          ...(pinnedRevision !== undefined ? { revision: pinnedRevision } : {}),
+          ...(pinnedEngagementId ? { engagementId: pinnedEngagementId } : {}),
+        }
+      : undefined),
+    [pinnedRevision, pinnedEngagementId],
+  );
+  const queryKey = useMemo(
+    () => governanceKeys.nonconformityRevisions(access, nc.id, pinnedScope),
+    [access, nc.id, pinnedScope],
+  );
   const readRevisions = useCallback(
-    (before: string | null, signal: AbortSignal) => listNonconformityRevisions(access, nc.id, before, signal),
-    [access, nc.id],
+    (before: string | null, signal: AbortSignal) => listNonconformityRevisions(access, nc.id, before, signal, pinnedScope),
+    [access, nc.id, pinnedScope],
   );
   const revisions = useGovernanceRevisionHistory({
     queryKey,
@@ -488,32 +503,18 @@ export default function NonconformityRecord({
           )}
 
           {tab === "effectiveness" && (
-            <ActionRegion
+            <Region
               title="Effectiveness reviews"
               meta={`${detail.effectivenessReviews.length}`}
-              actions={canReviewEffectiveness ? (
-                <Button
-                  label="Record effectiveness review"
-                  variant="secondary"
-                  onClick={() => onReviewEffectiveness(detail)}
-                />
-              ) : undefined}
             >
               {detail.effectivenessReviews.length === 0 ? (
                 <EmptyState
                   isCompact
                   headingLevel={3}
                   title="No effectiveness review recorded"
-                  description={canManageProgram
+                  description={canReviewEffectiveness
                     ? "A member other than the corrective action owner must verify effectiveness before closing this item."
                     : "No effectiveness review has been recorded on the shared revisions."}
-                  actions={canReviewEffectiveness ? (
-                    <Button
-                      label="Record effectiveness review"
-                      variant="secondary"
-                      onClick={() => onReviewEffectiveness(detail)}
-                    />
-                  ) : undefined}
                 />
               ) : (
                 <List aria-label="Effectiveness reviews" hasDividers edge="flush">
@@ -542,14 +543,15 @@ export default function NonconformityRecord({
                   ))}
                 </List>
               )}
-            </ActionRegion>
+            </Region>
           )}
 
           {tab === "history" && (
             <NonconformityHistory
-              key={nc.id}
+              key={`${nc.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
               access={access}
               nc={nc}
+              pinned={pinned}
               revisionCount={detail.revisionCount}
               onAccessChange={onAccessChange}
             />

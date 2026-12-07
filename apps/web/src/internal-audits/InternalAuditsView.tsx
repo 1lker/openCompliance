@@ -92,12 +92,15 @@ export default function InternalAuditsView({
     onNavigateSearch(buildGovernanceSearch({ ...route, ...next }), { replace });
   };
 
-  const pinnedRead: PinnedGovernanceRead | undefined = route.revision !== null || route.engagementId !== null
-    ? {
-        ...(route.revision !== null ? { revision: route.revision } : {}),
-        ...(route.engagementId ? { engagementId: route.engagementId } : {}),
-      }
-    : undefined;
+  const pinnedRead = useMemo<PinnedGovernanceRead | undefined>(
+    () => (route.revision !== null || route.engagementId !== null
+      ? {
+          ...(route.revision !== null ? { revision: route.revision } : {}),
+          ...(route.engagementId ? { engagementId: route.engagementId } : {}),
+        }
+      : undefined),
+    [route.revision, route.engagementId],
+  );
 
   // Only program managers read GET /api/governance/cadence; reviewers and assigned-only contributors never call it.
   const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;

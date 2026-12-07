@@ -69,19 +69,35 @@ function resolveTab(raw: string | null): ReviewRecordTab {
 function ManagementReviewHistory({
   access,
   review,
+  pinned,
   revisionCount,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   review: ManagementReview;
+  pinned?: PinnedGovernanceRead;
   revisionCount: number;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [page, setPage] = useState(1);
-  const queryKey = useMemo(() => governanceKeys.reviewRevisions(access, review.id), [access, review.id]);
+  const pinnedRevision = pinned?.revision;
+  const pinnedEngagementId = pinned?.engagementId;
+  const pinnedScope = useMemo<PinnedGovernanceRead | undefined>(
+    () => (pinnedRevision !== undefined || pinnedEngagementId
+      ? {
+          ...(pinnedRevision !== undefined ? { revision: pinnedRevision } : {}),
+          ...(pinnedEngagementId ? { engagementId: pinnedEngagementId } : {}),
+        }
+      : undefined),
+    [pinnedRevision, pinnedEngagementId],
+  );
+  const queryKey = useMemo(
+    () => governanceKeys.reviewRevisions(access, review.id, pinnedScope),
+    [access, review.id, pinnedScope],
+  );
   const readRevisions = useCallback(
-    (before: string | null, signal: AbortSignal) => listManagementReviewRevisions(access, review.id, before, signal),
-    [access, review.id],
+    (before: string | null, signal: AbortSignal) => listManagementReviewRevisions(access, review.id, before, signal, pinnedScope),
+    [access, review.id, pinnedScope],
   );
   const revisions = useGovernanceRevisionHistory({
     queryKey,
@@ -680,9 +696,6 @@ export default function ManagementReviewRecord({
                     description={canMutate
                       ? "Assign follow-up actions with named owners and due dates."
                       : "No actions were recorded for this management review."}
-                    actions={canMutate
-                      ? <Button label="Add action" variant="secondary" onClick={() => onAddAction(detail)} />
-                      : undefined}
                   />
                 ) : (
                   <List aria-label="Management review actions" hasDividers edge="flush">
@@ -735,9 +748,10 @@ export default function ManagementReviewRecord({
 
           {tab === "history" && (
             <ManagementReviewHistory
-              key={review.id}
+              key={`${review.id}:${pinned?.revision ?? ""}:${pinned?.engagementId ?? ""}`}
               access={access}
               review={review}
+              pinned={pinned}
               revisionCount={detail.revisionCount}
               onAccessChange={onAccessChange}
             />

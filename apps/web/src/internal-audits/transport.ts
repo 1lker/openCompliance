@@ -730,9 +730,12 @@ export async function listInternalAuditRevisions(
   id: string,
   before?: string | null,
   signal?: AbortSignal,
+  pinned?: PinnedGovernanceRead,
 ): Promise<InternalAuditRevisionsPage> {
   const query = new URLSearchParams();
   if (before) query.set("before", before);
+  if (pinned?.revision !== undefined) query.set("revision", String(pinned.revision));
+  if (pinned?.engagementId) query.set("engagementId", pinned.engagementId);
   const base = `${AUDITS_PATH}/${encodeURIComponent(id)}/revisions`;
   const path = query.size ? `${base}?${query}` : base;
   const payload = requireAccess(
@@ -879,9 +882,12 @@ export async function listManagementReviewRevisions(
   id: string,
   before?: string | null,
   signal?: AbortSignal,
+  pinned?: PinnedGovernanceRead,
 ): Promise<ManagementReviewRevisionsPage> {
   const query = new URLSearchParams();
   if (before) query.set("before", before);
+  if (pinned?.revision !== undefined) query.set("revision", String(pinned.revision));
+  if (pinned?.engagementId) query.set("engagementId", pinned.engagementId);
   const base = `${REVIEWS_PATH}/${encodeURIComponent(id)}/revisions`;
   const path = query.size ? `${base}?${query}` : base;
   const payload = requireAccess(
@@ -1105,9 +1111,12 @@ export async function listNonconformityRevisions(
   id: string,
   before?: string | null,
   signal?: AbortSignal,
+  pinned?: PinnedGovernanceRead,
 ): Promise<NonconformityRevisionsPage> {
   const query = new URLSearchParams();
   if (before) query.set("before", before);
+  if (pinned?.revision !== undefined) query.set("revision", String(pinned.revision));
+  if (pinned?.engagementId) query.set("engagementId", pinned.engagementId);
   const base = `${NONCONFORMITIES_PATH}/${encodeURIComponent(id)}/revisions`;
   const path = query.size ? `${base}?${query}` : base;
   const payload = requireAccess(

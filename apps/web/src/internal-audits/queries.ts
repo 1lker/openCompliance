@@ -25,8 +25,10 @@ export const governanceKeys = {
     pinned?.revision !== undefined || pinned?.engagementId
       ? [...governanceKeys.audits(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
       : [...governanceKeys.audits(access), "detail", id] as const,
-  auditRevisions: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.audits(access), "revisions", id] as const,
+  auditRevisions: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
+    pinned?.revision !== undefined || pinned?.engagementId
+      ? [...governanceKeys.audits(access), "revisions", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
+      : [...governanceKeys.audits(access), "revisions", id] as const,
   reviews: (access: WorkspaceAccess) => [...governanceKeys.all(access), "reviews"] as const,
   reviewLists: (access: WorkspaceAccess) => [...governanceKeys.reviews(access), "list"] as const,
   reviewList: (access: WorkspaceAccess, status: string) =>
@@ -35,8 +37,10 @@ export const governanceKeys = {
     pinned?.revision !== undefined || pinned?.engagementId
       ? [...governanceKeys.reviews(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
       : [...governanceKeys.reviews(access), "detail", id] as const,
-  reviewRevisions: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.reviews(access), "revisions", id] as const,
+  reviewRevisions: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
+    pinned?.revision !== undefined || pinned?.engagementId
+      ? [...governanceKeys.reviews(access), "revisions", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
+      : [...governanceKeys.reviews(access), "revisions", id] as const,
   nonconformities: (access: WorkspaceAccess) => [...governanceKeys.all(access), "nonconformities"] as const,
   nonconformityLists: (access: WorkspaceAccess) => [...governanceKeys.nonconformities(access), "list"] as const,
   nonconformityList: (access: WorkspaceAccess, status: string, sourceKind: string) =>
@@ -47,8 +51,10 @@ export const governanceKeys = {
     pinned?.revision !== undefined || pinned?.engagementId
       ? [...governanceKeys.nonconformities(access), "detail", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
       : [...governanceKeys.nonconformities(access), "detail", id] as const,
-  nonconformityRevisions: (access: WorkspaceAccess, id: string) =>
-    [...governanceKeys.nonconformities(access), "revisions", id] as const,
+  nonconformityRevisions: (access: WorkspaceAccess, id: string, pinned?: PinnedGovernanceRead) =>
+    pinned?.revision !== undefined || pinned?.engagementId
+      ? [...governanceKeys.nonconformities(access), "revisions", id, pinned.revision ?? null, pinned.engagementId ?? null] as const
+      : [...governanceKeys.nonconformities(access), "revisions", id] as const,
   selectorControls: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "controls"] as const,
   selectorScopeEntries: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "scope"] as const,
   selectorAudits: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "audits"] as const,
