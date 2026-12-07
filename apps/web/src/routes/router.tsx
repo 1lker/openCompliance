@@ -249,7 +249,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const frameworksRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
-    validateSearch: searchParams("pack", "requirement", "starter", "missing", "period", "state", "q"),
+    validateSearch: searchParams(
+      "pack", "requirement", "starter", "missing", "period", "state", "q",
+      "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
+    ),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
   const googleWorkspaceRoute = createRoute({
