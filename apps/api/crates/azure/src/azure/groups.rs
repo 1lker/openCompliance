@@ -104,15 +104,15 @@ pub trait GroupDirectory: Send + Sync {
     }
 }
 
-struct CachingGroupSession<'a> {
-    directory: &'a dyn GroupDirectory,
+struct CachingGroupSession<'a, D: GroupDirectory + ?Sized> {
+    directory: &'a D,
     workspace: &'a str,
     cache: BTreeMap<String, GroupMembers>,
     aborted: Option<SourceError>,
 }
 
-impl<'a> CachingGroupSession<'a> {
-    fn new(directory: &'a dyn GroupDirectory, workspace: &'a str) -> Self {
+impl<'a, D: GroupDirectory + ?Sized> CachingGroupSession<'a, D> {
+    fn new(directory: &'a D, workspace: &'a str) -> Self {
         Self {
             directory,
             workspace,
@@ -122,7 +122,7 @@ impl<'a> CachingGroupSession<'a> {
     }
 }
 
-impl GroupSession for CachingGroupSession<'_> {
+impl<D: GroupDirectory + ?Sized> GroupSession for CachingGroupSession<'_, D> {
     fn resolve_groups<'a>(
         &'a mut self,
         group_ids: &'a [String],

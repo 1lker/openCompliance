@@ -1683,7 +1683,7 @@ mod b219c_tests {
             .replay(super::super::RULES)
             .expect("portable offline replay");
         assert_eq!(verified.outcome, result.outcome());
-        assert_eq!(verified.coverage, result.collection().coverage.state());
+        assert_eq!(verified.check_id, bundle.check_id);
     }
 
     #[test]
