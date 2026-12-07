@@ -142,7 +142,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     assert!(run_status.is_success(), "{run_status}: {run_body}");
 
     let records: Vec<(String, String, Value)> = sqlx::query_as(
-        "SELECT r.rule_id, c.status, r.record
+        "SELECT r.rule_id, c.status::text, r.record
          FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
          WHERE r.workspace_id = $1 AND r.provider = 'digitalocean'",
@@ -190,7 +190,7 @@ async fn digitalocean_connect_verify_run_replay_and_disconnect_stop_collection()
     let (run2_status, _) = post(&router, "/api/connectors/digitalocean/runs", Some(&operator), json!({})).await;
     assert!(run2_status.is_success());
     let (fw_status, fw_reasons): (String, Vec<String>) = sqlx::query_as(
-        "SELECT c.status, r.coverage_reasons
+        "SELECT c.status::text, r.coverage_reasons
          FROM connector_check_records r
          JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
          WHERE r.workspace_id = $1 AND r.rule_id = 'digitalocean-firewall-no-open-admin-ports'
