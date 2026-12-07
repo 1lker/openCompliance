@@ -170,6 +170,7 @@ async fn record_unread(
         let project = Project {
             id: id.clone(),
             name: name.clone(),
+            number: None,
             ancestors: None,
         };
         let results = rules::unread(&project, reason, now, now);
@@ -253,6 +254,7 @@ pub async fn execute(
                         let project = Project {
                             id: id.clone(),
                             name: id.clone(),
+                            number: None,
                             ancestors: None,
                         };
                         let results = rules::unread(&project, reason, now, now);

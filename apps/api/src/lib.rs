@@ -104,6 +104,7 @@ mod google_routes {
     #[cfg(test)]
     mod tests;
 }
+mod azure_entra_groups;
 /// `open_compliance_azure::azure`, with the Azure tests that call handlers through the router's
 /// helper and read the records through router-package modules.
 mod azure {
@@ -1291,14 +1292,21 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .clone()
         .map(|config| tokio::spawn(slack_connector::schedule::run(state.pool.clone(), config)));
     let azure = azure::Config::load(&state.access, state.oidc.is_some())?;
-    let azure_schedule = azure
-        .clone()
-        .map(|config| tokio::spawn(azure::schedule::run(state.pool.clone(), config)));
     let aws = aws_connector::Config::load(state.access.public_demo, state.oidc.is_some())?;
     let aws_schedule = aws
         .clone()
         .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
     let entra = entra::Config::load(&state.access, state.oidc.is_some())?;
+    let entra_groups: Option<Arc<dyn azure::groups::GroupDirectory>> = entra
+        .clone()
+        .map(|config| Arc::new(azure_entra_groups::EntraGroupDirectory::new(config)) as _);
+    let azure_schedule = azure.clone().map(|config| {
+        tokio::spawn(azure::schedule::run(
+            state.pool.clone(),
+            config,
+            entra_groups.clone(),
+        ))
+    });
     let entra_schedule = entra
         .clone()
         .map(|config| tokio::spawn(entra::schedule::run(state.pool.clone(), config)));
@@ -1385,6 +1393,9 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     }
     if let Some(config) = entra {
         router = router.layer(Extension(config));
+    }
+    if let Some(groups) = entra_groups {
+        router = router.layer(Extension(groups));
     }
     if let Some(config) = okta {
         router = router.layer(Extension(config));
