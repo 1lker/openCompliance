@@ -36,7 +36,7 @@ const INHERITED_POLICY_SOURCE: &str =
 const SA_ADMIN_SOURCE: &str = "Cloud Resource Manager getIamPolicy and IAM serviceAccounts.list";
 const FIREWALL_SOURCE: &str = "Compute Engine firewalls.list";
 const CLOUD_RUN_SOURCE: &str =
-    "Cloud Run v2 locations.list, services.list, and services.getIamPolicy";
+    "Cloud Run v1 locations.list and v2 services.list, services.getIamPolicy";
 const CLOUD_FUNCTIONS_SOURCE: &str =
     "Cloud Functions v2/v1 functions.list, getIamPolicy, and backing Cloud Run services";
 const SQL_SOURCE: &str = "Cloud SQL Admin instances.list";
@@ -447,10 +447,7 @@ struct PublicBinding {
     condition: Option<String>,
 }
 
-fn extract_public_bindings(
-    policy: &Value,
-    role_filter: Option<fn(&str) -> bool>,
-) -> Vec<PublicBinding> {
+fn extract_public_bindings(policy: &Value) -> Vec<PublicBinding> {
     let mut bindings = Vec::new();
     for binding in policy["bindings"].as_array().into_iter().flatten() {
         let role = binding["role"]
@@ -458,11 +455,6 @@ fn extract_public_bindings(
             .map(str::trim)
             .filter(|r| !r.is_empty())
             .unwrap_or("unspecified role");
-        if let Some(filter) = role_filter
-            && !filter(role)
-        {
-            continue;
-        }
         let condition = format_condition(&binding["condition"]);
         for member in binding["members"]
             .as_array()
@@ -703,7 +695,8 @@ fn audit_logs_data_access(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
 
 fn is_admin_role(role: &str) -> bool {
     let normalized = role.trim().to_ascii_lowercase();
-    normalized == "roles/owner" || normalized == "roles/editor" || normalized.contains("admin")
+    let role_id = normalized.rsplit('/').next().unwrap_or(&normalized);
+    normalized == "roles/owner" || normalized == "roles/editor" || role_id.contains("admin")
 }
 
 fn is_google_managed_service_agent(email: &str) -> bool {
@@ -957,6 +950,23 @@ fn ipv6_cidr_bounds(raw: &str) -> Option<(u128, u128)> {
     Some((start, end))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum CanonicalRange {
+    Ipv4(u32, u32),
+    Ipv6(u128, u128),
+    Raw(String),
+}
+
+fn canonical_range(raw: &str) -> Option<CanonicalRange> {
+    if let Some((start, end)) = ipv4_cidr_bounds(raw) {
+        return Some(CanonicalRange::Ipv4(start, end));
+    }
+    if let Some((start, end)) = ipv6_cidr_bounds(raw) {
+        return Some(CanonicalRange::Ipv6(start, end));
+    }
+    normalize_token_lower(raw).map(CanonicalRange::Raw)
+}
+
 /// Returns `true` only when `raw` parses as an IPv4 or IPv6 CIDR whose entire address span
 /// (both start and end) lies within a single private/reserved block. Unparseable inputs return
 /// `false` (treated conservatively as non-private).
@@ -1172,7 +1182,11 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         &snapshot.firewalls.unreachable,
     );
 
-    let public_ranges = normalize_list_lower(&parameters.public_source_ranges);
+    let public_ranges: BTreeSet<CanonicalRange> = parameters
+        .public_source_ranges
+        .iter()
+        .filter_map(|range| canonical_range(range))
+        .collect();
     let allowed_specs = AllowedPublicSpecs::parse(&parameters.allowed_public_protocol_ports);
     let exempt_rules = normalize_list_lower(&parameters.exempt_firewall_rules);
     let mut failed = false;
@@ -1208,7 +1222,7 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         }
 
         let has_public_range = source_ranges.iter().any(|range| {
-            normalize_token_lower(range).is_some_and(|norm| public_ranges.contains(&norm))
+            canonical_range(range).is_some_and(|canon| public_ranges.contains(&canon))
         });
         let has_non_private_range = source_ranges.iter().any(|range| !is_private_cidr(range));
 
@@ -1362,7 +1376,7 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
                     .as_str()
                     .map(str::trim)
                     .filter(|s| !s.is_empty());
-                public_bindings = extract_public_bindings(policy, None);
+                public_bindings = extract_public_bindings(policy);
             }
             Some(Err(error)) => {
                 push_unique_gap(&mut gaps, *error);
@@ -1468,16 +1482,6 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
 // =========================================================================
 // Rule 5: google-cloud.functions-no-public-invoker
 // =========================================================================
-
-fn is_function_invoker_role(role: &str) -> bool {
-    let normalized = role.trim().to_ascii_lowercase();
-    matches!(
-        normalized.as_str(),
-        "roles/cloudfunctions.invoker" | "roles/run.invoker" | "roles/owner" | "roles/editor"
-    ) || normalized.contains("invoker")
-        || normalized.contains("admin")
-        || normalized.contains("developer")
-}
 
 fn resolve_v2_generation(v2_func: &Value, present_in_v1: bool) -> &'static str {
     match v2_func["environment"]
@@ -1664,10 +1668,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                 {
                     etags.push(format!("function:{etag}"));
                 }
-                public_bindings.extend(extract_public_bindings(
-                    policy,
-                    Some(is_function_invoker_role),
-                ));
+                public_bindings.extend(extract_public_bindings(policy));
             }
             Some(Err(error)) => {
                 all_policies_read = false;
@@ -1757,10 +1758,7 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
                             {
                                 etags.push(format!("run:{etag}"));
                             }
-                            public_bindings.extend(extract_public_bindings(
-                                policy,
-                                Some(is_function_invoker_role),
-                            ));
+                            public_bindings.extend(extract_public_bindings(policy));
                         }
                         Err(error) => {
                             all_policies_read = false;
@@ -2055,7 +2053,7 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
         };
         match find_resource_policy(&snapshot.kms_key_ring_policies, name) {
             Some(Ok(policy)) => {
-                let public = extract_public_bindings(policy, None);
+                let public = extract_public_bindings(policy);
                 if !public.is_empty() {
                     failed = true;
                     facts.push(Fact {
@@ -2110,7 +2108,7 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
         };
         match find_resource_policy(&snapshot.kms_crypto_key_policies, name) {
             Some(Ok(policy)) => {
-                let public = extract_public_bindings(policy, None);
+                let public = extract_public_bindings(policy);
                 if !public.is_empty() {
                     failed = true;
                     facts.push(Fact {
@@ -2160,7 +2158,34 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
 
 fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
     let mut gaps = snapshot.bq_datasets.gaps.clone();
-    let mut facts = listing_gap_facts("bq-datasets", BIGQUERY_SOURCE, &snapshot.bq_datasets.gaps);
+    let mut facts = Vec::new();
+    for (index, error) in snapshot.bq_datasets.gaps.iter().enumerate() {
+        let (label, detail) = if *error == SourceError::PermissionDenied {
+            (
+                "BigQuery permission missing",
+                format!(
+                    "BigQuery dataset access in project {} could not be verified: {} (requires bigquery.datasets.get).",
+                    snapshot.project.id,
+                    error.describe()
+                ),
+            )
+        } else {
+            (
+                "Not read",
+                format!(
+                    "BigQuery datasets in project {} could not be read: {}.",
+                    snapshot.project.id,
+                    error.describe()
+                ),
+            )
+        };
+        facts.push(Fact {
+            key: format!("bq-datasets-gap-{index}"),
+            label,
+            detail,
+            source: BIGQUERY_SOURCE,
+        });
+    }
     GapSink {
         gaps: &mut gaps,
         facts: &mut facts,
@@ -2312,8 +2337,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AllowedPublicSpecs, CRITICAL_TESTS_CATALOG, allows_all_tcp_or_udp_ports, is_admin_role,
-        is_google_managed_service_agent, is_private_cidr, is_user_created_sa,
+        AllowedPublicSpecs, CRITICAL_TESTS_CATALOG, allows_all_tcp_or_udp_ports, canonical_range,
+        is_admin_role, is_google_managed_service_agent, is_private_cidr, is_user_created_sa,
         matches_named_resource, merge_port_ranges, merged_covers_range,
         normalize_firewall_protocol, parse_port_spec,
     };
@@ -2503,13 +2528,17 @@ mod tests {
         assert!(!is_user_created_sa("user:alice@example.com", &listed));
         assert!(!is_user_created_sa("group:admins@example.com", &listed));
 
-        // Admin role matching
+        // Admin role matching (checks role ID segment, not project ID)
         assert!(is_admin_role("roles/owner"));
         assert!(is_admin_role("roles/editor"));
         assert!(is_admin_role("roles/iam.securityAdmin"));
         assert!(is_admin_role("projects/my-proj/roles/customStorageAdmin"));
+        assert!(!is_admin_role("projects/admin-ops-prod/roles/readOnlyViewer"));
         assert!(!is_admin_role("roles/viewer"));
         assert!(!is_admin_role("roles/storage.objectViewer"));
+
+        // Canonical IPv6 CIDR matching
+        assert_eq!(canonical_range("::/0"), canonical_range("0:0:0:0:0:0:0:0/0"));
 
         // Resource name matching for Cloud Run / Cloud Functions allowlists
         let allowed = vec![

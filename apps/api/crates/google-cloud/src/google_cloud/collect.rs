@@ -422,7 +422,8 @@ fn is_gen2_function(function: &Value) -> bool {
     let env = function["environment"]
         .as_str()
         .and_then(normalize_enum_upper);
-    env.as_deref() == Some("GEN_2") || (env.is_none() && function["serviceConfig"].is_object())
+    env.as_deref() == Some("GEN_2")
+        || (env.as_deref() != Some("GEN_1") && function["serviceConfig"].is_object())
 }
 
 struct CloudRunData {
@@ -772,13 +773,47 @@ async fn collect_kms(fetch: &impl Fetch, id: &str) -> KmsData {
 }
 
 async fn collect_bigquery(fetch: &impl Fetch, id: &str) -> (Listing, Vec<BigQueryDataset>) {
-    let datasets = list_all(
+    let mut datasets = list_all(
         fetch,
         &format!("{BIGQUERY}/projects/{id}/datasets"),
         "datasets",
         TokenScope::ReadOnly,
     )
     .await;
+    // BigQuery v2 datasets.list requires no IAM permission and silently omits every dataset on
+    // which the caller lacks bigquery.datasets.get. Probe project-level bigquery.datasets.get so
+    // a missing roles/bigquery.metadataViewer binding never produces a false pass on an empty list.
+    if !datasets.gaps.iter().any(|gap| {
+        matches!(
+            gap,
+            SourceError::ApiDisabled | SourceError::Unauthenticated | SourceError::PermissionDenied
+        )
+    }) {
+        match fetch
+            .fetch(Request::Read {
+                url: format!("{RESOURCE_MANAGER}/projects/{id}:testIamPermissions"),
+                body: json!({ "permissions": ["bigquery.datasets.get"] }),
+                scope: TokenScope::ReadOnly,
+            })
+            .await
+        {
+            Ok(granted) => {
+                let has_get = granted["permissions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|p| p.as_str() == Some("bigquery.datasets.get"));
+                if !has_get && !datasets.gaps.contains(&SourceError::PermissionDenied) {
+                    datasets.gaps.push(SourceError::PermissionDenied);
+                }
+            }
+            Err(error) => {
+                if !datasets.gaps.contains(&error) {
+                    datasets.gaps.push(error);
+                }
+            }
+        }
+    }
     let mut details = Vec::new();
     for item in &datasets.items {
         let raw_id = item["datasetReference"]["datasetId"]

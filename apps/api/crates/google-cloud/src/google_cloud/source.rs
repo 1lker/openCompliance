@@ -233,7 +233,12 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
             "CONSUMER_INVALID",
             "PERMISSION_DENIED",
         ])
-        || has_legacy(&["forbidden", "insufficientpermissions", "permissiondenied"]);
+        || has_legacy(&[
+            "accessdenied",
+            "forbidden",
+            "insufficientpermissions",
+            "permissiondenied",
+        ]);
 
     match status {
         StatusCode::UNAUTHORIZED => SourceError::Unauthenticated,

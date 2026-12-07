@@ -561,6 +561,10 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         }] })),
     );
     source.set(
+        format!("{RM}/projects/{PROJECT}:testIamPermissions"),
+        Ok(json!({ "permissions": ["bigquery.datasets.get"] })),
+    );
+    source.set(
         format!("{BIGQUERY}/projects/{PROJECT}/datasets/analytics"),
         Ok(json!({
             "datasetReference": { "projectId": PROJECT, "datasetId": "analytics" },
@@ -2695,6 +2699,85 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
         rules::FUNCTIONS_NO_PUBLIC_INVOKER
     ));
 
+    // Custom role bound to allUsers (without "invoker"/"admin"/"developer" in its name) fails
+    // on both 1st gen functions and 2nd gen backing Cloud Run services.
+    let mut gen1_custom_role = compliant();
+    gen1_custom_role.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen1_name,
+            "environment": "GEN_1",
+            "serviceConfig": { "ingressSettings": "ALLOW_ALL" }
+        }] })),
+    );
+    gen1_custom_role.set(
+        v1_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen1_name,
+            "httpsTrigger": { "url": "https://example.invalid/legacy-fn" },
+            "ingressSettings": "ALLOW_ALL"
+        }] })),
+    );
+    gen1_custom_role.set(
+        gen1_v2_policy.as_str(),
+        Ok(json!({
+            "etag": "fn-custom-1",
+            "bindings": [{
+                "role": format!("projects/{PROJECT}/roles/publicWebhookCaller"),
+                "members": ["allUsers"]
+            }]
+        })),
+    );
+    assert!(failed(
+        &run(&gen1_custom_role, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+
+    let mut gen2_custom_role = compliant();
+    gen2_custom_role.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen2_name,
+            "environment": "GEN_2",
+            "serviceConfig": {
+                "service": backing_svc,
+                "ingressSettings": "ALLOW_ALL"
+            }
+        }] })),
+    );
+    gen2_custom_role.set(
+        backing_policy.as_str(),
+        Ok(json!({
+            "etag": "run-custom-1",
+            "bindings": [{
+                "role": format!("projects/{PROJECT}/roles/publicWebhookCaller"),
+                "members": ["allUsers"]
+            }]
+        })),
+    );
+    assert!(failed(
+        &run(&gen2_custom_role, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+
+    // ENVIRONMENT_UNSPECIFIED with serviceConfig resolves its backing Cloud Run service cleanly.
+    let mut env_unspecified = compliant();
+    env_unspecified.set(
+        v2_list_url.as_str(),
+        Ok(json!({ "functions": [{
+            "name": gen2_name,
+            "environment": "ENVIRONMENT_UNSPECIFIED",
+            "serviceConfig": {
+                "service": backing_svc,
+                "ingressSettings": "ALLOW_INTERNAL_ONLY"
+            }
+        }] })),
+    );
+    assert!(passed(
+        &run(&env_unspecified, &Parameters::default()).await,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER
+    ));
+
     // Insufficient evidence when Cloud Functions API is disabled in enabled_services, while
     // UNSUPPORTED_ONLINE_SERVICE_RUNTIMES still passes!
     let mut api_off_via_usage = compliant();
@@ -3125,6 +3208,27 @@ async fn critical_bq_dataset_not_public_pass_fail_special_group_iam_member_and_g
         ));
     }
 
+    // Missing bigquery.datasets.get permission: datasets.list returns HTTP 200 {} with no
+    // error, so the project-level testIamPermissions probe must yield InsufficientEvidence rather
+    // than a false pass.
+    let mut missing_bq_perm = compliant();
+    missing_bq_perm.set(datasets_url.as_str(), Ok(json!({})));
+    missing_bq_perm.set(
+        format!("{RM}/projects/{PROJECT}:testIamPermissions"),
+        Ok(json!({ "permissions": [] })),
+    );
+    let missing_bq_results = run(&missing_bq_perm, &Parameters::default()).await;
+    assert!(insufficient(
+        &missing_bq_results,
+        rules::BQ_DATASET_NOT_PUBLIC,
+        CoverageReason::MissingPermission
+    ));
+    assert!(
+        observed(&missing_bq_results, rules::BQ_DATASET_NOT_PUBLIC)
+            .iter()
+            .any(|(_, detail)| detail.contains("bigquery.datasets.get"))
+    );
+
     for (error, reason) in [
         (
             SourceError::PermissionDenied,
@@ -3140,6 +3244,70 @@ async fn critical_bq_dataset_not_public_pass_fail_special_group_iam_member_and_g
             observed(&results, rules::BQ_DATASET_NOT_PUBLIC)
                 .iter()
                 .any(|(_, detail)| detail.contains("analytics"))
+        );
+    }
+}
+
+#[tokio::test]
+async fn critical_collectors_reject_cross_project_and_traversal_resource_names() {
+    let mut source = compliant();
+    source.set(
+        format!("{CLOUD_RUN_V1}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [
+            { "locationId": LOCATION },
+            { "locationId": "../other" }
+        ] })),
+    );
+    source.set(
+        format!("{CLOUD_RUN_V2}/projects/{PROJECT}/locations/{LOCATION}/services"),
+        Ok(json!({ "services": [{
+            "name": "projects/other-project/locations/us-central1/services/evil",
+            "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY"
+        }] })),
+    );
+    source.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/functions/invoice-fn"),
+            "environment": "GEN_2",
+            "serviceConfig": {
+                "service": "projects/other-project/locations/us-central1/services/evil",
+                "ingressSettings": "ALLOW_INTERNAL_ONLY"
+            }
+        }] })),
+    );
+    source.set(
+        format!("{CLOUD_KMS}/projects/{PROJECT}/locations/{LOCATION}/keyRings"),
+        Ok(json!({ "keyRings": [{
+            "name": format!("projects/{PROJECT}/locations/{LOCATION}/keyRings/bad?query=1")
+        }] })),
+    );
+    source.set(
+        format!("{BIGQUERY}/projects/{PROJECT}/datasets"),
+        Ok(json!({ "datasets": [
+            { "datasetReference": { "projectId": "other-project", "datasetId": "stolen" } },
+            { "datasetReference": { "projectId": PROJECT, "datasetId": "../escape" } }
+        ] })),
+    );
+
+    let results = run(&source, &Parameters::default()).await;
+    for rule in [
+        rules::RUN_NO_PUBLIC_INVOKER,
+        rules::FUNCTIONS_NO_PUBLIC_INVOKER,
+        rules::KMS_KEY_NOT_PUBLIC,
+        rules::BQ_DATASET_NOT_PUBLIC,
+    ] {
+        assert!(
+            insufficient(&results, rule, CoverageReason::SourceUnavailable),
+            "{} must return insufficient_evidence on untrusted resource names",
+            rule.id
+        );
+    }
+    let sent = source.sent();
+    for bad in ["other-project", "../other", "../escape", "bad?query=1", "stolen"] {
+        assert!(
+            !sent.iter().any(|req| req.url().contains(bad)),
+            "outbound request must never interpolate untrusted segment {bad}: {sent:?}"
         );
     }
 }
