@@ -24,6 +24,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../my-work/useIsNarrow";
+import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -358,10 +359,7 @@ function BreachAssessmentTab({
 
   if (!assessment) {
     return (
-      <Region
-        title="Breach assessment"
-        actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
-      >
+      <Region title="Breach assessment">
         <EmptyState
           isCompact
           headingLevel={3}
@@ -669,7 +667,7 @@ function DetailsTab({
               <VStack gap={1}>
                 {incident.linkedRisks.map((risk) => (
                   canManage ? (
-                    <Link key={risk.id} href={workspaceHref("risk-register")} hasUnderline>
+                    <Link key={risk.id} href={riskRecordHref(risk.id)} hasUnderline>
                       {risk.title}
                     </Link>
                   ) : (
@@ -760,9 +758,6 @@ function DetailsTab({
           </MetadataListItem>
           <MetadataListItem label="Reporter">
             <Person person={incident.reporter} emptyLabel="No reporter recorded" />
-          </MetadataListItem>
-          <MetadataListItem label="Detected">
-            <DateText value={incident.detectedAt} withTime />
           </MetadataListItem>
           <MetadataListItem label="Reported">
             <DateText value={incident.reportedAt} withTime />

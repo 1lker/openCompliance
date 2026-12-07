@@ -591,6 +591,7 @@ test("renders full incident record tabs, persists tab in URL, hides breach tab f
   await expect(page).toHaveURL(/tab=details/);
   await expect(page.getByRole("link", { name: "Customer exports storage" })).toHaveAttribute("href", "/program-scope?entry=sys-1");
   await expect(page.getByRole("link", { name: "Restrict public storage access" })).toHaveAttribute("href", "/controls?control=ctl-12");
+  await expect(page.getByRole("link", { name: "Misconfigured cloud bucket" })).toHaveAttribute("href", "/risk-register?risk=risk-4");
 
   await page.getByRole("button", { name: "More actions for Add static check blocking public S3 policies" }).click();
   await page.getByRole("menuitem", { name: "Mark completed", exact: true }).click();

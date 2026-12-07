@@ -316,7 +316,7 @@ export function IncidentSettingsDrawer({
           </MetadataList>
 
           <NumberInput
-            label="Due-soon reminder window (hours before 72-hour deadline)"
+            label="Due-soon reminder window"
             units="hours"
             description="Optional whole number from 1 to 71 hours. Leave empty to show only the 72-hour deadline and past-deadline state."
             value={draft.breachDueSoonHours}
