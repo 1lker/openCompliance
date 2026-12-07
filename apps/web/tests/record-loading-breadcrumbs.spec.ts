@@ -8,7 +8,7 @@ import { memberPage } from "./support/personPicker";
 type PolicySummary = components["schemas"]["PolicySummary"];
 type PolicyRevision = components["schemas"]["PolicyRevision"];
 type StatementHeader = components["schemas"]["StatementHeader"];
-type CustomRuleEntry = components["schemas"]["CustomRuleEntry"];
+type CustomCatalogEntry = components["schemas"]["CustomCatalogEntry"];
 
 const operator = {
   workspaceId: "loading-breadcrumbs-fixture",
@@ -78,7 +78,7 @@ const statement48: StatementHeader = {
   createdBy: priya,
 };
 
-const customRuleEntry: CustomRuleEntry = {
+const customRuleEntry: CustomCatalogEntry = {
   rule: {
     id: "backups.restore-tested",
     title: "Backups restore tested",
@@ -87,11 +87,10 @@ const customRuleEntry: CustomRuleEntry = {
     failsWhen: "A restore test failed.",
     cadenceHours: 168,
     createdAt: timestamp,
-    createdByMemberId: priya.id,
     createdBy: priya,
   },
-  reportState: "reported",
-  results: { passed: 1, failed: 0, insufficientEvidence: 0 },
+  state: "reported",
+  results: { subjects: 1, passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0 },
   latestReportedAt: timestamp,
 };
 
