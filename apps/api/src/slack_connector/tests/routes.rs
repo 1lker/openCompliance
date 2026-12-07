@@ -783,7 +783,8 @@ async fn an_org_level_install_records_the_workspace_it_read_and_its_admin_listin
     ], "response_metadata": {"next_cursor": ""}});
     // Marcus Lee is an organization admin, which users.list does not show.
     let admins_and_owners = everyone.clone();
-    let deactivated_empty = json!({"ok": true, "users": [], "response_metadata": {"next_cursor": ""}});
+    let deactivated_empty =
+        json!({"ok": true, "users": [], "response_metadata": {"next_cursor": ""}});
     let fake = FakeSlack::start(vec![
         enterprise_auth_test("T0NORTHWIND"),
         enterprise_auth_test("T0NORTHWIND"),

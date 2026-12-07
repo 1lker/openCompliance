@@ -669,18 +669,56 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
     assert!(detail.contains("is_active: true"), "{detail}");
     assert_eq!(replayed(&failed), Outcome::Failed);
 
+    // An active Enterprise user returned by admin.users.list without an explicit `is_active`
+    // field still defaults to active and overrides `users.list` `deleted: true`.
+    let omitted_flag_admin = AdminListing {
+        users: vec![
+            admin_user("U0PRIYA", Some("priya@northwind.example"), None, None),
+            admin_user("U0DEV", Some("dev@northwind.example"), None, None),
+        ],
+        error: None,
+    };
+    let read_omitted_flag = Reading {
+        deactivated_admin: Some(&deactivated_admin),
+        ..reading(
+            &listing,
+            Some(&omitted_flag_admin),
+            Some(Plan::Enterprise),
+            &granted,
+        )
+    };
+    let failed_omitted_flag = leavers_result(
+        &read_omitted_flag,
+        WORKSPACE,
+        Some(&dev_roster),
+        &grace(Some(14)),
+    );
+    assert_eq!(failed_omitted_flag.outcome(), Outcome::Failed);
+    let (label, detail) = person(&failed_omitted_flag, "w-dev").unwrap();
+    assert_eq!(label, "Account still active");
+    assert!(detail.contains("is_active: true"), "{detail}");
+    assert_eq!(replayed(&failed_omitted_flag), Outcome::Failed);
+
     // Refused admin.users.list (e.g., non-admin token or missing admin.users:read) never passes,
-    // while a confirmed active leaver from users.list still fails.
+    // while a confirmed active leaver from users.list still fails; errors on both admin listings
+    // are accumulated into coverage.
     let refused_admin = AdminListing {
         users: Vec::new(),
         error: Some(SlackError::MissingScope),
     };
-    let read_refused = reading(
-        &listing,
-        Some(&refused_admin),
-        Some(Plan::Enterprise),
-        &granted,
-    );
+    let throttled_deactivated = AdminListing {
+        users: Vec::new(),
+        error: Some(SlackError::RateLimited),
+    };
+    let read_refused = Reading {
+        deactivated_admin: Some(&throttled_deactivated),
+        ..reading(
+            &listing,
+            Some(&refused_admin),
+            Some(Plan::Enterprise),
+            &granted,
+        )
+    };
     let blocked = leavers_result(
         &read_refused,
         WORKSPACE,
@@ -690,7 +728,7 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
     assert_eq!(blocked.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         blocked.collection().coverage.reasons(),
-        [CoverageReason::MissingPermission]
+        [CoverageReason::MissingPermission, CoverageReason::RateLimit]
     );
     assert!(
         fact(&blocked, "evidence-gap-admin")
@@ -699,6 +737,30 @@ fn enterprise_admin_users_list_uses_is_active_and_records_deactivated_ts() {
             .contains(ADMIN_USERS_READ)
     );
     assert_eq!(replayed(&blocked), Outcome::InsufficientEvidence);
+
+    // A transient rate limit on deactivated_admin does not misreport missing admin.users:read.
+    let read_throttled = Reading {
+        deactivated_admin: Some(&throttled_deactivated),
+        ..reading(&listing, Some(&admin), Some(Plan::Enterprise), &granted)
+    };
+    let throttled = leavers_result(
+        &read_throttled,
+        WORKSPACE,
+        Some(&cleo_roster),
+        &grace(Some(14)),
+    );
+    assert_eq!(throttled.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        throttled.collection().coverage.reasons(),
+        [CoverageReason::RateLimit]
+    );
+    assert!(
+        !fact(&throttled, "evidence-gap-admin")
+            .unwrap()
+            .1
+            .contains(ADMIN_USERS_READ)
+    );
+    assert_eq!(replayed(&throttled), Outcome::InsufficientEvidence);
 
     let active_in_users_list = roster(vec![leaver(
         "w-priya",

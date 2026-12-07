@@ -604,7 +604,7 @@ fn merge_accounts<'a>(reading: &Reading<'a>) -> Vec<SlackAccount<'a>> {
     if let Some(admin) = reading.admin {
         for user in &admin.users {
             if user.person() {
-                admin_by_id.insert(user.id.as_str(), (user, user.is_active));
+                admin_by_id.insert(user.id.as_str(), (user, user.is_active.or(Some(true))));
             }
         }
     }
@@ -789,12 +789,17 @@ pub fn leavers_result(
     if waiting > 0 {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
     }
-    let admin_error = [reading.admin, reading.deactivated_admin]
+    let mut admin_error = None;
+    for listing in [reading.admin, reading.deactivated_admin]
         .into_iter()
         .flatten()
-        .find_map(|listing| listing.error.map(|error| (!listing.users.is_empty(), error)));
-    if let Some((observed, error)) = admin_error {
-        coverage = coverage.and(observed, reason(error));
+    {
+        if let Some(error) = listing.error {
+            coverage = coverage.and(!listing.users.is_empty(), reason(error));
+            if admin_error.is_none() {
+                admin_error = Some(error);
+            }
+        }
     }
     if active_without_email > 0 {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
@@ -829,14 +834,20 @@ pub fn leavers_result(
             "Open Compliance test settings".to_owned(),
         ));
     }
-    if let Some((_, error)) = admin_error {
+    if let Some(error) = admin_error {
+        let detail = match error {
+            SlackError::MissingScope | SlackError::Authentication => format!(
+                "Slack admin.users.list could not be read in full ({error}). Reconnect through the Enterprise organization install with {ADMIN_USERS_READ} using an Org Owner or Org Admin token and run the check again."
+            ),
+            _ => format!(
+                "Slack admin.users.list could not be read in full ({error}). Run the check again once Slack answers."
+            ),
+        };
         facts.push(observation(
             reading,
             "evidence-gap-admin".to_owned(),
             "Evidence gap",
-            format!(
-                "Slack admin.users.list could not be read in full ({error}). Reconnect through the Enterprise organization install with {ADMIN_USERS_READ} using an Org Owner or Org Admin token and run the check again."
-            ),
+            detail,
             ADMIN_SOURCE.to_owned(),
         ));
     }
