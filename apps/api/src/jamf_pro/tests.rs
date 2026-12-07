@@ -110,7 +110,7 @@ async fn shown(state: &AppState, jamf: &JamfProConfig, headers: &HeaderMap) -> A
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn started(
@@ -134,7 +134,7 @@ async fn started(
     )
     .await
     .map(|(status, Json(connection))| (status, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn scheduled(
@@ -176,7 +176,7 @@ async fn scheduled_every(
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {

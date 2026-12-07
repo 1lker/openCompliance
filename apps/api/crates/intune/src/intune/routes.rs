@@ -25,15 +25,15 @@ use super::{
     },
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     connector_contract::{
         Provider,
         health::{self, HealthState},
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
+    errors,
 };
 
 /// The Activity event recorded when an operator saves or changes the Intune schedule.
@@ -140,19 +140,11 @@ pub fn configured_for(intune: &Intune, workspace: &str) -> Option<Arc<Config>> {
         .filter(|config| config.workspace() == workspace)
 }
 
-fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), ApiFailure> {
+fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
     if member.workspace_id != workspace || member.member_id != member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "permission_denied"));
+        return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
     Ok(())
-}
-
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
 fn test_views() -> Vec<TestView> {
@@ -322,13 +314,13 @@ pub async fn read(
     State(state): State<AppState>,
     intune: Intune,
     headers: HeaderMap,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&intune, &member.workspace_id);
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }
 
@@ -352,25 +344,24 @@ pub async fn run_now(
     intune: Intune,
     headers: HeaderMap,
     payload: Result<Json<OperatorRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<Connection>), ApiFailure> {
+) -> Result<(StatusCode, Json<Connection>), AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&intune, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&intune, &member.workspace_id).ok_or_else(errors::not_found)?;
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Intune).await?;
-    let client = graph_client()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "connector_unavailable"))?;
+    let client = graph_client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     let deadline = super::deadline();
     let claim = super::claim_now(&mut tx, &member.workspace_id)
         .await
-        .map_err(access::unavailable)?
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "intune_run_in_progress"))?;
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(|| errors::conflict(ErrorCode::IntuneRunInProgress))?;
     let requested_by = member.member_id.clone();
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let pool = state.pool.clone();
     tokio::spawn(async move {
         super::run_logged(
@@ -407,17 +398,14 @@ pub async fn configure_schedule(
     intune: Intune,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
-) -> Result<Json<Connection>, ApiFailure> {
+) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&intune, &member.workspace_id).ok_or_else(not_found)?;
+    let config = configured_for(&intune, &member.workspace_id).ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_schedule_interval",
-        ));
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
     if payload.enabled {
         connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Intune)
@@ -445,7 +433,7 @@ pub async fn configure_schedule(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -454,10 +442,10 @@ pub async fn configure_schedule(
         None,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(connection))
 }

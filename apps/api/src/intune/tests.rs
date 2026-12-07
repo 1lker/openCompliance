@@ -114,7 +114,7 @@ async fn shown(state: &AppState, intune: &Intune, headers: &HeaderMap) -> Answer
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn started(
@@ -138,7 +138,7 @@ async fn started(
     )
     .await
     .map(|(status, Json(connection))| (status, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 async fn scheduled(
@@ -169,7 +169,7 @@ async fn scheduled(
     )
     .await
     .map(|Json(connection)| (StatusCode::OK, body(connection)))
-    .map_err(|(status, Json(error))| (status, body(error)))
+    .map_err(|err| (err.status(), json!({ "error": err.code() })))
 }
 
 fn secret_config(workspace: &str, file: std::path::PathBuf) -> Arc<Config> {
