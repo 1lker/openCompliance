@@ -685,9 +685,39 @@ struct Source {
     first_failure: Option<String>,
 }
 
+/// SQL: whether the failed connector check `check_alias` (whose subject is `subject_sql`) in
+/// workspace `$1` is already covered by a `closed_without_proof` task — matched directly by
+/// `failure_check_id` (so minor app-vs-DB clock skew never reopens a settled check) or by subject
+/// with `checked_at <= verified_at`.
+fn settled_without_proof(
+    check_alias: &str,
+    subject_sql: &str,
+    current_org_sql: &str,
+) -> String {
+    format!(
+        "EXISTS (
+             SELECT 1 FROM remediation_tasks closed
+             WHERE closed.workspace_id = $1
+               AND closed.source_kind IN ('connector_check', 'github_scheduled_check')
+               AND closed.closure_note IS NOT NULL
+               AND closed.verified_at IS NOT NULL
+               AND (
+                   closed.failure_check_id = {check_alias}.id
+                   OR (
+                       closed.source_kind = 'connector_check'
+                       AND closed.source_id = {subject_sql}
+                       AND {check_alias}.checked_at <= closed.verified_at
+                   )
+               )
+               AND {current_org_sql}
+         )"
+    )
+}
+
 /// The subject key of a source, the day it was discovered and whether it can take a task now: a
-/// failed connector check that no later run has proved fixed (discovered on the first failing run
-/// of its rule and target since the last complete pass, whichever run the task is opened from), a
+/// failed connector check that no later run has proved fixed and no closed-without-proof task has
+/// already settled (discovered on the first failing run of its rule and target since the last
+/// complete pass or closed-without-proof closure, whichever run the task is opened from), a
 /// check whose newest disposition notes an exception (discovered when that disposition was
 /// recorded), a finding whose newest report does not say it is resolved (discovered on the
 /// assessment date of its first report, or the day it was recorded before any report), or a
@@ -702,10 +732,21 @@ async fn source(
 ) -> Result<Source, Error> {
     if kind == SourceKind::ConnectorCheck {
         let organization_rules = github_inventory::organization_rule_ids();
+        let subject_sql =
+            "jsonb_build_array(record.provider, record.rule_id, record.target_id)::text";
+        let current_closed = github_inventory::current_organization_check(
+            "closed.workspace_id",
+            "closed.failure_check_id",
+            "$3",
+            "$4",
+        );
+        let check_settled = settled_without_proof("c", subject_sql, &current_closed);
+        let earlier_settled = settled_without_proof("earlier", subject_sql, &current_closed);
         let sql = format!(
             "SELECT connector_check_subject($1, c.id),
                     (COALESCE(first.checked_at, c.checked_at) AT TIME ZONE 'UTC')::date, COALESCE(first.id, c.id),
                     c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
+                    AND NOT {check_settled}
                     AND {current_record}
              FROM checks c
              JOIN connector_check_records record ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
@@ -720,6 +761,7 @@ async fn source(
                    AND {current_earlier}
                    AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
                    AND connector_check_fixed_by($1, earlier.id) IS NULL
+                   AND NOT {earlier_settled}
                  ORDER BY earlier.checked_at, earlier.id
                  LIMIT 1
              ) first ON true
@@ -995,6 +1037,23 @@ pub(crate) async fn open(
     .await?;
     let id = match existing {
         None => {
+            // Re-evaluate connector-check eligibility and earliest failure after SUBJECT_LOCK and
+            // the FOR UPDATE scan on open tasks: under Read Committed, if a concurrent
+            // `store::close` just settled the open task without proof, this fresh statement
+            // snapshot observes that closure and refuses reopening (PostgreSQL docs:
+            // https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED).
+            let found = if input.source_kind == SourceKind::ConnectorCheck {
+                source(
+                    tx,
+                    workspace,
+                    input.source_kind,
+                    &input.source_id,
+                    github_installation,
+                )
+                .await?
+            } else {
+                found
+            };
             let default_due_on = input.severity.default_due_on(found.discovered_on)?;
             let due_on = input.due_on.unwrap_or(default_due_on);
             if due_on != default_due_on && input.due_reason.is_none() {
@@ -1512,22 +1571,25 @@ pub(crate) async fn close(
                 return Err(Error::ConnectorConnected);
             };
             let disconnected_at = if provider == "slack" {
-                let connected = sqlx::query_scalar::<_, bool>(
-                    "SELECT true FROM slack_connections WHERE workspace_id = $1 FOR SHARE",
+                // Disconnecting Slack deletes its `slack_connections` row, so locking
+                // `slack_connections` acquires no lock while disconnected. Serialize against
+                // `slack_connector::store::{connect, disconnect}` on the `workspaces` row, which
+                // always exists: `FOR SHARE` conflicts with the `FOR NO KEY UPDATE` lock taken on
+                // Slack connect/disconnect, and under Read Committed the following
+                // `connector_disconnected_at` query reads a fresh statement snapshot after any
+                // concurrent reconnect commits (PostgreSQL Explicit Locking & Read Committed docs:
+                // https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS
+                // https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED).
+                sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE")
+                    .bind(workspace)
+                    .execute(&mut **tx)
+                    .await?;
+                sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+                    "SELECT connector_disconnected_at($1, 'slack')",
                 )
                 .bind(workspace)
-                .fetch_optional(&mut **tx)
-                .await?;
-                if connected.is_some() {
-                    None
-                } else {
-                    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-                        "SELECT connector_disconnected_at($1, 'slack')",
-                    )
-                    .bind(workspace)
-                    .fetch_one(&mut **tx)
-                    .await?
-                }
+                .fetch_one(&mut **tx)
+                .await?
             } else {
                 // Hold the connector inventory row FOR SHARE so a concurrent reconnect serializes
                 // with closing a task without proof.

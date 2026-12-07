@@ -523,12 +523,43 @@ pub async fn close(
     let id = positive_id(&id)?;
     let note = text(&input.note, TEXT_MAX)?;
     let (mut tx, member) =
-        mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
+        close_mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
     let task = store::close(&mut tx, &member, id, &note)
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(task))
+}
+
+/// Like [`mutation`], but acquires `FOR SHARE` on the `workspaces` row before
+/// `require_same_member` locks `workspace_members`. Preserving the global
+/// `workspaces -> workspace_members` lock order (matching `access::guard_locking_workspace`)
+/// prevents deadlocks with membership/connector workspace locks while serializing Slack
+/// close-without-proof against Slack connect/disconnect (`FOR NO KEY UPDATE` on `workspaces`;
+/// PostgreSQL Explicit Locking:
+/// <https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS>).
+async fn close_mutation(
+    state: &AppState,
+    headers: &HeaderMap,
+    workspace: &str,
+    member_id: &str,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_origin(headers)?;
+    let member = access::current_member(state, headers).await?;
+    if member.workspace_id != workspace {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
+    if member.member_id != member_id {
+        return Err(github_routes::denied());
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE")
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    access::require_same_member(&mut tx, state, headers, &member).await?;
+    Ok((tx, member))
 }
 
 async fn mutation(

@@ -74,7 +74,7 @@ fn items(status: &str) -> String {
                WHERE task.workspace_id=$1
                  AND ({TASK_OPEN} OR (task.source_kind IN ('connector_check','github_scheduled_check')
                       AND task.closure_note IS NOT NULL AND task.verified_at IS NOT NULL
-                      AND recorded.checked_at<=task.verified_at))
+                      AND (task.failure_check_id=recorded.id OR recorded.checked_at<=task.verified_at)))
                  AND {follows}
                  AND {current_task}
            )

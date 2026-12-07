@@ -1,4 +1,4 @@
-use std::{num::NonZeroU64, process::Command, sync::Arc};
+use std::{num::NonZeroU64, process::Command, sync::Arc, time::Duration as StdDuration};
 
 use axum::{Extension, body::to_bytes, http::Request};
 use chrono::{Days, Utc};
@@ -14,7 +14,11 @@ use crate::{
     github_tests::rules::{BRANCH_PROTECTED, SECRET_SCANNING},
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
-    slack_connector::rules::ADMINS_TWO_FACTOR,
+    slack_connector::{
+        client::Slack,
+        rules::{ADMINS_TWO_FACTOR, MEMBERS_TWO_FACTOR},
+        tests::contract::{FakeSlack, token_file_config},
+    },
 };
 
 struct DisconnectedFixture {
@@ -39,6 +43,10 @@ fn rsa_pem() -> Vec<u8> {
 }
 
 async fn connected_fixture() -> DisconnectedFixture {
+    connected_fixture_with_slack(None).await
+}
+
+async fn connected_fixture_with_slack(slack: Option<Slack>) -> DisconnectedFixture {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
@@ -68,14 +76,33 @@ async fn connected_fixture() -> DisconnectedFixture {
         oidc: None,
         github: Some(connection as Arc<dyn std::any::Any + Send + Sync>),
     };
-    let app = crate::handoff_package::signed_app(state, Path::new("unused")).layer(Extension(
+    let mut app = crate::handoff_package::signed_app(state, Path::new("unused")).layer(Extension(
         google_routes::Config::fixture(workspace.clone(), "/run/secrets/google_client_secret"),
     ));
+    if let Some(slack) = slack {
+        app = app.layer(Extension(token_file_config(
+            &workspace,
+            "xoxp-1111-2222-3333-northwind",
+            slack,
+        )));
+    }
     DisconnectedFixture {
         pool,
         app,
         workspace,
     }
+}
+
+fn slack_auth_test() -> (&'static str, u16, Value) {
+    (
+        "auth.test",
+        200,
+        json!({"ok": true, "team": "Northwind", "team_id": "T0NORTHWIND", "user_id": "U0PRIYA", "user": "priya"}),
+    )
+}
+
+fn slack_auth_revoke() -> (&'static str, u16, Value) {
+    ("auth.revoke", 200, json!({"ok": true, "revoked": true}))
 }
 
 impl DisconnectedFixture {
@@ -950,40 +977,80 @@ async fn disconnected_connector_and_closure_without_proof_leave_exception_expiry
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_without_proof() {
-    let f = connected_fixture().await;
+    let fake_slack = FakeSlack::start(vec![
+        slack_auth_test(),
+        slack_auth_revoke(),
+        slack_auth_test(),
+    ])
+    .await;
+    let f = connected_fixture_with_slack(Some(fake_slack.slack)).await;
     let w = f.workspace.clone();
     let operator = f.login(&w, "operator", Role::Operator).await;
 
-    // 1. Slack connector task: disconnected Slack (no slack_connections row + latest health not_configured).
-    let slack_failed = f
+    // 1. Slack connector tasks through real Slack connect, disconnect, and reconnect routes.
+    let (status, started) = f
+        .call(
+            "/api/connectors/slack/start",
+            &operator,
+            Some(json!({"intervalHours": 24})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+
+    let slack_failed_1 = f
         .record_rule_run(
             ADMINS_TWO_FACTOR,
-            "T01NORTHWIND",
+            "T0NORTHWIND",
             "Northwind Slack",
             Utc::now() - Duration::hours(2),
             Outcome::Failed,
         )
         .await;
-    let (status, slack_task) = f
+    let slack_failed_2 = f
+        .record_rule_run(
+            MEMBERS_TWO_FACTOR,
+            "T0NORTHWIND",
+            "Northwind Slack",
+            Utc::now() - Duration::hours(2),
+            Outcome::Failed,
+        )
+        .await;
+    let (status, slack_task_1) = f
         .call(
             "/api/remediations",
             &operator,
             Some(assignment(
                 &w,
-                "open-slack",
-                &slack_failed,
+                "open-slack-1",
+                &slack_failed_1,
                 "operator",
                 &due_in(7),
             )),
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{slack_task}");
-    let slack_tid = slack_task["id"].as_str().unwrap().to_owned();
+    assert_eq!(status, StatusCode::OK, "{slack_task_1}");
+    let slack_tid_1 = slack_task_1["id"].as_str().unwrap().to_owned();
 
-    // Without a not_configured disconnect event, Slack task cannot close without proof.
+    let (status, slack_task_2) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(
+                &w,
+                "open-slack-2",
+                &slack_failed_2,
+                "operator",
+                &due_in(7),
+            )),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{slack_task_2}");
+    let slack_tid_2 = slack_task_2["id"].as_str().unwrap().to_owned();
+
+    // While Slack is connected, closing without proof is refused.
     let (status, body) = f
         .call(
-            &format!("/api/remediations/{slack_tid}/close"),
+            &format!("/api/remediations/{slack_tid_1}/close"),
             &operator,
             Some(json!({"workspaceId": w, "memberId": "operator", "note": "Before disconnect."})),
         )
@@ -993,26 +1060,26 @@ async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_wi
         (StatusCode::CONFLICT, Some("connector_connected"))
     );
 
-    // Record Slack disconnect health event (matching slack_connector::routes::disconnect).
-    sqlx::query(
-        "INSERT INTO connector_health_events (workspace_id, provider, state)
-         VALUES ($1, 'slack', 'not_configured')",
-    )
-    .bind(&w)
-    .execute(&f.pool)
-    .await
-    .unwrap();
-
-    let (status, slack_disc) = f
-        .call(&format!("/api/remediations/{slack_tid}"), &operator, None)
+    // Disconnect Slack end-to-end via POST /api/connectors/slack/disconnect.
+    let (status, disconnected) = f
+        .call("/api/connectors/slack/disconnect", &operator, Some(json!({})))
         .await;
-    assert_eq!(status, StatusCode::OK, "{slack_disc}");
-    assert_eq!(slack_disc["connectorDisconnected"], true);
-    assert!(slack_disc["connectorDisconnectedAt"].is_string());
+    assert_eq!(status, StatusCode::OK, "{disconnected}");
+    assert!(disconnected["connection"].is_null(), "{disconnected}");
 
+    for tid in [&slack_tid_1, &slack_tid_2] {
+        let (status, read) = f
+            .call(&format!("/api/remediations/{tid}"), &operator, None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        assert_eq!(read["connectorDisconnected"], true);
+        assert!(read["connectorDisconnectedAt"].is_string());
+    }
+
+    // Close task 1 without proof while Slack is disconnected.
     let (status, slack_closed) = f
         .call(
-            &format!("/api/remediations/{slack_tid}/close"),
+            &format!("/api/remediations/{slack_tid_1}/close"),
             &operator,
             Some(json!({"workspaceId": w, "memberId": "operator", "note": "Slack disconnected."})),
         )
@@ -1021,44 +1088,117 @@ async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_wi
     assert_eq!(slack_closed["status"], "closed_without_proof");
     assert_eq!(slack_closed["closedBy"], "without_proof");
 
-    // 2. Legacy github_scheduled_check task: disconnecting GitHub marks it disconnected and lets it close without proof.
-    let legacy_tid: i64 = sqlx::query_scalar(
+    // Reconnect Slack end-to-end via POST /api/connectors/slack/start.
+    let (status, reconnected) = f
+        .call(
+            "/api/connectors/slack/start",
+            &operator,
+            Some(json!({"intervalHours": 24})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reconnected}");
+
+    // Task 2 returns to connected state and refuses close without proof; task 1 stays closed.
+    let (status, slack_t2_reconn) = f
+        .call(&format!("/api/remediations/{slack_tid_2}"), &operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{slack_t2_reconn}");
+    assert_eq!(slack_t2_reconn["status"], "open");
+    assert_eq!(slack_t2_reconn["connectorDisconnected"], false);
+    assert_eq!(slack_t2_reconn["connectorDisconnectedAt"], Value::Null);
+
+    let (status, refused_after_reconn) = f
+        .call(
+            &format!("/api/remediations/{slack_tid_2}/close"),
+            &operator,
+            Some(json!({"workspaceId": w, "memberId": "operator", "note": "After reconnect."})),
+        )
+        .await;
+    assert_eq!(
+        (status, refused_after_reconn["error"].as_str()),
+        (StatusCode::CONFLICT, Some("connector_connected"))
+    );
+
+    let (status, slack_t1_reconn) = f
+        .call(&format!("/api/remediations/{slack_tid_1}"), &operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{slack_t1_reconn}");
+    assert_eq!(slack_t1_reconn["status"], "closed_without_proof");
+
+    // 2. Legacy github_scheduled_check tasks: closing one without proof removes it from legacy
+    // GET /api/remediations/github (so callers do not show it as open or offer Verify with passing
+    // run) while keeping still-open legacy tasks visible and preserving unified /api/remediations.
+    let (legacy_tid, legacy_check_id, legacy_open_tid): (i64, String, i64) = sqlx::query_as(
         "WITH schedule AS (
              INSERT INTO github_check_schedules (workspace_id, installation_id, repository_id, start_at,
                                                  interval_hours, enabled, next_due_at)
              VALUES ($1, 7, 61, statement_timestamp() - interval '2 days', 24, true, statement_timestamp())
              RETURNING workspace_id),
-         c AS (
+         c1 AS (
              INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-             SELECT $1, 'github-approval-' || md5($1) || md5($1 || 'legacy'), 'Change approval', 'Fixture',
+             SELECT $1, 'github-approval-' || md5($1) || md5($1 || 'legacy1'), 'Change approval', 'Fixture',
                     'northwind/api', statement_timestamp() - interval '1 day', 'failed', 'rule'
              FROM schedule RETURNING id),
-         run AS (
+         c2 AS (
+             INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             SELECT $1, 'github-approval-' || md5($1) || md5($1 || 'legacy2'), 'Change approval 2', 'Fixture',
+                    'northwind/api', statement_timestamp() - interval '12 hours', 'failed', 'rule'
+             FROM schedule RETURNING id),
+         run1 AS (
              INSERT INTO github_scheduled_check_runs (workspace_id, id, installation_id, repository_id, due_at,
                                                       window_from, rule_version, outcome, complete)
              SELECT $1, 1, 7, 61, statement_timestamp() - interval '1 day',
                     statement_timestamp() - interval '2 days', 'v1', 'failed', true
              FROM schedule RETURNING id),
-         link AS (
+         run2 AS (
+             INSERT INTO github_scheduled_check_runs (workspace_id, id, installation_id, repository_id, due_at,
+                                                      window_from, rule_version, outcome, complete)
+             SELECT $1, 2, 7, 61, statement_timestamp() - interval '12 hours',
+                    statement_timestamp() - interval '1 day', 'v1', 'failed', true
+             FROM schedule RETURNING id),
+         link1 AS (
              INSERT INTO github_scheduled_check_run_checks (workspace_id, run_id, check_id)
-             SELECT $1, run.id, c.id FROM run, c RETURNING run_id, check_id)
-         INSERT INTO github_remediations (workspace_id, failure_run_id, failure_check_id, owner_member_id,
-                                          opened_by, assigned_by)
-         SELECT $1, run_id, check_id, 'operator', 'operator', 'operator' FROM link RETURNING id",
+             SELECT $1, run1.id, c1.id FROM run1, c1 RETURNING run_id, check_id),
+         link2 AS (
+             INSERT INTO github_scheduled_check_run_checks (workspace_id, run_id, check_id)
+             SELECT $1, run2.id, c2.id FROM run2, c2 RETURNING run_id, check_id),
+         t1 AS (
+             INSERT INTO github_remediations (workspace_id, failure_run_id, failure_check_id, owner_member_id,
+                                              opened_by, assigned_by)
+             SELECT $1, run_id, check_id, 'operator', 'operator', 'operator' FROM link1 RETURNING id, failure_check_id),
+         t2 AS (
+             INSERT INTO github_remediations (workspace_id, failure_run_id, failure_check_id, owner_member_id,
+                                              opened_by, assigned_by)
+             SELECT $1, run_id, check_id, 'operator', 'operator', 'operator' FROM link2 RETURNING id)
+         SELECT t1.id, t1.failure_check_id, t2.id FROM t1, t2",
     )
     .bind(&w)
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    sqlx::query(
-        "INSERT INTO github_remediation_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
-         VALUES ($1, $2, 'assigned', 'operator', 'operator')",
-    )
-    .bind(&w)
-    .bind(legacy_tid)
-    .execute(&f.pool)
-    .await
-    .unwrap();
+    for tid in [legacy_tid, legacy_open_tid] {
+        sqlx::query(
+            "INSERT INTO github_remediation_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+             VALUES ($1, $2, 'assigned', 'operator', 'operator')",
+        )
+        .bind(&w)
+        .bind(tid)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+
+    // Before closing without proof, both open legacy tasks appear on GET /api/remediations/github.
+    let (status, legacy_before) = f.call("/api/remediations/github", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{legacy_before}");
+    assert!(
+        legacy_before["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == legacy_tid.to_string().as_str()),
+        "{legacy_before}"
+    );
 
     let (status, _) = f
         .call(
@@ -1086,9 +1226,32 @@ async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_wi
     assert_eq!(legacy_closed["status"], "closed_without_proof");
     assert_eq!(legacy_closed["closedBy"], "without_proof");
 
-    // Legacy /api/remediations/github still reads cleanly and verify refuses with Conflict.
+    // Legacy /api/remediations/github excludes the closed-without-proof task so callers do not
+    // render it as open with "Verify with passing run", while still listing open legacy tasks.
     let (status, legacy_page) = f.call("/api/remediations/github", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{legacy_page}");
+    let legacy_tasks = legacy_page["tasks"].as_array().unwrap();
+    assert!(
+        !legacy_tasks
+            .iter()
+            .any(|item| item["id"] == legacy_tid.to_string().as_str()),
+        "closed-without-proof legacy task must not appear as open: {legacy_page}"
+    );
+    assert!(
+        legacy_tasks
+            .iter()
+            .any(|item| item["id"] == legacy_open_tid.to_string().as_str()),
+        "open legacy task should remain listed: {legacy_page}"
+    );
+
+    // Unified /api/remediations/{id} still exposes the closed-without-proof task.
+    let (status, unified_legacy) = f
+        .call(&format!("/api/remediations/{legacy_tid}"), &operator, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unified_legacy}");
+    assert_eq!(unified_legacy["status"], "closed_without_proof");
+
+    // Both legacy verify and legacy re-assign refuse the closed-without-proof task with Conflict.
     let (status, _) = f
         .call(
             &format!("/api/remediations/github/{legacy_tid}/verify"),
@@ -1102,4 +1265,625 @@ async fn slack_and_legacy_github_scheduled_tasks_support_disconnect_and_close_wi
         )
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
+    let (status, reassign_body) = f
+        .call(
+            "/api/remediations/github",
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "legacy-reassign-after-close",
+                "failureRunId": "1",
+                "failureCheckId": legacy_check_id,
+                "ownerMemberId": "operator"
+            })),
+        )
+        .await;
+    assert_eq!(
+        (status, reassign_body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_conflict"))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn closed_without_proof_bounds_post_reconnect_failures_and_refuses_duplicate_task() {
+    let f = connected_fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator).await;
+    let auditor = f.login(&w, "auditor", Role::Reviewer).await;
+
+    // c1 fails 45 days ago (past the 30-day high-severity default SLA).
+    let c1_time = Utc::now() - Duration::days(45);
+    let c1 = f
+        .record_rule_run(BRANCH_PROTECTED, "987", "northwind/api", c1_time, Outcome::Failed)
+        .await;
+
+    let (status, t1) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "open-c1", &c1, "operator", &due_in(14))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{t1}");
+    let t1_id = t1["id"].as_str().unwrap().to_owned();
+
+    // Disconnect GitHub and settle T1 without proof.
+    let (status, _) = f
+        .call(
+            "/api/connectors/inventory/github/disconnect",
+            &operator,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let reason_1 = "First disconnect settlement.";
+    let (status, closed_t1) = f
+        .call(
+            &format!("/api/remediations/{t1_id}/close"),
+            &operator,
+            Some(json!({"workspaceId": w, "memberId": "operator", "note": reason_1})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{closed_t1}");
+    assert_eq!(closed_t1["status"], "closed_without_proof");
+
+    // Settled check c1 is no longer eligible for a new task (both due-dates and POST refuse with
+    // 409 remediation_not_eligible), while replaying T1's original requestId still returns T1.
+    let (status, due_refused) = f
+        .call(
+            &format!("/api/remediations/due-dates?sourceKind=connector_check&sourceId={c1}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(
+        (status, due_refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+    let (status, dup_refused) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "dup-c1", &c1, "operator", &due_in(14))),
+        )
+        .await;
+    assert_eq!(
+        (status, dup_refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+    let (status, replay_t1) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "open-c1", &c1, "operator", &due_in(14))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replay_t1}");
+    assert_eq!(replay_t1["id"], t1_id.as_str());
+
+    // Reconnect GitHub without any passing run, then record two post-reconnect failures c2 and c3.
+    let (status, _) = f
+        .call(
+            "/api/connectors/inventory/github/reconnect",
+            &operator,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let c2_time = Utc::now() + Duration::seconds(5);
+    let c2 = f
+        .record_rule_run(BRANCH_PROTECTED, "987", "northwind/api", c2_time, Outcome::Failed)
+        .await;
+    let c3 = f
+        .record_rule_run(
+            BRANCH_PROTECTED,
+            "987",
+            "northwind/api",
+            c2_time + Duration::seconds(10),
+            Outcome::Failed,
+        )
+        .await;
+
+    // Due-date defaults for c2 and c3 must count from c2 (NOT from settled 45-day-old c1).
+    let expected_discovered = c2_time.date_naive();
+    let expected_high_due = expected_discovered.checked_add_days(Days::new(30)).unwrap();
+    for check_id in [&c2, &c3] {
+        let (status, defaults) = f
+            .call(
+                &format!(
+                    "/api/remediations/due-dates?sourceKind=connector_check&sourceId={check_id}"
+                ),
+                &operator,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{defaults}");
+        assert_eq!(
+            defaults["discoveredOn"],
+            expected_discovered.to_string(),
+            "{defaults}"
+        );
+        let high_due = defaults["defaults"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["severity"] == "high")
+            .unwrap()["dueOn"]
+            .as_str()
+            .unwrap();
+        assert_eq!(high_due, expected_high_due.to_string(), "{defaults}");
+    }
+
+    // Opening a task for c3 with the default high due date succeeds (does not fail with 400
+    // invalid_due_date from c1's old date) and records first_failure_check_id = c2.
+    let (status, t2) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "open-c3-default-due",
+                "sourceKind": "connector_check",
+                "sourceId": c3,
+                "ownerMemberId": "operator",
+                "severity": "high"
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{t2}");
+    let t2_id = t2["id"].as_str().unwrap().to_owned();
+    assert_eq!(t2["defaultDueOn"], expected_high_due.to_string());
+    assert_eq!(t2["dueOn"], expected_high_due.to_string());
+    let first_failure_db: Option<String> = sqlx::query_scalar(
+        "SELECT first_failure_check_id FROM remediation_tasks WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&w)
+    .bind(t2_id.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(first_failure_db.as_deref(), Some(c2.as_str()));
+
+    // Disconnect again and close T2 without proof; auditor views and handoff must attach ONLY T1
+    // to c1 and ONLY T2 to c2 (never leaking T2's closure onto earlier settled c1).
+    let (status, _) = f
+        .call(
+            "/api/connectors/inventory/github/disconnect",
+            &operator,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let reason_2 = "Second disconnect settlement.";
+    let (status, closed_t2) = f
+        .call(
+            &format!("/api/remediations/{t2_id}/close"),
+            &operator,
+            Some(json!({"workspaceId": w, "memberId": "operator", "note": reason_2})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{closed_t2}");
+
+    let digest_1 = f.digest(&c1, &operator).await;
+    let digest_2 = f.digest(&c2, &operator).await;
+    let today = Utc::now().date_naive();
+    let from = today.checked_sub_days(Days::new(60)).unwrap().to_string();
+    let until = today.checked_add_days(Days::new(7)).unwrap().to_string();
+    let (status, eng) = f
+        .call(
+            "/api/audit-engagements",
+            &operator,
+            Some(json!({
+                "workspaceId": w,
+                "memberId": "operator",
+                "requestId": "eng-bounded-closures",
+                "title": "Bounded Closure Audit",
+                "reviewerMemberId": "auditor",
+                "periodFrom": from,
+                "periodUntil": until,
+                "accessStartsOn": from,
+                "accessEndsOn": until,
+                "selections": [
+                    {"kind": "check", "checkId": c1, "evidenceRevisionDigest": digest_1},
+                    {"kind": "check", "checkId": c2, "evidenceRevisionDigest": digest_2}
+                ]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{eng}");
+    let eng_id = eng["id"].as_str().unwrap().to_owned();
+    let (status, _) = f
+        .call(
+            &format!("/api/audit-engagements/{eng_id}/release"),
+            &operator,
+            Some(json!({"workspaceId": w, "memberId": "operator"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, audit_c1) = f
+        .call(
+            &format!("/api/audit-engagements/{eng_id}/checks/{c1}/revisions/{digest_1}"),
+            &auditor,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{audit_c1}");
+    let c1_closures = audit_c1["remediationClosuresWithoutProof"]
+        .as_array()
+        .unwrap();
+    assert_eq!(c1_closures.len(), 1, "{audit_c1}");
+    assert_eq!(c1_closures[0]["taskId"], t1_id.as_str());
+    assert_eq!(c1_closures[0]["reason"], reason_1);
+
+    let (status, audit_c2) = f
+        .call(
+            &format!("/api/audit-engagements/{eng_id}/checks/{c2}/revisions/{digest_2}"),
+            &auditor,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{audit_c2}");
+    let c2_closures = audit_c2["remediationClosuresWithoutProof"]
+        .as_array()
+        .unwrap();
+    assert_eq!(c2_closures.len(), 1, "{audit_c2}");
+    assert_eq!(c2_closures[0]["taskId"], t2_id.as_str());
+    assert_eq!(c2_closures[0]["reason"], reason_2);
+
+    let (status, zip_bytes) = f
+        .call_raw(
+            &format!("/api/audit-engagements/{eng_id}/export"),
+            Some(&auditor),
+            Some(json!({"workspaceId": w, "memberId": "auditor"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let handoff = crate::handoff_package::test_support::unpack(&zip_bytes);
+    for (check_id, expected_tid) in [(&c1, &t1_id), (&c2, &t2_id)] {
+        let exported = handoff["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["checkId"] == check_id.as_str())
+            .unwrap();
+        let closures = exported["remediationClosuresWithoutProof"]
+            .as_array()
+            .unwrap();
+        assert_eq!(closures.len(), 1, "{exported}");
+        assert_eq!(closures[0]["taskId"], expected_tid.as_str());
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn slack_close_without_proof_serializes_against_concurrent_reconnect() {
+    let fake_slack = FakeSlack::start(vec![
+        slack_auth_test(),
+        slack_auth_revoke(),
+        slack_auth_test(),
+    ])
+    .await;
+    let f = connected_fixture_with_slack(Some(fake_slack.slack)).await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator).await;
+
+    // Connect Slack via the real route, open a Slack remediation task, then disconnect via the real route.
+    let (status, _) = f
+        .call(
+            "/api/connectors/slack/start",
+            &operator,
+            Some(json!({"intervalHours": 24})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let slack_failed = f
+        .record_rule_run(
+            ADMINS_TWO_FACTOR,
+            "T0NORTHWIND",
+            "Northwind Slack",
+            Utc::now() - Duration::hours(1),
+            Outcome::Failed,
+        )
+        .await;
+    let (status, slack_task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(
+                &w,
+                "open-slack-race",
+                &slack_failed,
+                "operator",
+                &due_in(7),
+            )),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{slack_task}");
+    let tid = slack_task["id"].as_str().unwrap().to_owned();
+
+    let (status, _) = f
+        .call("/api/connectors/slack/disconnect", &operator, Some(json!({})))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Direction A: an in-flight Slack reconnect holds `workspaces FOR NO KEY UPDATE` while
+    // inserting into `slack_connections` (uncommitted, so MVCC still shows zero `slack_connections`
+    // rows). `POST /api/remediations/{id}/close` must block on the workspace row until the
+    // reconnect commits, then see Slack connected and refuse with 409 connector_connected.
+    let mut tx_reconnect = f.pool.begin().await.unwrap();
+    let reconnect_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_reconnect)
+        .await
+        .unwrap();
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(&w)
+        .execute(&mut *tx_reconnect)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO slack_connections
+             (workspace_id, team_id, read_team_id, team_name, plan, sealed_token, granted_scopes,
+              interval_hours, enterprise_install, sso_enforces_mfa, next_due_at, connected_by_member_id)
+         VALUES ($1, 'T0NORTHWIND', 'T0NORTHWIND', 'Northwind', 'not_enterprise', decode('00', 'hex'),
+                 ARRAY['users:read'], 24, false, false, statement_timestamp(), 'operator')",
+    )
+    .bind(&w)
+    .execute(&mut *tx_reconnect)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id, provider, state)
+         VALUES ($1, 'slack', 'configured')",
+    )
+    .bind(&w)
+    .execute(&mut *tx_reconnect)
+    .await
+    .unwrap();
+
+    let close_task = tokio::spawn({
+        let app = f.app.clone();
+        let path = format!("/api/remediations/{tid}/close");
+        let cookie = operator.clone();
+        let body = json!({"workspaceId": w, "memberId": "operator", "note": "Race during reconnect."});
+        async move {
+            let response = app
+                .oneshot(
+                    Request::post(path)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::COOKIE, cookie)
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    });
+
+    tokio::time::timeout(StdDuration::from_secs(5), async {
+        loop {
+            let blocked: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock'
+                   AND query LIKE '%workspaces%'
+                   AND $1 = ANY(pg_blocking_pids(pid)))",
+            )
+            .bind(reconnect_pid)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+            if blocked {
+                break;
+            }
+            tokio::time::sleep(StdDuration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("closing a disconnected Slack task must wait on an in-flight Slack reconnect");
+
+    tx_reconnect.commit().await.unwrap();
+    let (status, close_body) = tokio::time::timeout(StdDuration::from_secs(5), close_task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (status, close_body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("connector_connected"))
+    );
+
+    // Direction B: disconnect again, hold `workspaces FOR SHARE` (the close-without-proof lock),
+    // and verify the real `POST /api/connectors/slack/start` reconnect blocks until released.
+    let (status, _) = f
+        .call("/api/connectors/slack/disconnect", &operator, Some(json!({})))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut tx_close = f.pool.begin().await.unwrap();
+    let close_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx_close)
+        .await
+        .unwrap();
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE")
+        .bind(&w)
+        .execute(&mut *tx_close)
+        .await
+        .unwrap();
+
+    let reconnect_task = tokio::spawn({
+        let app = f.app.clone();
+        let cookie = operator.clone();
+        async move {
+            let response = app
+                .oneshot(
+                    Request::post("/api/connectors/slack/start")
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::COOKIE, cookie)
+                        .body(Body::from(json!({"intervalHours": 24}).to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            response.status()
+        }
+    });
+
+    tokio::time::timeout(StdDuration::from_secs(5), async {
+        loop {
+            let blocked: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock'
+                   AND query LIKE '%workspaces%'
+                   AND $1 = ANY(pg_blocking_pids(pid)))",
+            )
+            .bind(close_pid)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+            if blocked {
+                break;
+            }
+            tokio::time::sleep(StdDuration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Slack reconnect must wait on an in-flight close-without-proof workspace lock");
+
+    tx_close.commit().await.unwrap();
+    let reconnect_status = tokio::time::timeout(StdDuration::from_secs(5), reconnect_task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(reconnect_status, StatusCode::OK);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn my_work_suppresses_settled_failed_check_under_app_db_clock_skew() {
+    let f = connected_fixture().await;
+    let w = f.workspace.clone();
+    let operator = f.login(&w, "operator", Role::Operator).await;
+
+    // Simulate API clock 30 seconds ahead of PostgreSQL `statement_timestamp()`.
+    let skewed_check = f
+        .record_rule_run(
+            BRANCH_PROTECTED,
+            "987",
+            "northwind/api",
+            Utc::now() + Duration::seconds(30),
+            Outcome::Failed,
+        )
+        .await;
+    let (status, task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(
+                &w,
+                "open-skewed",
+                &skewed_check,
+                "operator",
+                &due_in(14),
+            )),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{task}");
+    let tid = task["id"].as_str().unwrap().to_owned();
+
+    let (status, _) = f
+        .call(
+            "/api/connectors/inventory/github/disconnect",
+            &operator,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, closed) = f
+        .call(
+            &format!("/api/remediations/{tid}/close"),
+            &operator,
+            Some(json!({"workspaceId": w, "memberId": "operator", "note": "Closed under clock skew."})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+
+    // Confirm the check timestamp is genuinely later than the DB-recorded closure timestamp.
+    let skewed: bool = sqlx::query_scalar(
+        "SELECT c.checked_at > t.verified_at
+         FROM checks c
+         JOIN remediation_tasks t
+           ON (t.workspace_id, t.id) = (c.workspace_id, $3)
+         WHERE c.workspace_id = $1 AND c.id = $2",
+    )
+    .bind(&w)
+    .bind(&skewed_check)
+    .bind(tid.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(skewed, "expected checked_at > verified_at for clock-skew simulation");
+
+    // The exact settled failed check must not resurface in My work despite checked_at > verified_at.
+    let (status, work) = f.call("/api/my-work", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    assert!(
+        find_my_work_item(&work, "failed_check", &skewed_check).is_none(),
+        "settled check resurfaced under clock skew: {work}"
+    );
+    assert!(find_my_work_item(&work, "remediation_task", &tid).is_none());
+
+    // Opening a duplicate task on that exact skewed check is also refused.
+    let (status, dup) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(
+                &w,
+                "dup-skewed",
+                &skewed_check,
+                "operator",
+                &due_in(14),
+            )),
+        )
+        .await;
+    assert_eq!(
+        (status, dup["error"].as_str()),
+        (StatusCode::CONFLICT, Some("remediation_not_eligible"))
+    );
+
+    // A genuinely newer failure after reconnect still surfaces in My work.
+    let (status, _) = f
+        .call(
+            "/api/connectors/inventory/github/reconnect",
+            &operator,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let newer_check = f
+        .record_rule_run(
+            BRANCH_PROTECTED,
+            "987",
+            "northwind/api",
+            Utc::now() + Duration::seconds(60),
+            Outcome::Failed,
+        )
+        .await;
+    let (status, work_after) = f.call("/api/my-work", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{work_after}");
+    assert!(
+        find_my_work_item(&work_after, "failed_check", &newer_check).is_some(),
+        "newer post-reconnect failure should surface in My work: {work_after}"
+    );
 }

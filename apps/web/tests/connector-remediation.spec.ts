@@ -529,3 +529,71 @@ test("program management can send back a check disposition fix from Evidence and
     .toHaveAttribute("href", /document=81/);
   await expect(remediation.getByRole("button", { name: "Send back", exact: true })).toHaveCount(0);
 });
+
+test("a connector task closed without proof decodes cleanly, reads as Closed without Due, and is not picked ahead of a newer verified task", async ({ page }) => {
+  const disconnectedAt = "2026-12-03T10:00:00Z";
+  const closedAt = "2026-12-03T11:00:00Z";
+  const closureNote = "Google Workspace disconnected; settled without proof.";
+  const closedTask: RemediationTask = {
+    ...task,
+    id: "61",
+    connectorDisconnected: true,
+    connectorDisconnectedAt: disconnectedAt,
+    closedConnectorDisconnectedAt: disconnectedAt,
+    status: "closed_without_proof",
+    closedBy: "without_proof",
+    closureNote,
+    verifiedAt: closedAt,
+    verifiedBy: assigner,
+    history: [
+      ...task.history,
+      { kind: "closed_without_proof", actor: assigner, owner: null, recordedAt: closedAt, note: closureNote },
+    ],
+  };
+
+  await workspace(page, operator, () => closedTask);
+  await page.goto(route);
+
+  const remediation = section(page);
+  await expect(remediation.getByRole("alert")).toHaveCount(0);
+  await expect(remediation.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(remediation.getByText("Due", { exact: true })).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toHaveCount(0);
+  const historyList = remediation.getByRole("list", { name: "Task history" });
+  await expect(historyList).toContainText("Closed without proof");
+  await expect(historyList).toContainText(closureNote);
+
+  // When a newer verified task exists alongside an older closed_without_proof task,
+  // the newer verified task is shown rather than treating closed_without_proof as open.
+  const proofCheckId = `google-directory-2sv-${"7a9c1e22".repeat(8)}`;
+  const newerVerified: RemediationTask = {
+    ...task,
+    id: "62",
+    status: "verified",
+    closedBy: "run",
+    proofCheckId,
+    proofCheckedAt: "2026-12-06T09:00:00Z",
+    verifiedAt: "2026-12-06T09:00:00Z",
+    verifiedBy: null,
+  };
+  await page.unrouteAll();
+  await workspace(page, operator, () => newerVerified);
+  await page.route(tasksPath, (request) => {
+    if (request.request().method() !== "GET") return request.fallback();
+    return request.fulfill({
+      json: {
+        workspaceId: operator.workspaceId,
+        memberId: operator.memberId,
+        tasks: [newerVerified, closedTask],
+        nextBefore: null,
+      },
+    });
+  });
+  await page.reload();
+
+  const updated = section(page);
+  await expect(updated.getByRole("alert")).toHaveCount(0);
+  await expect(updated.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(updated.getByRole("link", { name: "Later complete run passed", exact: true })).toBeVisible();
+});

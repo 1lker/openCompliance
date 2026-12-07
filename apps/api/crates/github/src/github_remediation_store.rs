@@ -157,8 +157,12 @@ pub(crate) async fn read(
     workspace: &str,
     before: Option<i64>,
 ) -> Result<Page, Error> {
+    // Exclude tasks closed without proof (`verified_at IS NOT NULL AND proof_run_id IS NULL`):
+    // this legacy endpoint derives closure from `proof IS NOT NULL`, so returning them would make
+    // callers render them as open and offer proof verification that fails with 409 Conflict.
     let mut tasks = sqlx::query_as::<_, Task>(&format!(
-        "{TASK_SELECT} AND ($3::bigint IS NULL OR task.id < $3) ORDER BY task.id DESC LIMIT $4"
+        "{TASK_SELECT} AND (task.verified_at IS NULL OR task.proof_run_id IS NOT NULL)
+         AND ($3::bigint IS NULL OR task.id < $3) ORDER BY task.id DESC LIMIT $4"
     ))
     .bind(workspace)
     .bind(HISTORY_LIMIT)
@@ -294,7 +298,8 @@ pub(crate) async fn assign(
         None => sqlx::query_scalar(
             "SELECT id FROM github_remediations
              WHERE workspace_id = $1 AND failure_run_id = $2
-               AND failure_check_id = $3 AND owner_member_id = $4",
+               AND failure_check_id = $3 AND owner_member_id = $4
+               AND (verified_at IS NULL OR proof_run_id IS NOT NULL)",
         )
         .bind(workspace)
         .bind(input.failure_run_id)
