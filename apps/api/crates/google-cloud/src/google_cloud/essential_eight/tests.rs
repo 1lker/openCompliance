@@ -5957,3 +5957,231 @@ async fn gate2_c1_m3_large_app_control_log_window_hours_clamps_cutoff_to_unix_ep
         );
     }
 }
+
+#[tokio::test]
+async fn osconfig_app_control_multiple_policies_in_one_report_use_unique_keys_and_replay() {
+    use std::collections::BTreeSet;
+
+    let params = full_parameters();
+    let reports_url = format!(
+        "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/osPolicyAssignments/-/reports"
+    );
+    let assignment =
+        format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1");
+
+    // Two NON_COMPLIANT policies in one report must produce distinct observation keys and replay.
+    let mut non_compliant = e8_compliant();
+    non_compliant.set(
+        reports_url.clone(),
+        Ok(json!({ "osPolicyAssignmentReports": [
+            {
+                "instance": "1001",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-enforce", "complianceState": "NON_COMPLIANT" },
+                    { "osPolicyId": "applocker-enforce", "complianceState": "NON_COMPLIANT" }
+                ]
+            },
+            {
+                "instance": "1002",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }
+                ]
+            }
+        ] })),
+    );
+    let results = run_with(&non_compliant, project(), &params).await;
+    let result = result_of(&results, OSCONFIG_APP_CONTROL_POLICIES);
+    assert_eq!(result.outcome(), Outcome::Failed);
+
+    let obs_keys: BTreeSet<&str> = result
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert_eq!(
+        obs_keys.len(),
+        result.observations().len(),
+        "every observation key must be unique: {:?}",
+        result.observations()
+    );
+    let wdac = result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("wdac-enforce"))
+        .expect("wdac-enforce non-compliant observation must be recorded");
+    let applocker = result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("applocker-enforce"))
+        .expect("applocker-enforce non-compliant observation must be recorded");
+    assert_ne!(wdac.key, applocker.key, "distinct observation keys required");
+    let verified = verify_exported_bundle(result);
+    assert_eq!(verified.outcome, Outcome::Failed);
+
+    // Two unknown-state policies in one report must also produce distinct keys and replay.
+    let mut unknown_states = e8_compliant();
+    unknown_states.set(
+        reports_url,
+        Ok(json!({ "osPolicyAssignmentReports": [
+            {
+                "instance": "1001",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-audit", "complianceState": "UNKNOWN" },
+                    { "osPolicyId": "applocker-audit", "complianceState": "UNSPECIFIED" }
+                ]
+            },
+            {
+                "instance": "1002",
+                "osPolicyAssignment": assignment,
+                "osPolicyCompliances": [
+                    { "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }
+                ]
+            }
+        ] })),
+    );
+    let unknown_results = run_with(&unknown_states, project(), &params).await;
+    let unknown_result = result_of(&unknown_results, OSCONFIG_APP_CONTROL_POLICIES);
+    assert_eq!(unknown_result.outcome(), Outcome::InsufficientEvidence);
+
+    let unknown_keys: BTreeSet<&str> = unknown_result
+        .observations()
+        .iter()
+        .map(|obs| obs.key.as_str())
+        .collect();
+    assert_eq!(
+        unknown_keys.len(),
+        unknown_result.observations().len(),
+        "every unknown-state observation key must be unique: {:?}",
+        unknown_result.observations()
+    );
+    let wdac_unknown = unknown_result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("wdac-audit"))
+        .expect("wdac-audit unknown-state observation must be recorded");
+    let applocker_unknown = unknown_result
+        .observations()
+        .iter()
+        .find(|obs| obs.detail.contains("applocker-audit"))
+        .expect("applocker-audit unknown-state observation must be recorded");
+    assert_ne!(wdac_unknown.key, applocker_unknown.key, "distinct keys required");
+    let verified_unknown = verify_exported_bundle(unknown_result);
+    assert_eq!(verified_unknown.outcome, Outcome::InsufficientEvidence);
+}
+
+#[tokio::test]
+async fn vm_os_version_and_eol_blank_or_omitted_version_with_ubuntu_pro_license_is_insufficient() {
+    let pro_license =
+        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts";
+    let in_2028 = Utc.with_ymd_and_hms(2028, 1, 1, 0, 0, 0).unwrap();
+    let defaults = EssentialEightSettings::defaults();
+    let with_license_override = EssentialEightSettings::defaults()
+        .with_vm_os_support_date_overrides(&["ubuntu-pro-2204-lts=2035-05-31"]);
+
+    let make_source = |os_info: Value, license: &str| {
+        let mut source = e8_compliant();
+        source.set(
+            format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances"),
+            Ok(json!({ "items": {
+                format!("zones/{ZONE}"): { "instances": [
+                    {
+                        "id": "1001",
+                        "name": "web-pro",
+                        "status": "RUNNING",
+                        "zone": format!("projects/{PROJECT}/zones/{ZONE}"),
+                        "disks": [{
+                            "boot": true,
+                            "licenses": [license]
+                        }]
+                    },
+                    {
+                        "id": "1002",
+                        "name": "win-1",
+                        "status": "RUNNING",
+                        "zone": format!("projects/{PROJECT}/zones/{ZONE}")
+                    }
+                ] }
+            } })),
+        );
+        source.set(
+            format!(
+                "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+            ),
+            Ok(json!({ "inventories": [
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/inventory"),
+                    "osInfo": os_info,
+                    "items": {}
+                },
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
+                    "osInfo": { "shortName": "windows", "version": "2022" },
+                    "items": {}
+                }
+            ] })),
+        );
+        source
+    };
+
+    // Blank and omitted osInfo.version must read as InsufficientEvidence even with Ubuntu Pro
+    // boot-disk license (and even with a workspace license override), and replay identically.
+    for os_info in [
+        json!({ "shortName": "ubuntu", "version": "" }),
+        json!({ "shortName": "ubuntu", "version": "   " }),
+        json!({ "shortName": "ubuntu" }),
+    ] {
+        let source = make_source(os_info.clone(), pro_license);
+        for settings in [&defaults, &with_license_override] {
+            let results = run_with_times(&source, project(), settings, in_2028, in_2028).await;
+            let result = result_of(&results, VM_OS_VERSION_AND_EOL);
+            assert_eq!(
+                result.outcome(),
+                Outcome::InsufficientEvidence,
+                "osInfo {os_info} with Ubuntu Pro license must not pass"
+            );
+            assert!(
+                result
+                    .observations()
+                    .iter()
+                    .any(|obs| obs.key == "missing-os-info-0"),
+                "expected unreadable osInfo observation: {:?}",
+                result.observations()
+            );
+            let verified = verify_exported_bundle(result);
+            assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+        }
+    }
+
+    // Offline replay judge rejects a tampered judged VM item carrying an empty version.
+    let valid_pro = make_source(json!({ "shortName": "ubuntu", "version": "22.04" }), pro_license);
+    let valid_results = run_with_times(&valid_pro, project(), &defaults, in_2028, in_2028).await;
+    let valid_res = result_of(&valid_results, VM_OS_VERSION_AND_EOL);
+    assert_eq!(valid_res.outcome(), Outcome::Passed);
+    let mut tampered = portable::export("northwind", valid_res).unwrap();
+    let items = tampered.record["judged"]["data"]["items"]
+        .as_array_mut()
+        .unwrap();
+    let ubuntu_item = items
+        .iter_mut()
+        .find(|item| item["shortName"] == "ubuntu")
+        .expect("ubuntu judged item present");
+    ubuntu_item["version"] = json!("");
+    assert!(
+        readdress_and_verify(tampered, VM_OS_VERSION_AND_EOL).is_err(),
+        "offline replay must reject a judged VM item with blank version"
+    );
+
+    // Rolling no-end-date Fedora CoreOS stream stays InsufficientEvidence and replays identically.
+    let fedora_coreos = make_source(
+        json!({ "shortName": "fedora", "version": "43.20261115.3.0" }),
+        "https://www.googleapis.com/compute/v1/projects/fedora-coreos-cloud/global/licenses/fedora-coreos-stable",
+    );
+    let fcos_results = run_with(&fedora_coreos, project(), &defaults).await;
+    let fcos_res = result_of(&fcos_results, VM_OS_VERSION_AND_EOL);
+    assert_eq!(fcos_res.outcome(), Outcome::InsufficientEvidence);
+    let verified_fcos = verify_exported_bundle(fcos_res);
+    assert_eq!(verified_fcos.outcome, Outcome::InsufficientEvidence);
+}

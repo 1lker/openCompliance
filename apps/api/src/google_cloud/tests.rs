@@ -8002,4 +8002,133 @@ mod routes {
             );
         }
     }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+    async fn osconfig_app_control_multiple_non_compliant_policies_record_and_replay_offline() {
+        use std::collections::BTreeSet;
+
+        use super::{OS_CONFIG, ZONE};
+        use crate::{connector_contract::Outcome, google_cloud::rules};
+
+        let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+            .await
+            .unwrap();
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let state = app_state(&pool);
+        let workspace = access::random_token().unwrap();
+        let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+        seed_e8_settings(&pool, &workspace).await;
+
+        let mut source = compliant_now();
+        let assignment =
+            format!("projects/{PROJECT}/locations/{ZONE}/osPolicyAssignments/e8-app-control@rev1");
+        source.set(
+            format!(
+                "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/osPolicyAssignments/-/reports"
+            ),
+            Ok(json!({ "osPolicyAssignmentReports": [
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1001/osPolicyAssignments/e8-app-control/report"),
+                    "instance": "1001",
+                    "osPolicyAssignment": assignment,
+                    "osPolicyCompliances": [
+                        { "osPolicyId": "wdac-enforce", "complianceState": "NON_COMPLIANT" },
+                        { "osPolicyId": "applocker-enforce", "complianceState": "NON_COMPLIANT" }
+                    ]
+                },
+                {
+                    "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/osPolicyAssignments/e8-app-control/report"),
+                    "instance": "1002",
+                    "osPolicyAssignment": assignment,
+                    "osPolicyCompliances": [
+                        { "osPolicyId": "wdac-enforce", "complianceState": "COMPLIANT" }
+                    ]
+                }
+            ] })),
+        );
+
+        let config = Arc::new(Config {
+            workspace: workspace.clone(),
+            scope: Scope::Projects(vec![PROJECT.into()]),
+            credentials: Credentials::KeyFile("/nonexistent/open-compliance-gcp.json".into()),
+            parameters: Parameters::default(),
+        });
+        let summary = run::collect_and_record(&pool, &config, &source, None)
+            .await
+            .unwrap();
+        assert!(summary.complete());
+
+        let check_id: String = sqlx::query_scalar(
+            "SELECT check_id FROM connector_check_records
+             WHERE workspace_id = $1 AND provider = 'google_cloud' AND rule_id = $2
+             ORDER BY check_id LIMIT 1",
+        )
+        .bind(&workspace)
+        .bind(rules::OSCONFIG_APP_CONTROL_POLICIES.id)
+        .fetch_one(&pool)
+        .await
+        .expect("check with two non-compliant policies must be stored, not dropped");
+
+        let stored_obs: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, detail FROM observations
+             WHERE workspace_id = $1 AND check_id = $2
+             ORDER BY id",
+        )
+        .bind(&workspace)
+        .bind(&check_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let ids: BTreeSet<&str> = stored_obs.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids.len(), stored_obs.len());
+        let wdac_id = stored_obs
+            .iter()
+            .find(|(_, detail)| detail.contains("wdac-enforce"))
+            .map(|(id, _)| id.as_str())
+            .expect("wdac-enforce observation must be stored in Postgres");
+        let applocker_id = stored_obs
+            .iter()
+            .find(|(_, detail)| detail.contains("applocker-enforce"))
+            .map(|(id, _)| id.as_str())
+            .expect("applocker-enforce observation must be stored in Postgres");
+        assert_ne!(wdac_id, applocker_id);
+
+        let payload: crate::checks::export::ExportRequest =
+            serde_json::from_value(json!({ "workspaceId": workspace })).unwrap();
+        let exported = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/checks/{id}/connector-record",
+            crate::connector_record::export(
+                State(state.clone()),
+                axum::extract::Path(check_id.clone()),
+                operator,
+                Ok(Json(payload)),
+            ),
+        )
+        .await
+        .map_err(|err| err.status())
+        .unwrap();
+        assert_eq!(exported.status(), StatusCode::OK);
+        let digest = exported.headers()["x-content-sha256"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let replayed = crate::connector_contract::portable::verify_judged(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(replayed.check_id, check_id);
+        assert_eq!(replayed.outcome, Outcome::Failed);
+    }
 }

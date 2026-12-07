@@ -891,9 +891,11 @@ impl LifecycleCatalog {
     /// boot-disk license URLs or tokens) against workspace `overrides` first and the shipped
     /// `google-cloud-vm` catalog second.
     ///
-    /// License-qualified entries (such as Ubuntu Pro) take precedence over standard `osInfo`
-    /// entries only when BOTH the boot-disk license AND `osInfo` platform+version match, so an
-    /// in-place OS upgrade with a stale boot-disk license cannot falsely inherit an older
+    /// Both `osInfo.shortName` and `osInfo.version` are required: an empty or blank version never
+    /// matches a dated, license-qualified entry or workspace override from the immutable boot-disk
+    /// license alone. License-qualified entries (such as Ubuntu Pro) take precedence over standard
+    /// `osInfo` entries only when BOTH the boot-disk license AND `osInfo` platform+version match,
+    /// so an in-place OS upgrade with a stale boot-disk license cannot falsely inherit an older
     /// release's support date.
     pub fn evaluate_gcp_vm(
         &self,
@@ -905,6 +907,9 @@ impl LifecycleCatalog {
     ) -> LifecycleDecision {
         let short = normalize_identifier(short_name);
         let ver = normalize_identifier(version);
+        if short.is_empty() || ver.is_empty() {
+            return self.unmapped_decision();
+        }
         let licenses: Vec<String> = boot_disk_licenses
             .iter()
             .filter_map(|raw| normalize_license_token(raw))
@@ -915,20 +920,12 @@ impl LifecycleCatalog {
                 return Self::override_decision(key, date, run_date, Some(license.clone()));
             }
         }
-        if !short.is_empty()
-            && !ver.is_empty()
-            && let Some((key, date)) = find_platform_override(overrides, &short, &ver)
-        {
+        if let Some((key, date)) = find_platform_override(overrides, &short, &ver) {
             return Self::override_decision(key, date, run_date, None);
         }
 
-        if short.is_empty() {
-            return self.unmapped_decision();
-        }
-
         // Step 1: license-qualified match requiring BOTH a boot-disk license AND osInfo match.
-        if !ver.is_empty()
-            && !licenses.is_empty()
+        if !licenses.is_empty()
             && let Some(entry) = self.find_gcp_vm_licensed(&short, &ver, &licenses)
         {
             let matched = entry
@@ -940,22 +937,20 @@ impl LifecycleCatalog {
         }
 
         // Step 2: standard osInfo match (entries without edition-distinguishing licenses).
-        if !ver.is_empty()
-            && let Some(entry) = self.find_gcp_vm_standard(&short, &ver)
-        {
+        if let Some(entry) = self.find_gcp_vm_standard(&short, &ver) {
             return self.decision_from_entry(entry, run_date, None);
         }
 
-        // Step 3: fallback license match for unversioned osInfo or rolling no-end-date streams.
+        // Step 3: fallback license match for rolling no-end-date streams only (such as Fedora
+        // CoreOS reporting `shortName = "fedora"` with a stream build version). Dated
+        // license-qualified entries require a matching `osInfo.version` in Step 1.
         if !licenses.is_empty() {
             for entry in &self.entries {
                 if entry.service != LifecycleService::GoogleCloudVm
                     || entry.licenses.is_empty()
+                    || entry.end_of_support_date.is_some()
                     || !entry_matches_platform(entry, &short)
                 {
-                    continue;
-                }
-                if !ver.is_empty() && entry.end_of_support_date.is_some() {
                     continue;
                 }
                 if let Some(matched) = entry.licenses.iter().find(|lic| licenses.contains(lic)) {

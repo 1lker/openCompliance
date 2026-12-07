@@ -755,3 +755,61 @@ fn evaluate_gcp_runtime_service_disambiguation_gke_and_overrides() {
     let gke_blank = catalog.evaluate_gcp_runtime("gke", "gke:   ", run_date, &empty);
     assert_eq!(gke_blank.status, SupportStatus::Unknown);
 }
+
+#[test]
+fn evaluate_gcp_vm_blank_version_never_matches_dated_licensed_entry() {
+    let catalog = shipped();
+    let empty = BTreeMap::new();
+    let pro_2204_url =
+        "https://www.googleapis.com/compute/v1/projects/ubuntu-os-pro-cloud/global/licenses/ubuntu-pro-2204-lts"
+            .to_owned();
+    let run_date = date(2028, 1, 1);
+
+    for blank_version in ["", "   "] {
+        let decision = catalog.evaluate_gcp_vm(
+            "ubuntu",
+            blank_version,
+            std::slice::from_ref(&pro_2204_url),
+            run_date,
+            &empty,
+        );
+        assert_eq!(
+            decision.status,
+            SupportStatus::Unknown,
+            "blank version {blank_version:?} must never match Ubuntu Pro 22.04"
+        );
+        assert!(decision.matched_license.is_none());
+    }
+
+    // Even a workspace license override must not let a missing osInfo.version pass.
+    let mut overrides = BTreeMap::new();
+    overrides.insert("ubuntu-pro-2204-lts".to_owned(), date(2035, 5, 31));
+    let blank_with_override = catalog.evaluate_gcp_vm(
+        "ubuntu",
+        "",
+        std::slice::from_ref(&pro_2204_url),
+        run_date,
+        &overrides,
+    );
+    assert_eq!(blank_with_override.status, SupportStatus::Unknown);
+
+    // Matching version + Ubuntu Pro license still resolves to Supported.
+    let valid_pro = catalog.evaluate_gcp_vm(
+        "ubuntu",
+        "22.04",
+        std::slice::from_ref(&pro_2204_url),
+        run_date,
+        &empty,
+    );
+    assert_eq!(valid_pro.status, SupportStatus::Supported);
+
+    // Rolling no-end-date stream (Fedora CoreOS) stays NoPublishedEndDate.
+    let fedora_coreos = catalog.evaluate_gcp_vm(
+        "fedora",
+        "43.20261115.3.0",
+        &["fedora-coreos-stable".to_owned()],
+        date(2026, 12, 7),
+        &empty,
+    );
+    assert_eq!(fedora_coreos.status, SupportStatus::NoPublishedEndDate);
+}

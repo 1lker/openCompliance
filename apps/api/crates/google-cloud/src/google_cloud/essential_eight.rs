@@ -2678,7 +2678,7 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
                 });
                 continue;
             };
-            for policy in compliances {
+            for (policy_index, policy) in compliances.iter().enumerate() {
                 match policy["complianceState"]
                     .as_str()
                     .and_then(normalize_enum_upper)
@@ -2687,7 +2687,9 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
                     Some("COMPLIANT") => {}
                     Some("NON_COMPLIANT") => {
                         facts.push(Fact {
-                            key: format!("non-compliant-app-control-{vm_index}-{report_index}"),
+                            key: format!(
+                                "non-compliant-app-control-{vm_index}-{report_index}-{policy_index}"
+                            ),
                             label: "Non-compliant application control policy",
                             detail: format!(
                                 "VM {vm_name} reported NON_COMPLIANT for application control policy {}.",
@@ -2698,10 +2700,13 @@ fn osconfig_app_control_policies(snapshot: &Snapshot, settings: &Settings) -> Ru
                     }
                     _ => {
                         facts.push(Fact {
-                            key: format!("unknown-app-control-state-{vm_index}-{report_index}"),
+                            key: format!(
+                                "unknown-app-control-state-{vm_index}-{report_index}-{policy_index}"
+                            ),
                             label: "Unknown compliance state",
                             detail: format!(
-                                "VM {vm_name} reported an UNKNOWN or unrecognized application control compliance state."
+                                "VM {vm_name} reported an UNKNOWN or unrecognized application control compliance state for policy {}.",
+                                policy["osPolicyId"].as_str().unwrap_or("unknown")
                             ),
                             source: OS_CONFIG_POLICY_SOURCE,
                         });
@@ -2868,6 +2873,7 @@ struct VmOsJudgedItem {
 impl VmOsJudgedItem {
     fn consistent(&self) -> bool {
         if self.short_name.is_empty()
+            || self.version.is_empty()
             || self.short_name.bytes().any(|b| b.is_ascii_uppercase())
             || self.version.bytes().any(|b| b.is_ascii_uppercase())
             || !is_strictly_sorted(&self.boot_disk_licenses)
@@ -2895,14 +2901,15 @@ impl VmOsJudgedItem {
         run_date: NaiveDate,
         overrides: &BTreeMap<String, NaiveDate>,
     ) -> SupportStatus {
+        if self.short_name.is_empty() || self.version.is_empty() {
+            return SupportStatus::Unknown;
+        }
         for license in &self.boot_disk_licenses {
             if let Some(date) = find_exact_override(overrides, license) {
                 return lifecycle_catalog::status_for_date(date, run_date);
             }
         }
-        if !self.version.is_empty()
-            && let Some(date) = find_platform_override(overrides, &self.short_name, &self.version)
-        {
+        if let Some(date) = find_platform_override(overrides, &self.short_name, &self.version) {
             return lifecycle_catalog::status_for_date(date, run_date);
         }
         if let Some(date) = self.catalog_end_of_support_date {
@@ -3014,7 +3021,7 @@ fn vm_os_version_and_eol(
         let boot_licenses = vm_boot_disk_licenses(vm);
         let short_norm = lifecycle_catalog::normalize_identifier(short);
         let version_norm = lifecycle_catalog::normalize_identifier(version);
-        if short_norm.is_empty() || (version_norm.is_empty() && boot_licenses.is_empty()) {
+        if short_norm.is_empty() || version_norm.is_empty() {
             unreadable_os_info_count = unreadable_os_info_count.saturating_add(1);
             indeterminate_facts.push(Fact {
                 key: format!("missing-os-info-{vm_index}"),
