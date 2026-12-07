@@ -107,22 +107,29 @@ pub fn read_blocking(path: &Path) -> Result<SecretBuffer, SecretFileError> {
         _ => return Err(SecretFileError::NotRegularOrTooLarge),
     }
 
-    let mut bytes = Vec::new();
-    if fs::File::from(fd)
-        .take(MAX_CREDENTIAL_FILE_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        wipe_bytes(&mut bytes);
-        return Err(SecretFileError::Unreadable);
-    }
-    match u64::try_from(bytes.len()) {
-        Ok(size) if size <= MAX_CREDENTIAL_FILE_BYTES => {}
-        _ => {
-            wipe_bytes(&mut bytes);
-            return Err(SecretFileError::NotRegularOrTooLarge);
+    let max_len = usize::try_from(MAX_CREDENTIAL_FILE_BYTES)
+        .map_err(|_| SecretFileError::NotRegularOrTooLarge)?;
+    // Preallocate the full bounded read buffer once so `read` never reallocates and leaves
+    // unwiped copies of the secret on the heap.
+    let mut bytes = vec![0u8; max_len + 1];
+    let mut file = fs::File::from(fd);
+    let mut read_len = 0usize;
+    while read_len < bytes.len() {
+        match file.read(&mut bytes[read_len..]) {
+            Ok(0) => break,
+            Ok(n) => read_len += n,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                wipe_bytes(&mut bytes);
+                return Err(SecretFileError::Unreadable);
+            }
         }
     }
+    if read_len > max_len {
+        wipe_bytes(&mut bytes);
+        return Err(SecretFileError::NotRegularOrTooLarge);
+    }
+    bytes.truncate(read_len);
     let mut value = match String::from_utf8(bytes) {
         Ok(text) => text,
         Err(error) => {
@@ -168,6 +175,19 @@ mod tests {
         let secret = read_blocking(&file).unwrap();
         assert_eq!(secret.as_str(), "super-secret-token");
         assert!(!format!("{secret:?}").contains("super-secret-token"));
+        assert_eq!(
+            secret.0.capacity(),
+            usize::try_from(MAX_CREDENTIAL_FILE_BYTES).unwrap() + 1,
+            "secret buffer must be preallocated to the bounded cap without reallocating"
+        );
+
+        let exact = dir.path().join("exact-limit");
+        let max_len = usize::try_from(MAX_CREDENTIAL_FILE_BYTES).unwrap();
+        let payload = "s".repeat(max_len);
+        fs::write(&exact, &payload).unwrap();
+        let max_secret = read_blocking(&exact).unwrap();
+        assert_eq!(max_secret.as_str(), payload);
+        assert_eq!(max_secret.0.capacity(), max_len + 1);
     }
 
     #[test]

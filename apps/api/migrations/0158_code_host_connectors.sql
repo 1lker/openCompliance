@@ -105,12 +105,33 @@ CREATE TABLE azure_devops_open_emergency_prs (
     PRIMARY KEY (workspace_id, repository_id, pull_request_id)
 );
 
+CREATE TABLE azure_devops_identities (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    identity_key text NOT NULL CHECK (btrim(identity_key) <> ''),
+    identity_id text,
+    principal_name text,
+    mail_address text,
+    last_seen_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, identity_key)
+);
+
+CREATE TABLE azure_devops_pr_authors (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    repository_id text NOT NULL CHECK (btrim(repository_id) <> ''),
+    pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
+    created_by_id text,
+    created_by_unique_name text,
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, repository_id, pull_request_id)
+);
+
 CREATE TABLE azure_devops_retrospective_approvals (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     repository_id text NOT NULL CHECK (btrim(repository_id) <> ''),
     pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
     approver_member_id text NOT NULL,
-    approver_ado_id text,
+    approver_ado_id text NOT NULL CHECK (btrim(approver_ado_id) <> ''),
+    approver_resolved_id text,
     approved_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     reason text NOT NULL CHECK (btrim(reason) <> ''),
     PRIMARY KEY (workspace_id, repository_id, pull_request_id)
@@ -194,12 +215,30 @@ CREATE TABLE bitbucket_open_emergency_prs (
     PRIMARY KEY (workspace_id, repository_uuid, pull_request_id)
 );
 
+CREATE TABLE bitbucket_workspace_identities (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    user_uuid text NOT NULL CHECK (btrim(user_uuid) <> ''),
+    account_id text,
+    display_name text,
+    last_seen_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, user_uuid)
+);
+
+CREATE TABLE bitbucket_pr_authors (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    repository_uuid text NOT NULL CHECK (btrim(repository_uuid) <> ''),
+    pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
+    author_uuid text NOT NULL CHECK (btrim(author_uuid) <> ''),
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, repository_uuid, pull_request_id)
+);
+
 CREATE TABLE bitbucket_retrospective_approvals (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     repository_uuid text NOT NULL CHECK (btrim(repository_uuid) <> ''),
     pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
     approver_member_id text NOT NULL,
-    approver_bitbucket_uuid text,
+    approver_bitbucket_uuid text NOT NULL CHECK (btrim(approver_bitbucket_uuid) <> ''),
     approved_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     reason text NOT NULL CHECK (btrim(reason) <> ''),
     PRIMARY KEY (workspace_id, repository_uuid, pull_request_id)
@@ -289,6 +328,7 @@ CREATE TABLE gitlab_projects (
     default_branch text,
     production_branch text,
     accessible boolean NOT NULL DEFAULT true,
+    approval_features_available boolean,
     decision text NOT NULL DEFAULT 'undecided' CHECK (
         decision IN ('undecided', 'selected', 'out_of_scope')
     ),
@@ -302,6 +342,7 @@ CREATE TABLE gitlab_projects (
 CREATE TABLE gitlab_collection_checkpoints (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     project_id bigint NOT NULL CHECK (project_id > 0),
+    production_branch text NOT NULL CHECK (btrim(production_branch) <> ''),
     checkpoint timestamptz,
     PRIMARY KEY (workspace_id, project_id)
 );
@@ -310,6 +351,7 @@ CREATE TABLE gitlab_collection_windows (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     project_id bigint NOT NULL CHECK (project_id > 0),
+    production_branch text NOT NULL CHECK (btrim(production_branch) <> ''),
     window_from timestamptz NOT NULL,
     window_until timestamptz NOT NULL,
     complete boolean NOT NULL,
@@ -319,15 +361,47 @@ CREATE TABLE gitlab_collection_windows (
     CHECK (window_from < window_until)
 );
 CREATE UNIQUE INDEX gitlab_collection_windows_complete_unique
-    ON gitlab_collection_windows (workspace_id, project_id, window_from, window_until)
+    ON gitlab_collection_windows (
+        workspace_id, project_id, production_branch, window_from, window_until
+    )
     WHERE complete;
+
+CREATE TABLE gitlab_open_emergency_mrs (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    project_id bigint NOT NULL CHECK (project_id > 0),
+    merge_request_iid bigint NOT NULL CHECK (merge_request_iid > 0),
+    production_branch text NOT NULL CHECK (btrim(production_branch) <> ''),
+    observed_mr jsonb NOT NULL CHECK (jsonb_typeof(observed_mr) = 'object'),
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, project_id, merge_request_iid)
+);
+
+CREATE TABLE gitlab_project_identities (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    project_id bigint NOT NULL CHECK (project_id > 0),
+    username_lower text NOT NULL CHECK (btrim(username_lower) <> ''),
+    gitlab_user_id bigint CHECK (gitlab_user_id IS NULL OR gitlab_user_id > 0),
+    username text NOT NULL CHECK (btrim(username) <> ''),
+    last_seen_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, project_id, username_lower)
+);
+
+CREATE TABLE gitlab_observed_mrs (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    project_id bigint NOT NULL CHECK (project_id > 0),
+    merge_request_iid bigint NOT NULL CHECK (merge_request_iid > 0),
+    author_user_id bigint CHECK (author_user_id IS NULL OR author_user_id > 0),
+    author_username text NOT NULL CHECK (btrim(author_username) <> ''),
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, project_id, merge_request_iid)
+);
 
 CREATE TABLE gitlab_retrospective_approvals (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     project_id bigint NOT NULL CHECK (project_id > 0),
     merge_request_iid bigint NOT NULL CHECK (merge_request_iid > 0),
     approver_member_id text NOT NULL,
-    approver_gitlab_username text,
+    approver_gitlab_username text NOT NULL CHECK (btrim(approver_gitlab_username) <> ''),
     approver_email text,
     approved_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     reason text NOT NULL CHECK (btrim(reason) <> ''),

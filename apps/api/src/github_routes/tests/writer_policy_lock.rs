@@ -541,7 +541,6 @@ fn writers() -> [Writer; 59] {
                 json!({
                     "ruleId": "bitbucket-workspace-2fa-required",
                     "targetId": "northwind",
-                    "targetName": "Northwind",
                     "title": "Workspace 2FA settings export",
                     "evidenceDate": "2026-12-01",
                     "custodianRef": "security@northwind.example",

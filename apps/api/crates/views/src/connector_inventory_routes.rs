@@ -234,9 +234,10 @@ fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Con
 /// Setting name shown in the inventory when Azure DevOps uses secretless managed identity.
 const AZURE_DEVOPS_MANAGED_IDENTITY_SETTING: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY";
 
-/// Workspace-stored code-host connections that appear in the connector inventory whenever their
-/// deployment configuration serves `workspace` (including while disconnected, so the inventory
-/// stays in step with both per-provider and inventory disconnects).
+/// Workspace-stored code-host connections that appear in the connector inventory once a
+/// connection row exists for `workspace` (including while disconnected, so the inventory stays in
+/// step with both per-provider and inventory disconnects without showing never-connected
+/// providers as connected).
 async fn db_connector_bootstraps(
     database: &mut PgConnection,
     workspace: &str,
@@ -245,8 +246,8 @@ async fn db_connector_bootstraps(
     gitlab: &GitlabConfig,
 ) -> Result<Vec<Bootstrap>, AppError> {
     let mut items = Vec::new();
-    if let Some(config) = azure_devops::routes::configured_for(azure_devops, workspace) {
-        let mut resources = if let Some((org, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+    if let Some(config) = azure_devops::routes::configured_for(azure_devops, workspace)
+        && let Some((org, disconnected)) = sqlx::query_as::<_, (String, bool)>(
             "SELECT organization, disconnected_at IS NOT NULL FROM azure_devops_connections
              WHERE workspace_id = $1",
         )
@@ -254,26 +255,19 @@ async fn db_connector_bootstraps(
         .fetch_optional(&mut *database)
         .await
         .map_err(errors::database_unavailable)?
-        {
-            let mut list = vec![org];
-            if !disconnected {
-                let repos: Vec<String> = sqlx::query_scalar(
-                    "SELECT project_name || '/' || name FROM azure_devops_repositories
-                     WHERE workspace_id = $1 AND decision = 'selected'
-                     ORDER BY project_name, name",
-                )
-                .bind(workspace)
-                .fetch_all(&mut *database)
-                .await
-                .map_err(errors::database_unavailable)?;
-                list.extend(repos);
-            }
-            list
-        } else {
-            vec!["azure-devops".to_owned()]
-        };
-        if resources.is_empty() {
-            resources.push("azure-devops".to_owned());
+    {
+        let mut resources = vec![org];
+        if !disconnected {
+            let repos: Vec<String> = sqlx::query_scalar(
+                "SELECT project_name || '/' || name FROM azure_devops_repositories
+                 WHERE workspace_id = $1 AND decision = 'selected'
+                 ORDER BY project_name, name",
+            )
+            .bind(workspace)
+            .fetch_all(&mut *database)
+            .await
+            .map_err(errors::database_unavailable)?;
+            resources.extend(repos);
         }
         let secret = match config.secret_file() {
             Some(path) => SecretReference::file(path.display().to_string()),
@@ -290,34 +284,29 @@ async fn db_connector_bootstraps(
             secret_problem: None,
         });
     }
-    if let Some(config) = bitbucket::routes::configured_for(bitbucket, workspace) {
-        let resources = if let Some((bb_workspace, disconnected)) =
-            sqlx::query_as::<_, (String, bool)>(
-                "SELECT bb_workspace, disconnected_at IS NOT NULL FROM bitbucket_connections
-                 WHERE workspace_id = $1",
+    if let Some(config) = bitbucket::routes::configured_for(bitbucket, workspace)
+        && let Some((bb_workspace, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+            "SELECT bb_workspace, disconnected_at IS NOT NULL FROM bitbucket_connections
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut *database)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        let mut resources = vec![bb_workspace];
+        if !disconnected {
+            let repos: Vec<String> = sqlx::query_scalar(
+                "SELECT full_name FROM bitbucket_repositories
+                 WHERE workspace_id = $1 AND decision = 'selected'
+                 ORDER BY full_name",
             )
             .bind(workspace)
-            .fetch_optional(&mut *database)
+            .fetch_all(&mut *database)
             .await
-            .map_err(errors::database_unavailable)?
-        {
-            let mut list = vec![bb_workspace];
-            if !disconnected {
-                let repos: Vec<String> = sqlx::query_scalar(
-                    "SELECT full_name FROM bitbucket_repositories
-                     WHERE workspace_id = $1 AND decision = 'selected'
-                     ORDER BY full_name",
-                )
-                .bind(workspace)
-                .fetch_all(&mut *database)
-                .await
-                .map_err(errors::database_unavailable)?;
-                list.extend(repos);
-            }
-            list
-        } else {
-            vec!["bitbucket".to_owned()]
-        };
+            .map_err(errors::database_unavailable)?;
+            resources.extend(repos);
+        }
         items.push(Bootstrap {
             provider: Provider::Bitbucket,
             resources,
@@ -329,8 +318,8 @@ async fn db_connector_bootstraps(
             secret_problem: None,
         });
     }
-    if let Some(config) = gitlab::routes::configured_for(gitlab, workspace) {
-        let resources = if let Some((base_url, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+    if let Some(config) = gitlab::routes::configured_for(gitlab, workspace)
+        && let Some((base_url, disconnected)) = sqlx::query_as::<_, (String, bool)>(
             "SELECT base_url, disconnected_at IS NOT NULL FROM gitlab_connections
              WHERE workspace_id = $1",
         )
@@ -338,24 +327,20 @@ async fn db_connector_bootstraps(
         .fetch_optional(&mut *database)
         .await
         .map_err(errors::database_unavailable)?
-        {
-            let mut list = vec![base_url];
-            if !disconnected {
-                let projects: Vec<String> = sqlx::query_scalar(
-                    "SELECT path_with_namespace FROM gitlab_projects
-                     WHERE workspace_id = $1 AND decision = 'selected'
-                     ORDER BY path_with_namespace",
-                )
-                .bind(workspace)
-                .fetch_all(&mut *database)
-                .await
-                .map_err(errors::database_unavailable)?;
-                list.extend(projects);
-            }
-            list
-        } else {
-            vec!["gitlab".to_owned()]
-        };
+    {
+        let mut resources = vec![base_url];
+        if !disconnected {
+            let projects: Vec<String> = sqlx::query_scalar(
+                "SELECT path_with_namespace FROM gitlab_projects
+                 WHERE workspace_id = $1 AND decision = 'selected'
+                 ORDER BY path_with_namespace",
+            )
+            .bind(workspace)
+            .fetch_all(&mut *database)
+            .await
+            .map_err(errors::database_unavailable)?;
+            resources.extend(projects);
+        }
         items.push(Bootstrap {
             provider: Provider::Gitlab,
             resources,
@@ -950,6 +935,17 @@ async fn set_connected(
         provider,
     )
     .await?;
+    // Azure DevOps, Bitbucket Cloud and GitLab wipe their stored credentials on disconnect, so
+    // reconnecting through inventory alone would leave the connection table disconnected and
+    // credential-less. Operators must reconnect on the provider screen.
+    if connected
+        && matches!(
+            bootstrap.provider,
+            Provider::AzureDevops | Provider::Bitbucket | Provider::Gitlab
+        )
+    {
+        return Err(unsupported());
+    }
     let row = store::lock(
         &mut tx,
         &member.workspace_id,
@@ -1101,7 +1097,8 @@ pub async fn disconnect(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
-        (status = 404, description = "No such connector in this workspace", body = ApiError)
+        (status = 404, description = "No such connector in this workspace", body = ApiError),
+        (status = 409, description = "Azure DevOps, Bitbucket Cloud and GitLab wipe stored credentials on disconnect and must be reconnected on their own provider screen", body = ApiError)
     )
 )]
 #[allow(clippy::too_many_arguments)]
