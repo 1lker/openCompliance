@@ -4,4 +4,4 @@
 pub mod email_domain;
 
 use open_compliance_connectors::connector_contract;
-use open_compliance_core::{ApiError, ApiFailure, AppState, access, api_error};
+use open_compliance_core::{ApiError, AppError, AppState, ErrorCode, access, errors};

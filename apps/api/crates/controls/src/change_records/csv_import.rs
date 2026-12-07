@@ -12,16 +12,17 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{TEXT_MAX, TITLE_MAX, invalid, text},
+    errors::{conflict, database_input, database_unavailable, invalid, invalid_code},
+    limits::{TEXT_MAX, TITLE_MAX},
+    validation::text,
 };
 
 use super::{
     model::{
         CHECKLIST_LEN, ChangeCategory, ChangeHistoryAction, ChangeOutcome, ChangeState, ChangeType,
-        SOURCE_NAME_MAX, TICKET_REF_MAX, conflict, emergency_due_at, valid_day, valid_timestamp,
+        SOURCE_NAME_MAX, TICKET_REF_MAX, emergency_due_at, valid_day, valid_timestamp,
         validate_request_id,
     },
     store::{append_history, read_emergency_window_hours, record_activity},
@@ -306,7 +307,7 @@ struct SystemLookup {
 }
 
 impl SystemLookup {
-    async fn load(connection: &mut PgConnection, workspace_id: &str) -> Result<Self, ApiFailure> {
+    async fn load(connection: &mut PgConnection, workspace_id: &str) -> Result<Self, AppError> {
         let rows = sqlx::query_as::<_, (i64, String)>(
             "SELECT entry.id, entry.name
              FROM program_scope_current_entries entry
@@ -317,7 +318,7 @@ impl SystemLookup {
         .bind(workspace_id)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
         let mut by_id = HashMap::with_capacity(rows.len());
         let mut by_name = HashMap::with_capacity(rows.len());
         for (id, name) in rows {
@@ -358,7 +359,7 @@ struct ColumnMap {
 }
 
 impl ColumnMap {
-    fn from_headers(headers: &csv::StringRecord) -> Result<Self, ApiFailure> {
+    fn from_headers(headers: &csv::StringRecord) -> Result<Self, AppError> {
         let mut map = Self {
             title: None,
             description: None,
@@ -423,10 +424,7 @@ impl ColumnMap {
             }
         }
         if map.title.is_none() || map.category.is_none() || map.change_type.is_none() {
-            return Err(api_error(
-                StatusCode::BAD_REQUEST,
-                "missing_required_columns",
-            ));
+            return Err(invalid_code(ErrorCode::MissingRequiredColumns));
         }
         Ok(map)
     }
@@ -460,7 +458,7 @@ async fn analyze_csv(
     workspace_id: &str,
     source_name: &str,
     csv_text: &str,
-) -> Result<(Vec<ClassifiedRow>, CsvPreviewSummary), ApiFailure> {
+) -> Result<(Vec<ClassifiedRow>, CsvPreviewSummary), AppError> {
     if csv_text.contains('\0') {
         return Err(invalid());
     }
@@ -470,17 +468,17 @@ async fn analyze_csv(
         .from_reader(csv_text.as_bytes());
     let headers = reader
         .headers()
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_csv"))?
+        .map_err(|_| invalid_code(ErrorCode::InvalidCsv))?
         .clone();
     if headers.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "empty_csv"));
+        return Err(invalid_code(ErrorCode::EmptyCsv));
     }
     let cols = ColumnMap::from_headers(&headers)?;
     let systems = SystemLookup::load(connection, workspace_id).await?;
 
     let mut raw_records = Vec::new();
     for result in reader.records() {
-        let record = result.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_csv"))?;
+        let record = result.map_err(|_| invalid_code(ErrorCode::InvalidCsv))?;
         if record.iter().all(|field| field.trim().is_empty()) {
             continue;
         }
@@ -488,7 +486,7 @@ async fn analyze_csv(
         raw_records.push(record);
     }
     if raw_records.is_empty() {
-        return Err(api_error(StatusCode::BAD_REQUEST, "empty_csv"));
+        return Err(invalid_code(ErrorCode::EmptyCsv));
     }
 
     // Parse all rows first so we can batch-check deduplication keys in one SQL query.
@@ -695,7 +693,7 @@ async fn analyze_csv(
         .bind(&candidate_keys)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)?
+        .map_err(database_unavailable)?
     };
     let existing_by_key: HashMap<String, String> = existing_rows
         .into_iter()
@@ -774,7 +772,7 @@ pub async fn preview(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<PreviewCsvImportRequest>, JsonRejection>,
-) -> Result<Json<CsvImportPreviewResponse>, ApiFailure> {
+) -> Result<Json<CsvImportPreviewResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let source_name = text(&input.source_name, SOURCE_NAME_MAX)?;
@@ -833,7 +831,7 @@ pub async fn preview(
             },
         })
         .collect();
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(CsvImportPreviewResponse {
         access: member,
         source_name,
@@ -859,7 +857,7 @@ async fn read_saved_batch(
     workspace_id: &str,
     member_id: &str,
     request_id: &str,
-) -> Result<Option<SavedBatch>, ApiFailure> {
+) -> Result<Option<SavedBatch>, AppError> {
     sqlx::query_as::<_, SavedBatch>(
         "SELECT id, source_name, csv_digest, imported_at, total_rows, created_count,
                 duplicate_count, created_change_ids
@@ -871,7 +869,7 @@ async fn read_saved_batch(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(database_unavailable)
 }
 
 fn replay_batch_response(
@@ -879,9 +877,9 @@ fn replay_batch_response(
     saved: SavedBatch,
     source_name: &str,
     csv_digest: &str,
-) -> Result<(StatusCode, Json<CsvImportCommitResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<CsvImportCommitResponse>), AppError> {
     if saved.source_name != source_name || saved.csv_digest != csv_digest {
-        return Err(conflict("request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     Ok((
         StatusCode::OK,
@@ -920,7 +918,7 @@ pub async fn commit(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CommitCsvImportRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<CsvImportCommitResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<CsvImportCommitResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
@@ -936,14 +934,14 @@ pub async fn commit(
     .await?
     {
         let response = replay_batch_response(member, saved, &source_name, &csv_digest)?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(database_unavailable)?;
         return Ok(response);
     }
 
     let (classified, summary) =
         analyze_csv(&mut tx, &member.workspace_id, &source_name, &input.csv_text).await?;
     if summary.invalid_count > 0 {
-        return Err(api_error(StatusCode::BAD_REQUEST, "csv_has_invalid_rows"));
+        return Err(invalid_code(ErrorCode::CsvHasInvalidRows));
     }
 
     let inserted_batch = sqlx::query_as::<_, (i64, DateTime<Utc>)>(
@@ -962,7 +960,7 @@ pub async fn commit(
     .bind(&request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
 
     let (batch_id, imported_at) = match inserted_batch {
         Some(batch) => batch,
@@ -974,9 +972,9 @@ pub async fn commit(
                 &request_id,
             )
             .await?
-            .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+            .ok_or_else(|| AppError::internal(ErrorCode::AccessUnavailable))?;
             let response = replay_batch_response(member, saved, &source_name, &csv_digest)?;
-            tx.commit().await.map_err(access::unavailable)?;
+            tx.commit().await.map_err(database_unavailable)?;
             return Ok(response);
         }
     };
@@ -1077,7 +1075,7 @@ pub async fn commit(
         .bind(emergency_due)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
 
         if let Some(change_id) = inserted {
             created_ids.push(change_id);
@@ -1117,7 +1115,7 @@ pub async fn commit(
     .bind(&created_ids)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
 
     if created_count > 0 {
         record_activity(
@@ -1129,7 +1127,7 @@ pub async fn commit(
         .await?;
     }
 
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     let status = if created_count > 0 {
         StatusCode::CREATED
     } else {

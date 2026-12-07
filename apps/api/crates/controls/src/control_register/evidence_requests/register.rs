@@ -23,9 +23,8 @@ use super::{
     pinned_request_fields, roles,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     control_register::{
         ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX,
         TODAY_UTC, date_overdue,
@@ -33,12 +32,13 @@ use crate::{
             freshness_join,
             periods::{PersonRef, person},
         },
-        invalid, positive_id, record_activity,
+        record_activity,
         revisions::require_control,
-        text,
     },
+    errors::{self, conflict, invalid, invalid_code},
     people::{self, NamesPeople},
     valid_id,
+    validation::{positive_id, text},
 };
 
 /// Where a request stands, by the evidence-freshness rule of its control (the rule readiness
@@ -97,7 +97,7 @@ pub struct RegisterQuery {
 }
 
 /// The comma-separated values of a filter; an absent or empty filter matches everything.
-fn values(raw: Option<&str>) -> Result<Option<Vec<&str>>, ApiFailure> {
+fn values(raw: Option<&str>) -> Result<Option<Vec<&str>>, AppError> {
     let Some(raw) = raw.filter(|raw| !raw.is_empty()) else {
         return Ok(None);
     };
@@ -108,7 +108,7 @@ fn values(raw: Option<&str>) -> Result<Option<Vec<&str>>, ApiFailure> {
     Ok(Some(values.into_iter().collect()))
 }
 
-fn ids(raw: Option<&str>) -> Result<Option<Vec<i64>>, ApiFailure> {
+fn ids(raw: Option<&str>) -> Result<Option<Vec<i64>>, AppError> {
     values(raw)?
         .map(|values| values.into_iter().map(positive_id).collect())
         .transpose()
@@ -124,7 +124,7 @@ struct Filters {
 }
 
 impl Filters {
-    fn parse(query: &RegisterQuery) -> Result<Self, ApiFailure> {
+    fn parse(query: &RegisterQuery) -> Result<Self, AppError> {
         let states = values(query.state.as_deref())?
             .map(|values| {
                 values
@@ -417,7 +417,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<RegisterQuery>, QueryRejection>,
-) -> Result<Json<EvidenceRegister>, ApiFailure> {
+) -> Result<Json<EvidenceRegister>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let filters = Filters::parse(&query)?;
@@ -434,8 +434,8 @@ pub async fn list(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let DbJson(mut requests) = snapshot.requests;
     let next_after = if requests.len() > PAGE_SIZE {
         requests.truncate(PAGE_SIZE);
@@ -545,14 +545,14 @@ impl BatchKind {
 
 /// The requests of a batch as `(control, request)` IDs, in the order sent; refused when empty,
 /// longer than a page, malformed or repeated.
-fn batch_keys(requests: &[RegisterRequestKey]) -> Result<Vec<(i64, i64)>, ApiFailure> {
+fn batch_keys(requests: &[RegisterRequestKey]) -> Result<Vec<(i64, i64)>, AppError> {
     if requests.is_empty() || requests.len() > PAGE_SIZE {
         return Err(invalid());
     }
     let keys = requests
         .iter()
         .map(|key| Ok((positive_id(&key.control_id)?, positive_id(&key.id)?)))
-        .collect::<Result<Vec<_>, ApiFailure>>()?;
+        .collect::<Result<Vec<_>, AppError>>()?;
     if keys.iter().collect::<BTreeSet<_>>().len() != keys.len() {
         return Err(invalid());
     }
@@ -566,7 +566,7 @@ async fn lock_controls(
     connection: &mut PgConnection,
     member: &Member,
     keys: &[(i64, i64)],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let controls: BTreeSet<i64> = keys.iter().map(|&(control_id, _)| control_id).collect();
     for control_id in controls {
         require_control(connection, member, control_id, true).await?;
@@ -583,7 +583,7 @@ async fn replay(
     nonce: &str,
     kind: BatchKind,
     digest: &[u8],
-) -> Result<Option<BulkResult>, ApiFailure> {
+) -> Result<Option<BulkResult>, AppError> {
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended(
              jsonb_build_array('evidence-request-batch'::text,$1::text,$2::text,$3::text)::text,0))",
@@ -593,7 +593,7 @@ async fn replay(
     .bind(nonce)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let recorded: Option<(String, Vec<u8>, DbJson<BulkResult>)> = sqlx::query_as(
         "SELECT kind,request_digest,result FROM control_evidence_request_batches
          WHERE (workspace_id,member_id,request_id)=($1,$2,$3)",
@@ -603,7 +603,7 @@ async fn replay(
     .bind(nonce)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     match recorded {
         None => Ok(None),
         Some((saved_kind, saved_digest, DbJson(result)))
@@ -611,7 +611,7 @@ async fn replay(
         {
             Ok(Some(result))
         }
-        Some(_) => Err(api_error(StatusCode::CONFLICT, "request_id_reused")),
+        Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
     }
 }
 
@@ -622,7 +622,7 @@ async fn record_batch(
     kind: BatchKind,
     digest: &[u8],
     result: &BulkResult,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO control_evidence_request_batches (workspace_id,member_id,request_id,kind,request_digest,result)
          VALUES ($1,$2,$3,$4,$5,$6)",
@@ -635,7 +635,7 @@ async fn record_batch(
     .bind(DbJson(result))
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -681,7 +681,7 @@ pub async fn reassign(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<BulkReassign>, JsonRejection>,
-) -> Result<(StatusCode, Json<BulkOutcome>), ApiFailure> {
+) -> Result<(StatusCode, Json<BulkOutcome>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -701,7 +701,7 @@ pub async fn reassign(
     );
     let kind = BatchKind::Reassign;
     if let Some(result) = replay(&mut tx, &member, &input.request_id, kind, &digest).await? {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, outcome(member, result)));
     }
     assignee_eligibility(&mut tx, &member.workspace_id, &input.assignee_member_id).await??;
@@ -738,7 +738,7 @@ pub async fn reassign(
         .bind(digest.as_slice())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         sqlx::query(
             "UPDATE control_evidence_requests SET assignee_member_id=$4
              WHERE (workspace_id,control_id,id)=($1,$2,$3)",
@@ -749,7 +749,7 @@ pub async fn reassign(
         .bind(&input.assignee_member_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         record_activity(
             &mut tx,
             &member,
@@ -761,7 +761,7 @@ pub async fn reassign(
         result.updated.push(key(control_id, request_id));
     }
     record_batch(&mut tx, &member, &input.request_id, kind, &digest, &result).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, outcome(member, result)))
 }
 
@@ -783,7 +783,7 @@ pub async fn change_due_date(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<BulkDueDate>, JsonRejection>,
-) -> Result<(StatusCode, Json<BulkOutcome>), ApiFailure> {
+) -> Result<(StatusCode, Json<BulkOutcome>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     bind_actor(
@@ -802,16 +802,16 @@ pub async fn change_due_date(
     );
     let kind = BatchKind::DueDate;
     if let Some(result) = replay(&mut tx, &member, &input.request_id, kind, &digest).await? {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, outcome(member, result)));
     }
     let upcoming: bool = sqlx::query_scalar(&format!("SELECT $1::date>={TODAY_UTC}"))
         .bind(input.due_on)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if !upcoming {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_due_date"));
+        return Err(invalid_code(ErrorCode::InvalidDueDate));
     }
     lock_controls(&mut tx, &member, &keys).await?;
     let mut result = BulkResult::default();
@@ -843,7 +843,7 @@ pub async fn change_due_date(
         .bind(&member.member_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         sqlx::query(
             "UPDATE control_evidence_requests SET due_on=$4
              WHERE (workspace_id,control_id,id)=($1,$2,$3)",
@@ -854,7 +854,7 @@ pub async fn change_due_date(
         .bind(input.due_on)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         record_activity(
             &mut tx,
             &member,
@@ -866,6 +866,6 @@ pub async fn change_due_date(
         result.updated.push(key(control_id, request_id));
     }
     record_batch(&mut tx, &member, &input.request_id, kind, &digest, &result).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, outcome(member, result)))
 }

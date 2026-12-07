@@ -13,15 +13,16 @@ use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::answerable_request;
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{invalid, not_found, positive_id, revisions::require_control, text},
+    control_register::revisions::require_control,
+    errors::{self, conflict, invalid, not_found},
     evidence_documents::{
         self, Classification, DocumentUpload, NewDocumentFields, OwnerCheck, TITLE_LIMIT,
         settings::DocumentLimits,
     },
     people,
+    validation::{positive_id, text},
 };
 
 #[derive(Deserialize)]
@@ -72,7 +73,7 @@ pub async fn upload(
     headers: HeaderMap,
     query: Result<Query<RequestFile>, QueryRejection>,
     body: Body,
-) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+) -> Result<(StatusCode, Json<DocumentUpload>), AppError> {
     let control_id = positive_id(&id)?;
     let evidence_request_id = positive_id(&request_id)?;
     let input = query.ok().map(|Query(input)| input);
@@ -86,7 +87,7 @@ pub async fn upload(
         input.as_ref(),
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let input = input.ok_or_else(invalid)?;
     evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
@@ -137,7 +138,7 @@ async fn scope(
     control_id: i64,
     request_id: i64,
     input: Option<&RequestFile>,
-) -> Result<(Transaction<'static, Postgres>, Member, String), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member, String), AppError> {
     let (mut tx, member) = access::guard(state, headers).await?;
     require_control(&mut tx, &member, control_id, false).await?;
     let request = answerable_request(&mut tx, &member, control_id, request_id).await?;
@@ -149,10 +150,7 @@ async fn scope(
         &input.request_id,
     )?;
     if !request.awaiting_submission() {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "evidence_request_already_submitted",
-        ));
+        return Err(conflict(ErrorCode::EvidenceRequestAlreadySubmitted));
     }
     Ok((tx, member, request.requested_by_member_id))
 }
@@ -177,7 +175,7 @@ pub(super) async fn submittable_version(
     (control, request): (i64, i64),
     document: i64,
     version: i32,
-) -> Result<String, ApiFailure> {
+) -> Result<String, AppError> {
     sqlx::query_scalar::<_, String>(
         "SELECT stored.content_digest FROM evidence_document_versions stored
          WHERE (stored.workspace_id,stored.document_id,stored.version)=($1,$2,$3)
@@ -195,6 +193,6 @@ pub(super) async fn submittable_version(
     .bind(request)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)
 }

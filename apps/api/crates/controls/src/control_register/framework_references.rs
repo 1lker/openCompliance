@@ -12,13 +12,14 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+    ControlQuery, PAGE_SIZE,
     revisions::{current_revision, require_control},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
+    errors::{self, conflict, forbidden, invalid, not_found},
+    validation::positive_id,
 };
 
 const FIELDS: &str = "id::text AS id, control_revision, framework, edition, reference_code, mapped_at, mapped_by_member_id";
@@ -57,12 +58,12 @@ pub struct AttachFrameworkReference {
 }
 
 impl AttachFrameworkReference {
-    fn normalize(&mut self, member: &Member) -> Result<(), ApiFailure> {
+    fn normalize(&mut self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(forbidden(ErrorCode::SessionBindingMismatch));
         }
         if self.expected_revision < 1
             || !valid_identifier(&self.edition, 32)
@@ -132,8 +133,8 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<FrameworkReferencePage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<FrameworkReferencePage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -149,14 +150,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if references.len() > PAGE_SIZE {
         references.truncate(PAGE_SIZE);
         references.last().map(|reference| reference.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(FrameworkReferencePage {
         access: member,
         references,
@@ -183,8 +184,8 @@ pub async fn attach(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AttachFrameworkReference>, JsonRejection>,
-) -> Result<(StatusCode, Json<FrameworkReferenceResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<FrameworkReferenceResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize(&member)?;
@@ -203,13 +204,13 @@ pub async fn attach(
     .bind(&input.reference_code)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (status, reference) = if let Some(reference) = existing {
         (StatusCode::OK, reference)
     } else {
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
-            return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
         let reference = sqlx::query_as(&format!(
             "INSERT INTO control_framework_references
@@ -225,10 +226,10 @@ pub async fn attach(
         .bind(&member.member_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
         (StatusCode::CREATED, reference)
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(FrameworkReferenceResponse {

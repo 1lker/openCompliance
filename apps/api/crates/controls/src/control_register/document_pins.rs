@@ -12,14 +12,15 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
-    record_activity_through,
+    ControlActivity, ControlQuery, PAGE_SIZE, record_activity_through,
     revisions::{current_revision, require_control},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error, valid_id,
+    errors::{self, conflict, forbidden, invalid, not_found},
+    valid_id,
+    validation::positive_id,
 };
 
 /// Columns of one pin, its document and the document's newest version. Alias `p` is the pin.
@@ -123,8 +124,8 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<DocumentPinPage>, ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<Json<DocumentPinPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -140,14 +141,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if pins.len() > PAGE_SIZE {
         pins.truncate(PAGE_SIZE);
         pins.last().map(|pin| pin.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(DocumentPinPage {
         access: member,
         pins,
@@ -174,15 +175,15 @@ pub async fn pin(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<PinDocumentVersion>, JsonRejection>,
-) -> Result<(StatusCode, Json<DocumentPinResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<DocumentPinResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.workspace_id != member.workspace_id {
         return Err(not_found());
     }
     if input.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     let document = positive_id(&input.document_id)?;
     if !valid_id(&input.request_id)
@@ -201,9 +202,9 @@ pub async fn pin(
             && saved.version == input.version
             && saved.evidence_on == input.evidence_on;
         if !same {
-            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(DocumentPinResponse {
@@ -213,7 +214,7 @@ pub async fn pin(
         ));
     }
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     insert_pin(
         &mut tx,
@@ -227,8 +228,8 @@ pub async fn pin(
     .await?;
     let pin = by_request(&mut tx, &member, &input.request_id)
         .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(DocumentPinResponse {
@@ -250,7 +251,7 @@ pub(crate) async fn insert_pin(
     evidence_on: NaiveDate,
     request_id: &str,
     api_token_id: Option<i64>,
-) -> Result<i64, ApiFailure> {
+) -> Result<i64, AppError> {
     let pin = sqlx::query_scalar::<_, i64>(
         "INSERT INTO control_document_pins
              (workspace_id, control_id, control_revision, document_id, document_version, content_digest,
@@ -270,7 +271,7 @@ pub(crate) async fn insert_pin(
     .bind(request_id)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     .ok_or_else(not_found)?;
     record_activity_through(
         connection,
@@ -287,7 +288,7 @@ async fn by_request(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-) -> Result<Option<DocumentPin>, ApiFailure> {
+) -> Result<Option<DocumentPin>, AppError> {
     sqlx::query_as(&format!(
         "SELECT {PIN_FIELDS} FROM control_document_pins p {PIN_JOINS}
          WHERE p.workspace_id = $1 AND p.pinned_by_member_id = $2 AND p.request_id = $3"
@@ -297,5 +298,5 @@ async fn by_request(
     .bind(request_id)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

@@ -4,7 +4,6 @@
 //! No volatile server generation timestamp is written into exported bytes, and every collection
 //! is canonically ordered so identical register state produces byte-identical CSV and JSON.
 
-use axum::http::StatusCode;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -13,7 +12,11 @@ use super::types::{
     DpiaStatus, LinkedControlRef, LinkedScopeRef, LinkedVendorRef, ProcessingActivityRole,
     ProcessingExportFormat, ProcessingLegalBasis,
 };
-use crate::{ApiFailure, api_error, control_register::invalid, evidence_store::MAX_OBJECT_BYTES};
+use crate::{
+    AppError, ErrorCode,
+    errors::{invalid, unprocessable},
+    evidence_store::MAX_OBJECT_BYTES,
+};
 
 /// Parsed point-in-time cutoff for an Article 30 export.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -29,7 +32,7 @@ pub struct AsOfCutoff {
 
 impl AsOfCutoff {
     /// Parses either a UTC calendar date (`YYYY-MM-DD`) or an RFC 3339 timestamp.
-    pub fn parse(raw: &str) -> Result<Self, ApiFailure> {
+    pub fn parse(raw: &str) -> Result<Self, AppError> {
         let trimmed = raw.trim();
         if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
             return Err(invalid());
@@ -203,7 +206,7 @@ pub fn render_export(
     format: ProcessingExportFormat,
     as_of: Option<&str>,
     rows: Vec<ExportActivityRow>,
-) -> Result<RenderedExport, ApiFailure> {
+) -> Result<RenderedExport, AppError> {
     let mut matching: Vec<ExportActivityRow> = rows
         .into_iter()
         .filter(|row| row.processing_role == processing_role)
@@ -222,8 +225,8 @@ pub fn render_export(
     }
 
     let state_revised_at = matching.iter().map(|row| row.revised_at).max();
-    let activity_count = i32::try_from(matching.len())
-        .map_err(|_| api_error(StatusCode::UNPROCESSABLE_ENTITY, "export_too_large"))?;
+    let activity_count =
+        i32::try_from(matching.len()).map_err(|_| unprocessable(ErrorCode::ExportTooLarge))?;
 
     let bytes = match (processing_role, format) {
         (ProcessingActivityRole::Controller, ProcessingExportFormat::Json) => {
@@ -257,10 +260,7 @@ pub fn render_export(
     };
 
     if bytes.len() > MAX_OBJECT_BYTES {
-        return Err(api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "export_too_large",
-        ));
+        return Err(unprocessable(ErrorCode::ExportTooLarge));
     }
 
     let digest = Sha256::digest(&bytes);
@@ -527,8 +527,8 @@ fn push_csv_row(out: &mut String, fields: &[&str]) {
     out.push('\n');
 }
 
-fn export_unavailable() -> ApiFailure {
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "export_unavailable")
+fn export_unavailable() -> AppError {
+    AppError::internal(ErrorCode::ExportUnavailable)
 }
 
 #[cfg(test)]
@@ -583,7 +583,7 @@ mod tests {
 
     #[test]
     fn as_of_parses_calendar_dates_and_rfc3339_timestamps() {
-        let day = AsOfCutoff::parse("2026-06-15").ok().unwrap();
+        let day = AsOfCutoff::parse("2026-06-15").unwrap();
         assert_eq!(day.label, "2026-06-15");
         assert!(day.exclusive);
         assert_eq!(
@@ -592,7 +592,7 @@ mod tests {
                 .unwrap()
                 .with_timezone(&Utc)
         );
-        let ts = AsOfCutoff::parse("2026-06-15T12:30:00+02:00").ok().unwrap();
+        let ts = AsOfCutoff::parse("2026-06-15T12:30:00+02:00").unwrap();
         assert_eq!(ts.label, "2026-06-15T10:30:00Z");
         assert!(!ts.exclusive);
         assert!(AsOfCutoff::parse("not-a-date").is_err());
@@ -612,7 +612,6 @@ mod tests {
             Some("2026-06-15"),
             rows.clone(),
         )
-        .ok()
         .unwrap();
         let ctrl_val: serde_json::Value = serde_json::from_slice(&ctrl.bytes).unwrap();
         assert_eq!(ctrl_val["article"], "GDPR Art. 30(1)");
@@ -627,7 +626,6 @@ mod tests {
             Some("2026-06-15"),
             rows.clone(),
         )
-        .ok()
         .unwrap();
         let proc_val: serde_json::Value = serde_json::from_slice(&proc_json.bytes).unwrap();
         assert_eq!(proc_val["article"], "GDPR Art. 30(2)");
@@ -647,7 +645,6 @@ mod tests {
             Some("2026-06-15"),
             rows,
         )
-        .ok()
         .unwrap();
         let csv_text = std::str::from_utf8(&proc_csv.bytes).unwrap();
         let header = csv_text.lines().next().unwrap();
@@ -670,7 +667,6 @@ mod tests {
             None,
             vec![a.clone(), b.clone()],
         )
-        .ok()
         .unwrap();
         let second = render_export(
             ProcessingActivityRole::Controller,
@@ -678,7 +674,6 @@ mod tests {
             None,
             vec![b, a],
         )
-        .ok()
         .unwrap();
         assert_eq!(first.bytes, second.bytes);
         assert_eq!(first.content_digest, second.content_digest);

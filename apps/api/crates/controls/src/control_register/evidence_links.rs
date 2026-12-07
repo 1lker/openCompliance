@@ -16,12 +16,11 @@ use super::{
     revisions::{current_revision, require_control},
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error,
-    check_review::{self, ReviewFailure},
-    check_review_store as reviews,
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
+    check_review, check_review_store as reviews,
     checks::{CheckStatus, SelfReportedSource},
+    errors,
     people::{PersonRef, person_sql},
 };
 
@@ -60,12 +59,12 @@ pub struct AttachEvidence {
 }
 
 impl AttachEvidence {
-    fn validate(&self, member: &Member) -> Result<(), ApiFailure> {
+    fn validate(&self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         if self.expected_revision < 1
             || self.check_id.is_empty()
@@ -152,11 +151,11 @@ pub async fn for_receipt(
     Path((id, digest)): Path<(String, String)>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<LinkedControlPage>, ReviewFailure> {
+) -> Result<Json<LinkedControlPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     check_review::require_check(&mut tx, &member, &id, check_review::CheckLock::Read).await?;
     if !check_review::valid_revision(&digest) {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -178,14 +177,14 @@ pub async fn for_receipt(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if links.len() > PAGE_SIZE {
         links.truncate(PAGE_SIZE);
         links.last().map(|link| link.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(LinkedControlPage {
         access: member,
         links,
@@ -220,7 +219,7 @@ pub async fn list(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<EvidenceLinkPage>, ApiFailure> {
+) -> Result<Json<EvidenceLinkPage>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -236,14 +235,14 @@ pub async fn list(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_before = if links.len() > PAGE_SIZE {
         links.truncate(PAGE_SIZE);
         links.last().map(|link| link.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(EvidenceLinkPage {
         access: member,
         links,
@@ -270,7 +269,7 @@ pub async fn attach(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<AttachEvidence>, JsonRejection>,
-) -> Result<(StatusCode, Json<EvidenceLinkResponse>), ReviewFailure> {
+) -> Result<(StatusCode, Json<EvidenceLinkResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -279,7 +278,7 @@ pub async fn attach(
     super::revisions::require_own_control(&mut tx, &member, id).await?;
 
     if let Some(link) = existing_link(&mut tx, &member, id, &input).await? {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(EvidenceLinkResponse {
@@ -289,7 +288,7 @@ pub async fn attach(
         ));
     }
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
-        return Err(api_error(StatusCode::CONFLICT, "revision_changed").into());
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM checks WHERE workspace_id=$1 AND id=$2 FOR SHARE",
@@ -298,13 +297,13 @@ pub async fn attach(
     .bind(&input.check_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
 
     let revision =
         check_review::evidence_revision(&state, &mut tx, &member, &input.check_id).await?;
     if revision.digest != input.evidence_revision_digest {
-        return Err(api_error(StatusCode::CONFLICT, "evidence_revision_changed").into());
+        return Err(errors::conflict(ErrorCode::EvidenceRevisionChanged));
     }
     let pinned =
         PinnedCheck::deserialize(&revision.evidence).map_err(|_| evidence_unavailable())?;
@@ -345,7 +344,7 @@ pub async fn attach(
     .bind(&member.member_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     record_activity(
         &mut tx,
         &member,
@@ -354,7 +353,7 @@ pub async fn attach(
         ControlActivity::EvidenceAttached,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(EvidenceLinkResponse {
@@ -369,7 +368,7 @@ async fn existing_link(
     member: &Member,
     id: i64,
     input: &AttachEvidence,
-) -> Result<Option<EvidenceLink>, ApiFailure> {
+) -> Result<Option<EvidenceLink>, AppError> {
     sqlx::query_as(&format!(
         "{LINK_SELECT} AND control_revision=$3 AND check_id=$4 AND evidence_revision_digest=$5"
     ))
@@ -380,9 +379,9 @@ async fn existing_link(
     .bind(&input.evidence_revision_digest)
     .fetch_optional(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
-fn evidence_unavailable() -> ApiFailure {
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "evidence_unavailable")
+fn evidence_unavailable() -> AppError {
+    AppError::internal(ErrorCode::EvidenceUnavailable)
 }
