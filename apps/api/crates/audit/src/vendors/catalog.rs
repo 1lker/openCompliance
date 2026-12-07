@@ -1101,7 +1101,11 @@ mod tests {
                 "https://untrusted-workspace.notion.site/fake",
             ),
             ("notion", "notion.com", "https://notion.site/fake"),
-            ("notion", "notion.com", "https://sub.notion.notion.site/fake"),
+            (
+                "notion",
+                "notion.com",
+                "https://sub.notion.notion.site/fake",
+            ),
             (
                 "digitalocean",
                 "digitalocean.com",
@@ -1115,7 +1119,12 @@ mod tests {
         }
 
         assert_eq!(
-            reviewed_site_for("supabase", "supabase.com", "https://trust.supabase.io/", false),
+            reviewed_site_for(
+                "supabase",
+                "supabase.com",
+                "https://trust.supabase.io/",
+                false
+            ),
             Ok(ReviewedSite::OtherDomain("supabase.io"))
         );
         assert_eq!(
@@ -2542,11 +2551,7 @@ mod tests {
                 && cert.source_url == "https://security.vercel.com/"
                 && cert.access == Some(CertificationAccess::TrustPortal)
                 && cert.date_read == fix_date
-                && cert
-                    .scope
-                    .as_deref()
-                    .unwrap_or_default()
-                    .contains("HITECH")
+                && cert.scope.as_deref().unwrap_or_default().contains("HITECH")
         }));
         assert!(vercel.certifications.iter().any(|cert| {
             cert.kind == "other"
