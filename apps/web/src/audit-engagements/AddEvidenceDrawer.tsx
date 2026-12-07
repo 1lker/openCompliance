@@ -83,7 +83,7 @@ function ReadFailure({ read, noun }: { read: { status: string; canRetry: boolean
   if (read.status !== "error") return null;
   return read.canRetry
     ? <Banner status="error" role="alert" title={`${noun} could not be loaded`}
-      endContent={<Button label="Retry" onClick={read.retry} />} />
+      endContent={<Button label="Retry" variant="secondary" onClick={read.retry} />} />
     : <Banner status="error" role="alert" title={`${noun} are not available`}
       description="Reload the page to read them again." />;
 }
@@ -298,8 +298,12 @@ export default function AddEvidenceDrawer({
       isDirty={chosen > 0} error={error || undefined}
       disabledReason={chosen === 0 ? "Choose at least one record to add." : undefined}>
       <VStack as="section" gap={3} aria-labelledby="add-evidence-policies-heading">
-        <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
-        <Text as="p" color="secondary">Published policies with a revision in force on this engagement's dates.</Text>
+        <VStack gap={1}>
+          <Heading level={3} accessibilityLevel={2} id="add-evidence-policies-heading">Policies</Heading>
+          <Text as="p" type="supporting" color="secondary">
+            Published policies with a revision in force on this engagement's dates.
+          </Text>
+        </VStack>
         <ReadFailure read={policies} noun="Policies" />
         <MultiSelector
           label="Policies"
@@ -319,10 +323,12 @@ export default function AddEvidenceDrawer({
       </VStack>
       <Divider />
       <VStack as="section" gap={3} aria-labelledby="add-evidence-risks-heading">
-        <Heading level={3} accessibilityLevel={2} id="add-evidence-risks-heading">Risks</Heading>
-        <Text as="p" color="secondary">
-          Risks from the risk register. Each is added at its current revision with the acceptance it holds.
-        </Text>
+        <VStack gap={1}>
+          <Heading level={3} accessibilityLevel={2} id="add-evidence-risks-heading">Risks</Heading>
+          <Text as="p" type="supporting" color="secondary">
+            Risks from the risk register. Each is added at its current revision with the acceptance it holds.
+          </Text>
+        </VStack>
         <ReadFailure read={risks} noun="Risks" />
         <MultiSelector
           label="Risks"

@@ -200,8 +200,11 @@ export async function createAuditEngagement(
   if (!isAuditEngagement(payload)) {
     throw new Error("Invalid created audit engagement");
   }
+  const datesMatch = input.asOfOn != null
+    ? payload.asOfOn === input.asOfOn
+    : payload.periodFrom === input.periodFrom && payload.periodUntil === input.periodUntil;
   if (payload.workspaceId !== input.workspaceId || payload.createdByMemberId !== input.memberId
-    || payload.title !== input.title || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil) {
+    || payload.title !== input.title || !datesMatch) {
     throw new ControlScopeError();
   }
   return payload;

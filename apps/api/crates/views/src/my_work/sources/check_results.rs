@@ -1,6 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
+    github_inventory,
     remediation_tasks::store::{TASK_OPEN, follows_check},
     route_guard::MANAGE_PROGRAM,
 };
@@ -50,11 +51,13 @@ fn items(status: &str) -> String {
          LEFT JOIN connector_check_records record
            ON (record.workspace_id,record.check_id)=(recorded.workspace_id,recorded.id)
          WHERE recorded.workspace_id=$1 AND recorded.status='{status}'
+           AND {current_record}
            AND NOT EXISTS (
                SELECT 1 FROM connector_check_records later_record
                JOIN checks later ON (later.workspace_id,later.id)=(later_record.workspace_id,later_record.check_id)
                WHERE (later_record.workspace_id,later_record.provider,later_record.rule_id,later_record.target_id)
                      =(record.workspace_id,record.provider,record.rule_id,record.target_id)
+                 AND {current_later_record}
                  AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
            )
            AND NOT EXISTS (
@@ -69,12 +72,14 @@ fn items(status: &str) -> String {
            AND NOT EXISTS (
                SELECT 1 FROM remediation_tasks task
                WHERE task.workspace_id=$1 AND {TASK_OPEN} AND {follows}
+                 AND {current_task}
            )
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_proposals p
                LEFT JOIN check_exception_decisions d
                  ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
                WHERE p.workspace_id=$1 AND {subject}
+                 AND {current_proposal}
                  AND ({EXCEPTION_STATE})='pending' AND p.id <> ALL($9::bigint[])
            )
            AND NOT EXISTS (
@@ -89,5 +94,20 @@ fn items(status: &str) -> String {
            )",
         follows = follows_check("recorded.id"),
         subject = of_subject("recorded.id"),
+        current_record = github_inventory::current_organization_record("record", "$10", "$11"),
+        current_later_record =
+            github_inventory::current_organization_record("later_record", "$10", "$11"),
+        current_task = github_inventory::current_organization_check(
+            "task.workspace_id",
+            "task.failure_check_id",
+            "$10",
+            "$11",
+        ),
+        current_proposal = github_inventory::current_organization_check(
+            "p.workspace_id",
+            "p.check_id",
+            "$10",
+            "$11",
+        ),
     )
 }

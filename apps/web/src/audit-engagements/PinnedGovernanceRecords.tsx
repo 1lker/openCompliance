@@ -32,6 +32,7 @@ import { DateText } from "../ui/DateText";
 import { Fact } from "../ui/Fact";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
 
 function PinnedAudit({
@@ -285,31 +286,29 @@ export default function PinnedGovernanceRecords({
   internalAudits,
   managementReviews,
   nonconformities,
+  headingLevel = 2,
 }: {
   engagementId: string;
   internalAudits: readonly SelectedInternalAudit[];
   managementReviews: readonly SelectedManagementReview[];
   nonconformities: readonly SelectedNonconformity[];
+  headingLevel?: 2 | 3;
 }) {
   const total = internalAudits.length + managementReviews.length + nonconformities.length;
   if (total === 0) return null;
+  const subheadingLevel = headingLevel === 2 ? 3 : 4;
 
   return (
-    <>
-      <Divider />
-      <VStack as="section" gap={5} aria-labelledby="pinned-governance-heading">
-        <VStack gap={1}>
-          <Heading level={3} id="pinned-governance-heading">
-            Internal audits, management reviews and corrective actions ({total})
-          </Heading>
-          <Text as="p" color="secondary">
-            Governance records pinned at the revision selected for this engagement.
-          </Text>
-        </VStack>
-
+    <Region
+      title={`Internal audits, management reviews and corrective actions (${total})`}
+      headingId="pinned-governance-heading"
+      level={headingLevel}
+      description="Governance records pinned at the revision selected for this engagement."
+    >
+      <VStack gap={5}>
         {internalAudits.length > 0 && (
           <VStack gap={3}>
-            <Heading level={4}>Internal audits ({internalAudits.length})</Heading>
+            <Heading level={subheadingLevel}>Internal audits ({internalAudits.length})</Heading>
             <VStack as="ul" gap={4} aria-label="Selected internal audits">
               {internalAudits.map((audit, index) => (
                 <PinnedAudit key={audit.id} audit={audit} engagementId={engagementId} separated={index > 0} />
@@ -320,7 +319,7 @@ export default function PinnedGovernanceRecords({
 
         {managementReviews.length > 0 && (
           <VStack gap={3}>
-            <Heading level={4}>Management reviews ({managementReviews.length})</Heading>
+            <Heading level={subheadingLevel}>Management reviews ({managementReviews.length})</Heading>
             <VStack as="ul" gap={4} aria-label="Selected management reviews">
               {managementReviews.map((review, index) => (
                 <PinnedReview key={review.id} review={review} engagementId={engagementId} separated={index > 0} />
@@ -331,7 +330,7 @@ export default function PinnedGovernanceRecords({
 
         {nonconformities.length > 0 && (
           <VStack gap={3}>
-            <Heading level={4}>Corrective actions ({nonconformities.length})</Heading>
+            <Heading level={subheadingLevel}>Corrective actions ({nonconformities.length})</Heading>
             <VStack as="ul" gap={4} aria-label="Selected corrective actions">
               {nonconformities.map((nc, index) => (
                 <PinnedNonconformity key={nc.id} nc={nc} engagementId={engagementId} separated={index > 0} />
@@ -340,6 +339,6 @@ export default function PinnedGovernanceRecords({
           </VStack>
         )}
       </VStack>
-    </>
+    </Region>
   );
 }

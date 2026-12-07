@@ -1,29 +1,39 @@
-import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { DateText } from "../ui/DateText";
+import { Region } from "../ui/Region";
 import type { SelectedPolicy } from "./assurance";
 
 /** Policy versions pinned to the engagement: in force on its as-of date, or during its period. */
-export default function PinnedPolicies({ items, pointInTime }: { items: readonly SelectedPolicy[]; pointInTime: boolean }) {
+export default function PinnedPolicies({ items, pointInTime, headingLevel = 2 }: {
+  items: readonly SelectedPolicy[];
+  pointInTime: boolean;
+  headingLevel?: 2 | 3;
+}) {
   return (
-    <VStack as="section" aria-labelledby="pinned-policies-heading" gap={2}>
-      <Heading id="pinned-policies-heading" level={3}>Policies ({items.length})</Heading>
-      <Text as="p" color="secondary">
-        {pointInTime
+    <Region
+      title={`Policies (${items.length})`}
+      headingId="pinned-policies-heading"
+      level={headingLevel}
+      description={
+        pointInTime
           ? "The version of each policy in force on the as-of date."
-          : "Every version of each policy in force during the period."}
-      </Text>
-      <VStack as="ul" gap={2} aria-label="Pinned policy versions">
+          : "Every version of each policy in force during the period."
+      }
+    >
+      <List hasDividers edge="flush" aria-label="Pinned policy versions">
         {items.map((policy) => (
-          <VStack as="li" key={`${policy.policyId}:${policy.revision}`} gap={0}>
-            <Text weight="semibold">{policy.title}</Text>
-            <Text color="secondary" hasTabularNumbers>
-              Version {policy.revision}, in force from <DateText value={policy.effectiveFrom} />
-            </Text>
-          </VStack>
+          <ListItem
+            key={`${policy.policyId}:${policy.revision}`}
+            label={policy.title}
+            description={
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                Version {policy.revision}, in force from <DateText value={policy.effectiveFrom} />
+              </Text>
+            }
+          />
         ))}
-      </VStack>
-    </VStack>
+      </List>
+    </Region>
   );
 }

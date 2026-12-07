@@ -436,7 +436,7 @@ CREATE UNIQUE INDEX remediation_tasks_one_per_nonconformity
     ON remediation_tasks (workspace_id, source_id)
     WHERE source_kind = 'nonconformity';
 
--- Restate access_events_kind_check (from 0147) with the full union of kinds on main plus governance events.
+-- Restate access_events_kind_check (from 0149) with the full union of kinds on main plus governance events.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -476,6 +476,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
     'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected',
     'sign_in_throttled', 'oidc_policy_invalidated',
+    'trust_center_document_published', 'trust_center_document_withdrawn',
+    'trust_center_settings_updated',
     'internal_audit_created', 'internal_audit_revised', 'internal_audit_finding_recorded',
     'audit_internal_audit_read', 'management_review_created', 'management_review_revised',
     'management_review_completed', 'audit_management_review_read', 'nonconformity_created',

@@ -286,7 +286,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
 
   // 2. A new engagement preserves its requestId across a retry and retires its drawer immediately.
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
   await drawer.getByLabel("Engagement title").fill("Picker engagement");
   await chooseAuditType(page);

@@ -25,8 +25,8 @@ test.describe("Workflow navigation", () => {
       {
         title: "Audits & review",
         keys: [
-          "engagements", "findings", "internal-audits", "members", "api-tokens", "activity", "notifications",
-          "migrations", "setup-check",
+          "engagements", "findings", "internal-audits", "trust-center", "members", "api-tokens", "activity",
+          "notifications", "migrations", "setup-check",
         ],
       },
     ]);
