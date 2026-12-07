@@ -149,9 +149,13 @@ function timestampMs(value: string): number {
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
-function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
+function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
   if (!entry || entry.scopes.length === 0) return undefined;
-  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
+  const scopes = targetId === null
+    ? entry.scopes
+    : entry.scopes.filter((scope) => scope.targetId === targetId);
+  if (scopes.length === 0) return undefined;
+  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
 type RuleRunSnapshot = {
@@ -211,12 +215,14 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
  * Builds table rows for every Microsoft Intune test.
  *
  * `IntuneRun.checkId` stores only the primary `microsoft-intune.disk-encryption` check ID, so
- * non-primary rules resolve their "Open check" link solely from their own `TestCatalogEntry` scope.
+ * non-primary rules resolve their "Open check" link solely from their own `TestCatalogEntry` scope
+ * for this tenant when that scope matches `latestRun.finishedAt`.
  */
 export function buildIntuneTestRows(
   connection: IntuneConnection,
   entries: readonly TestCatalogEntry[] | undefined,
   catalogState: CatalogLoadState,
+  targetId: string | null = connection.tenantId,
 ): IntuneTestRow[] {
   const byId = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
   const seen = new Set<string>();
@@ -224,13 +230,20 @@ export function buildIntuneTestRows(
 
   const toRow = (ruleId: string, fallbackTitle: string): IntuneTestRow => {
     const entry = byId.get(ruleId);
-    const scope = latestScope(entry);
+    const scope = latestScope(entry, targetId);
     const run = connection.latestRun;
     const snapshot = run ? ruleRunSnapshot(run, ruleId) : null;
+    const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-    if (run && snapshot && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
+    if (run && snapshot && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
       // Only the primary disk-encryption rule may fall back to `latestRun.checkId`.
-      const checkId = ruleId === DISK_ENCRYPTION_RULE_ID ? run.checkId : (scope?.checkId ?? null);
+      // Non-primary rules only link a catalog scope when it belongs to this run's timestamp.
+      const scopeMatchesRun = scope !== undefined
+        && Number.isFinite(runFinishedAt)
+        && timestampMs(scope.checkedAt) === runFinishedAt;
+      const checkId = ruleId === DISK_ENCRYPTION_RULE_ID
+        ? run.checkId
+        : (scopeMatchesRun ? (scope.checkId ?? null) : null);
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,

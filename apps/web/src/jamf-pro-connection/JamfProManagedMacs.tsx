@@ -3,6 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { testHref } from "../test-catalog/display";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -39,13 +40,20 @@ function approvedAppsText(apps: readonly string[] | null): string {
 }
 
 function computerTitle(computer: ComputerIdentity): string {
-  return computer.name ?? computer.serialNumber ?? computer.computerId;
+  return computer.name?.trim() || computer.serialNumber?.trim() || computer.computerId.trim() || computer.computerId;
 }
 
 function computerSubtitle(computer: ComputerIdentity): string | null {
-  if (computer.name && computer.serialNumber) return computer.serialNumber;
-  if (computer.name || computer.serialNumber) return computer.computerId;
+  const name = computer.name?.trim() || null;
+  const serial = computer.serialNumber?.trim() || null;
+  const id = computer.computerId.trim() || null;
+  if (name && serial) return serial;
+  if (name || serial) return id;
   return null;
+}
+
+function userEmailText(email: string | null): string | null {
+  return email?.trim() || null;
 }
 
 function filevaultDetail(computer: JamfProFileVaultComputer): string | undefined {
@@ -77,8 +85,13 @@ function ComputerCell({ computer }: { computer: ComputerIdentity }) {
   );
 }
 
+function UserCell({ email }: { email: string | null }) {
+  const value = userEmailText(email);
+  return value ? <BreakAtSeparators value={value} /> : <Text color="secondary">Not assigned</Text>;
+}
+
 function FileVaultComputersTable({ computers }: { computers: readonly JamfProFileVaultComputer[] }) {
-  const userCell = (item: JamfProFileVaultComputer) => item.userEmail ?? <Text color="secondary">Not assigned</Text>;
+  const userCell = (item: JamfProFileVaultComputer) => <UserCell email={item.userEmail} />;
   const reportedCell = (item: JamfProFileVaultComputer) => (
     item.reportDate ? <DateText value={item.reportDate} withTime /> : <Text color="secondary">Never</Text>
   );
@@ -91,13 +104,14 @@ function FileVaultComputersTable({ computers }: { computers: readonly JamfProFil
     width: proportional(1),
     renderCell: (item) => {
       const subtitle = computerSubtitle(item);
+      const email = userEmailText(item.userEmail);
       return (
         <TightStack>
           <Text weight="semibold">{computerTitle(item)}</Text>
           <InlineFacts
             items={[
               subtitle ? <MachineText type="supporting" color="secondary">{subtitle}</MachineText> : null,
-              item.userEmail ?? "Not assigned",
+              email ? <BreakAtSeparators value={email} /> : "Not assigned",
               item.reportDate ? <>Reported <DateText value={item.reportDate} withTime /></> : "Never reported",
             ]}
           />
@@ -108,7 +122,7 @@ function FileVaultComputersTable({ computers }: { computers: readonly JamfProFil
   }];
   const columns: TableColumn<JamfProFileVaultComputer>[] = [
     { key: "computerId", header: "Computer", width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
-    { key: "userEmail", header: "User", width: proportional(1.3, { minWidth: 0 }), renderCell: userCell },
+    { key: "userEmail", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
     { key: "reportDate", header: "Last report", width: proportional(1.1, { minWidth: 0 }), renderCell: reportedCell },
     { key: "standing", header: "FileVault", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
   ];
@@ -125,7 +139,7 @@ function FileVaultComputersTable({ computers }: { computers: readonly JamfProFil
 }
 
 function AntimalwareComputersTable({ computers }: { computers: readonly JamfProAntimalwareComputer[] }) {
-  const userCell = (item: JamfProAntimalwareComputer) => item.userEmail ?? <Text color="secondary">Not assigned</Text>;
+  const userCell = (item: JamfProAntimalwareComputer) => <UserCell email={item.userEmail} />;
   const reportedCell = (item: JamfProAntimalwareComputer) => (
     item.reportDate ? <DateText value={item.reportDate} withTime /> : <Text color="secondary">Never</Text>
   );
@@ -138,13 +152,14 @@ function AntimalwareComputersTable({ computers }: { computers: readonly JamfProA
     width: proportional(1),
     renderCell: (item) => {
       const subtitle = computerSubtitle(item);
+      const email = userEmailText(item.userEmail);
       return (
         <TightStack>
           <Text weight="semibold">{computerTitle(item)}</Text>
           <InlineFacts
             items={[
               subtitle ? <MachineText type="supporting" color="secondary">{subtitle}</MachineText> : null,
-              item.userEmail ?? "Not assigned",
+              email ? <BreakAtSeparators value={email} /> : "Not assigned",
               item.reportDate ? <>Reported <DateText value={item.reportDate} withTime /></> : "Never reported",
             ]}
           />
@@ -155,7 +170,7 @@ function AntimalwareComputersTable({ computers }: { computers: readonly JamfProA
   }];
   const columns: TableColumn<JamfProAntimalwareComputer>[] = [
     { key: "computerId", header: "Computer", width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
-    { key: "userEmail", header: "User", width: proportional(1.3, { minWidth: 0 }), renderCell: userCell },
+    { key: "userEmail", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
     { key: "reportDate", header: "Last report", width: proportional(1.1, { minWidth: 0 }), renderCell: reportedCell },
     { key: "standing", header: "Anti-malware", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
   ];

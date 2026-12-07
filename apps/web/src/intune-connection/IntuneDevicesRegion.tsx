@@ -195,10 +195,11 @@ function DefenderDevicesTable({ devices }: { devices: readonly IntuneDefenderDev
  * Per-rule resolved parameters (kept strictly separate per rule so divergent values are never flattened)
  * and compact local per-device standings from the latest run.
  */
-export default function IntuneDevicesRegion({ parameters, run, runLabel }: {
+export default function IntuneDevicesRegion({ parameters, run, runLabel, disconnected }: {
   parameters: IntuneAllParameters;
   run: IntuneRun | null;
   runLabel: string;
+  disconnected: boolean;
 }) {
   const narrow = useIsNarrow();
   const { diskEncryption, antimalwarePolicy, defenderProtectionState } = parameters;
@@ -271,7 +272,11 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel }: {
       </Rows>
 
       {!run ? (
-        <Text color="secondary">{`No run yet. Choose ${runLabel} to read managed devices from Microsoft Intune.`}</Text>
+        <Text color="secondary">
+          {disconnected
+            ? "No run yet. Reconnect Microsoft Intune to read managed devices."
+            : `No run yet. Choose ${runLabel} to read managed devices from Microsoft Intune.`}
+        </Text>
       ) : run.failure ? (
         <Text color="secondary">The latest run could not read managed devices from Microsoft Graph.</Text>
       ) : !hasAnyDevices ? (

@@ -99,9 +99,13 @@ function timestampMs(value: string): number {
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
-function latestScope(entry: TestCatalogEntry | undefined): TestScopeState | undefined {
+function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
   if (!entry || entry.scopes.length === 0) return undefined;
-  return [...entry.scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
+  const matching = targetId
+    ? entry.scopes.filter((scope) => scope.targetId === targetId)
+    : entry.scopes;
+  if (matching.length === 0) return undefined;
+  return [...matching].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
 }
 
 function buildTestRows(
@@ -115,7 +119,7 @@ function buildTestRows(
 
   const toRow = (ruleId: string, fallbackTitle: string): JamfProTestRow => {
     const entry = byId.get(ruleId);
-    const scope = latestScope(entry);
+    const scope = latestScope(entry, connection.serverHost);
     const run = connection.latestRun;
     const isFilevault = ruleId === FILEVAULT_RULE_ID;
     const isAntimalware = ruleId === ANTIMALWARE_RULE_ID;
@@ -129,6 +133,7 @@ function buildTestRows(
       : null;
 
     if (run && assessment && (!scope || timestampMs(run.finishedAt) >= timestampMs(scope.checkedAt))) {
+      const scopeMatchesRun = scope !== undefined && timestampMs(scope.checkedAt) === timestampMs(run.finishedAt);
       return {
         ruleId,
         title: entry?.title ?? fallbackTitle,
@@ -138,8 +143,8 @@ function buildTestRows(
         coverage: COVERAGE_KINDS[assessment.coverage],
         coverageReasons: assessment.coverageReasons,
         checkedAt: run.finishedAt,
-        // `JamfProRun.checkId` stores only `jamf-pro.filevault-enabled`'s check ID; other rules link solely from their catalog scope.
-        checkId: isFilevault ? run.checkId : (scope?.checkId ?? null),
+        // `JamfProRun.checkId` stores only `jamf-pro.filevault-enabled`'s check ID; other rules link solely from a matching catalog scope.
+        checkId: isFilevault ? run.checkId : (scopeMatchesRun ? (scope.checkId ?? null) : null),
       };
     }
 

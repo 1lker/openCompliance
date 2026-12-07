@@ -205,7 +205,7 @@ export default function IntuneConnection({ access }: {
 
   const testRows = useMemo(
     () => (load.kind === "ready" && load.connection.configured
-      ? buildIntuneTestRows(load.connection, testsQuery.data?.entries, catalogState)
+      ? buildIntuneTestRows(load.connection, testsQuery.data?.entries, catalogState, load.connection.tenantId)
       : []),
     [load, testsQuery.data, catalogState],
   );
@@ -394,7 +394,12 @@ export default function IntuneConnection({ access }: {
         <IntuneTestsTable rows={testRows} running={running} />
       </Region>
 
-      <IntuneDevicesRegion parameters={connection.parameters} run={connection.latestRun} runLabel={runLabel} />
+      <IntuneDevicesRegion
+        parameters={connection.parameters}
+        run={connection.latestRun}
+        runLabel={runLabel}
+        disconnected={disconnected}
+      />
 
       <IntuneAccessRegion
         permissions={connection.permissions}
