@@ -382,10 +382,9 @@ export default function InternalAuditsSection({
               />
               {(route.page > 1 || list.hasMore) && (
                 <Pagination
-                  variant="none"
                   label="Internal audit pages"
                   page={route.page}
-                  hasMore={list.hasMore}
+                  totalPages={list.totalPages}
                   isDisabled={list.busy}
                   onChange={(target) => onNavigate({ page: target })}
                 />

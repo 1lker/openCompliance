@@ -213,11 +213,13 @@ export function useGovernancePagedList<T extends { id: string }>({
   const totalCount = isSearching
     ? matchingItems.length
     : (meta.total ?? loadedItems.length);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
   return {
     loaded: records.page !== undefined,
     items: pageItems,
     totalCount,
+    totalPages,
     rangeStart: pageItems.length > 0 ? startIndex + 1 : 0,
     rangeEnd: pageItems.length > 0 ? startIndex + pageItems.length : 0,
     hasMore,

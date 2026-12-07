@@ -363,10 +363,9 @@ export default function ManagementReviewsSection({
               />
               {(route.page > 1 || list.hasMore) && (
                 <Pagination
-                  variant="none"
                   label="Management review pages"
                   page={route.page}
-                  hasMore={list.hasMore}
+                  totalPages={list.totalPages}
                   isDisabled={list.busy}
                   onChange={(target) => onNavigate({ page: target })}
                 />

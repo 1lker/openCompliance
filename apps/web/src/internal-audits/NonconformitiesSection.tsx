@@ -387,10 +387,9 @@ export default function NonconformitiesSection({
               />
               {(route.page > 1 || list.hasMore) && (
                 <Pagination
-                  variant="none"
                   label="Corrective action pages"
                   page={route.page}
-                  hasMore={list.hasMore}
+                  totalPages={list.totalPages}
                   isDisabled={list.busy}
                   onChange={(target) => onNavigate({ page: target })}
                 />
