@@ -389,8 +389,11 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(google_directory::essential_eight::RULES)
     .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
     .chain(crate::azure::rules::RULES)
+    .chain(azure::V1_RULES)
     .chain(gcp::RULES.iter().copied())
+    .chain(gcp::V1_RULES)
     .chain(aws::ALL)
+    .chain(aws::ESSENTIAL_EIGHT_V1)
     .chain(crate::entra::rules::RULES)
     .chain([crate::okta_connector::rules::RULE])
     .chain([
@@ -416,6 +419,9 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(google_directory::essential_eight::PARAMETERS)
         .chain(entra::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
+        .chain(aws::PARAMETERS)
+        .chain(gcp::PARAMETERS)
+        .chain(azure::PARAMETERS)
 }
 
 /// The parameters of `rule_id`, or none.
@@ -435,6 +441,9 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(google_directory::essential_eight::JUDGES)
         .chain(entra::JUDGES)
         .chain(github_tests::rules::JUDGES)
+        .chain(aws::JUDGES)
+        .chain(gcp::JUDGES)
+        .chain(azure::JUDGES)
         .collect()
 }
 

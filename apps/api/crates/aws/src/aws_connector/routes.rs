@@ -15,7 +15,9 @@ use utoipa::ToSchema;
 
 use super::{
     Config, Failure, RunCheck, Trigger,
-    essential_eight_constants::EssentialEightParameters,
+    essential_eight_settings::{
+        CW_APP_CONTROL_EVENT_WINDOW_HOURS, CW_APP_CONTROL_PARAMETER, CW_APP_CONTROL_PARAMS,
+    },
     rules,
     sdk::{Session, SessionError},
     source::CallError,
@@ -30,6 +32,7 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory::{self, CollectionState},
+    test_settings::{self, Settings},
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -339,15 +342,18 @@ async fn record_health(
     tx.commit().await.map_err(access::unavailable)
 }
 
-/// Actions Verify probes for the configured settings. Opt-in log-reading actions
-/// (`ssm:GetParameter` and `logs:FilterLogEvents`) are probed only when their corresponding
-/// CloudWatch application control setting is set.
-pub(crate) fn verify_actions(params: &EssentialEightParameters) -> Vec<&'static str> {
-    let probe_ssm_param = params
-        .cw_app_control_parameter
-        .as_deref()
+/// Actions Verify probes for the workspace's resolved CloudWatch application control test
+/// settings. Opt-in log-reading actions (`ssm:GetParameter` and `logs:FilterLogEvents`) are probed
+/// only when their corresponding setting is set on `aws-cloudwatch-app-control-event-logging`.
+pub(crate) fn verify_actions(cw_settings: &Settings) -> Vec<&'static str> {
+    let probe_ssm_param = cw_settings
+        .label(CW_APP_CONTROL_PARAMETER.key)
         .is_some_and(|value| !value.trim().is_empty());
-    let probe_log_events = params.cw_app_control_event_window_hours.is_some();
+    let probe_log_events = test_settings::parse_hours_setting(
+        cw_settings,
+        CW_APP_CONTROL_EVENT_WINDOW_HOURS.key,
+    )
+    .is_some();
     let mut actions: Vec<&'static str> = rules::ALL
         .iter()
         .flat_map(|rule| rule.permissions.iter().copied())
@@ -405,10 +411,10 @@ impl PermissionProbe for SessionProbe<'_> {
 
 pub(crate) async fn verify_with(
     probe: &impl PermissionProbe,
-    params: &EssentialEightParameters,
+    cw_settings: &Settings,
 ) -> (Vec<Permission>, Vec<&'static str>, HealthChange) {
     let mut permissions = Vec::new();
-    for action in verify_actions(params) {
+    for action in verify_actions(cw_settings) {
         let granted = probe.probe(action).await.is_none();
         permissions.push(Permission { action, granted });
     }
@@ -444,6 +450,12 @@ pub async fn verify(
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = config_for(&aws, &member).ok_or_else(not_found)?;
+    let cw_settings = {
+        let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+        test_settings::resolve(&mut connection, &member.workspace_id, &CW_APP_CONTROL_PARAMS)
+            .await
+            .map_err(access::unavailable)?
+    };
     let session = match Session::open(&config).await {
         Ok(session) => session,
         Err(error) => {
@@ -478,7 +490,7 @@ pub async fn verify(
             session: &session,
             region: &home,
         },
-        config.essential_eight(),
+        &cw_settings,
     )
     .await;
     record_health(&state, &headers, &member, change).await?;

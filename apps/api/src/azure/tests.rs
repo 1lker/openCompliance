@@ -17,7 +17,7 @@ use super::{
     collect::{self, PERMISSIONS_API},
     groups::{GroupDirectory, GroupMemberKind, GroupResolutionError},
     routes::{SubscriptionAccess, action_matches, missing_permissions, verify_with},
-    rules::{self, RULES},
+    rules::{self, EssentialEightSettings, RULES},
     run,
     source::{Fetch, GRAPH, RESOURCE_MANAGER, SourceError},
 };
@@ -651,18 +651,24 @@ fn parameters() -> Parameters {
         rdp_ports: vec![3389],
         ssh_ports: vec![22],
         activity_log_categories: vec!["Administrative".into(), "Security".into()],
-        approved_backup_admin_principals: Some(vec![BACKUP_ADMIN.into()]),
-        required_machine_config_packages: Some(vec!["e8-windows-hardening".into()]),
-        supported_vm_os_releases: Some(vec!["windows server 2025".into()]),
-        backup_min_retention_days: Some(30),
-        backup_max_age_hours: Some(24),
-        backup_restore_test_interval_days: Some(30),
-        backup_job_history_days: Some(30),
-        backup_required_redundancy: Some(vec!["GeoRedundant".into()]),
-        backup_soft_delete_min_days: Some(14),
-        supported_online_runtimes: Some(vec!["node|22-lts".into(), "aks:1.34".into()]),
         ..Parameters::default()
     }
+}
+
+/// Workspace Essential Eight test settings matching the compliant fixture.
+fn essential_eight_settings() -> EssentialEightSettings {
+    EssentialEightSettings::defaults()
+        .with_approved_backup_admins(&[BACKUP_ADMIN])
+        .with_machine_config_packages(&["e8-windows-hardening"])
+        .with_supported_vm_os_releases(&["windows server 2025"])
+        .with_backup_min_retention_days(30)
+        .with_backup_max_age_hours("24")
+        .with_backup_restore_test_interval_days(30)
+        .with_backup_job_history_days(30)
+        .with_backup_required_redundancy(&["GeoRedundant"])
+        .with_backup_soft_delete_min_days(14)
+        .with_require_backup_mua(false)
+        .with_supported_online_runtimes(&["node|22-lts", "aks:1.34"])
 }
 
 fn config(parameters: Parameters) -> Config {
@@ -676,9 +682,14 @@ fn config(parameters: Parameters) -> Config {
 }
 
 async fn results(recorded: &Recorded, parameters: Parameters) -> Vec<CheckResult> {
-    run::collect(recorded, &config(parameters), None)
-        .await
-        .unwrap()
+    run::collect_with_settings(
+        recorded,
+        &config(parameters),
+        &essential_eight_settings(),
+        None,
+    )
+    .await
+    .unwrap()
 }
 
 fn of(results: &[CheckResult], rule: RuleIdentity) -> &CheckResult {
@@ -2193,7 +2204,7 @@ mod routes {
         BACKUP_ADMIN, BACKUP_GROUP_ID, NESTED_BACKUP_GROUP_ID, NSGS, OTHER_SUBSCRIPTION,
         OTHER_TENANT, OWNER_ROLE_GUID, OWNER_USER, RSV_ID, Recorded, RecordedEntraFetch, SQL,
         SQL_SERVER_ID, STORAGE, SUBSCRIPTION, TENANT, UNAPPROVED_MEMBER, compliant, config,
-        parameters,
+        essential_eight_settings, parameters,
     };
     use crate::{
         ApiFailure, AppState,
@@ -2460,7 +2471,10 @@ mod routes {
                 .unwrap()
                 .is_none()
         );
-        let results = run::collect(&compliant(), &settings, None).await.unwrap();
+        let results =
+            run::collect_with_settings(&compliant(), &settings, &essential_eight_settings(), None)
+                .await
+                .unwrap();
         let summary = run::record_run(&pool, &settings, &claim, &results, false)
             .await
             .unwrap();
@@ -2912,9 +2926,14 @@ mod routes {
             pool: &pool,
             claim: &second,
         };
-        let complete = run::collect(&compliant(), &settings, Some(lease))
-            .await
-            .unwrap();
+        let complete = run::collect_with_settings(
+            &compliant(),
+            &settings,
+            &essential_eight_settings(),
+            Some(lease),
+        )
+        .await
+        .unwrap();
         run::record_run(&pool, &settings, &second, &complete, false)
             .await
             .unwrap();
@@ -3337,10 +3356,11 @@ mod routes {
             .await
             .unwrap();
         // The download replays offline, as `verify-connector-check` replays it.
-        let replayed = crate::connector_contract::portable::verify(
+        let replayed = crate::connector_contract::portable::verify_judged(
             &bytes[..],
             &digest,
             crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
         )
         .unwrap();
         assert_eq!(replayed.check_id, check_id);
@@ -3504,11 +3524,36 @@ mod routes {
         let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
             .await
             .unwrap();
-        let replayed =
-            portable::verify(&bytes[..], &digest, crate::test_catalog::replayable_rules()).unwrap();
+        let replayed = portable::verify_judged(
+            &bytes[..],
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
         assert_eq!(replayed.check_id, check_id);
         let raw = String::from_utf8(bytes.to_vec()).unwrap();
         (replayed, raw)
+    }
+
+    async fn seed_approved_backup_admin(pool: &PgPool, workspace: &str) {
+        let mut tx = pool.begin().await.unwrap();
+        open_compliance_connectors::test_settings::change(
+            &mut tx,
+            workspace,
+            BACKUP_VAULT_RBAC_CONTROLS.id,
+            &crate::azure::rules::essential_eight::APPROVED_BACKUP_ADMIN_PRINCIPALS,
+            open_compliance_connectors::test_settings::Change::Operator {
+                value: open_compliance_connectors::test_settings::Value::Names {
+                    names: vec![BACKUP_ADMIN.to_owned()],
+                },
+            },
+            "priya",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn set_entra_connected(pool: &PgPool, workspace: &str, connected: bool) {
@@ -3849,6 +3894,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
             let page1 = entra_collect::members_url(BACKUP_GROUP_ID);
             let page2 = format!("{page1}&$skiptoken=page2");
@@ -3915,6 +3961,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
@@ -3980,6 +4027,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             run_via_route(
@@ -4012,6 +4060,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
             set_entra_connected(&pool, &workspace, false).await;
 
@@ -4065,6 +4114,7 @@ mod routes {
             let workspace = access::random_token().unwrap();
             let other_workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
@@ -4113,6 +4163,7 @@ mod routes {
         {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();
@@ -4171,6 +4222,7 @@ mod routes {
         ] {
             let workspace = access::random_token().unwrap();
             let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+            seed_approved_backup_admin(&pool, &workspace).await;
             let settings = settings_for(&workspace);
 
             let mut entra_fetch = RecordedEntraFetch::new();

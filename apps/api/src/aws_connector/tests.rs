@@ -275,10 +275,11 @@ async fn run_now_starts_a_run_that_records_every_test_and_the_health_it_found() 
         let bytes = axum::body::to_bytes(exported.into_body(), usize::MAX)
             .await
             .unwrap();
-        let replayed = crate::connector_contract::portable::verify(
+        let replayed = crate::connector_contract::portable::verify_judged(
             &bytes[..],
             &digest,
             crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
         )
         .unwrap();
         assert_eq!(replayed.check_id, check_id);

@@ -12,7 +12,7 @@ use tokio::time::Instant;
 
 use super::{
     PasswordStandard, collect,
-    essential_eight_constants::EssentialEightParameters,
+    essential_eight_settings::EssentialEightSettings,
     rules::{self},
     source::{
         AccountSummary, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
@@ -1059,20 +1059,21 @@ fn settle(
 
 /// Runs every test and returns the settled outcome and coverage of one rule.
 async fn settled(fake: &Fake, rule: RuleIdentity) -> (Outcome, CoverageState, Vec<CoverageReason>) {
-    settled_with(fake, rule, &essential_eight::healthy_params()).await
+    settled_with(fake, rule, &essential_eight::healthy_settings()).await
 }
 
-/// Runs every test with explicit Essential Eight operator parameters.
+/// Runs every test with explicit Essential Eight workspace test settings.
 async fn settled_with(
     fake: &Fake,
     rule: RuleIdentity,
-    params: &EssentialEightParameters,
+    settings: &EssentialEightSettings,
 ) -> (Outcome, CoverageState, Vec<CoverageReason>) {
-    let evaluations = collect::run_all(
+    let (evaluations, _finished_at) = collect::run_all(
         fake,
         &regions(),
         &PasswordStandard::default(),
-        params,
+        settings,
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -1548,18 +1549,25 @@ async fn a_report_still_generating_when_the_lease_ends_leaves_only_its_tests_unp
     fake.requested = Ok(false);
     fake.report_ready_after = usize::MAX;
     let regions = regions();
-    let evaluations = collect::run_all(
+    let (evaluations, finished_at) = collect::run_all(
         &fake,
         &regions,
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
     assert_eq!(evaluations.len(), rules::ALL.len());
-    let now = Utc::now();
     for (rule, evaluation) in evaluations {
-        let result = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
+        let result = collect::result(
+            ACCOUNT,
+            &regions,
+            rule,
+            evaluation,
+            fake.now_utc,
+            finished_at,
+        );
         let expected = if [
             rules::ROOT_MFA,
             rules::ROOT_ACCESS_KEYS,
@@ -1611,10 +1619,12 @@ async fn evaluated_in(fake: &Fake, rule: RuleIdentity, regions: &[String]) -> co
         fake,
         regions,
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await
+    .0
     .into_iter()
     .find(|(identity, _)| identity.id == rule.id)
     .unwrap()
@@ -3920,7 +3930,8 @@ async fn a_run_reads_each_rds_listing_of_a_region_once() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -3959,7 +3970,8 @@ async fn a_run_reads_every_regions_rds_listings_before_any_restore_attribute() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4004,7 +4016,8 @@ async fn a_snapshot_a_listing_repeats_has_its_restore_attribute_read_once() {
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4040,11 +4053,12 @@ fn rds_rules() -> [RuleIdentity; 8] {
 #[tokio::test]
 async fn a_run_past_its_deadline_starts_no_rds_read() {
     let fake = healthy();
-    let evaluations = collect::run_all(
+    let (evaluations, _) = collect::run_all(
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         Instant::now(),
     )
     .await;
@@ -4071,13 +4085,14 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
     let mut fake = healthy();
     fake.clusters_never_answer = Some(US.to_owned());
     let deadline = Instant::now() + Duration::from_millis(300);
-    let evaluations = tokio::time::timeout(
+    let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
             &fake,
             &regions(),
             &PasswordStandard::default(),
-            &essential_eight::healthy_params(),
+            &essential_eight::healthy_settings(),
+            fake.now_utc,
             deadline,
         ),
     )
@@ -4128,12 +4143,14 @@ async fn an_rds_read_that_never_answers_ends_by_the_run_deadline() {
 /// detector ID.
 #[tokio::test]
 async fn evidence_names_trails_and_detectors_without_raw_identifiers() {
+    let fake = healthy();
     let regions = regions();
-    let evaluations = collect::run_all(
-        &healthy(),
+    let (evaluations, _) = collect::run_all(
+        &fake,
         &regions,
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4180,7 +4197,7 @@ fn replayed(
         check_id: format!("{prefix}-{digest:x}"),
         record,
     }
-    .replay(rules::ALL)
+    .replay_judged(rules::ALL, &rules::JUDGES)
 }
 
 /// The healthy account, except that each test added with the IAM, EC2 and RDS reads fails.
@@ -4319,7 +4336,7 @@ fn denied() -> Fake {
 #[tokio::test]
 async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
     let regions = regions();
-    let now = Utc::now();
+    let e8_settings = essential_eight::healthy_settings();
     let mut recorded: HashMap<&str, Vec<Outcome>> = HashMap::new();
     let mut denied_record = None;
     for (case, fake) in [
@@ -4327,16 +4344,24 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
         ("failing", failing()),
         ("denied", denied()),
     ] {
-        let evaluations = collect::run_all(
+        let (evaluations, finished_at) = collect::run_all(
             &fake,
             &regions,
             &PasswordStandard::default(),
-            &essential_eight::healthy_params(),
+            &e8_settings,
+            fake.now_utc,
             lease(),
         )
         .await;
         for (rule, evaluation) in evaluations {
-            let check = collect::result(ACCOUNT, &regions, rule, evaluation, now, now);
+            let check = collect::result(
+                ACCOUNT,
+                &regions,
+                rule,
+                evaluation,
+                fake.now_utc,
+                finished_at,
+            );
             let record = serde_json::to_value(&check).unwrap();
             let verified = replayed(record.clone(), rule.check_prefix).unwrap();
             assert_eq!(verified.outcome, check.outcome(), "{case}: {}", rule.id);
@@ -4409,7 +4434,12 @@ async fn every_receipt_replays_offline_to_the_outcome_it_recorded() {
     assert!(replayed(relabelled, rules::CONSOLE_USERS_MFA.check_prefix).is_err());
 
     // A run that listed no Region records the account as its scope, so its receipts replay.
-    for (rule, evaluation) in collect::not_read(CallError::Denied, "EC2 DescribeRegions") {
+    let now = Utc::now();
+    for (rule, evaluation) in collect::not_read(
+        CallError::Denied,
+        "EC2 DescribeRegions",
+        &e8_settings,
+    ) {
         let check = collect::result(ACCOUNT, &[], rule, evaluation, now, now);
         assert_eq!(
             check.collection().run.requested_scope,
@@ -4804,14 +4834,17 @@ impl Source for Hanging {
 #[tokio::test]
 async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
     let regions = regions();
+    let hanging = Hanging(healthy());
+    let started_at = hanging.0.now_utc;
     let deadline = Instant::now() + Duration::from_millis(300);
-    let evaluations = tokio::time::timeout(
+    let (evaluations, _) = tokio::time::timeout(
         Duration::from_secs(3),
         collect::run_all(
-            &Hanging(healthy()),
+            &hanging,
             &regions,
             &PasswordStandard::default(),
-            &essential_eight::healthy_params(),
+            &essential_eight::healthy_settings(),
+            started_at,
             deadline,
         ),
     )
@@ -4838,7 +4871,11 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
 #[test]
 fn a_run_that_could_not_open_a_session_records_every_test_as_insufficient() {
     let now = Utc::now();
-    for (rule, evaluation) in collect::not_read(CallError::Denied, "STS AssumeRole") {
+    for (rule, evaluation) in collect::not_read(
+        CallError::Denied,
+        "STS AssumeRole",
+        &EssentialEightSettings::defaults(),
+    ) {
         let result = collect::result(ACCOUNT, &regions(), rule, evaluation, now, now);
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
@@ -4858,11 +4895,12 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
     for value in fake.has_log_events.values_mut() {
         *value = Err(CallError::Denied);
     }
-    let evaluations = collect::run_all(
+    let (evaluations, _) = collect::run_all(
         &fake,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        fake.now_utc,
         lease(),
     )
     .await;
@@ -4898,11 +4936,12 @@ async fn p1_281_8_aws_missing_opt_in_log_permissions_never_degrade_connector_hea
     required_denied
         .log_groups
         .insert((US.to_owned(), None), Err(CallError::Denied));
-    let degraded_evals = collect::run_all(
+    let (degraded_evals, _) = collect::run_all(
         &required_denied,
         &regions(),
         &PasswordStandard::default(),
-        &essential_eight::healthy_params(),
+        &essential_eight::healthy_settings(),
+        required_denied.now_utc,
         lease(),
     )
     .await;
@@ -5095,8 +5134,8 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         granted: granted.clone(),
         probed: Mutex::new(Vec::new()),
     };
-    let (_perms, missing, change) =
-        verify_with(&default_probe, &EssentialEightParameters::default()).await;
+    let default_cw_settings = EssentialEightSettings::defaults().cw_app_control_logging;
+    let (_perms, missing, change) = verify_with(&default_probe, &default_cw_settings).await;
     assert!(
         missing.is_empty(),
         "default AWS role must have zero missing actions on Verify: {missing:?}"
@@ -5128,8 +5167,11 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         granted: granted.clone(),
         probed: Mutex::new(Vec::new()),
     };
-    let (_perms, opt_in_missing, opt_in_change) =
-        verify_with(&opt_in_probe, &essential_eight::healthy_params()).await;
+    let (_perms, opt_in_missing, opt_in_change) = verify_with(
+        &opt_in_probe,
+        &essential_eight::healthy_settings().cw_app_control_logging,
+    )
+    .await;
     assert_eq!(
         opt_in_missing,
         vec!["logs:FilterLogEvents", "ssm:GetParameter"]
@@ -5150,7 +5192,7 @@ async fn p1_281_8_aws_default_role_verifies_healthy_without_opt_in_permissions()
         probed: Mutex::new(Vec::new()),
     };
     let (_perms, req_missing, req_change) =
-        verify_with(&required_probe, &EssentialEightParameters::default()).await;
+        verify_with(&required_probe, &default_cw_settings).await;
     assert_eq!(req_missing, vec!["backup:ListRestoreJobs"]);
     assert_eq!(
         req_change,
@@ -5393,19 +5435,21 @@ mod lease {
 
     /// What a run read on the healthy account, ready to store.
     async fn collected() -> Collected {
+        let fake = healthy();
+        let started_at = fake.now_utc;
         let regions = regions();
-        let evaluations = collect::run_all(
-            &healthy(),
+        let (evaluations, finished_at) = collect::run_all(
+            &fake,
             &regions,
             &PasswordStandard::default(),
-            &super::essential_eight::healthy_params(),
+            &super::essential_eight::healthy_settings(),
+            started_at,
             lease(),
         )
         .await;
-        let now = Utc::now();
         Collected {
-            started_at: now,
-            finished_at: now,
+            started_at,
+            finished_at,
             reading: Reading {
                 regions,
                 evaluations,
