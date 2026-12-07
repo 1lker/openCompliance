@@ -24,10 +24,12 @@ use url::Url;
 
 use super::{
     Config,
-    client::{HEROKU_ACCEPT, SourceError},
-    rules::{Inputs, Parameters, Receipt, RuleOutcome},
+    client::HEROKU_ACCEPT,
+    rules::{Parameters, Receipt, RuleOutcome},
     store,
 };
+#[cfg(test)]
+use super::{client::SourceError, rules::Inputs};
 use crate::{
     connector_contract::Provider,
     hr_roster::{self, Person, Roster, Status},
@@ -304,6 +306,7 @@ pub fn northwind_hr_roster(as_of: DateTime<Utc>) -> hr_roster::Recorded {
 }
 
 /// Complete passing `Inputs` fixture (zero network calls) where all 28 rules pass!
+#[cfg(test)]
 pub(crate) fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
     use super::client::{
         Account, Addon, AllowedAddonService, App, AppFeature, AuditArchive, AuditEventsDay,
@@ -805,6 +808,7 @@ pub(crate) fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
 }
 
 /// Helper building a personal-account `Inputs` fixture cleanly in tests.
+#[cfg(test)]
 pub(crate) fn personal_account_inputs(now: DateTime<Utc>) -> Inputs {
     let mut inputs = Inputs::empty(now);
     inputs.account = Some(super::client::Account {

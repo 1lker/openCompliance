@@ -530,6 +530,10 @@ mod tests {
             entra: OptionalConfiguration::Disabled,
             okta: OptionalConfiguration::Disabled,
             rippling: OptionalConfiguration::Disabled,
+            heroku: OptionalConfiguration::Disabled,
+            render: OptionalConfiguration::Disabled,
+            digitalocean: OptionalConfiguration::Disabled,
+            mongodb_atlas: OptionalConfiguration::Disabled,
         };
         assert!(report(OptionalConfiguration::Configured).ready());
         let invalid = report(OptionalConfiguration::from_result(Err::<Option<()>, _>(

@@ -2978,7 +2978,7 @@ async fn platform_connectors_are_gated_by_deployment_config_across_views() {
             .rule;
         rule_ids.push((provider.as_str(), rule.id));
         let now = at(10);
-        let result = CheckResult::from_evaluation(
+        let result = CheckResult::new(
             Collection {
                 rule,
                 target: Target {

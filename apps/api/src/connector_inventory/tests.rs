@@ -1647,11 +1647,14 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     });
     let server = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
 
-    let state = AppState::with_access(
-        pool.clone(),
-        AccessPolicy::new(ORIGIN, false, false).unwrap(),
-    );
-    let router = crate::route_guard_app::app(state)
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let router = crate::app(state, Path::new("unused"))
         .layer(Extension(crate::heroku_connector::Config::fixture(
             &workspace,
             origin.clone(),
@@ -1726,7 +1729,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     // Before /connect (319-19): collection must NOT be "connected", resources must be [],
     // and secretReference must report source = "file" with the configured path.
     let (status, before) =
-        json_call(&router, Method::GET, "/api/connectors/inventory", Some(&operator), None).await;
+        json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
     assert_eq!(status, StatusCode::OK);
     for (provider, _, _, _, path, _) in &cases {
         let item = find_item(&before, provider);
@@ -1744,9 +1747,9 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
     for (provider, base_path, conn_table, sched_table, path, expected_target) in cases {
         let (status, _) = json_call(
             &router,
+            &operator,
             Method::POST,
             &format!("{base_path}/connect"),
-            Some(&operator),
             Some(json!({})),
         )
         .await;
@@ -1754,17 +1757,16 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
 
         let (status, _) = json_call(
             &router,
+            &operator,
             Method::POST,
             &format!("{base_path}/schedule"),
-            Some(&operator),
             Some(json!({ "intervalHours": 24, "enabled": true })),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "schedule {provider}");
 
         let (_, after_connect) =
-            json_call(&router, Method::GET, "/api/connectors/inventory", Some(&operator), None)
-                .await;
+            json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
         let item = find_item(&after_connect, provider);
         assert_eq!(item["collection"], "connected", "{provider}: {item}");
         assert_eq!(
@@ -1781,9 +1783,9 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         // 1) Inventory disconnect deletes sealed credential, disables schedule, records health.
         let (status, disc) = json_call(
             &router,
+            &operator,
             Method::POST,
             &format!("/api/connectors/inventory/{provider}/disconnect"),
-            Some(&operator),
             None,
         )
         .await;
@@ -1830,8 +1832,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         );
 
         let (_, after_inv_disc) =
-            json_call(&router, Method::GET, "/api/connectors/inventory", Some(&operator), None)
-                .await;
+            json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
         let item = find_item(&after_inv_disc, provider);
         assert_eq!(item["collection"], "disconnected", "{provider}: {item}");
         assert_eq!(item["health"], "disconnected", "{provider}: {item}");
@@ -1844,27 +1845,27 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         // 2) Reconnect via /connect + /schedule, then disconnect via connector's own /disconnect.
         let (status, _) = json_call(
             &router,
+            &operator,
             Method::POST,
             &format!("{base_path}/connect"),
-            Some(&operator),
             Some(json!({})),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "reconnect {provider}");
         let (status, _) = json_call(
             &router,
+            &operator,
             Method::POST,
             &format!("{base_path}/schedule"),
-            Some(&operator),
             Some(json!({ "intervalHours": 24, "enabled": true })),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "reschedule {provider}");
         let (status, _) = json_call(
             &router,
+            &operator,
             Method::POST,
             &format!("{base_path}/disconnect"),
-            Some(&operator),
             None,
         )
         .await;
@@ -1887,8 +1888,7 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
         .unwrap();
         assert!(!sched_enabled);
         let (_, after_own_disc) =
-            json_call(&router, Method::GET, "/api/connectors/inventory", Some(&operator), None)
-                .await;
+            json_call(&router, &operator, Method::GET, "/api/connectors/inventory", None).await;
         assert_eq!(
             find_item(&after_own_disc, provider)["collection"],
             "disconnected"

@@ -490,9 +490,10 @@ use open_compliance_controls::check_review_store;
 use open_compliance_controls::connector_record;
 use open_compliance_core::{
     access, api_core, api_tokens::Scope, config, evidence_store, oidc_provider, route_guard,
+    server_secret,
 };
 #[cfg(test)]
-use open_compliance_core::{capabilities, server_secret};
+use open_compliance_core::capabilities;
 use open_compliance_github::{github_inventory, github_store, portable_bundle};
 #[cfg(test)]
 use open_compliance_github::{github_schedule_store, github_window_store};

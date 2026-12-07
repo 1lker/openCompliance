@@ -220,19 +220,13 @@ impl Render {
         Self::new(Url::parse(API_ORIGIN).expect("valid Render API origin"))
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub(crate) fn with_page_limit(mut self, limit: usize) -> Self {
         self.page_limit = limit.max(1);
         self
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn with_audit_log_sample_limit(mut self, limit: usize) -> Self {
-        self.audit_log_sample_limit = limit.max(1);
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub(crate) fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
         self
@@ -1214,8 +1208,6 @@ impl From<RawTeamMember> for TeamMember {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AuditLogWithCursor {
-    #[serde(default)]
-    cursor: Option<String>,
     audit_log: RawAuditLog,
 }
 

@@ -1835,42 +1835,39 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
     let no_enc = || Ok(None);
 
     // Refusal classification on missing settings, demo mode, shared OIDC, and missing encryption secret.
-    let ws_only = [
+    let ws_only: &[(&str, &str)] = &[
         ("OPEN_COMPLIANCE_HEROKU_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_RENDER_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE", "northwind"),
         ("OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE", "northwind"),
     ];
-    let lookup_static = |pairs: &[(&str, &str)]| {
-        let pairs = pairs.to_vec();
-        move |key: &str| {
-            pairs
-                .iter()
-                .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
-        }
+    let lookup_ws_only = |key: &str| {
+        ws_only
+            .iter()
+            .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
     };
-    let h_demo = heroku::load_with(&demo_policy, true, &lookup_static(&ws_only), enc);
+    let h_demo = heroku::load_with(&demo_policy, true, &lookup_ws_only, enc);
     assert_probe(
         &heroku::probes(&h_demo, Scope::Installation).await[0],
         ProbeId::HerokuConnection,
         Status::Failed,
         "public_demo",
     );
-    let r_noidc = render::load_with(&policy, false, &lookup_static(&ws_only), enc);
+    let r_noidc = render::load_with(&policy, false, &lookup_ws_only, enc);
     assert_probe(
         &render::probes(&r_noidc, Scope::Installation).await[0],
         ProbeId::RenderConnection,
         Status::Failed,
         "shared_sign_in_required",
     );
-    let d_missing = digitalocean::load_with(&policy, true, &lookup_static(&ws_only), enc);
+    let d_missing = digitalocean::load_with(&policy, true, &lookup_ws_only, enc);
     assert_probe(
         &digitalocean::probes(&d_missing, Scope::Installation).await[0],
         ProbeId::DigitaloceanConnection,
         Status::Failed,
         "token_file_missing",
     );
-    let a_missing = mongodb_atlas::load_with(&policy, true, &lookup_static(&ws_only), enc);
+    let a_missing = mongodb_atlas::load_with(&policy, true, &lookup_ws_only, enc);
     assert_probe(
         &mongodb_atlas::probes(&a_missing, Scope::Installation).await[0],
         ProbeId::MongodbAtlasConnection,
