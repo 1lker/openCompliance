@@ -364,7 +364,7 @@ async fn assert_check_constraint_returns_400(
 async fn input_constraint_violations_return_4xx_across_modules() {
     let pool = db_pool().await;
     let store_dir = tempfile::tempdir().unwrap();
-    let store = EvidenceStore::new(store_dir.path().to_path_buf()).unwrap();
+    let store = EvidenceStore::create(store_dir.path().join("evidence")).unwrap();
     let dist = tempfile::tempdir().unwrap();
     fs::write(dist.path().join("index.html"), "workspace").unwrap();
     let access = AccessPolicy::new(ORIGIN, false, false).unwrap();
@@ -380,7 +380,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
     );
 
     let workspace = access::random_token().unwrap();
-    let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, PRESETS).await;
+    let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &PRESETS).await;
     let _reviewer = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
     let _tester = sign_in_as(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
 
