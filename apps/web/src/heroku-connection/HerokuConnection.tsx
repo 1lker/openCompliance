@@ -10,6 +10,7 @@ import { useId } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -27,11 +28,16 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { views } from "../workspace-nav";
-import { HerokuConnectDialog, HerokuParametersDrawer } from "./HerokuOverlays";
+import {
+  HerokuConnectDialog,
+  HerokuParametersDrawer,
+  type HerokuConnectDialogMode,
+} from "./HerokuOverlays";
 import { HerokuTestsTable } from "./HerokuTestsTable";
 import {
   configuredParameterRows,
   HEROKU_TESTS,
+  isSelectablePlan,
   PLAN_LABELS,
   RUN_FAILURE_MESSAGES,
   type NoticeMessage,
@@ -196,11 +202,6 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
       <PageHeaderMenu
         label="Heroku connection actions"
         items={[
-          {
-            label: "Verify connection",
-            isDisabled: busy !== "" || disconnected,
-            onClick: vm.verify,
-          },
           ...(scheduleOn ? [
             { label: "Edit schedule", isDisabled: busy !== "" || disconnected, onClick: vm.openSchedule },
             {
@@ -208,8 +209,12 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
               isDisabled: busy !== "",
               onClick: () => vm.saveSchedule(intervalHours, false, false),
             },
+            { type: "divider" as const },
           ] : []),
-          { type: "divider" as const },
+          ...(!disconnected ? [
+            { label: "Change plan", isDisabled: busy !== "" || running, onClick: vm.openConnect },
+            { type: "divider" as const },
+          ] : []),
           ...linksOut,
           { type: "divider" as const },
           ...(disconnected
@@ -253,15 +258,20 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
 
   const paramRows = connected ? configuredParameterRows(connected.parameters) : [];
   const testCount = latestRun ? Math.max(HEROKU_TESTS.length, latestRun.checks.length) : HEROKU_TESTS.length;
+  const connectMode: HerokuConnectDialogMode = disconnected ? "reconnect" : connected ? "plan" : "connect";
 
   const overlays = (
     <>
       {vm.connectOpen && (
         <HerokuConnectDialog
-          reconnecting={disconnected}
+          mode={connectMode}
+          initialPlan={connected && isSelectablePlan(connected.plan) ? connected.plan : null}
           busy={busy === "connect"}
           error={vm.connectError}
-          onConnect={vm.submitConnect}
+          onConnect={(request) => vm.submitConnect(
+            connected ? { ...request, parameters: connected.parameters } : request,
+            connectMode,
+          )}
           onClose={vm.closeConnect}
         />
       )}
@@ -308,6 +318,15 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
     <Region
       title="Access"
       description="Open Compliance reads Heroku through a server-side OAuth token file with strictly read-only scopes and writes nothing to Heroku."
+      actions={connected && !disconnected ? (
+        <Button
+          label="Verify connection"
+          variant="secondary"
+          isLoading={busy === "verify"}
+          isDisabled={busy !== "" || running}
+          onClick={vm.verify}
+        />
+      ) : undefined}
     >
       {connected && (
         <Facts placement="page">
@@ -325,8 +344,8 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           {connection.scopes.map((scope) => (
             <ListItem
               key={scope.scope}
-              label={<MachineText>{scope.scope}</MachineText>}
-              description={scope.purpose}
+              label={<MachineText><BreakAtSeparators value={scope.scope} /></MachineText>}
+              description={<Text color="secondary">{scope.purpose}</Text>}
             />
           ))}
         </Rows>

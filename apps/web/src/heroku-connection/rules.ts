@@ -138,6 +138,8 @@ export function connectErrorMessage(error: unknown): string {
       return "Heroku could not be reached. Check outbound HTTPS access to Heroku and try again.";
     case "heroku_seal_unavailable":
       return "The Heroku token could not be sealed on the server. Check the server encryption key and try again.";
+    case "collection_paused":
+      return "Collection is paused until an administrator confirms this restored installation.";
     default:
       if (statusOf(error) === 404) {
         return "Heroku is not configured for this workspace on the server. Open Setup check to review settings.";
@@ -153,6 +155,11 @@ export function verifyFailureNotice(error: unknown): NoticeMessage {
       return {
         title: "Heroku is disconnected",
         description: "Connect Heroku to seal a fresh token before verifying the connection.",
+      };
+    case "collection_paused":
+      return {
+        title: "Collection is paused",
+        description: "An administrator must confirm this restored installation before verifying connections.",
       };
     case "heroku_token_unreadable":
       return {
@@ -195,6 +202,12 @@ export function runErrorMessage(error: unknown): { message: string; retryable: b
       return { message: "A Heroku run is already in progress.", retryable: false, shouldRefresh: true };
     case "connector_disconnected":
       return { message: "Heroku is disconnected.", retryable: false, shouldRefresh: true };
+    case "collection_paused":
+      return {
+        message: "Collection is paused until an administrator confirms this restored installation.",
+        retryable: false,
+        shouldRefresh: true,
+      };
     case "heroku_connection_changed":
       return { message: "The Heroku connection changed during the run. Try running again.", retryable: true, shouldRefresh: true };
     case "heroku_run_superseded":
@@ -218,6 +231,19 @@ export function scheduleErrorMessage(error: unknown): { message: string; shouldR
     return { message: "No Heroku connection is saved.", shouldRefresh: true };
   }
   return { message: "The Heroku schedule could not be saved. Try again.", shouldRefresh: false };
+}
+
+export function parametersErrorMessage(error: unknown): { message: string; shouldRefresh: boolean } {
+  const code = errorCodeOf(error);
+  const paramError = parameterValidationMessage(code);
+  if (paramError) return { message: paramError, shouldRefresh: false };
+  if (code === "connector_disconnected") {
+    return { message: "Heroku is disconnected. Connect Heroku before updating rule parameters.", shouldRefresh: true };
+  }
+  if (statusOf(error) === 404) {
+    return { message: "No Heroku connection is saved.", shouldRefresh: true };
+  }
+  return { message: "The Heroku rule parameters could not be saved. Try again.", shouldRefresh: false };
 }
 
 export function disconnectErrorMessage(error: unknown): { message: string; shouldRefresh: boolean } {
@@ -338,11 +364,11 @@ export function parameterDraftFrom(params: HerokuParameters): ParameterDraft {
     minArchiveMonths: numString(params.minArchiveMonths),
     minCertDaysRemaining: numString(params.minCertDaysRemaining),
     minIpv4PrefixLength: numString(params.minIpv4PrefixLength),
-    requireTokenExpiry: params.requireTokenExpiry ?? false,
-    requireShieldSpace: params.requireShieldSpace ?? false,
-    requireProductionHa: params.requireProductionHa ?? false,
-    failOnDeprecatedStack: params.failOnDeprecatedStack ?? false,
-    failOnAllowlistExceptions: params.failOnAllowlistExceptions ?? false,
+    requireTokenExpiry: params.requireTokenExpiry === true,
+    requireShieldSpace: params.requireShieldSpace === true,
+    requireProductionHa: params.requireProductionHa === true,
+    failOnDeprecatedStack: params.failOnDeprecatedStack === true,
+    failOnAllowlistExceptions: params.failOnAllowlistExceptions === true,
   };
 }
 
@@ -404,34 +430,90 @@ export function validateParameterDraft(draft: ParameterDraft): ParameterValidati
   return null;
 }
 
-/** Merges the edited drawer fields back onto `base`, preserving parameters not shown in this form. */
-export function applyParameterDraft(base: HerokuParameters, draft: ParameterDraft): HerokuParameters {
-  const intVal = (raw: string) => {
-    const result = parseOptionalInt(raw);
+const BOOLEAN_DRAFT_FIELDS = [
+  "requireTokenExpiry",
+  "requireShieldSpace",
+  "requireProductionHa",
+  "failOnDeprecatedStack",
+  "failOnAllowlistExceptions",
+] as const;
+
+type BooleanParameterField = (typeof BOOLEAN_DRAFT_FIELDS)[number];
+
+const BOOLEAN_DRAFT_FIELD_SET: ReadonlySet<ParameterField> = new Set(BOOLEAN_DRAFT_FIELDS);
+
+/** True when any edited field in `draft` would change the parameters captured when the drawer opened. */
+export function isParameterDraftDirty(
+  openedParams: HerokuParameters,
+  openedDraft: ParameterDraft,
+  draft: ParameterDraft,
+  touched: ReadonlySet<ParameterField>,
+): boolean {
+  for (const key of BOOLEAN_DRAFT_FIELDS) {
+    if (touched.has(key) && (draft[key] ? true : null) !== (openedParams[key] ?? null)) {
+      return true;
+    }
+  }
+  for (const key of Object.keys(openedDraft) as ParameterField[]) {
+    if (!BOOLEAN_DRAFT_FIELD_SET.has(key) && draft[key] !== openedDraft[key]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Merges only touched drawer fields back onto `base`, preserving parameters not shown in this form
+ * and leaving untouched fields unchanged (so an explicit `false` set through the API survives a save).
+ * For touched checkboxes, checked sends `true` and unchecked sends `null` (never `false`);
+ * `undefined` is treated as unset (`null`).
+ */
+export function applyParameterDraft(
+  base: HerokuParameters,
+  draft: ParameterDraft,
+  touched: ReadonlySet<ParameterField>,
+): HerokuParameters {
+  const listVal = (field: "productionApps" | "allowedEmailDomains"): string[] | null =>
+    touched.has(field) ? parseOptionalList(draft[field]) : (base[field] ?? null);
+  const intVal = (
+    field:
+      | "leaverGraceDays"
+      | "minTeamAdmins"
+      | "maxTeamAdmins"
+      | "minEnterpriseManagers"
+      | "maxEnterpriseManagers"
+      | "maxPendingInvitationDays"
+      | "maxTokenAgeDays"
+      | "minArchiveMonths"
+      | "minCertDaysRemaining"
+      | "minIpv4PrefixLength",
+  ): number | null => {
+    if (!touched.has(field)) return base[field] ?? null;
+    const result = parseOptionalInt(draft[field]);
     return result.ok ? result.value : null;
   };
-  const boolVal = (current: boolean | null, next: boolean): boolean | null => {
-    if (next) return true;
-    return current === null ? null : false;
+  const boolVal = (field: BooleanParameterField): boolean | null => {
+    if (!touched.has(field)) return base[field] ?? null;
+    return draft[field] ? true : null;
   };
   return {
     ...base,
-    productionApps: parseOptionalList(draft.productionApps),
-    allowedEmailDomains: parseOptionalList(draft.allowedEmailDomains),
-    leaverGraceDays: intVal(draft.leaverGraceDays),
-    minTeamAdmins: intVal(draft.minTeamAdmins),
-    maxTeamAdmins: intVal(draft.maxTeamAdmins),
-    minEnterpriseManagers: intVal(draft.minEnterpriseManagers),
-    maxEnterpriseManagers: intVal(draft.maxEnterpriseManagers),
-    maxPendingInvitationDays: intVal(draft.maxPendingInvitationDays),
-    maxTokenAgeDays: intVal(draft.maxTokenAgeDays),
-    minArchiveMonths: intVal(draft.minArchiveMonths),
-    minCertDaysRemaining: intVal(draft.minCertDaysRemaining),
-    minIpv4PrefixLength: intVal(draft.minIpv4PrefixLength),
-    requireTokenExpiry: boolVal(base.requireTokenExpiry, draft.requireTokenExpiry),
-    requireShieldSpace: boolVal(base.requireShieldSpace, draft.requireShieldSpace),
-    requireProductionHa: boolVal(base.requireProductionHa, draft.requireProductionHa),
-    failOnDeprecatedStack: boolVal(base.failOnDeprecatedStack, draft.failOnDeprecatedStack),
-    failOnAllowlistExceptions: boolVal(base.failOnAllowlistExceptions, draft.failOnAllowlistExceptions),
+    productionApps: listVal("productionApps"),
+    allowedEmailDomains: listVal("allowedEmailDomains"),
+    leaverGraceDays: intVal("leaverGraceDays"),
+    minTeamAdmins: intVal("minTeamAdmins"),
+    maxTeamAdmins: intVal("maxTeamAdmins"),
+    minEnterpriseManagers: intVal("minEnterpriseManagers"),
+    maxEnterpriseManagers: intVal("maxEnterpriseManagers"),
+    maxPendingInvitationDays: intVal("maxPendingInvitationDays"),
+    maxTokenAgeDays: intVal("maxTokenAgeDays"),
+    minArchiveMonths: intVal("minArchiveMonths"),
+    minCertDaysRemaining: intVal("minCertDaysRemaining"),
+    minIpv4PrefixLength: intVal("minIpv4PrefixLength"),
+    requireTokenExpiry: boolVal("requireTokenExpiry"),
+    requireShieldSpace: boolVal("requireShieldSpace"),
+    requireProductionHa: boolVal("requireProductionHa"),
+    failOnDeprecatedStack: boolVal("failOnDeprecatedStack"),
+    failOnAllowlistExceptions: boolVal("failOnAllowlistExceptions"),
   };
 }

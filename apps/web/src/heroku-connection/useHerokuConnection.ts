@@ -7,6 +7,7 @@ import {
   connectErrorMessage,
   disconnectErrorMessage,
   isAccessFailure,
+  parametersErrorMessage,
   runErrorMessage,
   scheduleErrorMessage,
   verifyFailureNotice,
@@ -110,14 +111,14 @@ export function useHerokuConnection(access: WorkspaceAccess) {
   }, []);
 
   const submitConnect = useCallback(
-    (request: HerokuConnectRequest) => {
+    (request: HerokuConnectRequest, mode: "connect" | "reconnect" | "plan" = "connect") => {
       setConnectError("");
       connectMutation.mutate(request, {
         onSuccess: (next) => {
           setConnection(next);
           setVerifyFailed(null);
           setConnectOpen(false);
-          toast.done("Heroku connected");
+          toast.done(mode === "plan" ? "Plan saved" : mode === "reconnect" ? "Heroku reconnected" : "Heroku connected");
         },
         onError: (error) => {
           if (isAccessFailure(error)) return;
@@ -218,7 +219,7 @@ export function useHerokuConnection(access: WorkspaceAccess) {
           },
           onError: (error) => {
             if (isAccessFailure(error)) return;
-            const { message, shouldRefresh } = scheduleErrorMessage(error);
+            const { message, shouldRefresh } = parametersErrorMessage(error);
             setParametersError(message);
             if (shouldRefresh) refresh();
           },

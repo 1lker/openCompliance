@@ -2,49 +2,67 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { fieldStatus } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   applyParameterDraft,
+  isParameterDraftDirty,
   isSelectablePlan,
   parameterDraftFrom,
   SELECTABLE_PLAN_OPTIONS,
   validateParameterDraft,
   type ParameterDraft,
+  type ParameterField,
   type SelectableHerokuPlan,
 } from "./rules";
 import type { HerokuConnectRequest, HerokuParameters } from "./transport";
 
+export type HerokuConnectDialogMode = "connect" | "reconnect" | "plan";
+
+const CONNECT_TITLES: Record<HerokuConnectDialogMode, string> = {
+  connect: "Connect Heroku",
+  reconnect: "Reconnect Heroku",
+  plan: "Change Heroku plan",
+};
+
+const CONNECT_SUBMIT_LABELS: Record<HerokuConnectDialogMode, string> = {
+  connect: "Connect Heroku",
+  reconnect: "Reconnect Heroku",
+  plan: "Save plan",
+};
+
 /**
- * Connects or reconnects Heroku using the server's read-only OAuth token file.
+ * Connects, reconnects, or updates the plan tier for Heroku using the server's read-only OAuth token file.
  * Optional plan tier override sits in a single-field dialog; no credential ever enters the browser.
  */
 export function HerokuConnectDialog({
-  reconnecting,
+  mode,
+  initialPlan = null,
   busy,
   error,
   onConnect,
   onClose,
 }: {
-  reconnecting: boolean;
+  mode: HerokuConnectDialogMode;
+  initialPlan?: SelectableHerokuPlan | null;
   busy: boolean;
   error: string;
   onConnect: (request: HerokuConnectRequest) => void;
   onClose: () => void;
 }) {
-  const [plan, setPlan] = useState<SelectableHerokuPlan | null>(null);
+  const [plan, setPlan] = useState<SelectableHerokuPlan | null>(initialPlan);
 
   return (
     <FormDialog
-      title={reconnecting ? "Reconnect Heroku" : "Connect Heroku"}
+      title={CONNECT_TITLES[mode]}
       subtitle="Reads the server's read-only Heroku OAuth token file, verifies account access, and seals the token for collection."
       onClose={onClose}
       onSubmit={() => {
         if (!busy) onConnect(plan ? { plan } : {});
       }}
-      submitLabel={reconnecting ? "Reconnect Heroku" : "Connect Heroku"}
+      submitLabel={CONNECT_SUBMIT_LABELS[mode]}
       isSubmitting={busy}
       error={error || undefined}
     >
@@ -81,20 +99,34 @@ export function HerokuParametersDrawer({
   onSave: (next: HerokuParameters) => void;
   onClose: () => void;
 }) {
-  const initial = useMemo(() => parameterDraftFrom(parameters), [parameters]);
-  const [draft, setDraft] = useState<ParameterDraft>(initial);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  const [openedParams, setOpenedParams] = useState<HerokuParameters>(parameters);
+  const [openedDraft, setOpenedDraft] = useState<ParameterDraft>(() => parameterDraftFrom(parameters));
+  const [draft, setDraft] = useState<ParameterDraft>(openedDraft);
+  const [touched, setTouched] = useState<ReadonlySet<ParameterField>>(() => new Set());
 
-  useEffect(() => {
-    if (isOpen) setDraft(initial);
-  }, [isOpen, initial]);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      const nextInitial = parameterDraftFrom(parameters);
+      setOpenedParams(parameters);
+      setOpenedDraft(nextInitial);
+      setDraft(nextInitial);
+      setTouched(new Set());
+    }
+  }
 
   const problem = useMemo(() => validateParameterDraft(draft), [draft]);
-  const isDirty = (Object.keys(initial) as (keyof ParameterDraft)[]).some(
-    (key) => draft[key] !== initial[key],
-  );
+  const isDirty = isParameterDraftDirty(openedParams, openedDraft, draft, touched);
 
   function setField<K extends keyof ParameterDraft>(key: K, value: ParameterDraft[K]) {
     setDraft((prev) => ({ ...prev, [key]: value }));
+    setTouched((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
   }
 
   return (
@@ -109,7 +141,7 @@ export function HerokuParametersDrawer({
       error={error || undefined}
       onClose={onClose}
       onSubmit={() => {
-        if (!problem && !busy) onSave(applyParameterDraft(parameters, draft));
+        if (!problem && !busy) onSave(applyParameterDraft(parameters, draft, touched));
       }}
     >
       <TextArea
