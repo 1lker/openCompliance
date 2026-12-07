@@ -2856,8 +2856,9 @@ async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and
         render.owner(&ws_token, "tea-503", deadline()).await,
         Err(SourceError::Unavailable)
     );
+    let rate_limit_deadline = tokio::time::Instant::now() + StdDuration::from_secs(2);
     assert_eq!(
-        render.owner(&ws_token, "tea-429", deadline()).await,
+        render.owner(&ws_token, "tea-429", rate_limit_deadline).await,
         Err(SourceError::RateLimited)
     );
     assert_eq!(
@@ -3042,23 +3043,39 @@ async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and
 
     // 4) When `wanted` IS found on page 1 of GET /v1/owners while page 2 hits PaginationGap,
     //    inputs.owner_error stays None and owner-dependent rules still pass.
+    //    Use page_limit = 4 so all other default FakeRender listings (<= 3 items) finish on page 1
+    //    while the 4-item page 1 of /v1/owners advances to page 2 and hits 503 -> PaginationGap.
     let paged_fake = FakeRender::start().await;
     let paged_render = Render::new(paged_fake.origin.clone())
         .unwrap()
-        .with_page_limit(1);
+        .with_page_limit(4);
     paged_fake.set(
         "/v1/owners",
         vec![
-            Page::ok(json!([{
-                "cursor": "cur-owner-p1",
-                "owner": {
-                    "id": OWNER_ID,
-                    "name": OWNER_NAME,
-                    "email": "ops@northwind.example",
-                    "type": "team",
-                    "ipAllowList": [{"cidrBlock": "203.0.113.10/32", "description": "VPN"}]
+            Page::ok(json!([
+                {
+                    "cursor": "cur-owner-p1-1",
+                    "owner": {
+                        "id": OWNER_ID,
+                        "name": OWNER_NAME,
+                        "email": "ops@northwind.example",
+                        "type": "team",
+                        "ipAllowList": [{"cidrBlock": "203.0.113.10/32", "description": "VPN"}]
+                    }
+                },
+                {
+                    "cursor": "cur-owner-p1-2",
+                    "owner": { "id": "tea-other-2", "name": "Other Two", "type": "team" }
+                },
+                {
+                    "cursor": "cur-owner-p1-3",
+                    "owner": { "id": "tea-other-3", "name": "Other Three", "type": "team" }
+                },
+                {
+                    "cursor": "cur-owner-p1-4",
+                    "owner": { "id": "tea-other-4", "name": "Other Four", "type": "team" }
                 }
-            }])),
+            ])),
             Page::status(StatusCode::SERVICE_UNAVAILABLE, json!({})),
         ],
     );
@@ -3074,6 +3091,7 @@ async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and
         deadline(),
     )
     .await;
+    assert_eq!(paged_fake.hits("/v1/owners"), 2);
     assert_eq!(
         paged.receipt.inputs.owner.as_ref().map(|o| o.id.as_str()),
         Some(OWNER_ID)
