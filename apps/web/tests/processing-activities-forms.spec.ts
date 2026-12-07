@@ -1046,3 +1046,207 @@ test("link pickers auto-load subsequent pages so page-2 records are searchable a
     securityControlIds: ["22"],
   });
 });
+
+test("Update DPIA and Screen for DPIA from the register row menu and peek menu pre-fill existing records with loading and retryable error states", async ({ page }) => {
+  await routeCommon(page);
+  const existingScreening: DpiaScreening = {
+    id: "scr-85",
+    activityId: "85",
+    activityRevision: 1,
+    answers: {
+      ...emptyAnswers,
+      systematicEvaluationOrProfiling: true,
+      sensitiveOrSpecialCategoryData: true,
+      largeScaleProcessing: true,
+    },
+    outcome: "required",
+    reason: "Large-scale health records across EU offices.",
+    approverMemberId: "daniel",
+    approver: daniel,
+    screenedByMemberId: "priya",
+    screenedBy: priya,
+    screenedAt: "2026-12-05T10:00:00Z",
+  };
+  let currentDpia: DpiaRecord = {
+    id: "dpia-85-v1",
+    activityId: "85",
+    version: 1,
+    screeningId: existingScreening.id,
+    description: "Annual occupational health and leave tracking.",
+    necessityAndProportionality: "Limited to statutory leave administration.",
+    risks: [{ id: sampleRisk.id, title: sampleRisk.title }],
+    measures: "Role-based access and encrypted storage.",
+    dpoAdvice: "Review access quarterly.",
+    decision: "approved_with_measures",
+    approverMemberId: "daniel",
+    approver: daniel,
+    decidedAt: "2026-12-05T12:00:00Z",
+    recordedByMemberId: "priya",
+    recordedBy: priya,
+    recordedAt: "2026-12-05T12:00:00Z",
+  };
+  const activity = makeActivity({
+    id: "85",
+    name: "Employee health and leave administration",
+    specialCategories: true,
+    largeScale: true,
+    dpiaStatus: "completed",
+  });
+  const dpiaBodies: Array<Record<string, unknown>> = [];
+
+  let detailCalls = 0;
+  let releaseFirstDetail!: () => void;
+  const firstDetailPending = new Promise<void>((resolve) => {
+    releaseFirstDetail = resolve;
+  });
+
+  await page.route(/\/api\/processing-activities(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, summary: makeSummary([activity]), activities: [activity], nextBefore: null },
+    }),
+  );
+  await page.route("**/api/processing-activities/85", async (route) => {
+    detailCalls += 1;
+    if (detailCalls === 1) {
+      await firstDetailPending;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operator,
+        activity,
+        latestScreening: existingScreening,
+        latestDpia: currentDpia,
+      },
+    });
+  });
+  await page.route("**/api/processing-activities/85/dpia/records*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      dpiaBodies.push(body);
+      currentDpia = {
+        ...currentDpia,
+        id: "dpia-85-v2",
+        version: 2,
+        description: String(body.description),
+        necessityAndProportionality: String(body.necessityAndProportionality),
+        measures: String(body.measures),
+        dpoAdvice: (body.dpoAdvice ?? null) as string | null,
+        decision: body.decision as DpiaRecord["decision"],
+        approverMemberId: String(body.approverMemberId),
+        approver: daniel,
+      };
+      return route.fulfill({
+        status: 201,
+        json: { access: operator, activity, record: currentDpia },
+      });
+    }
+    return route.fulfill({
+      json: { access: operator, records: [currentDpia], nextBefore: null },
+    });
+  });
+
+  // 1. Register row MoreMenu -> Update DPIA shows loading state, then retryable error, never a blank Record DPIA form.
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "More actions for Employee health and leave administration" }).click();
+  await page.getByRole("menuitem", { name: "Update DPIA" }).click();
+
+  await expect(page.getByRole("dialog", { name: "Record DPIA" })).toHaveCount(0);
+  const dpiaDrawer = page.getByRole("dialog", { name: "Update DPIA record" });
+  await expect(dpiaDrawer).toBeVisible();
+  await expect(dpiaDrawer.locator('[aria-busy="true"]').first()).toBeVisible();
+  await expect(dpiaDrawer.getByRole("textbox", { name: /^Description of processing/ })).toHaveCount(0);
+  await expect(dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true })).toBeDisabled();
+
+  // Fail the first load: drawer shows an error banner with Retry and still never exposes a blank form.
+  releaseFirstDetail();
+  await expect(dpiaDrawer.getByRole("alert")).toBeVisible();
+  const retryButton = dpiaDrawer.getByRole("button", { name: "Retry", exact: true });
+  await expect(retryButton).toBeVisible();
+  await expect(dpiaDrawer.getByRole("textbox", { name: /^Description of processing/ })).toHaveCount(0);
+  await expect(dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true })).toBeDisabled();
+
+  // Retry succeeds: drawer pre-fills DPIA v1 and saves version 2 with preserved fields.
+  await retryButton.click();
+  await waitForFiniteAnimations(page);
+  await expect(dpiaDrawer.getByText(/Saves DPIA version 2/)).toBeVisible();
+  await expect(dpiaDrawer.getByRole("textbox", { name: /^Description of processing/ })).toHaveValue(
+    "Annual occupational health and leave tracking.",
+  );
+  await expect(dpiaDrawer.getByRole("textbox", { name: /^Necessity and proportionality/ })).toHaveValue(
+    "Limited to statutory leave administration.",
+  );
+  await expect(dpiaDrawer.getByRole("textbox", { name: /^Measures to address risks/ })).toHaveValue(
+    "Role-based access and encrypted storage.",
+  );
+  const dpoAdvice = dpiaDrawer.getByRole("textbox", { name: /^DPO advice/ });
+  await expect(dpoAdvice).toHaveValue("Review access quarterly.");
+  await expect(dpiaDrawer.getByRole("radio", { name: /Approved with measures/ })).toBeChecked();
+  await expect(chosenPerson(dpiaDrawer, "Approver")).toContainText("Daniel Okafor");
+
+  await dpoAdvice.fill("Review access quarterly and audit exports semi-annually.");
+  await dpiaDrawer.getByRole("button", { name: "Save DPIA record", exact: true }).click();
+  await expect(dpiaDrawer).toBeHidden();
+  expect(dpiaBodies).toHaveLength(1);
+  expect(dpiaBodies[0]).toMatchObject({
+    description: "Annual occupational health and leave tracking.",
+    necessityAndProportionality: "Limited to statutory leave administration.",
+    riskIds: [sampleRisk.id],
+    measures: "Role-based access and encrypted storage.",
+    dpoAdvice: "Review access quarterly and audit exports semi-annually.",
+    decision: "approved_with_measures",
+    approverMemberId: "daniel",
+  });
+
+  // 2. Register row MoreMenu -> Screen for DPIA loads detail on a cold page and pre-fills the prior screening.
+  await page.goto("/processing-activities");
+  await page.getByRole("button", { name: "More actions for Employee health and leave administration" }).click();
+  await page.getByRole("menuitem", { name: "Screen for DPIA" }).click();
+  const screenDrawer = page.getByRole("dialog", { name: "Screen for DPIA" });
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await expect(screenDrawer.getByRole("checkbox", { name: /Evaluation, scoring or profiling/ })).toBeChecked();
+  await expect(screenDrawer.getByRole("radio", { name: /^DPIA required/ })).toBeChecked();
+  await expect(screenDrawer.getByRole("textbox", { name: /^Reason/ })).toHaveValue(
+    "Large-scale health records across EU offices.",
+  );
+  await expect(chosenPerson(screenDrawer, "Approver")).toContainText("Daniel Okafor");
+  await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+
+  // 3. Peek MoreMenu -> Update DPIA and Screen for DPIA pre-fill from the loaded peek detail (cold page load).
+  await page.goto("/processing-activities");
+  await page.getByRole("link", { name: "Employee health and leave administration" }).click();
+  const peek = page.getByRole("dialog", { name: "Employee health and leave administration" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByText("Version 2")).toBeVisible();
+
+  await peek.getByRole("button", { name: "More actions for Employee health and leave administration" }).click();
+  await page.getByRole("menuitem", { name: "Update DPIA" }).click();
+  await expect(dpiaDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await expect(dpiaDrawer.getByText(/Saves DPIA version 3/)).toBeVisible();
+  await expect(dpiaDrawer.getByRole("textbox", { name: /^Description of processing/ })).toHaveValue(
+    "Annual occupational health and leave tracking.",
+  );
+  await expect(dpiaDrawer.getByRole("textbox", { name: /^DPO advice/ })).toHaveValue(
+    "Review access quarterly and audit exports semi-annually.",
+  );
+  await expect(chosenPerson(dpiaDrawer, "Approver")).toContainText("Daniel Okafor");
+  await dpiaDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dpiaDrawer).toBeHidden();
+
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "More actions for Employee health and leave administration" }).click();
+  await page.getByRole("menuitem", { name: "Screen for DPIA" }).click();
+  await expect(screenDrawer).toBeVisible();
+  await waitForFiniteAnimations(page);
+  await expect(screenDrawer.getByRole("checkbox", { name: /Evaluation, scoring or profiling/ })).toBeChecked();
+  await expect(screenDrawer.getByRole("radio", { name: /^DPIA required/ })).toBeChecked();
+  await expect(screenDrawer.getByRole("textbox", { name: /^Reason/ })).toHaveValue(
+    "Large-scale health records across EU offices.",
+  );
+  await expect(chosenPerson(screenDrawer, "Approver")).toContainText("Daniel Okafor");
+  await screenDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(screenDrawer).toBeHidden();
+});
