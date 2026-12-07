@@ -152,5 +152,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'management_review_completed', 'management_review_created', 'management_review_revised',
     'nonconformity_created', 'nonconformity_effectiveness_reviewed',
     'nonconformity_revised',
+    'remediation_closed_without_proof',
+    'installation_identity_confirmed', 'restore_drill_recorded',
     'intune_collected', 'intune_schedule_configured',
     'jamf_pro_collected', 'jamf_pro_schedule_configured'));

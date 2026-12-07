@@ -295,6 +295,16 @@ impl Target {
     }
 }
 
+const COLLECTION_PAUSED_HINT: &str = "Collection is paused until an administrator confirms this restored installation as production.";
+
+pub(super) fn paused_probe(id: ProbeId) -> Probe {
+    Probe::skipped(
+        id,
+        crate::installation_identity::COLLECTION_PAUSED_ERROR,
+        COLLECTION_PAUSED_HINT,
+    )
+}
+
 /// Runs every probe once, concurrently, and returns them in a fixed order.
 pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>) -> Report {
     let issuer = match &target.oidc {
@@ -302,6 +312,14 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         _ => None,
     };
     let shared_oidc = matches!(target.oidc, Setup::Ready(_));
+    // Fail closed whenever active `production` identity cannot be confirmed (missing pool, DB
+    // error, pre-0157 database, staged pending restore, or unassisted clone fingerprint drift).
+    let paused = match pool {
+        Some(pool) => crate::installation_identity::is_paused_for_check(pool, &target.origin)
+            .await
+            .unwrap_or(true),
+        None => true,
+    };
     let (
         oidc,
         github,
@@ -321,11 +339,20 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         workspaces,
     ) = tokio::join!(
         oidc::probes(&target.oidc),
-        github::probes(&target.github, pool, scope),
-        google::probes(&target.google, scope),
-        google_cloud::probes(&target.google_cloud, scope, target.public_demo, shared_oidc),
-        azure::probes(&target.azure, scope),
-        aws::probes(&target.aws, scope),
+        github::probes(&target.github, pool, scope, paused),
+        google::probes(&target.google, scope, paused),
+        google_cloud::probes(
+            &target.google_cloud,
+            scope,
+            target.public_demo,
+            shared_oidc,
+            paused,
+        ),
+        azure::probes(&target.azure, scope, paused),
+        aws::probes(&target.aws, scope, paused),
+        // Entra, Okta, and Rippling live probes only validate local credential files on disk and
+        // never call an external provider, so they keep full scoping and file-readability checks
+        // even while collection is paused or no database pool is configured.
         entra::probes(&target.entra, scope),
         okta::probes(&target.okta, scope),
         rippling::probes(&target.rippling, scope),
