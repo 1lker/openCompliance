@@ -2177,6 +2177,7 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
             "workspaceId": workspace,
             "memberId": "priya",
             "requestId": "nc-unsel-chk-done",
+            "expectedRevision": 1,
             "title": "Check Source NC",
             "description": "Linked to unselected check",
             "correctiveAction": "Enforced required check on repository",
@@ -2262,11 +2263,13 @@ async fn reviewer_linked_and_source_records_only_expose_selected_items_at_pinned
     assert_eq!(status, StatusCode::OK);
     let (status, exc_disp) = post(
         &app,
-        &format!("/api/audit-engagements/{other_eng_id}/feedback/dispositions"),
+        &format!("/api/audit-engagements/{other_eng_id}/feedback"),
         &ines,
         json!({
             "workspaceId": workspace,
             "memberId": "ines",
+            "requestId": "fb-unsel-exc",
+            "action": "disposition",
             "selection": {
                 "kind": "check",
                 "checkId": "chk-unsel-1",
