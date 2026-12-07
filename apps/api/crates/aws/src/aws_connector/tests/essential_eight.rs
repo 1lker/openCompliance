@@ -1015,7 +1015,14 @@ fn parameter_validators_enforce_provider_bounds_and_reject_invalid_inputs() {
     }
 
     // s3_backup_buckets: S3 bucket naming rules (lowercase-only, ignore_case: false)
-    assert!(!essential_eight_settings::S3_BACKUP_BUCKETS.ignore_case);
+    let upper_bucket = SettingValue::Names {
+        names: vec!["Bad-Bucket".to_owned()],
+    };
+    let normalized = essential_eight_settings::S3_BACKUP_BUCKETS.normalized(upper_bucket);
+    assert!(
+        !essential_eight_settings::S3_BACKUP_BUCKETS.accepts(&normalized),
+        "uppercase bucket names must not be silently lowercased before validation"
+    );
     assert!(
         essential_eight_settings::S3_BACKUP_BUCKETS.accepts(&SettingValue::Names {
             names: vec!["northwind-immutable-backups".to_owned(), "a.b-1".to_owned()],
