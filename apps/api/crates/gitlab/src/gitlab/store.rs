@@ -21,8 +21,8 @@ use super::{
         AccessToken, GitLabActor, GitLabClient, GitLabProject, Listing, SourceError, TokenMetadata,
     },
     rules::{
-        self, ApprovalRuleReading, MergedMrWindowReading, MrReceipt, ProjectApprovalsReading,
-        RetrospectiveApprovalReceipt, TokenExpiryWarning,
+        self, ApprovalRuleReading, MergedMrWindowReading, MrEmergencyPersistence, MrReceipt,
+        ProjectApprovalsReading, RetrospectiveApprovalReceipt, TokenExpiryWarning,
     },
 };
 use crate::{
@@ -1129,6 +1129,8 @@ struct MrWindowOutcome {
     mr_receipts: Vec<MrReceipt>,
     open_emergency_mrs: Vec<MrReceipt>,
     resolved_emergency_iids: Vec<i64>,
+    drop_from_carry_iids: Vec<i64>,
+    failed_carry_mrs: Vec<MrReceipt>,
 }
 
 struct ProjectCollectionOutcome {
@@ -2108,6 +2110,8 @@ impl WindowCollector for ProjectWindowCollector<'_> {
                 mr_receipts: Vec::new(),
                 open_emergency_mrs: Vec::new(),
                 resolved_emergency_iids: Vec::new(),
+                drop_from_carry_iids: Vec::new(),
+                failed_carry_mrs: Vec::new(),
             });
             return Ok(Step::Recorded {
                 complete: true,
@@ -2142,21 +2146,27 @@ impl WindowCollector for ProjectWindowCollector<'_> {
         }
         let complete = outcome.mr_api_complete;
         if complete {
-            // Once an emergency MR resolves (approved or expired past deadline) in an earlier
-            // catch-up chunk, stop carrying it into subsequent chunks of the same run.
-            if !outcome.resolved_emergency_iids.is_empty() {
+            // Drop MRs that resolved cleanly (e.g. retrospectively approved) from further chunks,
+            // while retaining still-open emergencies AND any expired/failed carried-forward MRs
+            // through the final chunk reaching `started_at` so later catch-up chunks in the same
+            // run never mask an expired emergency failure as `Outcome::Passed` (325-47).
+            if !outcome.drop_from_carry_iids.is_empty() {
                 self.carried_open_emergencies
-                    .retain(|mr| !outcome.resolved_emergency_iids.contains(&mr.mr_iid));
+                    .retain(|mr| !outcome.drop_from_carry_iids.contains(&mr.mr_iid));
             }
-            for open_mr in &outcome.open_emergency_mrs {
+            for carry_mr in outcome
+                .open_emergency_mrs
+                .iter()
+                .chain(outcome.failed_carry_mrs.iter())
+            {
                 if let Some(existing) = self
                     .carried_open_emergencies
                     .iter_mut()
-                    .find(|mr| mr.mr_iid == open_mr.mr_iid)
+                    .find(|mr| mr.mr_iid == carry_mr.mr_iid)
                 {
-                    *existing = open_mr.clone();
+                    *existing = carry_mr.clone();
                 } else {
-                    self.carried_open_emergencies.push(open_mr.clone());
+                    self.carried_open_emergencies.push(carry_mr.clone());
                 }
             }
         }
@@ -2394,17 +2404,35 @@ async fn collect_mr_window(
 
     let mut open_emergency_mrs = Vec::new();
     let mut resolved_emergency_iids = Vec::new();
+    let mut drop_from_carry_iids = Vec::new();
+    let mut failed_carry_mrs = Vec::new();
+    let mut has_unset_emergency_settings = false;
     for mr in &mr_receipts {
-        if rules::mr_has_pending_emergency(mr, mr_settings, finished_at) {
-            open_emergency_mrs.push(mr.clone());
-        } else {
-            resolved_emergency_iids.push(mr.mr_iid);
+        match rules::classify_mr_emergency(mr, mr_settings, finished_at) {
+            MrEmergencyPersistence::PendingEmergency => {
+                open_emergency_mrs.push(mr.clone());
+            }
+            MrEmergencyPersistence::UnsetEmergencySettings => {
+                // Do NOT persist unapproved MRs into `gitlab_open_emergency_mrs` when emergency
+                // settings are unset (avoids unbounded table bloat), yet still hold the checkpoint.
+                has_unset_emergency_settings = true;
+            }
+            MrEmergencyPersistence::ResolvedFailed => {
+                resolved_emergency_iids.push(mr.mr_iid);
+                if carried_open_emergencies.iter().any(|c| c.mr_iid == mr.mr_iid) {
+                    failed_carry_mrs.push(mr.clone());
+                }
+            }
+            MrEmergencyPersistence::ResolvedOther => {
+                resolved_emergency_iids.push(mr.mr_iid);
+                drop_from_carry_iids.push(mr.mr_iid);
+            }
         }
     }
-    let has_open_emergency = !open_emergency_mrs.is_empty();
-    let cache_window = mr_api_complete && !has_open_emergency && !used_carried;
-    // A checkpoint NEVER moves past an open emergency MR (325-47).
-    let advance_checkpoint = mr_api_complete && !has_open_emergency;
+    let hold_checkpoint = !open_emergency_mrs.is_empty() || has_unset_emergency_settings;
+    let cache_window = mr_api_complete && !hold_checkpoint && !used_carried;
+    // A checkpoint NEVER moves past an open emergency MR or MRs blocked by unset emergency settings (325-47).
+    let advance_checkpoint = mr_api_complete && !hold_checkpoint;
     let failure = first_error.map(|err| format!("{err}"));
 
     (
@@ -2420,6 +2448,8 @@ async fn collect_mr_window(
             mr_receipts,
             open_emergency_mrs,
             resolved_emergency_iids,
+            drop_from_carry_iids,
+            failed_carry_mrs,
         },
         first_error,
         abort_error,
@@ -2532,6 +2562,8 @@ async fn collect_single_project(
                 mr_receipts: Vec::new(),
                 open_emergency_mrs: Vec::new(),
                 resolved_emergency_iids: Vec::new(),
+                drop_from_carry_iids: Vec::new(),
+                failed_carry_mrs: Vec::new(),
             });
         }
         Some(branch) => match explicit_window {
@@ -2566,6 +2598,8 @@ async fn collect_single_project(
                         mr_receipts: Vec::new(),
                         open_emergency_mrs: Vec::new(),
                         resolved_emergency_iids: Vec::new(),
+                        drop_from_carry_iids: Vec::new(),
+                        failed_carry_mrs: Vec::new(),
                     });
                 } else {
                     let (outcome, err, abort) = collect_mr_window(
@@ -2628,26 +2662,36 @@ async fn collect_single_project(
                                 rules::evaluate_merged_mr_approved(&reading, mr_settings.clone());
                             let mut open_mrs = Vec::new();
                             let mut resolved_iids = Vec::new();
+                            let mut has_unset = false;
                             for mr in &carried_receipts {
-                                if rules::mr_has_pending_emergency(mr, mr_settings, finished_at) {
-                                    open_mrs.push(mr.clone());
-                                } else {
-                                    resolved_iids.push(mr.mr_iid);
+                                match rules::classify_mr_emergency(mr, mr_settings, finished_at) {
+                                    MrEmergencyPersistence::PendingEmergency => {
+                                        open_mrs.push(mr.clone());
+                                    }
+                                    MrEmergencyPersistence::UnsetEmergencySettings => {
+                                        has_unset = true;
+                                    }
+                                    MrEmergencyPersistence::ResolvedFailed
+                                    | MrEmergencyPersistence::ResolvedOther => {
+                                        resolved_iids.push(mr.mr_iid);
+                                    }
                                 }
                             }
-                            let has_open = !open_mrs.is_empty();
+                            let hold_cp = !open_mrs.is_empty() || has_unset;
                             mr_windows.push(MrWindowOutcome {
                                 window_from: win_from,
                                 window_until: win_until,
                                 reused_mr_check_ids: None,
                                 mr_result: Some(mr_result),
                                 mr_api_complete: true,
-                                advance_checkpoint: !has_open,
+                                advance_checkpoint: !hold_cp,
                                 cache_window: false,
                                 failure: None,
                                 mr_receipts: std::mem::take(&mut carried_receipts),
                                 open_emergency_mrs: open_mrs,
                                 resolved_emergency_iids: resolved_iids,
+                                drop_from_carry_iids: Vec::new(),
+                                failed_carry_mrs: Vec::new(),
                             });
                         }
                     }
@@ -3026,6 +3070,8 @@ fn project_error_outcome(
             mr_receipts: Vec::new(),
             open_emergency_mrs: Vec::new(),
             resolved_emergency_iids: Vec::new(),
+            drop_from_carry_iids: Vec::new(),
+            failed_carry_mrs: Vec::new(),
         }],
         config_results,
         observed_identities: Vec::new(),

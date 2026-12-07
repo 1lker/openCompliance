@@ -940,8 +940,8 @@ enum RetroIndependence {
 }
 
 /// Verifies whether a recorded retrospective approver is provably independent of the GitLab MR
-/// author. Fails closed to [`RetroIndependence::Unverifiable`] whenever no GitLab provider
-/// username was recorded for the retrospective approver.
+/// author. Fails closed to [`RetroIndependence::Unverifiable`] whenever no well-formed GitLab
+/// provider username was recorded for the retrospective approver (325-48).
 fn verify_retro_independence(
     author: &GitLabActor,
     retro: &RetrospectiveApprovalReceipt,
@@ -966,28 +966,57 @@ fn verify_retro_independence(
     if matches_author {
         return RetroIndependence::SelfApproved;
     }
-    if provider_username.is_none() {
+    if provider_username.is_none_or(|value| !super::routes::valid_gitlab_username(value)) {
         return RetroIndependence::Unverifiable;
     }
     RetroIndependence::Independent
 }
 
-/// Evaluates whether a single merged MR has any pending emergency retrospective approval (inside
-/// its retrospective deadline without verified independent retrospective approval).
-pub(crate) fn mr_has_pending_emergency(
+/// How an evaluated MR affects `gitlab_open_emergency_mrs` persistence, checkpoint advancement,
+/// and multi-chunk catch-up carry-forward (325-47).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MrEmergencyPersistence {
+    /// Inside its retrospective deadline without a verified independent approval: persist in
+    /// `gitlab_open_emergency_mrs` and hold checkpoint advancement.
+    PendingEmergency,
+    /// `emergency_label` or `retrospective_approval_days` is unset: do NOT bloat
+    /// `gitlab_open_emergency_mrs`, yet hold checkpoint advancement until settings are configured.
+    UnsetEmergencySettings,
+    /// Terminal failure (including expired retrospective deadline): evict from
+    /// `gitlab_open_emergency_mrs` on commit, while keeping carried-forward MRs attached through
+    /// the final catch-up chunk so the latest check in the run records `Outcome::Failed`.
+    ResolvedFailed,
+    /// Passed or non-emergency insufficient evidence: evict from `gitlab_open_emergency_mrs` and
+    /// drop from catch-up carry-forward.
+    ResolvedOther,
+}
+
+/// Classifies an MR's emergency persistence state at `observed_at`.
+pub(crate) fn classify_mr_emergency(
     mr: &MrReceipt,
     settings: &Settings,
     observed_at: DateTime<Utc>,
-) -> bool {
+) -> MrEmergencyPersistence {
     let params = EmergencyParams::from_settings(settings);
-    evaluate_single_mr(mr, &params, observed_at).is_some_and(|eval| {
-        matches!(
-            eval.bucket,
+    match evaluate_single_mr(mr, &params, observed_at).map(|eval| eval.bucket) {
+        Some(
             MrBucket::InsufficientEmergencyPending
-                | MrBucket::InsufficientEmergencyUnverifiedApprover
-                | MrBucket::InsufficientEmergencySettingUnset
-        )
-    })
+            | MrBucket::InsufficientEmergencyUnverifiedApprover,
+        ) => MrEmergencyPersistence::PendingEmergency,
+        Some(MrBucket::InsufficientEmergencySettingUnset) => {
+            MrEmergencyPersistence::UnsetEmergencySettings
+        }
+        Some(
+            MrBucket::FailedSelfApproval
+            | MrBucket::FailedStaleApproval
+            | MrBucket::FailedPostMergeApproval
+            | MrBucket::FailedResetApproval
+            | MrBucket::FailedUnapproved
+            | MrBucket::FailedEmergencyPastDeadline
+            | MrBucket::FailedRulesOverwritten,
+        ) => MrEmergencyPersistence::ResolvedFailed,
+        _ => MrEmergencyPersistence::ResolvedOther,
+    }
 }
 
 fn evaluate_single_mr(
