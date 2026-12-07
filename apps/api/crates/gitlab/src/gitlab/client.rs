@@ -1,22 +1,25 @@
 //! GitLab REST API v4 read-only HTTP client with strict TLS verification, optional private CA
-//! certificate trust for self-managed instances, token self-inspection, strict offset pagination,
-//! and explicit error classification (401 vs 403/scope vs 403/404 project unreachable vs
-//! Free-tier plan limit vs 429 rate limit).
+//! certificate trust for self-managed instances, production SSRF/IP validation with DNS-pinned
+//! connections, streaming body caps under remaining deadlines, token self-inspection, strict
+//! sequential offset pagination, tolerant REST v4 wire DTOs, and explicit error classification.
 
-use std::fmt;
+use std::{
+    fmt,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use reqwest::{
-    Certificate, Client, StatusCode,
+    Certificate, Client, Response, StatusCode,
     header::{self, HeaderMap, HeaderValue},
     redirect::Policy,
 };
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::{Host, Url};
 use utoipa::ToSchema;
 
-use crate::oidc_provider::REQUEST_TIMEOUT;
+use crate::{evidence_store::MAX_OBJECT_BYTES, oidc_provider::REQUEST_TIMEOUT, secret_file};
 
 /// Default SaaS GitLab base URL (`https://docs.gitlab.com/api/rest/`).
 pub const DEFAULT_BASE_URL: &str = "https://gitlab.com";
@@ -26,18 +29,22 @@ pub const DEFAULT_BASE_URL: &str = "https://gitlab.com";
 pub const REQUIRED_SCOPE: &str = "read_api";
 
 /// Maximum items per REST offset-paginated page
-/// (`https://docs.gitlab.com/api/rest/` — default 20, max 100).
+/// (`https://docs.gitlab.com/api/rest/#offset-based-pagination` — default 20, max 100).
 pub const MAX_PER_PAGE: usize = 100;
 
-/// Published GitLab.com Free authenticated user hourly rate limit
-/// (`https://docs.gitlab.com/user/gitlab_com/rate_limits/`).
-pub const GITLAB_COM_FREE_HOURLY_LIMIT: u32 = 5_000;
+/// Maximum `approvals_required` value accepted by GitLab project approval rules
+/// (`https://docs.gitlab.com/api/merge_request_approvals/#create-project-level-rule` — 0 to 100).
+pub const MAX_APPROVALS_REQUIRED: u16 = 100;
 
-/// Published GitLab.com Free authenticated user per-minute rate limit
-/// (`https://docs.gitlab.com/user/gitlab_com/rate_limits/`).
-pub const GITLAB_COM_FREE_MINUTE_LIMIT: u32 = 100;
+/// Maximum documented GitLab personal/project/group access token lifetime in days: 365 days by
+/// default, up to 400 days on Self-Managed GitLab 17.6+ with `buffered_token_expiration_limit`
+/// (`https://docs.gitlab.com/administration/settings/account_and_limit_settings/#maximum-allowable-lifetime-for-access-tokens`).
+pub const MAX_TOKEN_EXPIRY_WARNING_DAYS: i32 = 400;
 
-const API_V4_PREFIX: &str = "/api/v4";
+/// Maximum response body size buffered from one GitLab REST call, matching the repository's shared
+/// object/body cap (`evidence_store::MAX_OBJECT_BYTES`, 8 MiB, same as `github_transport.rs`).
+const MAX_BODY_BYTES: usize = MAX_OBJECT_BYTES;
+
 const MAX_TOKEN_LENGTH: usize = 512;
 const MAX_CA_PEM_BYTES: usize = 256 * 1024;
 const MAX_PAGES: usize = 1_000;
@@ -45,13 +52,20 @@ const MAX_ERROR_BODY_BYTES: usize = 4_096;
 const PEM_BEGIN: &str = "-----BEGIN CERTIFICATE-----";
 const PEM_END: &str = "-----END CERTIFICATE-----";
 
-/// A GitLab project or group access token. Its value never prints or serializes.
-#[derive(Clone, PartialEq, Eq)]
+/// A GitLab personal, project or group access token. Its value never prints or serializes, and its
+/// heap buffer is zeroized with a volatile write + compiler fence on drop.
+#[derive(PartialEq, Eq)]
 pub struct AccessToken(String);
 
 impl fmt::Debug for AccessToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("AccessToken(..)")
+    }
+}
+
+impl Drop for AccessToken {
+    fn drop(&mut self) {
+        secret_file::wipe_string(&mut self.0);
     }
 }
 
@@ -85,6 +99,7 @@ impl AccessToken {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigError {
     InvalidBaseUrl,
+    ForbiddenAddress,
     InvalidCaCertificate,
     ClientBuild,
 }
@@ -93,6 +108,9 @@ impl fmt::Display for ConfigError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::InvalidBaseUrl => "GitLab base URL must be a valid HTTPS origin",
+            Self::ForbiddenAddress => {
+                "GitLab base URL resolves to a loopback, unspecified, or link-local address"
+            }
             Self::InvalidCaCertificate => "private CA certificate must be valid PEM X.509 data",
             Self::ClientBuild => "GitLab HTTP client could not be constructed",
         })
@@ -108,7 +126,8 @@ impl std::error::Error for ConfigError {}
 pub enum SourceError {
     /// HTTP 401 or inactive/revoked token: token expired, revoked or refused.
     Authentication,
-    /// HTTP 403 or token scope check failed: missing `read_api` or disallowed write scopes.
+    /// HTTP 403 or token scope/role check failed: missing `read_api`, disallowed write scopes,
+    /// or insufficient project role (e.g. Maintainer required for `/protected_branches`).
     ScopeDenied,
     /// HTTP 403/404 when reading a selected project: token cannot reach that project.
     ProjectUnreachable,
@@ -116,11 +135,11 @@ pub enum SourceError {
     PlanUnavailable,
     /// HTTP 429: GitLab rate limit reached.
     RateLimited,
-    /// Offset pagination stopped early, repeated a page, or returned inconsistent headers.
+    /// Offset pagination stopped early, skipped or repeated a page, or returned inconsistent headers.
     PaginationGap,
-    /// Network, TLS certificate verification, timeout, or 5xx error.
+    /// Network, TLS certificate verification, timeout, DNS failure, or 5xx error.
     Unavailable,
-    /// Malformed JSON or unexpected response shape.
+    /// Malformed JSON, oversized body, or unexpected response shape.
     InvalidResponse,
 }
 
@@ -128,7 +147,9 @@ impl fmt::Display for SourceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Authentication => "GitLab refused the connector token (expired or revoked)",
-            Self::ScopeDenied => "the GitLab token lacks required read_api scope or permission",
+            Self::ScopeDenied => {
+                "the GitLab token lacks required read_api scope or project role permission"
+            }
             Self::ProjectUnreachable => {
                 "the selected GitLab project is unreachable with this token"
             }
@@ -143,70 +164,244 @@ impl fmt::Display for SourceError {
 
 impl std::error::Error for SourceError {}
 
-/// Validates and normalizes a GitLab base URL (GitLab.com or self-managed).
-/// Production builds strictly require `https://` with no embedded credentials, query or fragment.
-pub fn normalize_base_url(raw: &str, allow_loopback_http: bool) -> Result<String, ConfigError> {
+/// Returns `true` when `ip` is forbidden as a self-managed GitLab target in production (`secure`):
+/// loopback (`127.0.0.0/8`, `::1`), unspecified (`0.0.0.0`, `::`), link-local / cloud metadata
+/// (`169.254.0.0/16`, `fe80::/10`), broadcast, multicast, or IPv4-mapped/compatible IPv6 targeting
+/// one of those ranges. Private RFC 1918 (`10/8`, `172.16/12`, `192.168/16`) and IPv6 ULA
+/// (`fc00::/7`) addresses stay allowed because self-managed GitLab often runs on private networks.
+pub(crate) fn is_forbidden_production_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_forbidden_ipv4(v4),
+        IpAddr::V6(v6) => is_forbidden_ipv6(v6),
+    }
+}
+
+fn is_forbidden_ipv4(ip: Ipv4Addr) -> bool {
+    ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+}
+
+fn is_forbidden_ipv6(ip: Ipv6Addr) -> bool {
+    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
+        return true;
+    }
+    // fe80::/10 unicast link-local.
+    if (ip.segments()[0] & 0xffc0) == 0xfe80 {
+        return true;
+    }
+    // Check IPv4-mapped (`::ffff:a.b.c.d`) and deprecated IPv4-compatible (`::a.b.c.d`) addresses.
+    if let Some(mapped) = ip.to_ipv4_mapped() {
+        return is_forbidden_ipv4(mapped);
+    }
+    if let Some(compat) = ip.to_ipv4()
+        && !ip.is_unspecified()
+        && !ip.is_loopback()
+    {
+        return is_forbidden_ipv4(compat);
+    }
+    false
+}
+
+/// Validates every resolved socket address for a production self-managed GitLab target.
+pub(crate) fn validate_resolved_ips(addrs: &[SocketAddr]) -> Result<(), ConfigError> {
+    if addrs.is_empty() {
+        return Err(ConfigError::InvalidBaseUrl);
+    }
+    if addrs
+        .iter()
+        .any(|addr| is_forbidden_production_ip(addr.ip()))
+    {
+        return Err(ConfigError::ForbiddenAddress);
+    }
+    Ok(())
+}
+
+fn is_loopback_domain(domain: &str) -> bool {
+    let lower = domain.trim_end_matches('.').to_ascii_lowercase();
+    lower == "localhost" || lower.ends_with(".localhost")
+}
+
+/// Validates and normalizes a GitLab base URL (`https://docs.gitlab.com/api/rest/`, relative URLs
+/// per `https://docs.gitlab.com/install/relative_url/`).
+///
+/// When `secure` is `true` (production HTTPS deployment):
+/// - Requires `https://`, no embedded credentials, query, fragment, or path traversal.
+/// - Refuses loopback (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`), unspecified (`0.0.0.0`,
+///   `::`), and link-local/IMDS (`169.254.0.0/16`, `fe80::/10`) hosts.
+/// - Allows private RFC 1918 and IPv6 ULA network addresses for self-managed GitLab.
+///
+/// When `secure` is `false` (local test/dev deployments):
+/// - Accepts `https://` origins and loopback `http://` fixtures while keeping strict URL checks.
+pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, ConfigError> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+    if trimmed.is_empty()
+        || trimmed.len() > 2_048
+        || trimmed.chars().any(char::is_control)
+        || trimmed.contains('\\')
+    {
         return Err(ConfigError::InvalidBaseUrl);
     }
     let parsed = Url::parse(trimmed).map_err(|_| ConfigError::InvalidBaseUrl)?;
-    let is_loopback = match parsed.host() {
-        Some(Host::Domain("localhost")) => true,
-        Some(Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(Host::Ipv6(ip)) => ip.is_loopback(),
-        _ => false,
+    let Some(host) = parsed.host() else {
+        return Err(ConfigError::InvalidBaseUrl);
     };
-    let scheme_ok = parsed.scheme() == "https"
-        || (allow_loopback_http && parsed.scheme() == "http" && is_loopback);
-    if !scheme_ok
-        || parsed.host().is_none()
-        || !parsed.username().is_empty()
+    if !parsed.username().is_empty()
         || parsed.password().is_some()
         || parsed.query().is_some()
         || parsed.fragment().is_some()
     {
         return Err(ConfigError::InvalidBaseUrl);
     }
+
+    // Validate optional relative URL path prefix (`https://docs.gitlab.com/install/relative_url/`):
+    // no dot segments, no duplicate slashes, no percent-encoded traversal.
+    let raw_path = parsed.path();
+    if raw_path != "/" && !raw_path.is_empty() {
+        let stripped = raw_path.strip_prefix('/').unwrap_or(raw_path);
+        let stripped = stripped.strip_suffix('/').unwrap_or(stripped);
+        for segment in stripped.split('/') {
+            let lower = segment.to_ascii_lowercase();
+            if segment.is_empty()
+                || segment == "."
+                || segment == ".."
+                || lower.contains("%2e")
+                || lower.contains("%2f")
+                || lower.contains("%5c")
+                || !segment.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
+                })
+            {
+                return Err(ConfigError::InvalidBaseUrl);
+            }
+        }
+    }
+
+    if secure {
+        if parsed.scheme() != "https" {
+            return Err(ConfigError::InvalidBaseUrl);
+        }
+        match host {
+            Host::Domain(domain) => {
+                if domain.is_empty() || is_loopback_domain(domain) {
+                    return Err(ConfigError::ForbiddenAddress);
+                }
+                if let Ok(ip) = domain.parse::<IpAddr>()
+                    && is_forbidden_production_ip(ip)
+                {
+                    return Err(ConfigError::ForbiddenAddress);
+                }
+            }
+            Host::Ipv4(ip) => {
+                if is_forbidden_production_ip(IpAddr::V4(ip)) {
+                    return Err(ConfigError::ForbiddenAddress);
+                }
+            }
+            Host::Ipv6(ip) => {
+                if is_forbidden_production_ip(IpAddr::V6(ip)) {
+                    return Err(ConfigError::ForbiddenAddress);
+                }
+            }
+        }
+    } else {
+        let is_loopback = match host {
+            Host::Domain(domain) => is_loopback_domain(domain),
+            Host::Ipv4(ip) => ip.is_loopback(),
+            Host::Ipv6(ip) => ip.is_loopback(),
+        };
+        let scheme_ok =
+            parsed.scheme() == "https" || (parsed.scheme() == "http" && is_loopback);
+        if !scheme_ok {
+            return Err(ConfigError::InvalidBaseUrl);
+        }
+    }
+
     let normalized = parsed.as_str().trim_end_matches('/').to_owned();
     Ok(normalized)
 }
 
 /// Parses one or more X.509 certificates from a PEM bundle for private-CA trust on self-managed
-/// GitLab instances. Rejects empty input, non-PEM garbage, or oversized bundles.
-pub fn parse_ca_cert_pem(pem: &str) -> Result<Vec<Certificate>, ConfigError> {
+/// GitLab instances. Skips standard `#` comments and OpenSSL certificate attribute/issuer headers
+/// between blocks while rejecting empty input, non-PEM garbage, truncated blocks, or oversized
+/// bundles.
+pub(crate) fn parse_ca_cert_pem(pem: &str) -> Result<Vec<Certificate>, ConfigError> {
     if pem.len() > MAX_CA_PEM_BYTES {
         return Err(ConfigError::InvalidCaCertificate);
     }
-    let mut rest = pem.trim();
-    if rest.is_empty() {
+    if pem.trim().is_empty() {
         return Err(ConfigError::InvalidCaCertificate);
     }
     let mut certificates = Vec::new();
-    while !rest.is_empty() {
-        if !rest.starts_with(PEM_BEGIN) {
-            return Err(ConfigError::InvalidCaCertificate);
+    let mut in_block = false;
+    let mut in_bag_attributes = false;
+    let mut current_block = String::new();
+
+    for raw_line in pem.lines() {
+        let line = raw_line.trim_end_matches('\r');
+        let trimmed = line.trim();
+        if in_block {
+            current_block.push_str(line);
+            current_block.push('\n');
+            if trimmed == PEM_END {
+                let cert = Certificate::from_pem(current_block.as_bytes())
+                    .map_err(|_| ConfigError::InvalidCaCertificate)?;
+                certificates.push(cert);
+                current_block.clear();
+                in_block = false;
+            }
+            continue;
         }
-        let Some(end_offset) = rest.find(PEM_END) else {
-            return Err(ConfigError::InvalidCaCertificate);
-        };
-        let block_end = end_offset + PEM_END.len();
-        let block = &rest[..block_end];
-        let cert = Certificate::from_pem(block.as_bytes())
-            .map_err(|_| ConfigError::InvalidCaCertificate)?;
-        certificates.push(cert);
-        rest = rest[block_end..].trim_start();
+        if trimmed.is_empty() {
+            in_bag_attributes = false;
+            continue;
+        }
+        if trimmed == PEM_BEGIN {
+            in_bag_attributes = false;
+            in_block = true;
+            current_block.clear();
+            current_block.push_str(PEM_BEGIN);
+            current_block.push('\n');
+            continue;
+        }
+        if is_pem_metadata_line(line, trimmed, in_bag_attributes) {
+            if matches!(trimmed, "Bag Attributes" | "Key Attributes") {
+                in_bag_attributes = true;
+            }
+            continue;
+        }
+        return Err(ConfigError::InvalidCaCertificate);
     }
-    if certificates.is_empty() {
+
+    if in_block || certificates.is_empty() {
         return Err(ConfigError::InvalidCaCertificate);
     }
     Ok(certificates)
 }
 
+fn is_pem_metadata_line(raw_line: &str, trimmed: &str, in_bag_attributes: bool) -> bool {
+    if trimmed.starts_with('#') {
+        return true;
+    }
+    if matches!(trimmed, "Bag Attributes" | "Key Attributes") {
+        return true;
+    }
+    if in_bag_attributes && (raw_line.starts_with(' ') || raw_line.starts_with('\t')) {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("subject=")
+        || lower.starts_with("issuer=")
+        || lower.starts_with("friendlyname:")
+        || lower.starts_with("localkeyid:")
+}
+
 /// GitLab REST API v4 client. TLS certificate verification is always enabled.
 #[derive(Clone)]
-pub struct GitLabClient {
+pub(crate) struct GitLabClient {
     base_url: String,
+    base_url_parsed: Url,
     origin: String,
     http: Client,
 }
@@ -221,37 +416,39 @@ impl fmt::Debug for GitLabClient {
 }
 
 impl GitLabClient {
-    /// Constructs a production GitLab client. Requires `https://`, keeps TLS verification always
-    /// on, and optionally trusts additional private CA certificates from `ca_cert_pem`.
-    pub fn production(base_url: &str, ca_cert_pem: Option<&str>) -> Result<Self, ConfigError> {
-        Self::build(base_url, ca_cert_pem, false)
-    }
-
-    /// Constructs a client for a stored connection. In production builds this is identical to
-    /// [`Self::production`]; in tests it also accepts loopback `http://` fixtures while keeping
-    /// strict TLS verification on every `https://` URL.
-    pub fn for_connection(base_url: &str, ca_cert_pem: Option<&str>) -> Result<Self, ConfigError> {
-        #[cfg(any(test, feature = "test-support"))]
-        let allow_loopback_http = true;
-        #[cfg(not(any(test, feature = "test-support")))]
-        let allow_loopback_http = false;
-        Self::build(base_url, ca_cert_pem, allow_loopback_http)
-    }
-
-    fn build(
+    /// Validates `base_url` (including DNS resolution and IP pinning against loopback, unspecified,
+    /// and link-local/IMDS addresses when `secure` is `true`) and constructs a read-only GitLab
+    /// HTTP client with strict TLS verification and optional private CA trust.
+    pub(crate) async fn connect_validated(
         base_url: &str,
         ca_cert_pem: Option<&str>,
-        allow_loopback_http: bool,
+        secure: bool,
     ) -> Result<Self, ConfigError> {
-        let normalized = normalize_base_url(base_url, allow_loopback_http)?;
-        let origin = Url::parse(&normalized)
-            .map_err(|_| ConfigError::InvalidBaseUrl)?
-            .origin()
-            .ascii_serialization();
+        let normalized = normalize_base_url(base_url, secure)?;
+        let parsed = Url::parse(&normalized).map_err(|_| ConfigError::InvalidBaseUrl)?;
+        let origin = parsed.origin().ascii_serialization();
+
         let mut builder = Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .redirect(Policy::none())
+            .https_only(secure)
             .user_agent("open-compliance-gitlab/1");
+
+        if secure && let Some(Host::Domain(domain)) = parsed.host() {
+            let port = parsed.port_or_known_default().unwrap_or(443);
+            let addrs: Vec<SocketAddr> = tokio::time::timeout(
+                REQUEST_TIMEOUT,
+                tokio::net::lookup_host((domain, port)),
+            )
+            .await
+            .map_err(|_| ConfigError::InvalidBaseUrl)?
+            .map_err(|_| ConfigError::InvalidBaseUrl)?
+            .collect();
+            validate_resolved_ips(&addrs)?;
+            // Pin the exact validated addresses so DNS rebinding cannot redirect the connection.
+            builder = builder.resolve_to_addrs(domain, &addrs);
+        }
+
         if let Some(pem) = ca_cert_pem {
             for cert in parse_ca_cert_pem(pem)? {
                 builder = builder.add_root_certificate(cert);
@@ -260,27 +457,42 @@ impl GitLabClient {
         let http = builder.build().map_err(|_| ConfigError::ClientBuild)?;
         Ok(Self {
             base_url: normalized,
+            base_url_parsed: parsed,
             origin,
             http,
         })
     }
 
-    pub fn base_url(&self) -> &str {
+    pub(crate) fn base_url(&self) -> &str {
         &self.base_url
     }
 
-    fn api_url(&self, path: &str) -> Result<Url, SourceError> {
-        let joined = format!("{}{API_V4_PREFIX}{path}", self.base_url);
-        Url::parse(&joined).map_err(|_| SourceError::InvalidResponse)
+    /// Builds a GitLab REST v4 URL with every path segment percent-encoded through
+    /// `url::PathSegmentsMut` so no segment can inject `/`, `?`, `#`, or `..`.
+    fn api_url(&self, segments: &[&str]) -> Result<Url, SourceError> {
+        let mut url = self.base_url_parsed.clone();
+        {
+            let mut path = url
+                .path_segments_mut()
+                .map_err(|()| SourceError::InvalidResponse)?;
+            path.pop_if_empty();
+            path.extend(["api", "v4"]);
+            path.extend(segments.iter().copied());
+        }
+        Ok(url)
     }
 
     /// Inspects the caller's own token metadata without admin privileges
     /// (`GET /api/v4/personal_access_tokens/self`,
     /// `https://docs.gitlab.com/api/personal_access_tokens/#get-details-on-a-personal-access-token`).
-    pub async fn inspect_token(&self, token: &AccessToken) -> Result<TokenMetadata, SourceError> {
-        let url = self.api_url("/personal_access_tokens/self")?;
+    pub(crate) async fn inspect_token(
+        &self,
+        token: &AccessToken,
+        deadline: Option<Instant>,
+    ) -> Result<TokenMetadata, SourceError> {
+        let url = self.api_url(&["personal_access_tokens", "self"])?;
         let raw: RawTokenSelf = self
-            .get_json(token, url, EndpointKind::General, None)
+            .get_json(token, url, EndpointKind::General, deadline)
             .await?;
         if raw.revoked || !raw.active {
             return Err(SourceError::Authentication);
@@ -300,41 +512,58 @@ impl GitLabClient {
         scopes.sort();
         scopes.dedup();
         Ok(TokenMetadata {
-            id: raw.id,
             name: raw.name,
             scopes,
-            active: raw.active,
-            revoked: raw.revoked,
             expires_at,
         })
     }
 
-    /// Lists projects accessible to the token (`GET /api/v4/projects?membership=true`).
-    pub async fn list_projects(
+    /// Lists projects accessible to the token
+    /// (`GET /api/v4/projects?membership=true`, `https://docs.gitlab.com/api/projects/#list-all-projects`).
+    pub(crate) async fn list_projects(
         &self,
         token: &AccessToken,
         deadline: Option<Instant>,
     ) -> Listing<GitLabProject> {
         let query = vec![("membership", "true".to_owned())];
-        self.get_paginated(token, "/projects", &query, EndpointKind::General, deadline)
-            .await
+        let raw: Listing<RawProject> = self
+            .get_paginated(
+                token,
+                &["projects"],
+                &query,
+                EndpointKind::General,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: raw.items.into_iter().map(GitLabProject::from).collect(),
+            error: raw.error,
+        }
     }
 
-    /// Reads one project by immutable numeric ID (`GET /api/v4/projects/:id`).
-    pub async fn get_project(
+    /// Reads one project by immutable numeric ID
+    /// (`GET /api/v4/projects/:id`, `https://docs.gitlab.com/api/projects/#get-a-single-project`).
+    pub(crate) async fn get_project(
         &self,
         token: &AccessToken,
         project_id: i64,
         deadline: Option<Instant>,
     ) -> Result<GitLabProject, SourceError> {
-        let url = self.api_url(&format!("/projects/{project_id}"))?;
-        self.get_json(token, url, EndpointKind::Project, deadline)
-            .await
+        if project_id <= 0 {
+            return Err(SourceError::ProjectUnreachable);
+        }
+        let id = project_id.to_string();
+        let url = self.api_url(&["projects", &id])?;
+        let raw: RawProject = self
+            .get_json(token, url, EndpointKind::Project, deadline)
+            .await?;
+        Ok(GitLabProject::from(raw))
     }
 
     /// Lists merge requests merged into `target_branch` updated at or after `window_from`
-    /// (`GET /api/v4/projects/:id/merge_requests`). Callers filter `merged_at` to `[from, until)`.
-    pub async fn list_merged_merge_requests(
+    /// (`GET /api/v4/projects/:id/merge_requests`, `https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests`).
+    /// Callers filter `merged_at` strictly to `[from, until)`.
+    pub(crate) async fn list_merged_merge_requests(
         &self,
         token: &AccessToken,
         project_id: i64,
@@ -342,6 +571,13 @@ impl GitLabClient {
         window_from: DateTime<Utc>,
         deadline: Option<Instant>,
     ) -> Listing<GitLabMergeRequest> {
+        if project_id <= 0 {
+            return Listing {
+                items: Vec::new(),
+                error: Some(SourceError::ProjectUnreachable),
+            };
+        }
+        let id = project_id.to_string();
         let query = vec![
             ("state", "merged".to_owned()),
             ("target_branch", target_branch.to_owned()),
@@ -349,91 +585,184 @@ impl GitLabClient {
             ("order_by", "updated_at".to_owned()),
             ("sort", "asc".to_owned()),
         ];
-        self.get_paginated(
-            token,
-            &format!("/projects/{project_id}/merge_requests"),
-            &query,
-            EndpointKind::Project,
-            deadline,
-        )
-        .await
+        let raw: Listing<RawMergeRequest> = self
+            .get_paginated(
+                token,
+                &["projects", &id, "merge_requests"],
+                &query,
+                EndpointKind::Project,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: raw
+                .items
+                .into_iter()
+                .map(GitLabMergeRequest::from)
+                .collect(),
+            error: raw.error,
+        }
     }
 
-    /// Reads merge request approvals (all tiers including Free:
-    /// `GET /api/v4/projects/:id/merge_requests/:iid/approvals`).
-    pub async fn merge_request_approvals(
+    /// Reads merge request approvals (available on all tiers including Free:
+    /// `GET /api/v4/projects/:id/merge_requests/:iid/approvals`,
+    /// `https://docs.gitlab.com/api/merge_request_approvals/#get-configuration-1`).
+    pub(crate) async fn merge_request_approvals(
         &self,
         token: &AccessToken,
         project_id: i64,
         mr_iid: i64,
         deadline: Option<Instant>,
     ) -> Result<GitLabMrApprovals, SourceError> {
-        let url = self.api_url(&format!(
-            "/projects/{project_id}/merge_requests/{mr_iid}/approvals"
-        ))?;
-        self.get_json(token, url, EndpointKind::Project, deadline)
-            .await
+        if project_id <= 0 || mr_iid <= 0 {
+            return Err(SourceError::InvalidResponse);
+        }
+        let pid = project_id.to_string();
+        let iid = mr_iid.to_string();
+        let url = self.api_url(&["projects", &pid, "merge_requests", &iid, "approvals"])?;
+        let raw: RawMrApprovals = self
+            .get_json(token, url, EndpointKind::Project, deadline)
+            .await?;
+        Ok(GitLabMrApprovals::from(raw))
     }
 
-    /// Reads optional Premium/Ultimate MR approval state
-    /// (`GET /api/v4/projects/:id/merge_requests/:iid/approval_state`).
-    pub async fn merge_request_approval_state(
+    /// Reads Premium/Ultimate MR approval state
+    /// (`GET /api/v4/projects/:id/merge_requests/:iid/approval_state`,
+    /// `https://docs.gitlab.com/api/merge_request_approvals/#get-the-approval-state-of-merge-requests`).
+    pub(crate) async fn merge_request_approval_state(
         &self,
         token: &AccessToken,
         project_id: i64,
         mr_iid: i64,
         deadline: Option<Instant>,
     ) -> Result<GitLabMrApprovalState, SourceError> {
-        let url = self.api_url(&format!(
-            "/projects/{project_id}/merge_requests/{mr_iid}/approval_state"
-        ))?;
-        self.get_json(token, url, EndpointKind::ApprovalFeature, deadline)
-            .await
+        if project_id <= 0 || mr_iid <= 0 {
+            return Err(SourceError::InvalidResponse);
+        }
+        let pid = project_id.to_string();
+        let iid = mr_iid.to_string();
+        let url = self.api_url(&["projects", &pid, "merge_requests", &iid, "approval_state"])?;
+        let raw: RawMrApprovalState = self
+            .get_json(token, url, EndpointKind::ApprovalFeature, deadline)
+            .await?;
+        Ok(GitLabMrApprovalState {
+            approval_rules_overwritten: raw.approval_rules_overwritten,
+        })
     }
 
-    /// Lists all commits of a merge request (`GET /api/v4/projects/:id/merge_requests/:iid/commits`).
-    pub async fn merge_request_commits(
+    /// Lists server-side merge request diff versions (`head_commit_sha` + server-recorded push
+    /// `created_at`) for push-vs-approval timing verification
+    /// (`GET /api/v4/projects/:id/merge_requests/:iid/versions`,
+    /// `https://docs.gitlab.com/api/merge_requests/#get-mr-diff-versions`).
+    pub(crate) async fn merge_request_versions(
         &self,
         token: &AccessToken,
         project_id: i64,
         mr_iid: i64,
         deadline: Option<Instant>,
-    ) -> Listing<GitLabCommit> {
-        self.get_paginated(
-            token,
-            &format!("/projects/{project_id}/merge_requests/{mr_iid}/commits"),
-            &[],
-            EndpointKind::Project,
-            deadline,
-        )
-        .await
+    ) -> Listing<GitLabMrVersion> {
+        if project_id <= 0 || mr_iid <= 0 {
+            return Listing {
+                items: Vec::new(),
+                error: Some(SourceError::InvalidResponse),
+            };
+        }
+        let pid = project_id.to_string();
+        let iid = mr_iid.to_string();
+        let raw: Listing<RawMrVersion> = self
+            .get_paginated(
+                token,
+                &["projects", &pid, "merge_requests", &iid, "versions"],
+                &[],
+                EndpointKind::Project,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: raw.items.into_iter().map(GitLabMrVersion::from).collect(),
+            error: raw.error,
+        }
+    }
+
+    /// Lists server-recorded system activity notes on a merge request (approval timestamps on CE /
+    /// Free and unapprove/reset events:
+    /// `GET /api/v4/projects/:id/merge_requests/:iid/notes?activity_filter=only_activity`,
+    /// `https://docs.gitlab.com/api/notes/#list-all-merge-request-notes`).
+    pub(crate) async fn merge_request_system_notes(
+        &self,
+        token: &AccessToken,
+        project_id: i64,
+        mr_iid: i64,
+        deadline: Option<Instant>,
+    ) -> Listing<GitLabMrNote> {
+        if project_id <= 0 || mr_iid <= 0 {
+            return Listing {
+                items: Vec::new(),
+                error: Some(SourceError::InvalidResponse),
+            };
+        }
+        let pid = project_id.to_string();
+        let iid = mr_iid.to_string();
+        let query = vec![
+            ("activity_filter", "only_activity".to_owned()),
+            ("order_by", "created_at".to_owned()),
+            ("sort", "asc".to_owned()),
+        ];
+        let raw: Listing<RawMrNote> = self
+            .get_paginated(
+                token,
+                &["projects", &pid, "merge_requests", &iid, "notes"],
+                &query,
+                EndpointKind::Project,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: raw.items.into_iter().map(GitLabMrNote::from).collect(),
+            error: raw.error,
+        }
     }
 
     /// Reads project-level merge request approval configuration (Premium/Ultimate only:
-    /// `GET /api/v4/projects/:id/approvals`).
-    pub async fn project_approvals(
+    /// `GET /api/v4/projects/:id/approvals`,
+    /// `https://docs.gitlab.com/api/merge_request_approvals/#get-configuration`).
+    pub(crate) async fn project_approvals(
         &self,
         token: &AccessToken,
         project_id: i64,
         deadline: Option<Instant>,
     ) -> Result<GitLabProjectApprovals, SourceError> {
-        let url = self.api_url(&format!("/projects/{project_id}/approvals"))?;
-        self.get_json(token, url, EndpointKind::ApprovalFeature, deadline)
-            .await
+        if project_id <= 0 {
+            return Err(SourceError::ProjectUnreachable);
+        }
+        let pid = project_id.to_string();
+        let url = self.api_url(&["projects", &pid, "approvals"])?;
+        let raw: RawProjectApprovals = self
+            .get_json(token, url, EndpointKind::ApprovalFeature, deadline)
+            .await?;
+        Ok(GitLabProjectApprovals::from(raw))
     }
 
     /// Lists project-level approval rules (Premium/Ultimate only:
-    /// `GET /api/v4/projects/:id/approval_rules`).
-    pub async fn project_approval_rules(
+    /// `GET /api/v4/projects/:id/approval_rules`,
+    /// `https://docs.gitlab.com/api/merge_request_approvals/#get-project-level-rules`).
+    pub(crate) async fn project_approval_rules(
         &self,
         token: &AccessToken,
         project_id: i64,
         deadline: Option<Instant>,
     ) -> Listing<GitLabApprovalRule> {
+        if project_id <= 0 {
+            return Listing {
+                items: Vec::new(),
+                error: Some(SourceError::ProjectUnreachable),
+            };
+        }
+        let pid = project_id.to_string();
         let raw: Listing<RawApprovalRule> = self
             .get_paginated(
                 token,
-                &format!("/projects/{project_id}/approval_rules"),
+                &["projects", &pid, "approval_rules"],
                 &[],
                 EndpointKind::ApprovalFeature,
                 deadline,
@@ -449,22 +778,39 @@ impl GitLabClient {
         }
     }
 
-    /// Lists protected branches of a project (all tiers:
-    /// `GET /api/v4/projects/:id/protected_branches`).
-    pub async fn project_protected_branches(
+    /// Lists protected branches of a project (all tiers; requires at least the **Maintainer** role:
+    /// `GET /api/v4/projects/:id/protected_branches`,
+    /// `https://docs.gitlab.com/api/protected_branches/#list-protected-branches`).
+    pub(crate) async fn project_protected_branches(
         &self,
         token: &AccessToken,
         project_id: i64,
         deadline: Option<Instant>,
     ) -> Listing<GitLabProtectedBranch> {
-        self.get_paginated(
-            token,
-            &format!("/projects/{project_id}/protected_branches"),
-            &[],
-            EndpointKind::Project,
-            deadline,
-        )
-        .await
+        if project_id <= 0 {
+            return Listing {
+                items: Vec::new(),
+                error: Some(SourceError::ProjectUnreachable),
+            };
+        }
+        let pid = project_id.to_string();
+        let raw: Listing<RawProtectedBranch> = self
+            .get_paginated(
+                token,
+                &["projects", &pid, "protected_branches"],
+                &[],
+                EndpointKind::ProtectedBranches,
+                deadline,
+            )
+            .await;
+        Listing {
+            items: raw
+                .items
+                .into_iter()
+                .map(GitLabProtectedBranch::from)
+                .collect(),
+            error: raw.error,
+        }
     }
 
     async fn get_json<T: DeserializeOwned>(
@@ -481,7 +827,7 @@ impl GitLabClient {
     async fn get_paginated<T: DeserializeOwned>(
         &self,
         token: &AccessToken,
-        path: &str,
+        segments: &[&str],
         extra_query: &[(&str, String)],
         kind: EndpointKind,
         deadline: Option<Instant>,
@@ -489,7 +835,7 @@ impl GitLabClient {
         let mut items = Vec::new();
         let mut page: usize = 1;
         loop {
-            let mut url = match self.api_url(path) {
+            let mut url = match self.api_url(segments) {
                 Ok(url) => url,
                 Err(error) => {
                     return Listing {
@@ -577,11 +923,10 @@ impl GitLabClient {
         let send = request.send();
         let response = match deadline {
             Some(limit) => {
-                let remaining = limit.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
+                if limit <= Instant::now() {
                     return Err(SourceError::Unavailable);
                 }
-                tokio::time::timeout(remaining, send)
+                tokio::time::timeout_at(limit, send)
                     .await
                     .map_err(|_| SourceError::Unavailable)?
                     .map_err(|_| SourceError::Unavailable)?
@@ -591,32 +936,87 @@ impl GitLabClient {
         let status = response.status();
         let headers = response.headers().clone();
         if status.is_success() {
-            let bytes = response
-                .bytes()
-                .await
-                .map_err(|_| SourceError::Unavailable)?;
-            return Ok((bytes.to_vec(), headers));
+            let bytes = read_capped_body(response, MAX_BODY_BYTES, deadline, false).await?;
+            return Ok((bytes, headers));
         }
-        let body_text = response
-            .bytes()
+        let body_text = read_capped_body(response, MAX_ERROR_BODY_BYTES, deadline, true)
             .await
-            .ok()
-            .map(|bytes| {
-                let slice = &bytes[..bytes.len().min(MAX_ERROR_BODY_BYTES)];
-                String::from_utf8_lossy(slice).into_owned()
-            })
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .unwrap_or_default();
         Err(classify_http_error(status, &body_text, kind))
     }
+}
+
+/// Streams a response body in chunks under `deadline` with a hard byte cap (`max_bytes`).
+/// When `truncate` is `false`, exceeding `max_bytes` fails with `SourceError::InvalidResponse`;
+/// when `truncate` is `true` (error diagnostics), streaming stops once `max_bytes` are read.
+async fn read_capped_body(
+    mut response: Response,
+    max_bytes: usize,
+    deadline: Option<Instant>,
+    truncate: bool,
+) -> Result<Vec<u8>, SourceError> {
+    if !truncate
+        && let Some(content_length) = response.content_length()
+        && u64::try_from(max_bytes).is_ok_and(|cap| content_length > cap)
+    {
+        return Err(SourceError::InvalidResponse);
+    }
+    let mut bytes = Vec::new();
+    loop {
+        let next_chunk = match deadline {
+            Some(limit) => {
+                if limit <= Instant::now() {
+                    return Err(SourceError::Unavailable);
+                }
+                tokio::time::timeout_at(limit, response.chunk())
+                    .await
+                    .map_err(|_| SourceError::Unavailable)?
+                    .map_err(|_| SourceError::Unavailable)?
+            }
+            None => response
+                .chunk()
+                .await
+                .map_err(|_| SourceError::Unavailable)?,
+        };
+        let Some(chunk) = next_chunk else {
+            break;
+        };
+        let remaining = max_bytes.saturating_sub(bytes.len());
+        if chunk.len() > remaining {
+            if truncate {
+                bytes.extend_from_slice(&chunk[..remaining]);
+                break;
+            }
+            return Err(SourceError::InvalidResponse);
+        }
+        bytes.extend_from_slice(&chunk);
+        if truncate && bytes.len() >= max_bytes {
+            break;
+        }
+    }
+    Ok(bytes)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EndpointKind {
     General,
     Project,
+    ProtectedBranches,
     ApprovalFeature,
 }
 
+/// Classifies GitLab REST v4 HTTP error responses by endpoint semantics:
+/// - `401` -> `Authentication`
+/// - `429` -> `RateLimited`
+/// - `403` `insufficient_scope` -> `ScopeDenied`
+/// - `403` on `/protected_branches` -> `ScopeDenied` (Maintainer role required per
+///   `https://docs.gitlab.com/api/protected_branches/#list-protected-branches`, never
+///   `ProjectUnreachable`)
+/// - `403`/`404` on Premium/Ultimate approval endpoints -> `PlanUnavailable` for plan/license
+///   errors and GitLab's standard bare Grape `403 {"message":"403 Forbidden"}` tier gate
+///   (`https://docs.gitlab.com/api/merge_request_approvals/`), refined by project MR feature flags
+///   when available.
 fn classify_http_error(status: StatusCode, body: &str, kind: EndpointKind) -> SourceError {
     let lower = body.to_ascii_lowercase();
     match status {
@@ -628,19 +1028,21 @@ fn classify_http_error(status: StatusCode, body: &str, kind: EndpointKind) -> So
             }
             match kind {
                 EndpointKind::ApprovalFeature => {
-                    if looks_like_plan_limit(&lower) {
+                    if looks_like_plan_limit(&lower) || is_bare_grape_forbidden(body) {
                         SourceError::PlanUnavailable
                     } else {
                         SourceError::ScopeDenied
                     }
                 }
+                EndpointKind::ProtectedBranches | EndpointKind::General => SourceError::ScopeDenied,
                 EndpointKind::Project => SourceError::ProjectUnreachable,
-                EndpointKind::General => SourceError::ScopeDenied,
             }
         }
         StatusCode::NOT_FOUND => match kind {
             EndpointKind::ApprovalFeature => SourceError::PlanUnavailable,
-            EndpointKind::Project => SourceError::ProjectUnreachable,
+            EndpointKind::Project | EndpointKind::ProtectedBranches => {
+                SourceError::ProjectUnreachable
+            }
             EndpointKind::General => SourceError::Unavailable,
         },
         _ => SourceError::Unavailable,
@@ -665,14 +1067,40 @@ fn looks_like_plan_limit(lower_body: &str) -> bool {
     .any(|needle| lower_body.contains(needle))
 }
 
-/// Parses GitLab's `x-next-page`, `x-total-pages` and `Link` (`rel="next"`) headers.
-/// Returns `Ok(None)` only when pagination genuinely reached the final page, and `Err(())` on
-/// malformed, cyclic, cross-origin, or prematurely terminated pagination headers.
-fn next_page_number(
+/// Detects GitLab Grape's standard bare 403 tier-gating response (`{"message":"403 Forbidden"}`
+/// or empty body) emitted on GitLab.com Free for Premium/Ultimate-only approval endpoints.
+fn is_bare_grape_forbidden(body: &str) -> bool {
+    let trimmed = body.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+        return false;
+    };
+    let Some(obj) = parsed.as_object() else {
+        return false;
+    };
+    obj.len() == 1
+        && obj
+            .get("message")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|msg| {
+                let norm = msg.trim().to_ascii_lowercase();
+                norm == "403 forbidden" || norm == "forbidden"
+            })
+}
+
+/// Parses GitLab's `x-next-page`, `x-total-pages` and `Link` (`rel="next"`) headers
+/// (`https://docs.gitlab.com/api/rest/#offset-based-pagination`).
+/// Enforces strictly sequential pagination (`next == current_page + 1`) and same-origin `Link`
+/// URLs. Returns `Ok(None)` only when pagination genuinely reached the final page, and `Err(())`
+/// on malformed, skipped, cyclic, cross-origin, conflicting, or prematurely terminated headers.
+pub(crate) fn next_page_number(
     headers: &HeaderMap,
     expected_origin: &str,
     current_page: usize,
 ) -> Result<Option<usize>, ()> {
+    let expected_next = current_page.checked_add(1).ok_or(())?;
     let total_pages = match headers.get("x-total-pages") {
         Some(value) => {
             let text = value.to_str().map_err(|_| ())?.trim();
@@ -685,24 +1113,40 @@ fn next_page_number(
         None => None,
     };
 
-    if let Some(value) = headers.get("x-next-page") {
-        let text = value.to_str().map_err(|_| ())?.trim();
-        if !text.is_empty() {
-            let next = text.parse::<usize>().map_err(|_| ())?;
-            return if next > current_page {
-                Ok(Some(next))
+    let next_from_header = match headers.get("x-next-page") {
+        Some(value) => {
+            let text = value.to_str().map_err(|_| ())?.trim();
+            if text.is_empty() {
+                None
             } else {
-                Err(())
-            };
+                let next = text.parse::<usize>().map_err(|_| ())?;
+                if next != expected_next {
+                    return Err(());
+                }
+                Some(next)
+            }
         }
+        None => None,
+    };
+
+    let next_from_link = match link_next_page(headers, expected_origin)? {
+        Some(next) => {
+            if next != expected_next {
+                return Err(());
+            }
+            Some(next)
+        }
+        None => None,
+    };
+
+    if let (Some(h), Some(l)) = (next_from_header, next_from_link)
+        && h != l
+    {
+        return Err(());
     }
 
-    if let Some(next_from_link) = link_next_page(headers, expected_origin)? {
-        return if next_from_link > current_page {
-            Ok(Some(next_from_link))
-        } else {
-            Err(())
-        };
+    if let Some(next) = next_from_header.or(next_from_link) {
+        return Ok(Some(next));
     }
 
     if let Some(total) = total_pages
@@ -714,7 +1158,7 @@ fn next_page_number(
     Ok(None)
 }
 
-fn link_next_page(headers: &HeaderMap, expected_origin: &str) -> Result<Option<usize>, ()> {
+pub(crate) fn link_next_page(headers: &HeaderMap, expected_origin: &str) -> Result<Option<usize>, ()> {
     for header_value in headers.get_all(header::LINK) {
         let text = header_value.to_str().map_err(|_| ())?;
         for part in text.split(',') {
@@ -760,49 +1204,29 @@ pub(crate) fn parse_gitlab_expiry(value: &str) -> Option<DateTime<Utc>> {
 
 /// Result of a paginated listing: items collected so far plus any interruption error.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Listing<T> {
-    pub items: Vec<T>,
-    pub error: Option<SourceError>,
+pub(crate) struct Listing<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) error: Option<SourceError>,
 }
 
 /// Metadata returned by `GET /api/v4/personal_access_tokens/self`. Never holds token secret bytes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TokenMetadata {
-    pub id: i64,
-    pub name: String,
-    pub scopes: Vec<String>,
-    pub active: bool,
-    pub revoked: bool,
-    pub expires_at: Option<DateTime<Utc>>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TokenMetadata {
+    pub(crate) name: String,
+    pub(crate) scopes: Vec<String>,
+    pub(crate) expires_at: Option<DateTime<Utc>>,
 }
 
 impl TokenMetadata {
     /// Whether the token holds exclusively the least-privilege `read_api` scope.
-    pub fn has_only_read_api(&self) -> bool {
+    pub(crate) fn has_only_read_api(&self) -> bool {
         self.scopes.len() == 1 && self.scopes[0] == REQUIRED_SCOPE
     }
 }
 
-#[derive(Deserialize)]
-struct RawTokenSelf {
-    id: i64,
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    scopes: Vec<String>,
-    #[serde(default = "default_true")]
-    active: bool,
-    #[serde(default)]
-    revoked: bool,
-    expires_at: Option<String>,
-}
-
-fn default_true() -> bool {
-    true
-}
-
-/// A GitLab user actor (author, approver, or merger).
+/// Strict receipt/domain representation of a GitLab user actor (author, approver, or merger).
+/// Never deserialized directly from GitLab HTTP JSON; live wire responses decode through
+/// [`RawUserBasic`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GitlabActor)]
@@ -813,104 +1237,335 @@ pub struct GitLabActor {
     pub name: String,
 }
 
-/// Project summary returned by GitLab REST v4.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabProject {
-    pub id: i64,
-    pub path_with_namespace: String,
-    #[serde(default)]
-    pub default_branch: Option<String>,
-    #[serde(default)]
-    pub archived: bool,
+/// Project summary decoded from GitLab REST v4 (`https://docs.gitlab.com/api/projects/`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabProject {
+    pub(crate) id: i64,
+    pub(crate) path_with_namespace: String,
+    pub(crate) default_branch: Option<String>,
 }
 
-/// Merge request summary returned by `GET /projects/:id/merge_requests`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabMergeRequest {
-    pub iid: i64,
-    pub target_branch: String,
-    pub sha: String,
-    #[serde(default)]
-    pub merge_commit_sha: Option<String>,
-    #[serde(default)]
-    pub merged_at: Option<DateTime<Utc>>,
-    pub author: GitLabActor,
-    #[serde(default)]
-    pub merge_user: Option<GitLabActor>,
-    #[serde(default)]
-    pub labels: Vec<String>,
+/// Merge request summary decoded from `GET /projects/:id/merge_requests`
+/// (`https://docs.gitlab.com/api/merge_requests/`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabMergeRequest {
+    pub(crate) iid: i64,
+    pub(crate) target_branch: String,
+    /// Head commit SHA of the source branch; nullable on GitLab when no diff/branch head exists.
+    pub(crate) sha: Option<String>,
+    pub(crate) merge_commit_sha: Option<String>,
+    pub(crate) merged_at: Option<DateTime<Utc>>,
+    pub(crate) author: GitLabActor,
+    pub(crate) merge_user: Option<GitLabActor>,
+    pub(crate) labels: Vec<String>,
 }
 
-/// One approval entry returned by `GET /projects/:id/merge_requests/:iid/approvals`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabMrApprovalEntry {
-    pub user: GitLabActor,
-    #[serde(default)]
-    pub approved_at: Option<DateTime<Utc>>,
-    #[serde(default)]
-    pub approved_commit_sha: Option<String>,
-    #[serde(default)]
-    pub dismissed_or_reset: bool,
+/// One active approval entry decoded from `GET /projects/:id/merge_requests/:iid/approvals`
+/// (`https://docs.gitlab.com/api/merge_request_approvals/#get-configuration-1`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabMrApprovalEntry {
+    pub(crate) user: GitLabActor,
+    pub(crate) approved_at: Option<DateTime<Utc>>,
 }
 
 /// Response of `GET /projects/:id/merge_requests/:iid/approvals` (all tiers).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabMrApprovals {
-    #[serde(default)]
-    pub approvals_required: Option<u32>,
-    #[serde(default)]
-    pub approvals_left: Option<u32>,
-    #[serde(default)]
-    pub approved_by: Vec<GitLabMrApprovalEntry>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabMrApprovals {
+    pub(crate) approvals_required: Option<u32>,
+    pub(crate) approvals_left: Option<u32>,
+    pub(crate) approved_by: Vec<GitLabMrApprovalEntry>,
+    pub(crate) merge_request_approvers_available: Option<bool>,
+    pub(crate) multiple_approval_rules_available: Option<bool>,
 }
 
 /// Response of `GET /projects/:id/merge_requests/:iid/approval_state` (Premium/Ultimate).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabMrApprovalState {
-    #[serde(default)]
-    pub approval_rules_overwritten: Option<bool>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabMrApprovalState {
+    pub(crate) approval_rules_overwritten: Option<bool>,
 }
 
-/// Commit entry returned by `GET /projects/:id/merge_requests/:iid/commits`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabCommit {
-    pub id: String,
-    pub committed_date: DateTime<Utc>,
+/// One server-recorded diff version returned by `GET /projects/:id/merge_requests/:iid/versions`
+/// (`https://docs.gitlab.com/api/merge_requests/#get-mr-diff-versions`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabMrVersion {
+    pub(crate) id: i64,
+    pub(crate) head_commit_sha: Option<String>,
+    pub(crate) created_at: DateTime<Utc>,
 }
 
-/// Response of `GET /projects/:id/approvals` (Premium/Ultimate).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = GitlabProjectApprovals)]
-pub struct GitLabProjectApprovals {
-    pub reset_approvals_on_push: bool,
-    #[serde(default)]
-    pub selective_code_owner_removals: bool,
-    pub merge_requests_author_approval: bool,
-    pub merge_requests_disable_committers_approval: bool,
-    #[serde(default)]
-    pub disable_overriding_approvers_per_merge_request: Option<bool>,
+/// One system note returned by `GET /projects/:id/merge_requests/:iid/notes`
+/// (`https://docs.gitlab.com/api/notes/#list-all-merge-request-notes`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabMrNote {
+    pub(crate) id: i64,
+    pub(crate) body: String,
+    pub(crate) author: Option<GitLabActor>,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) system: bool,
+}
+
+/// Response of `GET /projects/:id/approvals` (Premium/Ultimate:
+/// `https://docs.gitlab.com/api/merge_request_approvals/#get-configuration`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabProjectApprovals {
+    pub(crate) reset_approvals_on_push: bool,
+    pub(crate) selective_code_owner_removals: bool,
+    pub(crate) merge_requests_author_approval: bool,
+    pub(crate) merge_requests_disable_committers_approval: bool,
 }
 
 /// Protected branch reference inside an approval rule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabProtectedBranchRef {
-    #[serde(default)]
-    pub id: Option<i64>,
-    pub name: String,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabProtectedBranchRef {
+    pub(crate) name: String,
 }
 
 /// Approval rule normalized for evidence (stores eligible approver IDs only).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GitLabApprovalRule {
-    pub id: i64,
-    pub name: String,
-    pub rule_type: String,
-    pub approvals_required: u32,
-    pub applies_to_all_protected_branches: bool,
-    pub protected_branches: Vec<GitLabProtectedBranchRef>,
-    pub eligible_approver_ids: Vec<u64>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabApprovalRule {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) rule_type: String,
+    pub(crate) approvals_required: u32,
+    pub(crate) applies_to_all_protected_branches: bool,
+    pub(crate) protected_branches: Vec<GitLabProtectedBranchRef>,
+    pub(crate) eligible_approver_ids: Vec<u64>,
+}
+
+/// Protected branch entry decoded from `GET /projects/:id/protected_branches`
+/// (`https://docs.gitlab.com/api/protected_branches/#list-protected-branches`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GitLabProtectedBranch {
+    pub(crate) name: String,
+}
+
+// ---- Tolerant GitLab REST API v4 wire DTOs (ignore unknown vendor fields, accept JSON null) ----
+
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn null_as_true<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(true))
+}
+
+/// Tolerant wire DTO for GitLab `UserBasic` (`https://docs.gitlab.com/api/merge_requests/`,
+/// `https://docs.gitlab.com/api/merge_request_approvals/`). Ignores vendor fields such as
+/// `state`, `locked`, `avatar_url`, `web_url`, and `public_email`.
+#[derive(Deserialize)]
+struct RawUserBasic {
+    id: u64,
+    username: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    name: String,
+}
+
+impl From<RawUserBasic> for GitLabActor {
+    fn from(raw: RawUserBasic) -> Self {
+        Self {
+            id: raw.id,
+            username: raw.username,
+            name: raw.name,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawTokenSelf {
+    #[serde(default, deserialize_with = "null_as_default")]
+    name: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    scopes: Vec<String>,
+    #[serde(default = "default_true", deserialize_with = "null_as_true")]
+    active: bool,
+    #[serde(default, deserialize_with = "null_as_default")]
+    revoked: bool,
+    #[serde(default)]
+    expires_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawProject {
+    id: i64,
+    path_with_namespace: String,
+    #[serde(default)]
+    default_branch: Option<String>,
+}
+
+impl From<RawProject> for GitLabProject {
+    fn from(raw: RawProject) -> Self {
+        Self {
+            id: raw.id,
+            path_with_namespace: raw.path_with_namespace,
+            default_branch: raw.default_branch,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawMergeRequest {
+    iid: i64,
+    target_branch: String,
+    #[serde(default)]
+    sha: Option<String>,
+    #[serde(default)]
+    merge_commit_sha: Option<String>,
+    #[serde(default)]
+    merged_at: Option<DateTime<Utc>>,
+    author: RawUserBasic,
+    #[serde(default)]
+    merge_user: Option<RawUserBasic>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    labels: Vec<String>,
+}
+
+impl From<RawMergeRequest> for GitLabMergeRequest {
+    fn from(raw: RawMergeRequest) -> Self {
+        Self {
+            iid: raw.iid,
+            target_branch: raw.target_branch,
+            sha: raw
+                .sha
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
+            merge_commit_sha: raw
+                .merge_commit_sha
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
+            merged_at: raw.merged_at,
+            author: raw.author.into(),
+            merge_user: raw.merge_user.map(Into::into),
+            labels: raw.labels,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawMrApprovalEntry {
+    user: RawUserBasic,
+    #[serde(default)]
+    approved_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+struct RawMrApprovals {
+    #[serde(default)]
+    approvals_required: Option<u32>,
+    #[serde(default)]
+    approvals_left: Option<u32>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    approved_by: Vec<RawMrApprovalEntry>,
+    #[serde(default)]
+    merge_request_approvers_available: Option<bool>,
+    #[serde(default)]
+    multiple_approval_rules_available: Option<bool>,
+}
+
+impl From<RawMrApprovals> for GitLabMrApprovals {
+    fn from(raw: RawMrApprovals) -> Self {
+        Self {
+            approvals_required: raw.approvals_required,
+            approvals_left: raw.approvals_left,
+            approved_by: raw
+                .approved_by
+                .into_iter()
+                .map(|entry| GitLabMrApprovalEntry {
+                    user: entry.user.into(),
+                    approved_at: entry.approved_at,
+                })
+                .collect(),
+            merge_request_approvers_available: raw.merge_request_approvers_available,
+            multiple_approval_rules_available: raw.multiple_approval_rules_available,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawMrApprovalState {
+    #[serde(default)]
+    approval_rules_overwritten: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct RawMrVersion {
+    id: i64,
+    #[serde(default)]
+    head_commit_sha: Option<String>,
+    created_at: DateTime<Utc>,
+}
+
+impl From<RawMrVersion> for GitLabMrVersion {
+    fn from(raw: RawMrVersion) -> Self {
+        Self {
+            id: raw.id,
+            head_commit_sha: raw
+                .head_commit_sha
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty()),
+            created_at: raw.created_at,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawMrNote {
+    id: i64,
+    #[serde(default, deserialize_with = "null_as_default")]
+    body: String,
+    #[serde(default)]
+    author: Option<RawUserBasic>,
+    created_at: DateTime<Utc>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    system: bool,
+}
+
+impl From<RawMrNote> for GitLabMrNote {
+    fn from(raw: RawMrNote) -> Self {
+        Self {
+            id: raw.id,
+            body: raw.body,
+            author: raw.author.map(Into::into),
+            created_at: raw.created_at,
+            system: raw.system,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawProjectApprovals {
+    reset_approvals_on_push: bool,
+    #[serde(default, deserialize_with = "null_as_default")]
+    selective_code_owner_removals: bool,
+    merge_requests_author_approval: bool,
+    merge_requests_disable_committers_approval: bool,
+}
+
+impl From<RawProjectApprovals> for GitLabProjectApprovals {
+    fn from(raw: RawProjectApprovals) -> Self {
+        Self {
+            reset_approvals_on_push: raw.reset_approvals_on_push,
+            selective_code_owner_removals: raw.selective_code_owner_removals,
+            merge_requests_author_approval: raw.merge_requests_author_approval,
+            merge_requests_disable_committers_approval: raw
+                .merge_requests_disable_committers_approval,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawProtectedBranchRef {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -921,17 +1576,17 @@ struct IdOnly {
 #[derive(Deserialize)]
 struct RawApprovalRule {
     id: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     rule_type: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     approvals_required: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     applies_to_all_protected_branches: bool,
-    #[serde(default)]
-    protected_branches: Vec<GitLabProtectedBranchRef>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
+    protected_branches: Vec<RawProtectedBranchRef>,
+    #[serde(default, deserialize_with = "null_as_default")]
     eligible_approvers: Vec<IdOnly>,
 }
 
@@ -947,18 +1602,23 @@ impl From<RawApprovalRule> for GitLabApprovalRule {
             rule_type: raw.rule_type,
             approvals_required: raw.approvals_required,
             applies_to_all_protected_branches: raw.applies_to_all_protected_branches,
-            protected_branches: raw.protected_branches,
+            protected_branches: raw
+                .protected_branches
+                .into_iter()
+                .map(|pb| GitLabProtectedBranchRef { name: pb.name })
+                .collect(),
             eligible_approver_ids,
         }
     }
 }
 
-/// Protected branch entry returned by `GET /projects/:id/protected_branches`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GitLabProtectedBranch {
-    #[serde(default)]
-    pub id: Option<i64>,
-    pub name: String,
-    #[serde(default)]
-    pub allow_force_push: Option<bool>,
+#[derive(Deserialize)]
+struct RawProtectedBranch {
+    name: String,
+}
+
+impl From<RawProtectedBranch> for GitLabProtectedBranch {
+    fn from(raw: RawProtectedBranch) -> Self {
+        Self { name: raw.name }
+    }
 }

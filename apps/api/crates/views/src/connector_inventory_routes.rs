@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, aws_connector, azure,
+    api_error, aws_connector, azure, azure_devops, bitbucket,
     connector_contract::{Provider, health},
     connector_inventory::{
         Bootstrap, Connector, SecretProblem, SecretReference, describe,
@@ -25,7 +25,7 @@ use crate::{
     entra,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    google_routes, okta_connector, rippling,
+    gitlab, google_routes, okta_connector, rippling,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -85,6 +85,9 @@ type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 type EntraConfig = Option<Extension<Arc<entra::Config>>>;
 type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
+type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
+type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -236,102 +239,136 @@ fn github_connection<'a>(state: &'a AppState, workspace: &str) -> Option<&'a Con
     github_routes::connection(state).filter(|connection| connection.workspace() == workspace)
 }
 
-/// The encryption secret setting backing DB-stored connector credentials.
-const ENCRYPTION_SECRET_SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
+/// Setting name shown in the inventory when Azure DevOps uses secretless managed identity.
+const AZURE_DEVOPS_MANAGED_IDENTITY_SETTING: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY";
 
-/// Workspace-stored code-host connections that appear in the connector inventory once connected.
+/// Workspace-stored code-host connections that appear in the connector inventory whenever their
+/// deployment configuration serves `workspace` (including while disconnected, so the inventory
+/// stays in step with both per-provider and inventory disconnects).
 async fn db_connector_bootstraps(
     database: &mut PgConnection,
     workspace: &str,
+    azure_devops: &AzureDevopsConfig,
+    bitbucket: &BitbucketConfig,
+    gitlab: &GitlabConfig,
 ) -> Result<Vec<Bootstrap>, ApiFailure> {
     let mut items = Vec::new();
-    if let Some(org) = sqlx::query_scalar::<_, String>(
-        "SELECT organization FROM azure_devops_connections
-         WHERE workspace_id = $1 AND disconnected_at IS NULL",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut *database)
-    .await
-    .map_err(access::unavailable)?
-    {
-        let mut resources = vec![org];
-        let repos: Vec<String> = sqlx::query_scalar(
-            "SELECT project_name || '/' || name FROM azure_devops_repositories
-             WHERE workspace_id = $1 AND decision = 'selected'
-             ORDER BY project_name, name",
+    if let Some(config) = azure_devops::routes::configured_for(azure_devops, workspace) {
+        let mut resources = if let Some((org, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+            "SELECT organization, disconnected_at IS NOT NULL FROM azure_devops_connections
+             WHERE workspace_id = $1",
         )
         .bind(workspace)
-        .fetch_all(&mut *database)
+        .fetch_optional(&mut *database)
         .await
-        .map_err(access::unavailable)?;
-        resources.extend(repos);
+        .map_err(access::unavailable)?
+        {
+            let mut list = vec![org];
+            if !disconnected {
+                let repos: Vec<String> = sqlx::query_scalar(
+                    "SELECT project_name || '/' || name FROM azure_devops_repositories
+                     WHERE workspace_id = $1 AND decision = 'selected'
+                     ORDER BY project_name, name",
+                )
+                .bind(workspace)
+                .fetch_all(&mut *database)
+                .await
+                .map_err(access::unavailable)?;
+                list.extend(repos);
+            }
+            list
+        } else {
+            vec!["azure-devops".to_owned()]
+        };
+        if resources.is_empty() {
+            resources.push("azure-devops".to_owned());
+        }
+        let secret = match config.secret_file() {
+            Some(path) => SecretReference::file(path.display().to_string()),
+            None => SecretReference::setting(AZURE_DEVOPS_MANAGED_IDENTITY_SETTING),
+        };
         items.push(Bootstrap {
             provider: Provider::AzureDevops,
             resources,
             selected_by_id: true,
-            secret: SecretReference::setting(ENCRYPTION_SECRET_SETTING),
+            secret,
             runtime_changes: false,
             collected: None,
             rotatable: false,
             secret_problem: None,
         });
     }
-    if let Some(bb_workspace) = sqlx::query_scalar::<_, String>(
-        "SELECT bb_workspace FROM bitbucket_connections
-         WHERE workspace_id = $1 AND disconnected_at IS NULL",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut *database)
-    .await
-    .map_err(access::unavailable)?
-    {
-        let mut resources = vec![bb_workspace];
-        let repos: Vec<String> = sqlx::query_scalar(
-            "SELECT full_name FROM bitbucket_repositories
-             WHERE workspace_id = $1 AND decision = 'selected'
-             ORDER BY full_name",
-        )
-        .bind(workspace)
-        .fetch_all(&mut *database)
-        .await
-        .map_err(access::unavailable)?;
-        resources.extend(repos);
+    if let Some(config) = bitbucket::routes::configured_for(bitbucket, workspace) {
+        let resources = if let Some((bb_workspace, disconnected)) =
+            sqlx::query_as::<_, (String, bool)>(
+                "SELECT bb_workspace, disconnected_at IS NOT NULL FROM bitbucket_connections
+                 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .fetch_optional(&mut *database)
+            .await
+            .map_err(access::unavailable)?
+        {
+            let mut list = vec![bb_workspace];
+            if !disconnected {
+                let repos: Vec<String> = sqlx::query_scalar(
+                    "SELECT full_name FROM bitbucket_repositories
+                     WHERE workspace_id = $1 AND decision = 'selected'
+                     ORDER BY full_name",
+                )
+                .bind(workspace)
+                .fetch_all(&mut *database)
+                .await
+                .map_err(access::unavailable)?;
+                list.extend(repos);
+            }
+            list
+        } else {
+            vec!["bitbucket".to_owned()]
+        };
         items.push(Bootstrap {
             provider: Provider::Bitbucket,
             resources,
             selected_by_id: true,
-            secret: SecretReference::setting(ENCRYPTION_SECRET_SETTING),
+            secret: SecretReference::file(config.token_file().display().to_string()),
             runtime_changes: false,
             collected: None,
             rotatable: false,
             secret_problem: None,
         });
     }
-    if let Some(base_url) = sqlx::query_scalar::<_, String>(
-        "SELECT base_url FROM gitlab_connections
-         WHERE workspace_id = $1 AND disconnected_at IS NULL",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut *database)
-    .await
-    .map_err(access::unavailable)?
-    {
-        let mut resources = vec![base_url];
-        let projects: Vec<String> = sqlx::query_scalar(
-            "SELECT path_with_namespace FROM gitlab_projects
-             WHERE workspace_id = $1 AND decision = 'selected'
-             ORDER BY path_with_namespace",
+    if let Some(config) = gitlab::routes::configured_for(gitlab, workspace) {
+        let resources = if let Some((base_url, disconnected)) = sqlx::query_as::<_, (String, bool)>(
+            "SELECT base_url, disconnected_at IS NOT NULL FROM gitlab_connections
+             WHERE workspace_id = $1",
         )
         .bind(workspace)
-        .fetch_all(&mut *database)
+        .fetch_optional(&mut *database)
         .await
-        .map_err(access::unavailable)?;
-        resources.extend(projects);
+        .map_err(access::unavailable)?
+        {
+            let mut list = vec![base_url];
+            if !disconnected {
+                let projects: Vec<String> = sqlx::query_scalar(
+                    "SELECT path_with_namespace FROM gitlab_projects
+                     WHERE workspace_id = $1 AND decision = 'selected'
+                     ORDER BY path_with_namespace",
+                )
+                .bind(workspace)
+                .fetch_all(&mut *database)
+                .await
+                .map_err(access::unavailable)?;
+                list.extend(projects);
+            }
+            list
+        } else {
+            vec!["gitlab".to_owned()]
+        };
         items.push(Bootstrap {
             provider: Provider::Gitlab,
             resources,
             selected_by_id: true,
-            secret: SecretReference::setting(ENCRYPTION_SECRET_SETTING),
+            secret: SecretReference::file(config.token_file().display().to_string()),
             runtime_changes: false,
             collected: None,
             rotatable: false,
@@ -367,6 +404,9 @@ async fn bootstrap_for(
     entra: &EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    azure_devops: &AzureDevopsConfig,
+    bitbucket: &BitbucketConfig,
+    gitlab: &GitlabConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
@@ -374,7 +414,9 @@ async fn bootstrap_for(
     let mut items = bootstraps(
         state, google, azure, aws, entra, okta, rippling, workspace, selected,
     );
-    items.extend(db_connector_bootstraps(database, workspace).await?);
+    items.extend(
+        db_connector_bootstraps(database, workspace, azure_devops, bitbucket, gitlab).await?,
+    );
     items
         .into_iter()
         .find(|item| item.provider == provider)
@@ -443,6 +485,9 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
@@ -459,7 +504,16 @@ pub async fn list(
         &member.workspace_id,
         selected,
     );
-    all_bootstraps.extend(db_connector_bootstraps(&mut tx, &member.workspace_id).await?);
+    all_bootstraps.extend(
+        db_connector_bootstraps(
+            &mut tx,
+            &member.workspace_id,
+            &azure_devops,
+            &bitbucket,
+            &gitlab,
+        )
+        .await?,
+    );
     for bootstrap in all_bootstraps {
         let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
             .await
@@ -515,6 +569,9 @@ pub async fn validate(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -538,6 +595,9 @@ pub async fn validate(
         &entra,
         &okta,
         &rippling,
+        &azure_devops,
+        &bitbucket,
+        &gitlab,
         &member.workspace_id,
         provider,
     )
@@ -621,6 +681,9 @@ pub async fn change_scope(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -635,6 +698,9 @@ pub async fn change_scope(
         &entra,
         &okta,
         &rippling,
+        &azure_devops,
+        &bitbucket,
+        &gitlab,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -719,6 +785,9 @@ pub async fn rotate_secret_reference(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -734,6 +803,9 @@ pub async fn rotate_secret_reference(
         &entra,
         &okta,
         &rippling,
+        &azure_devops,
+        &bitbucket,
+        &gitlab,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -832,6 +904,9 @@ async fn set_connected(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -850,6 +925,9 @@ async fn set_connected(
             &entra,
             &okta,
             &rippling,
+            &azure_devops,
+            &bitbucket,
+            &gitlab,
             &first.workspace_id,
             provider,
         )
@@ -884,6 +962,9 @@ async fn set_connected(
         &entra,
         &okta,
         &rippling,
+        &azure_devops,
+        &bitbucket,
+        &gitlab,
         &member.workspace_id,
         provider,
     )
@@ -901,6 +982,33 @@ async fn set_connected(
         google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
             .await
             .map_err(access::unavailable)?;
+    } else if !connected && bootstrap.provider == Provider::AzureDevops {
+        azure_devops::routes::finish_disconnect(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            row.disconnected_at.is_none(),
+        )
+        .await
+        .map_err(access::unavailable)?;
+    } else if !connected && bootstrap.provider == Provider::Bitbucket {
+        bitbucket::routes::finish_disconnect(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            row.disconnected_at.is_none(),
+        )
+        .await
+        .map_err(access::unavailable)?;
+    } else if !connected && bootstrap.provider == Provider::Gitlab {
+        gitlab::routes::finish_disconnect(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            row.disconnected_at.is_none(),
+        )
+        .await
+        .map_err(access::unavailable)?;
     } else if row.disconnected_at.is_none() != connected {
         store::set_connected(
             &mut tx,
@@ -963,7 +1071,7 @@ async fn entra_next_run(
     tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, azure_devops, bitbucket or gitlab")),
     responses(
-        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)
@@ -978,6 +1086,9 @@ pub async fn disconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -989,6 +1100,9 @@ pub async fn disconnect(
         entra,
         okta,
         rippling,
+        azure_devops,
+        bitbucket,
+        gitlab,
         provider_name,
         headers,
         false,
@@ -1018,6 +1132,9 @@ pub async fn reconnect(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
@@ -1029,6 +1146,9 @@ pub async fn reconnect(
         entra,
         okta,
         rippling,
+        azure_devops,
+        bitbucket,
+        gitlab,
         provider_name,
         headers,
         true,

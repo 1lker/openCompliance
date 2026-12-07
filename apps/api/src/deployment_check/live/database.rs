@@ -156,6 +156,18 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let azure_devops = match &target.azure_devops {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let bitbucket = match &target.bitbucket {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let gitlab = match &target.gitlab {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let mut probes = Vec::new();
     for (id, workspace) in [
         (ProbeId::GithubWorkspace, github),
@@ -165,6 +177,9 @@ pub(super) async fn connector_workspaces(
         (ProbeId::EntraWorkspace, entra),
         (ProbeId::OktaWorkspace, okta),
         (ProbeId::RipplingWorkspace, rippling),
+        (ProbeId::AzureDevopsWorkspace, azure_devops),
+        (ProbeId::BitbucketWorkspace, bitbucket),
+        (ProbeId::GitlabWorkspace, gitlab),
     ] {
         if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
             probes.push(workspace_resolves(pool, id, workspace).await);

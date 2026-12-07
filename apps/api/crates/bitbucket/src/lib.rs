@@ -5,8 +5,9 @@
 pub mod bitbucket;
 
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, hr_roster, test_settings,
+    connector_contract, connector_inventory, hr_roster, secret_file, test_settings,
 };
 use open_compliance_core::{
-    ApiError, ApiFailure, AppState, access, api_error, oidc_provider, people, server_secret,
+    ApiError, ApiFailure, AppState, access, api_error, config, evidence_store, oidc_provider,
+    people, server_secret, valid_id,
 };

@@ -11,23 +11,27 @@
 //! external Azure DevOps endpoints runs `access::current_member` before HTTP and
 //! `access::require_same_member` as the first statement of the write transaction.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use serde::{Deserialize, Deserializer, Serialize};
+use sqlx::{PgConnection, Postgres, Transaction};
+use tokio::time::Instant;
 use utoipa::ToSchema;
 
 use super::{
-    TokenSeal, Trigger,
-    auth::{AuthError, AuthKind, Credentials, SecretMaterial},
-    client::{AdoClient, Hosts, SourceError, parse_base_url, valid_organization},
-    constants::SCOPE_PURPOSES,
+    Config, Trigger,
+    auth::{self, AuthError, AuthKind, Credentials, SecretMaterial},
+    client::{AdoClient, Hosts, RetryBudget, SourceError, valid_organization},
+    constants::{
+        MAX_ENTRA_DOMAIN_LEN, MAX_REF_NAME_LEN, MAX_RETRY_AFTER_SECONDS, SCOPE_PURPOSES,
+    },
     rules::{normalize_ref_name, pr_approval::RetrospectiveApproval},
     store::{
         self, NotCoveredRepository, RepositoryDecision, RepositoryDecisionUpdate, StoredRepository,
@@ -35,7 +39,9 @@ use super::{
     },
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
     connector_contract::{
         Provider,
         health::{self, HealthChange, HealthState},
@@ -44,7 +50,12 @@ use crate::{
     connector_inventory,
     limits::FOLLOW_UP_TEXT_LIMIT,
     people::PersonRef,
+    secret_file,
 };
+
+/// Upper bound for synchronous verification HTTP calls during `POST /connect`, reusing Microsoft's
+/// documented maximum Azure DevOps rate-limit delay (`MAX_RETRY_AFTER_SECONDS`).
+const CONNECT_HTTP_DEADLINE: Duration = Duration::from_secs(MAX_RETRY_AFTER_SECONDS);
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -54,9 +65,65 @@ fn invalid(code: &'static str) -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, code)
 }
 
-fn require_seal(seal: Option<Extension<Arc<TokenSeal>>>) -> Result<Arc<TokenSeal>, ApiFailure> {
-    seal.map(|Extension(seal)| seal)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "encryption_secret_required"))
+/// Returns the deployment Azure DevOps [`Config`] when it serves `workspace`.
+pub fn configured_for(
+    config: &Option<Extension<Arc<Config>>>,
+    workspace: &str,
+) -> Option<Arc<Config>> {
+    config
+        .as_ref()
+        .map(|Extension(cfg)| Arc::clone(cfg))
+        .filter(|cfg| cfg.workspace() == workspace)
+}
+
+fn require_config(
+    config: &Option<Extension<Arc<Config>>>,
+    workspace: &str,
+) -> Result<Arc<Config>, ApiFailure> {
+    configured_for(config, workspace)
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "azure_devops_not_configured"))
+}
+
+/// Unified disconnect completion called by both `POST /api/connectors/azure-devops/disconnect`
+/// and `POST /api/connectors/inventory/azure_devops/disconnect` after locking the inventory row.
+pub async fn finish_disconnect(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    was_inventory_connected: bool,
+) -> Result<bool, sqlx::Error> {
+    let ado_disconnected = store::disconnect(&mut *connection, workspace, member_id).await?;
+    if was_inventory_connected {
+        connector_inventory::store::set_connected(
+            &mut *connection,
+            workspace,
+            Provider::AzureDevops,
+            false,
+            member_id,
+        )
+        .await?;
+    }
+    let changed = ado_disconnected || was_inventory_connected;
+    if changed {
+        health::record_change(
+            &mut *connection,
+            workspace,
+            Provider::AzureDevops,
+            HealthChange {
+                state: HealthState::NotConfigured,
+                reason: None,
+            },
+        )
+        .await?;
+        store::record_activity(
+            &mut *connection,
+            workspace,
+            member_id,
+            store::EVENT_DISCONNECTED,
+        )
+        .await?;
+    }
+    Ok(changed)
 }
 
 // =============================================================================
@@ -107,7 +174,10 @@ pub struct ConnectionDetails {
 #[serde(rename_all = "camelCase")]
 #[schema(as = AzureDevopsConnectionView)]
 pub struct ConnectionView {
-    pub encryption_configured: bool,
+    pub access: Member,
+    pub configured: bool,
+    #[schema(required = true)]
+    pub configured_auth_kind: Option<AuthKind>,
     #[schema(required = true)]
     pub connection: Option<ConnectionDetails>,
     pub health: HealthState,
@@ -118,28 +188,73 @@ pub struct ConnectionView {
     pub latest_run: Option<StoredRun>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AzureDevopsOrganizationConflictError)]
+pub struct OrganizationConflictError {
+    pub error: &'static str,
+    pub message: String,
+    pub connected_organization: String,
+    pub requested_organization: String,
+}
+
+pub enum ConnectFailure {
+    Api(ApiFailure),
+    OrganizationConflict(OrganizationConflictError),
+}
+
+impl From<ApiFailure> for ConnectFailure {
+    fn from(failure: ApiFailure) -> Self {
+        Self::Api(failure)
+    }
+}
+
+impl IntoResponse for ConnectFailure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Api(failure) => failure.into_response(),
+            Self::OrganizationConflict(body) => (StatusCode::CONFLICT, Json(body)).into_response(),
+        }
+    }
+}
+
+fn different_org_conflict(connected: &str, requested: &str) -> ConnectFailure {
+    ConnectFailure::OrganizationConflict(OrganizationConflictError {
+        error: "different_organization_connected",
+        message: format!(
+            "Workspace is already connected to Azure DevOps organisation '{connected}'; disconnect it before connecting '{requested}'."
+        ),
+        connected_organization: connected.to_owned(),
+        requested_organization: requested.to_owned(),
+    })
+}
+
 async fn build_view(
     tx: &mut Transaction<'_, Postgres>,
-    workspace: &str,
-    encryption_configured: bool,
+    member: Member,
+    configured: Option<&Config>,
 ) -> Result<ConnectionView, sqlx::Error> {
-    let stored = store::connection(tx, workspace, false).await?;
-    let repositories = store::list_repositories(tx, workspace).await?;
+    let workspace = member.workspace_id.clone();
+    let stored = store::connection(tx, &workspace, false).await?;
+    let inventory_disconnected =
+        connector_inventory::disconnected_held(tx, &workspace, Provider::AzureDevops).await?;
+    let repositories = store::list_repositories(tx, &workspace).await?;
     let not_covered = store::not_covered_repositories(&repositories);
-    let latest_run = store::latest_run(tx, workspace).await?;
-    let health = health::current(tx, workspace, Provider::AzureDevops).await?;
+    let latest_run = store::latest_run(tx, &workspace).await?;
+    let health = health::current(tx, &workspace, Provider::AzureDevops).await?;
 
     let connection = stored.map(|row| {
         let auth_kind = row
             .parsed_auth_kind()
             .unwrap_or(AuthKind::EntraClientSecret);
+        let disconnected = row.is_disconnected() || inventory_disconnected;
         let schedule = row.interval_hours.map(|interval_hours| Schedule {
             enabled: row.schedule_enabled,
             interval_hours,
         });
         let next_run_at = row
             .next_due_at
-            .filter(|_| row.schedule_enabled && !row.is_disconnected());
+            .filter(|_| row.schedule_enabled && !disconnected);
         ConnectionDetails {
             organization: row.organization,
             auth_kind,
@@ -149,7 +264,7 @@ async fn build_view(
             schedule,
             next_run_at,
             running: row.running,
-            disconnected: row.disconnected_at.is_some(),
+            disconnected,
             disconnected_at: row.disconnected_at,
             connected_at: row.connected_at,
             connected_by: row.connected_by.0,
@@ -162,7 +277,9 @@ async fn build_view(
         .collect();
 
     Ok(ConnectionView {
-        encryption_configured,
+        access: member,
+        configured: configured.is_some(),
+        configured_auth_kind: configured.map(Config::auth_kind),
         connection,
         health,
         scopes,
@@ -173,30 +290,31 @@ async fn build_view(
 }
 
 // =============================================================================
-// Request DTOs (custom Debug redacts credentials!)
+// Request DTOs (credentials are NEVER accepted in HTTP bodies)
 // =============================================================================
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = AzureDevopsConnectRequest)]
 pub struct ConnectRequest {
     pub organization: String,
-    pub auth_kind: AuthKind,
+    /// Required for deployment-configured Entra service principal authentication (GUID or
+    /// verified Entra domain).
     #[serde(default)]
     pub tenant_id: Option<String>,
+    /// Required for deployment-configured Entra service principal authentication (GUID).
+    /// Refused when deployment uses managed identity (operator sets `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID`).
     #[serde(default)]
     pub client_id: Option<String>,
-    /// Client secret, PEM certificate+private key, PAT, or delegated bearer token.
-    /// Omit for `entra_managed_identity`. Sealed at rest via `server_secret`.
-    #[serde(default)]
-    pub secret: Option<String>,
-    /// Loopback test override only (refused in production HTTPS mode).
+    /// Test-only loopback override; absent in production builds.
+    #[cfg(any(test, feature = "test-support"))]
     #[serde(default)]
     pub api_base_url: Option<String>,
-    /// Loopback test override only (refused in production HTTPS mode).
+    /// Test-only loopback override; absent in production builds.
+    #[cfg(any(test, feature = "test-support"))]
     #[serde(default)]
     pub token_endpoint_url: Option<String>,
-    /// Optional operator confirmation of organisation auditing policy (`"on"` or `"off"`).
+    /// Optional operator confirmation that organisation auditing policy is turned `"off"`.
     #[serde(default)]
     pub auditing_policy_confirmed: Option<String>,
     #[serde(default)]
@@ -205,16 +323,12 @@ pub struct ConnectRequest {
     pub schedule_enabled: bool,
 }
 
-impl std::fmt::Debug for ConnectRequest {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("ConnectRequest")
-            .field("organization", &self.organization)
-            .field("auth_kind", &self.auth_kind)
-            .field("tenant_id", &self.tenant_id)
-            .field("client_id", &self.client_id)
-            .finish_non_exhaustive()
-    }
+fn deserialize_optional_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -223,8 +337,10 @@ impl std::fmt::Debug for ConnectRequest {
 pub struct ScheduleRequest {
     pub interval_hours: i32,
     pub enabled: bool,
-    /// Optional update to operator confirmation of organisation auditing (`"on"`, `"off"`, or null).
-    #[serde(default)]
+    /// Optional update to operator confirmation of organisation auditing: omitted preserves the
+    /// current value, `null` clears it, and `"off"` sets it.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
     pub auditing_policy_confirmed: Option<Option<String>>,
 }
 
@@ -247,11 +363,10 @@ pub struct RepositoryDecisionRequest {
 pub struct RetrospectiveApprovalRequest {
     pub repository_id: String,
     pub pull_request_id: i64,
-    /// Optional Azure DevOps user ID or uniqueName of the approver for creator-exclusion checks.
+    /// Azure DevOps identity GUID or email/UPN of the approver used to verify independence from
+    /// the pull request creator.
     #[serde(default)]
     pub approver_ado_id: Option<String>,
-    #[serde(default)]
-    pub approved_at: Option<DateTime<Utc>>,
     pub reason: String,
 }
 
@@ -272,12 +387,12 @@ fn clean_opt(raw: Option<String>, max_len: usize) -> Result<Option<String>, ApiF
 fn validate_auditing_confirmed(raw: Option<&str>) -> Result<Option<&'static str>, ApiFailure> {
     match raw.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
-        Some(v) if v.eq_ignore_ascii_case("on") => Ok(Some("on")),
         Some(v) if v.eq_ignore_ascii_case("off") => Ok(Some("off")),
         Some(_) => Err(invalid("invalid_auditing_policy_confirmed")),
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn parse_loopback_override(
     raw: Option<&str>,
     allow_loopback_override: bool,
@@ -288,7 +403,8 @@ fn parse_loopback_override(
     if !allow_loopback_override {
         return Err(invalid("custom_endpoint_not_allowed"));
     }
-    let url = parse_base_url(raw, true).ok_or_else(|| invalid("invalid_endpoint_url"))?;
+    let url = super::client::parse_base_url(raw, true)
+        .ok_or_else(|| invalid("invalid_endpoint_url"))?;
     match url.host_str() {
         Some("127.0.0.1" | "localhost" | "::1" | "[::1]") => Ok(Some(url)),
         _ => Err(invalid("custom_endpoint_not_allowed")),
@@ -296,7 +412,7 @@ fn parse_loopback_override(
 }
 
 // =============================================================================
-// Route Handlers (all registered under Members(ADMINISTER) by @shared)
+// Route Handlers (all registered under Members(ADMINISTER) in apps/api/src/lib.rs)
 // =============================================================================
 
 #[utoipa::path(
@@ -312,12 +428,13 @@ fn parse_loopback_override(
 )]
 pub async fn read(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<ConnectionView>, ApiFailure> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let view = build_view(&mut tx, &member.workspace_id, seal.is_some())
+    let cfg = configured_for(&config, &member.workspace_id);
+    let view = build_view(&mut tx, member, cfg.as_deref())
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -335,97 +452,188 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "Unavailable in the public demo", body = ApiError),
-        (status = 409, description = "Server encryption secret required or Azure DevOps permission missing", body = ApiError),
+        (status = 409, description = "Connector not configured, different organisation connected, or Azure DevOps permission missing", body = OrganizationConflictError),
         (status = 429, description = "Azure DevOps rate limited the verification request", body = ApiError),
         (status = 502, description = "Azure DevOps could not be reached", body = ApiError)
     )
 )]
 pub async fn connect(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     payload: Result<Json<ConnectRequest>, JsonRejection>,
-) -> Result<Json<ConnectionView>, ApiFailure> {
+) -> Result<Json<ConnectionView>, ConnectFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let seal = require_seal(seal)?;
+    let config = require_config(&config, &member.workspace_id)?;
     let Json(req) = payload.map_err(|_| invalid("invalid_azure_devops_request"))?;
 
     let organization = req.organization.trim().to_owned();
     if !valid_organization(&organization) {
-        return Err(invalid("invalid_organization"));
-    }
-    let tenant_id = clean_opt(req.tenant_id, 128)?;
-    let client_id = clean_opt(req.client_id, 128)?;
-    if req.auth_kind.requires_tenant_and_client() && (tenant_id.is_none() || client_id.is_none()) {
-        return Err(invalid("tenant_and_client_required"));
+        return Err(invalid("invalid_organization").into());
     }
 
-    let secret = if req.auth_kind.requires_secret() {
-        let raw = req
-            .secret
-            .as_deref()
-            .ok_or_else(|| invalid("credential_secret_required"))?;
-        Some(SecretMaterial::parse(raw).ok_or_else(|| invalid("invalid_credential_secret"))?)
-    } else {
-        None
+    let auth_kind = config.auth_kind();
+    let req_tenant_id = clean_opt(req.tenant_id, MAX_ENTRA_DOMAIN_LEN)?;
+    let req_client_id = clean_opt(req.client_id, MAX_ENTRA_DOMAIN_LEN)?;
+
+    let (tenant_id, client_id) = match auth_kind {
+        AuthKind::EntraClientSecret | AuthKind::EntraClientCertificate => {
+            let Some(tid) = req_tenant_id else {
+                return Err(invalid("tenant_and_client_required").into());
+            };
+            let Some(cid) = req_client_id else {
+                return Err(invalid("tenant_and_client_required").into());
+            };
+            if !auth::valid_tenant_id(&tid) {
+                return Err(invalid("invalid_tenant_id").into());
+            }
+            if !auth::valid_guid(&cid) {
+                return Err(invalid("invalid_client_id").into());
+            }
+            (Some(tid), Some(cid))
+        }
+        AuthKind::EntraManagedIdentity => {
+            if req_tenant_id.is_some() || req_client_id.is_some() {
+                return Err(invalid("managed_identity_config_is_operator_only").into());
+            }
+            (
+                None,
+                config.managed_identity_client_id().map(str::to_owned),
+            )
+        }
+        AuthKind::Pat | AuthKind::DelegatedToken => {
+            if let Some(ref tid) = req_tenant_id
+                && !auth::valid_tenant_id(tid)
+            {
+                return Err(invalid("invalid_tenant_id").into());
+            }
+            if let Some(ref cid) = req_client_id
+                && !auth::valid_guid(cid)
+            {
+                return Err(invalid("invalid_client_id").into());
+            }
+            (req_tenant_id, req_client_id)
+        }
     };
 
     if let Some(hours) = req.interval_hours
         && !INTERVAL_HOURS.contains(&hours)
     {
-        return Err(invalid("invalid_schedule_interval"));
+        return Err(invalid("invalid_schedule_interval").into());
     }
     if req.schedule_enabled && req.interval_hours.is_none() {
-        return Err(invalid("invalid_schedule_interval"));
+        return Err(invalid("invalid_schedule_interval").into());
     }
-    let auditing_confirmed = validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
+    let auditing_confirmed =
+        validate_auditing_confirmed(req.auditing_policy_confirmed.as_deref())?;
 
-    let allow_loopback = !state.access.secure();
-    let api_base = parse_loopback_override(req.api_base_url.as_deref(), allow_loopback)?;
-    let token_endpoint =
-        parse_loopback_override(req.token_endpoint_url.as_deref(), allow_loopback)?;
+    // Read credential material from the operator-configured regular secret file (or none for MI).
+    let secret = if auth_kind.requires_secret() {
+        let path = config
+            .secret_file()
+            .ok_or_else(|| api_error(StatusCode::CONFLICT, "credential_unreadable"))?;
+        let buffer = secret_file::read(path)
+            .await
+            .map_err(|_| api_error(StatusCode::CONFLICT, "credential_unreadable"))?;
+        let material = SecretMaterial::parse(buffer.as_str())
+            .ok_or_else(|| api_error(StatusCode::CONFLICT, "credential_unreadable"))?;
+        if auth_kind == AuthKind::EntraClientCertificate
+            && auth::validate_certificate_pem(buffer.as_str()).is_err()
+        {
+            drop(material);
+            return Err(api_error(StatusCode::CONFLICT, "credential_unreadable").into());
+        }
+        drop(buffer);
+        Some(material)
+    } else {
+        None
+    };
 
+    #[cfg(any(test, feature = "test-support"))]
+    let (api_base, token_endpoint) = {
+        let allow_loopback = !state.access.secure();
+        (
+            parse_loopback_override(req.api_base_url.as_deref(), allow_loopback)?,
+            parse_loopback_override(req.token_endpoint_url.as_deref(), allow_loopback)?,
+        )
+    };
+    #[cfg(not(any(test, feature = "test-support")))]
+    let (api_base, token_endpoint): (Option<url::Url>, Option<url::Url>) = (None, None);
+
+    // Pre-HTTP read-only check: fail fast if already connected to a different org, and capture
+    // `connector_inventory::changed_at` to detect concurrent disconnect/reconnect mid-flight.
+    let inventory_changed_before = {
+        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        if let Some(existing) = store::connection(&mut conn, &member.workspace_id, false)
+            .await
+            .map_err(access::unavailable)?
+            && !existing.is_disconnected()
+            && !existing.organization.eq_ignore_ascii_case(&organization)
+        {
+            return Err(different_org_conflict(&existing.organization, &organization));
+        }
+        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::AzureDevops)
+            .await
+            .map_err(access::unavailable)?
+    };
+
+    #[cfg(any(test, feature = "test-support"))]
     let hosts = match &api_base {
         Some(url) => Hosts::from_single_base(url.clone()),
         None => Hosts::production(),
     };
+    #[cfg(not(any(test, feature = "test-support")))]
+    let hosts = Hosts::production();
+
     let credentials = Credentials {
-        auth_kind: req.auth_kind,
+        auth_kind,
         tenant_id: tenant_id.clone(),
         client_id: client_id.clone(),
         secret: secret.clone(),
         token_endpoint_url: token_endpoint.clone(),
     };
 
+    let deadline = Instant::now() + CONNECT_HTTP_DEADLINE;
+
     // External Azure DevOps verification happens with NO database transaction open.
-    let client = AdoClient::connect(hosts, organization.clone(), &credentials)
+    let client = AdoClient::connect(hosts, organization.clone(), &credentials, deadline)
         .await
         .map_err(|err| match err {
-            AuthError::Unreadable => invalid("invalid_credential_secret"),
+            AuthError::Unreadable | AuthError::InvalidConfig => {
+                invalid("invalid_credential_secret")
+            }
             AuthError::Refused => invalid("credential_refused"),
             AuthError::Unavailable => {
                 api_error(StatusCode::BAD_GATEWAY, "azure_devops_unavailable")
             }
-        })?;
+        })?
+        .with_retry_budget(RetryBudget::connect());
+    drop(credentials);
 
-    let projects = client.projects().await.map_err(|err| match err {
-        SourceError::Authentication => invalid("credential_refused"),
-        SourceError::MissingPermission { .. } => {
-            api_error(StatusCode::CONFLICT, "missing_permission")
-        }
-        SourceError::RateLimited { .. } => {
-            api_error(StatusCode::TOO_MANY_REQUESTS, "azure_devops_rate_limited")
-        }
-        _ => api_error(StatusCode::BAD_GATEWAY, "azure_devops_unavailable"),
-    })?;
+    let projects = client
+        .projects(deadline)
+        .await
+        .map_err(|err| match err {
+            SourceError::Authentication => invalid("credential_refused"),
+            SourceError::MissingPermission { .. } => {
+                api_error(StatusCode::CONFLICT, "missing_permission")
+            }
+            SourceError::RateLimited { .. } => {
+                api_error(StatusCode::TOO_MANY_REQUESTS, "azure_devops_rate_limited")
+            }
+            _ => api_error(StatusCode::BAD_GATEWAY, "azure_devops_unavailable"),
+        })?;
 
     // Best-effort initial repository discovery so operators can select repositories right away.
     let mut discovered_repos = Vec::new();
     let mut discovery_complete = true;
     for project in &projects {
-        match client.repositories(&project.id, &project.name).await {
+        match client
+            .repositories(&project.id, &project.name, deadline)
+            .await
+        {
             Ok(mut repos) => discovered_repos.append(&mut repos),
             Err(_) => {
                 discovery_complete = false;
@@ -435,23 +643,52 @@ pub async fn connect(
     }
 
     let sealed_secret = match secret.as_ref() {
-        Some(material) => Some(
-            seal.seal(&member.workspace_id, &organization, material)
-                .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "seal_failed"))?,
-        ),
+        Some(material) => {
+            let seal = config
+                .seal()
+                .ok_or_else(|| api_error(StatusCode::CONFLICT, "encryption_secret_required"))?;
+            Some(
+                seal.seal(&member.workspace_id, &organization, material)
+                    .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "seal_failed"))?,
+            )
+        }
         None => None,
     };
+    drop(secret);
 
     // Re-verify the same admitted member as the first statement of the write transaction.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+
+    let inventory_changed_now =
+        connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::AzureDevops)
+            .await
+            .map_err(access::unavailable)?;
+    if inventory_changed_now != inventory_changed_before {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into());
+    }
+
+    if let Some(existing) = store::connection(&mut tx, &member.workspace_id, true)
+        .await
+        .map_err(access::unavailable)?
+        && !existing.organization.eq_ignore_ascii_case(&organization)
+    {
+        if !existing.is_disconnected() {
+            return Err(different_org_conflict(&existing.organization, &organization));
+        }
+        // Reconnecting after disconnect to a different org purges old org's operational tables
+        // while preserving historical checks and runs.
+        store::purge_org_data(&mut tx, &member.workspace_id)
+            .await
+            .map_err(access::unavailable)?;
+    }
 
     store::connect(
         &mut tx,
         &member,
         store::NewConnection {
             organization: &organization,
-            auth_kind: req.auth_kind,
+            auth_kind,
             tenant_id: tenant_id.as_deref(),
             client_id: client_id.as_deref(),
             sealed_secret: sealed_secret.as_deref(),
@@ -465,10 +702,35 @@ pub async fn connect(
     .await
     .map_err(access::unavailable)?;
 
+    store::record_discovered_projects(&mut tx, &member.workspace_id, &projects)
+        .await
+        .map_err(access::unavailable)?;
     if discovery_complete {
         store::record_discovered_repositories(&mut tx, &member.workspace_id, &discovered_repos)
             .await
             .map_err(access::unavailable)?;
+    }
+
+    // Clear any inventory-level disconnect state atomically on connect.
+    let inv_row = connector_inventory::store::lock(
+        &mut tx,
+        &member.workspace_id,
+        Provider::AzureDevops,
+        std::slice::from_ref(&organization),
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    if inv_row.disconnected_at.is_some() {
+        connector_inventory::store::set_connected(
+            &mut tx,
+            &member.workspace_id,
+            Provider::AzureDevops,
+            true,
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
     }
 
     health::record_change(
@@ -492,7 +754,7 @@ pub async fn connect(
     .await
     .map_err(access::unavailable)?;
 
-    let view = build_view(&mut tx, &member.workspace_id, true)
+    let view = build_view(&mut tx, member, Some(config.as_ref()))
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -504,7 +766,7 @@ pub async fn connect(
     path = "/api/connectors/azure-devops/disconnect",
     operation_id = "disconnectAzureDevops",
     responses(
-        (status = 200, description = "Azure DevOps disconnected; sealed credential wiped and schedule stopped", body = ConnectionView),
+        (status = 200, description = "Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped", body = ConnectionView),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No active Azure DevOps connection for this workspace", body = ApiError)
@@ -512,42 +774,49 @@ pub async fn connect(
 )]
 pub async fn disconnect(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<ConnectionView>, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let cfg = configured_for(&config, &member.workspace_id);
 
-    let disconnected = store::disconnect(&mut tx, &member)
+    let stored = store::connection(&mut tx, &member.workspace_id, true)
         .await
-        .map_err(access::unavailable)?;
-    if !disconnected {
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
+    let inv_disconnected =
+        connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::AzureDevops)
+            .await
+            .map_err(access::unavailable)?;
+    if stored.is_disconnected() && inv_disconnected {
         return Err(not_found());
     }
 
-    health::record_change(
+    let inv_row = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::AzureDevops,
-        HealthChange {
-            state: HealthState::NotConfigured,
-            reason: None,
-        },
+        std::slice::from_ref(&stored.organization),
+        &member.member_id,
     )
     .await
     .map_err(access::unavailable)?;
 
-    store::record_activity(
+    let changed = finish_disconnect(
         &mut tx,
         &member.workspace_id,
         &member.member_id,
-        store::EVENT_DISCONNECTED,
+        inv_row.disconnected_at.is_none(),
     )
     .await
     .map_err(access::unavailable)?;
+    if !changed {
+        return Err(not_found());
+    }
 
-    let view = build_view(&mut tx, &member.workspace_id, seal.is_some())
+    let view = build_view(&mut tx, member, cfg.as_deref())
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -563,18 +832,18 @@ pub async fn disconnect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No Azure DevOps connection for this workspace", body = ApiError),
-        (status = 409, description = "Run already in progress, connector disconnected, or encryption secret missing", body = ApiError)
+        (status = 409, description = "Run already in progress, connector disconnected, or connector not configured", body = ApiError)
     )
 )]
 pub async fn run_now(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<ConnectionView>), ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let seal = require_seal(seal)?;
+    let config = require_config(&config, &member.workspace_id)?;
 
     let stored = store::connection(&mut tx, &member.workspace_id, true)
         .await
@@ -592,7 +861,7 @@ pub async fn run_now(
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "azure_devops_run_in_progress"))?;
 
     let requested_by = member.member_id.clone();
-    let view = build_view(&mut tx, &member.workspace_id, true)
+    let view = build_view(&mut tx, member, Some(config.as_ref()))
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -601,7 +870,7 @@ pub async fn run_now(
     tokio::spawn(async move {
         super::run_logged(
             &pool,
-            &seal,
+            &config,
             &claim,
             Trigger::Manual,
             Some(requested_by.as_str()),
@@ -622,19 +891,20 @@ pub async fn run_now(
         (status = 400, description = "Invalid schedule interval or auditing confirmation", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
-        (status = 404, description = "No active Azure DevOps connection for this workspace", body = ApiError),
+        (status = 404, description = "No Azure DevOps connection for this workspace", body = ApiError),
         (status = 409, description = "Connector is disconnected", body = ApiError)
     )
 )]
 pub async fn configure_schedule(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
 ) -> Result<Json<ConnectionView>, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let cfg = configured_for(&config, &member.workspace_id);
     let Json(req) = payload.map_err(|_| invalid("invalid_azure_devops_request"))?;
 
     if !INTERVAL_HOURS.contains(&req.interval_hours) {
@@ -645,14 +915,15 @@ pub async fn configure_schedule(
         Some(inner) => Some(validate_auditing_confirmed(inner.as_deref())?),
     };
 
-    if req.enabled {
-        connector_inventory::require_connected(
-            &mut tx,
-            &member.workspace_id,
-            Provider::AzureDevops,
-        )
-        .await?;
+    let stored = store::connection(&mut tx, &member.workspace_id, true)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
+    if stored.is_disconnected() {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
     }
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::AzureDevops)
+        .await?;
 
     let updated = store::configure_schedule(
         &mut tx,
@@ -664,7 +935,7 @@ pub async fn configure_schedule(
     .await
     .map_err(access::unavailable)?;
     if !updated {
-        return Err(not_found());
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
     }
 
     store::record_activity(
@@ -676,7 +947,7 @@ pub async fn configure_schedule(
     .await
     .map_err(access::unavailable)?;
 
-    let view = build_view(&mut tx, &member.workspace_id, seal.is_some())
+    let view = build_view(&mut tx, member, cfg.as_deref())
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -711,7 +982,7 @@ pub async fn decide_repository(
     let Json(req) = payload.map_err(|_| invalid("invalid_azure_devops_request"))?;
 
     let repo_id = repository_id.trim();
-    if repo_id.is_empty() || repo_id.len() > 128 {
+    if repo_id.is_empty() || repo_id.len() > MAX_REF_NAME_LEN {
         return Err(not_found());
     }
 
@@ -772,11 +1043,12 @@ pub async fn decide_repository(
     operation_id = "recordAzureDevopsRetrospectiveApproval",
     request_body = RetrospectiveApprovalRequest,
     responses(
-        (status = 201, description = "Retrospective approval recorded for an emergency pull request", body = RetrospectiveApproval),
-        (status = 400, description = "Invalid pull request ID or reason", body = ApiError),
+        (status = 201, description = "Retrospective approval recorded with server timestamp for an emergency pull request", body = RetrospectiveApproval),
+        (status = 400, description = "Invalid pull request ID, reason, or unknown field", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
-        (status = 404, description = "Repository not found in this workspace", body = ApiError)
+        (status = 404, description = "Connection or repository not found in this workspace", body = ApiError),
+        (status = 409, description = "Connector is disconnected or retrospective approval was already recorded", body = ApiError)
     )
 )]
 pub async fn record_retrospective_approval(
@@ -797,7 +1069,18 @@ pub async fn record_retrospective_approval(
     if reason.is_empty() || reason.chars().count() > FOLLOW_UP_TEXT_LIMIT {
         return Err(invalid("invalid_retrospective_approval_reason"));
     }
-    let approver_ado_id = clean_opt(req.approver_ado_id, 256)?;
+    let approver_ado_id = clean_opt(req.approver_ado_id, MAX_REF_NAME_LEN)?;
+
+    // Require an active (non-disconnected) Azure DevOps connection.
+    let stored = store::connection(&mut tx, &member.workspace_id, false)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
+    if stored.is_disconnected() {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::AzureDevops)
+        .await?;
 
     // Ensure the target repository belongs to this workspace (cross-workspace gets 404 not_found).
     let exists: bool = sqlx::query_scalar(
@@ -815,18 +1098,22 @@ pub async fn record_retrospective_approval(
         return Err(not_found());
     }
 
-    let approved_at = req.approved_at.unwrap_or_else(Utc::now);
-    let recorded = store::record_retrospective_approval(
+    let Some(recorded) = store::record_retrospective_approval(
         &mut tx,
         &member,
         repo_id,
         req.pull_request_id,
         approver_ado_id.as_deref(),
-        approved_at,
         reason,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(access::unavailable)?
+    else {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "retrospective_approval_already_recorded",
+        ));
+    };
 
     store::record_activity(
         &mut tx,

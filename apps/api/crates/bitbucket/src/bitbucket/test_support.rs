@@ -1,8 +1,12 @@
 //! Synthetic Bitbucket Cloud REST 2.0 server and fixtures for unit and integration tests.
 //!
 //! Serves read-only paginated JSON envelopes (`values` + `next`), enforces scoped API token
-//! authentication (Bearer or Basic), simulates 401/403 (missing scope vs non-admin)/429
-//! (`X-RateLimit-*` headers), and records every HTTP method so tests can prove zero writes.
+//! authentication (Bearer or Basic), enforces Atlassian's documented `pagelen` limits (`<= 50` on
+//! `/pullrequests` and `/pullrequests/{id}/activity`, `<= 100` elsewhere), simulates BBQL
+//! `q=updated_on >= ... AND updated_on <= ...` filtering and batched `q=user.email IN (...)` +
+//! `fields=+values.user.email` lookup (max 90 emails per request), simulates 401/403 (missing
+//! scope vs non-admin)/429 (`X-RateLimit-*` headers), and records every HTTP method and request
+//! URI so tests can prove zero writes and short-circuit behavior.
 
 use std::{
     collections::{BTreeSet, HashMap},
@@ -26,6 +30,7 @@ use super::{
     constants::{
         HEADER_RATELIMIT_LIMIT, HEADER_RATELIMIT_NEARLIMIT, HEADER_RATELIMIT_RESOURCE,
         REQUIRED_SCOPES, SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
+        WORKSPACE_MEMBERS_EMAIL_BATCH_MAX,
     },
     rules::{
         ACCOUNTS_LINKED_PARAMETERS, APPROVALS_REQUIRED_PARAMETERS, APPROVALS_REQUIRED_TO_MERGE,
@@ -56,6 +61,16 @@ pub const USER_ANA_UUID: &str = "{aaaa0001-0000-0000-0000-000000000001}";
 pub const USER_BEN_UUID: &str = "{bbbb0002-0000-0000-0000-000000000002}";
 pub const USER_CLEO_UUID: &str = "{cccc0003-0000-0000-0000-000000000003}";
 pub const USER_BOT_UUID: &str = "{dddd0004-0000-0000-0000-000000000004}";
+
+/// Synthetic workspace member stored by [`FakeBitbucket`] so unfiltered `/members` omits email
+/// while filtered `q=user.email IN (...)&fields=+values.user.email` returns matching emails.
+#[derive(Clone, Debug)]
+pub struct FakeMember {
+    pub uuid: String,
+    pub account_id: String,
+    pub display_name: String,
+    pub email: Option<String>,
+}
 
 /// One synthetic HTTP response served by [`FakeBitbucket`].
 #[derive(Clone)]
@@ -103,8 +118,14 @@ struct Inner {
     refuse_token: bool,
     granted_scopes: BTreeSet<String>,
     workspace_admin: bool,
+    string_scope_detail: bool,
     pages: HashMap<String, Page>,
+    /// Members keyed by Bitbucket workspace slug for `q=user.email IN (...)` email correlation.
+    members_by_workspace: HashMap<String, Vec<FakeMember>>,
+    /// Optional forced response for `q=user.email IN (...)` email correlation requests.
+    email_query_override: Option<Page>,
     hits: HashMap<String, usize>,
+    requests: Vec<String>,
     methods: Vec<String>,
 }
 
@@ -116,8 +137,12 @@ impl Default for Inner {
             refuse_token: false,
             granted_scopes: REQUIRED_SCOPES.iter().map(|s| (*s).to_owned()).collect(),
             workspace_admin: true,
+            string_scope_detail: false,
             pages: HashMap::new(),
+            members_by_workspace: HashMap::new(),
+            email_query_override: None,
             hits: HashMap::new(),
+            requests: Vec::new(),
             methods: Vec::new(),
         }
     }
@@ -167,6 +192,40 @@ impl FakeBitbucket {
         self.inner.lock().unwrap().pages.remove(path_and_query);
     }
 
+    pub fn set_members(&self, bb_workspace: &str, members: Vec<FakeMember>) {
+        let mut guard = self.inner.lock().unwrap();
+        let values: Vec<Value> = members
+            .iter()
+            .map(|member| {
+                json!({
+                    "user": {
+                        "uuid": member.uuid,
+                        "account_id": member.account_id,
+                        "display_name": member.display_name
+                    }
+                })
+            })
+            .collect();
+        guard.pages.insert(
+            format!("/2.0/workspaces/{bb_workspace}/members?pagelen=100"),
+            Page::ok(json!({ "values": values })),
+        );
+        guard
+            .pages
+            .remove(&format!("/2.0/workspaces/{bb_workspace}/members?pagelen=100&page=2"));
+        guard
+            .members_by_workspace
+            .insert(bb_workspace.to_owned(), members);
+    }
+
+    pub fn set_email_query_override(&self, page: Option<Page>) {
+        self.inner.lock().unwrap().email_query_override = page;
+    }
+
+    pub fn set_string_scope_detail(&self, enabled: bool) {
+        self.inner.lock().unwrap().string_scope_detail = enabled;
+    }
+
     pub fn require_basic_email(&self, email: &str) {
         self.inner.lock().unwrap().expected_email = Some(email.to_owned());
     }
@@ -191,6 +250,16 @@ impl FakeBitbucket {
             .get(path_and_query)
             .copied()
             .unwrap_or_default()
+    }
+
+    pub fn requests(&self) -> Vec<String> {
+        self.inner.lock().unwrap().requests.clone()
+    }
+
+    pub fn clear_requests(&self) {
+        let mut guard = self.inner.lock().unwrap();
+        guard.requests.clear();
+        guard.hits.clear();
     }
 
     pub fn methods(&self) -> Vec<String> {
@@ -222,11 +291,69 @@ impl FakeBitbucket {
         );
     }
 
+    /// Seeds an additional Bitbucket Cloud workspace (e.g. for testing target workspace switching).
+    pub fn seed_workspace(&self, slug: &str, name: &str, repo_uuid: &str, repo_slug: &str) {
+        let full_name = format!("{slug}/{repo_slug}");
+        self.set(
+            &format!("/2.0/workspaces/{slug}"),
+            Page::ok(json!({
+                "uuid": "{77777777-7777-7777-7777-777777777777}",
+                "slug": slug,
+                "name": name
+            })),
+        );
+        self.set(
+            &format!("/2.0/repositories/{slug}?pagelen=100"),
+            Page::ok(json!({
+                "values": [
+                    {
+                        "uuid": repo_uuid,
+                        "slug": repo_slug,
+                        "full_name": full_name,
+                        "is_private": true,
+                        "mainbranch": {"name": "main"},
+                        "updated_on": "2024-12-01T10:00:00Z"
+                    }
+                ]
+            })),
+        );
+        self.set(
+            &format!("/2.0/repositories/{slug}/{repo_slug}/pullrequests?state=MERGED&pagelen=50"),
+            Page::ok(json!({"values": []})),
+        );
+        self.set_members(
+            slug,
+            vec![FakeMember {
+                uuid: USER_ANA_UUID.to_owned(),
+                account_id: "acct-ana".to_owned(),
+                display_name: "Ana Silva".to_owned(),
+                email: Some("ana@northwind.example".to_owned()),
+            }],
+        );
+        self.set(
+            &format!("/2.0/workspaces/{slug}/permissions?pagelen=100"),
+            Page::ok(json!({
+                "values": [
+                    {"user": {"uuid": USER_ANA_UUID, "account_id": "acct-ana", "display_name": "Ana Silva"}, "permission": "owner"}
+                ]
+            })),
+        );
+        self.set(
+            &format!("/2.0/workspaces/{slug}/permissions/repositories?pagelen=100"),
+            Page::ok(json!({
+                "values": [
+                    {"user": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva", "has_2fa_enabled": true}, "repository": {"full_name": full_name}, "permission": "admin"}
+                ]
+            })),
+        );
+    }
+
     /// Baseline healthy Bitbucket Cloud workspace:
     /// - Workspace `northwind` ("Northwind Engineering")
     /// - 2 paginated pages of repositories: `core-api` (private), `public-docs` (public), `sandbox` (private)
     /// - 1 passing merged PR (#101) into `main` on `core-api` (independent approval after last change)
-    /// - 2 paginated pages of workspace members: Ana, Ben, and Compliance Bot (all with 2SV on)
+    /// - 2 paginated pages of unfiltered workspace members (no email returned without `q=user.email IN`)
+    ///   plus full email records served on `q=user.email IN (...)&fields=+values.user.email`
     /// - Workspace permissions: Ana = owner, Ben = member, Bot = owner
     fn seed_northwind(&self) {
         self.set(
@@ -247,7 +374,7 @@ impl FakeBitbucket {
                         "full_name": "northwind/core-api",
                         "is_private": true,
                         "mainbranch": {"name": "main"},
-                        "updated_on": "2026-12-01T10:00:00Z"
+                        "updated_on": "2024-12-01T10:00:00Z"
                     },
                     {
                         "uuid": REPO_DOCS_UUID,
@@ -255,7 +382,7 @@ impl FakeBitbucket {
                         "full_name": "northwind/public-docs",
                         "is_private": false,
                         "mainbranch": {"name": "main"},
-                        "updated_on": "2026-12-01T10:00:00Z"
+                        "updated_on": "2024-12-01T10:00:00Z"
                     }
                 ]
             }))
@@ -271,20 +398,22 @@ impl FakeBitbucket {
                         "full_name": "northwind/sandbox",
                         "is_private": true,
                         "mainbranch": {"name": "main"},
-                        "updated_on": "2026-12-01T10:00:00Z"
+                        "updated_on": "2024-12-01T10:00:00Z"
                     }
                 ]
             })),
         );
 
-        // Default passing PR #101 on core-api, and 0 merged PRs on public-docs.
+        // Default passing PR #101 on core-api (dated safely in the past so window_until <= Utc::now()
+        // always matches regardless of test runner wall-clock), and 0 merged PRs on public-docs.
         self.set(
-            "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=100",
+            "/2.0/repositories/northwind/core-api/pullrequests?state=MERGED&pagelen=50",
             Page::ok(json!({
                 "values": [
                     {
                         "id": 101,
                         "title": "Add invoice pagination",
+                        "updated_on": "2024-12-01T12:00:00Z",
                         "destination": {"branch": {"name": "main"}}
                     }
                 ]
@@ -303,26 +432,26 @@ impl FakeBitbucket {
                 },
                 "merge_commit": {"hash": "999999999999"},
                 "closed_by": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"},
-                "created_on": "2026-12-01T09:00:00Z",
-                "updated_on": "2026-12-01T12:00:00Z",
+                "created_on": "2024-12-01T09:00:00Z",
+                "updated_on": "2024-12-01T12:00:00Z",
                 "participants": [
                     {
                         "user": {"uuid": USER_BEN_UUID, "display_name": "Ben Park"},
                         "role": "REVIEWER",
                         "approved": true,
                         "state": "approved",
-                        "participated_on": "2026-12-01T11:00:00Z"
+                        "participated_on": "2024-12-01T11:00:00Z"
                     }
                 ]
             })),
         );
         self.set(
-            "/2.0/repositories/northwind/core-api/pullrequests/101/activity?pagelen=100",
+            "/2.0/repositories/northwind/core-api/pullrequests/101/activity?pagelen=50",
             Page::ok(json!({
                 "values": [
                     {
                         "update": {
-                            "date": "2026-12-01T09:00:00Z",
+                            "date": "2024-12-01T09:00:00Z",
                             "state": "OPEN",
                             "title": "Add invoice pagination",
                             "author": {"uuid": USER_ANA_UUID},
@@ -332,7 +461,7 @@ impl FakeBitbucket {
                     },
                     {
                         "update": {
-                            "date": "2026-12-01T10:00:00Z",
+                            "date": "2024-12-01T10:00:00Z",
                             "state": "OPEN",
                             "title": "Add invoice pagination",
                             "author": {"uuid": USER_ANA_UUID},
@@ -342,13 +471,13 @@ impl FakeBitbucket {
                     },
                     {
                         "approval": {
-                            "date": "2026-12-01T11:00:00Z",
+                            "date": "2024-12-01T11:00:00Z",
                             "user": {"uuid": USER_BEN_UUID, "display_name": "Ben Park"}
                         }
                     },
                     {
                         "update": {
-                            "date": "2026-12-01T12:00:00Z",
+                            "date": "2024-12-01T12:00:00Z",
                             "state": "MERGED",
                             "title": "Add invoice pagination",
                             "author": {"uuid": USER_ANA_UUID},
@@ -360,51 +489,69 @@ impl FakeBitbucket {
             })),
         );
         self.set(
-            "/2.0/repositories/northwind/public-docs/pullrequests?state=MERGED&pagelen=100",
+            "/2.0/repositories/northwind/public-docs/pullrequests?state=MERGED&pagelen=50",
             Page::ok(json!({"values": []})),
         );
 
-        // Paginated workspace members with email expansion.
+        // Paginated unfiltered workspace members (no `user.email` per Bitbucket Cloud API).
         self.set(
-            "/2.0/workspaces/northwind/members?pagelen=100&fields=%2Bvalues.user.email",
+            "/2.0/workspaces/northwind/members?pagelen=100",
             Page::ok(json!({
                 "values": [
                     {
                         "user": {
                             "uuid": USER_ANA_UUID,
                             "account_id": "acct-ana",
-                            "display_name": "Ana Silva",
-                            "email": "ana@northwind.example"
+                            "display_name": "Ana Silva"
                         }
                     },
                     {
                         "user": {
                             "uuid": USER_BEN_UUID,
                             "account_id": "acct-ben",
-                            "display_name": "Ben Park",
-                            "email": "ben@northwind.example"
+                            "display_name": "Ben Park"
                         }
                     }
                 ]
             }))
-            .then(
-                "/2.0/workspaces/northwind/members?pagelen=100&fields=%2Bvalues.user.email&page=2",
-            ),
+            .then("/2.0/workspaces/northwind/members?pagelen=100&page=2"),
         );
         self.set(
-            "/2.0/workspaces/northwind/members?pagelen=100&fields=%2Bvalues.user.email&page=2",
+            "/2.0/workspaces/northwind/members?pagelen=100&page=2",
             Page::ok(json!({
                 "values": [
                     {
                         "user": {
                             "uuid": USER_BOT_UUID,
                             "account_id": "acct-bot",
-                            "display_name": "Compliance Bot",
-                            "email": TEST_ACCOUNT_EMAIL
+                            "display_name": "Compliance Bot"
                         }
                     }
                 ]
             })),
+        );
+        self.inner.lock().unwrap().members_by_workspace.insert(
+            "northwind".to_owned(),
+            vec![
+                FakeMember {
+                    uuid: USER_ANA_UUID.to_owned(),
+                    account_id: "acct-ana".to_owned(),
+                    display_name: "Ana Silva".to_owned(),
+                    email: Some("ana@northwind.example".to_owned()),
+                },
+                FakeMember {
+                    uuid: USER_BEN_UUID.to_owned(),
+                    account_id: "acct-ben".to_owned(),
+                    display_name: "Ben Park".to_owned(),
+                    email: Some("ben@northwind.example".to_owned()),
+                },
+                FakeMember {
+                    uuid: USER_BOT_UUID.to_owned(),
+                    account_id: "acct-bot".to_owned(),
+                    display_name: "Compliance Bot".to_owned(),
+                    email: Some(TEST_ACCOUNT_EMAIL.to_owned()),
+                },
+            ],
         );
 
         // Workspace permissions (owners & members).
@@ -413,15 +560,15 @@ impl FakeBitbucket {
             Page::ok(json!({
                 "values": [
                     {
-                        "user": {"uuid": USER_ANA_UUID, "display_name": "Ana Silva"},
+                        "user": {"uuid": USER_ANA_UUID, "account_id": "acct-ana", "display_name": "Ana Silva"},
                         "permission": "owner"
                     },
                     {
-                        "user": {"uuid": USER_BEN_UUID, "display_name": "Ben Park"},
+                        "user": {"uuid": USER_BEN_UUID, "account_id": "acct-ben", "display_name": "Ben Park"},
                         "permission": "member"
                     },
                     {
-                        "user": {"uuid": USER_BOT_UUID, "display_name": "Compliance Bot"},
+                        "user": {"uuid": USER_BOT_UUID, "account_id": "acct-bot", "display_name": "Compliance Bot"},
                         "permission": "owner"
                     }
                 ]
@@ -454,17 +601,20 @@ impl FakeBitbucket {
     }
 }
 
-fn required_scope_for(path: &str) -> (&'static str, bool) {
+fn required_scopes_for(path: &str, has_email_query: bool) -> (&'static [&'static str], bool) {
     if path.contains("/pullrequests") {
-        (SCOPE_PULLREQUEST_READ, false)
+        (&[SCOPE_PULLREQUEST_READ], false)
     } else if path.contains("/permissions/repositories") {
-        (SCOPE_REPOSITORY_READ, true)
+        // Per Bitbucket Cloud swagger.v3.json: requires workspace read + repository read + admin.
+        (&[SCOPE_WORKSPACE_READ, SCOPE_REPOSITORY_READ], true)
     } else if path.starts_with("/2.0/repositories/") {
-        (SCOPE_REPOSITORY_READ, false)
+        (&[SCOPE_REPOSITORY_READ], false)
     } else if path.ends_with("/permissions") {
-        (SCOPE_WORKSPACE_READ, true)
+        (&[SCOPE_WORKSPACE_READ], true)
+    } else if path.ends_with("/members") && has_email_query {
+        (&[SCOPE_WORKSPACE_READ], true)
     } else {
-        (SCOPE_WORKSPACE_READ, false)
+        (&[SCOPE_WORKSPACE_READ], false)
     }
 }
 
@@ -498,6 +648,74 @@ fn authorized(headers: &HeaderMap, inner: &Inner) -> bool {
     false
 }
 
+fn query_params(uri: &Uri) -> HashMap<String, String> {
+    let dummy = Url::parse(&format!(
+        "http://127.0.0.1{}",
+        uri.path_and_query().map_or("", |pq| pq.as_str())
+    ));
+    match dummy {
+        Ok(url) => url
+            .query_pairs()
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect(),
+        Err(_) => HashMap::new(),
+    }
+}
+
+fn parse_email_in_filter(q: &str) -> Option<Vec<String>> {
+    let trimmed = q.trim();
+    let rest = trimmed.strip_prefix("user.email IN (")?;
+    let inner = rest.strip_suffix(')')?;
+    if inner.trim().is_empty() {
+        return None;
+    }
+    let mut emails = Vec::new();
+    for part in inner.split(',') {
+        let token = part.trim();
+        let email = token.strip_prefix('"')?.strip_suffix('"')?;
+        if email.is_empty() || email.contains('"') {
+            return None;
+        }
+        emails.push(email.to_ascii_lowercase());
+    }
+    Some(emails)
+}
+
+fn parse_pr_time_filter(
+    q: &str,
+) -> Option<(Option<DateTime<Utc>>, Option<DateTime<Utc>>)> {
+    let mut from: Option<DateTime<Utc>> = None;
+    let mut until: Option<DateTime<Utc>> = None;
+    for clause in q.split(" AND ") {
+        let clause = clause.trim();
+        if let Some(raw) = clause.strip_prefix("updated_on >= ") {
+            if raw.starts_with('"') || raw.ends_with('"') {
+                return None;
+            }
+            let parsed = DateTime::parse_from_rfc3339(raw.trim())
+                .ok()?
+                .with_timezone(&Utc);
+            from = Some(parsed);
+        } else if let Some(raw) = clause.strip_prefix("updated_on <= ") {
+            if raw.starts_with('"') || raw.ends_with('"') {
+                return None;
+            }
+            let parsed = DateTime::parse_from_rfc3339(raw.trim())
+                .ok()?
+                .with_timezone(&Utc);
+            until = Some(parsed);
+        } else {
+            return None;
+        }
+    }
+    Some((from, until))
+}
+
+fn workspace_slug_from_members_path(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("/2.0/workspaces/")?;
+    rest.strip_suffix("/members")
+}
+
 async fn handle(
     State(inner): State<Arc<Mutex<Inner>>>,
     method: Method,
@@ -506,6 +724,13 @@ async fn handle(
 ) -> Response {
     let mut guard = inner.lock().unwrap();
     guard.methods.push(method.as_str().to_owned());
+    let key = uri
+        .path_and_query()
+        .map(|pq| pq.as_str().to_owned())
+        .unwrap_or_default();
+    guard.requests.push(key.clone());
+    *guard.hits.entry(key.clone()).or_default() += 1;
+
     if method != Method::GET {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
@@ -516,23 +741,58 @@ async fn handle(
         )
             .into_response();
     }
+
     let path = uri.path();
-    let (needed_scope, admin_gated) = required_scope_for(path);
-    if !guard.granted_scopes.contains(needed_scope) {
+    let params = query_params(&uri);
+
+    // Enforce documented Bitbucket Cloud pagelen limits (<= 50 on PR list & PR activity, <= 100
+    // on other paginated endpoints).
+    if let Some(raw_pagelen) = params.get("pagelen") {
+        let max_pagelen: u32 = if path.contains("/pullrequests") { 50 } else { 100 };
+        let valid = raw_pagelen
+            .parse::<u32>()
+            .ok()
+            .is_some_and(|n| (1..=max_pagelen).contains(&n));
+        if !valid {
+            return (
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({
+                    "type": "error",
+                    "error": {"message": "Invalid pagelen"}
+                })),
+            )
+                .into_response();
+        }
+    }
+
+    let is_email_query = path.ends_with("/members") && params.contains_key("q");
+    let (needed_scopes, admin_gated) = required_scopes_for(path, is_email_query);
+    let missing: Vec<&str> = needed_scopes
+        .iter()
+        .copied()
+        .filter(|scope| !guard.granted_scopes.contains(*scope))
+        .collect();
+    if !missing.is_empty() {
         let granted: Vec<String> = guard.granted_scopes.iter().cloned().collect();
-        return (
-            StatusCode::FORBIDDEN,
-            axum::Json(json!({
+        let body = if guard.string_scope_detail {
+            json!({
+                "error": {
+                    "message": "Your credentials lack one or more privilege scopes.",
+                    "detail": format!("Missing required scope: {}", missing[0])
+                }
+            })
+        } else {
+            json!({
                 "error": {
                     "message": "Your credentials lack one or more privilege scopes.",
                     "detail": {
-                        "required": [needed_scope],
+                        "required": missing,
                         "granted": granted
                     }
                 }
-            })),
-        )
-            .into_response();
+            })
+        };
+        return (StatusCode::FORBIDDEN, axum::Json(body)).into_response();
     }
     if admin_gated && !guard.workspace_admin {
         return (
@@ -546,18 +806,115 @@ async fn handle(
             .into_response();
     }
 
-    let key = uri
-        .path_and_query()
-        .map(|pq| pq.as_str().to_owned())
-        .unwrap_or_default();
-    *guard.hits.entry(key.clone()).or_default() += 1;
-    let Some(page) = guard.pages.get(&key).cloned() else {
-        return (
-            StatusCode::NOT_FOUND,
-            axum::Json(json!({"error": {"message": "Resource not found"}})),
-        )
-            .into_response();
-    };
+    // Handle batched `q=user.email IN (...)` queries on `/2.0/workspaces/{ws}/members`.
+    if is_email_query {
+        if let Some(override_page) = guard.email_query_override.clone() {
+            return finish_response(override_page, &headers);
+        }
+        let Some(raw_q) = params.get("q") else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let Some(requested_emails) = parse_email_in_filter(raw_q) else {
+            return (
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({"type": "error", "error": {"message": "Invalid query syntax"}})),
+            )
+                .into_response();
+        };
+        if requested_emails.len() > WORKSPACE_MEMBERS_EMAIL_BATCH_MAX {
+            return (
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({
+                    "type": "error",
+                    "error": {"message": "Too many values in user.email IN filter"}
+                })),
+            )
+                .into_response();
+        }
+        let include_email = params
+            .get("fields")
+            .is_some_and(|fields| fields.split(',').any(|item| item.trim() == "+values.user.email"));
+        let Some(bb_ws) = workspace_slug_from_members_path(path) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let requested_set: BTreeSet<String> = requested_emails.into_iter().collect();
+        let values: Vec<Value> = guard
+            .members_by_workspace
+            .get(bb_ws)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|member| {
+                member
+                    .email
+                    .as_deref()
+                    .is_some_and(|email| requested_set.contains(&email.to_ascii_lowercase()))
+            })
+            .map(|member| {
+                let mut user = json!({
+                    "uuid": member.uuid,
+                    "account_id": member.account_id,
+                    "display_name": member.display_name
+                });
+                if include_email && let Some(email) = member.email {
+                    user.as_object_mut()
+                        .unwrap()
+                        .insert("email".to_owned(), Value::String(email));
+                }
+                json!({ "user": user })
+            })
+            .collect();
+        return (StatusCode::OK, axum::Json(json!({ "values": values }))).into_response();
+    }
+
+    // Exact path+query match takes precedence (lets tests override any specific URL or page).
+    if let Some(page) = guard.pages.get(&key).cloned() {
+        return finish_response(page, &headers);
+    }
+
+    // Dynamic BBQL `updated_on` window filtering on `/pullrequests?state=MERGED&pagelen=50&q=...`.
+    if path.ends_with("/pullrequests")
+        && params.get("state").map(String::as_str) == Some("MERGED")
+        && let Some(raw_q) = params.get("q")
+    {
+        let Some((from, until)) = parse_pr_time_filter(raw_q) else {
+            return (
+                StatusCode::BAD_REQUEST,
+                axum::Json(json!({"type": "error", "error": {"message": "Invalid q filter"}})),
+            )
+                .into_response();
+        };
+        let base_key = format!("{path}?state=MERGED&pagelen=50");
+        if let Some(mut page) = guard.pages.get(&base_key).cloned() {
+            if page.status == StatusCode::OK
+                && let Some(values) = page.body.get_mut("values").and_then(Value::as_array_mut)
+            {
+                values.retain(|pr| {
+                    let Some(updated_raw) = pr.get("updated_on").and_then(Value::as_str) else {
+                        return true;
+                    };
+                    let Ok(updated) = DateTime::parse_from_rfc3339(updated_raw)
+                        .map(|dt| dt.with_timezone(&Utc))
+                    else {
+                        return true;
+                    };
+                    let after_from = from.is_none_or(|f| updated >= f);
+                    let before_until = until.is_none_or(|u| updated <= u);
+                    after_from && before_until
+                });
+            }
+            return finish_response(page, &headers);
+        }
+    }
+
+    (
+        StatusCode::NOT_FOUND,
+        axum::Json(json!({"error": {"message": "Resource not found"}})),
+    )
+        .into_response()
+}
+
+fn finish_response(page: Page, headers: &HeaderMap) -> Response {
     let mut body = page.body;
     if let Some(next) = page.next {
         let host = headers
@@ -658,7 +1015,7 @@ pub fn northwind_stored_repositories() -> Vec<StoredRepositoryDecision> {
             full_name: "northwind/core-api".to_owned(),
             main_branch: Some("main".to_owned()),
             production_branch: Some("main".to_owned()),
-            is_private: true,
+            is_private: Some(true),
             accessible: true,
             decision: Some(RepositoryDecision::Selected),
             decided_name: Some("northwind/core-api".to_owned()),
@@ -670,7 +1027,7 @@ pub fn northwind_stored_repositories() -> Vec<StoredRepositoryDecision> {
             full_name: "northwind/public-docs".to_owned(),
             main_branch: Some("main".to_owned()),
             production_branch: Some("main".to_owned()),
-            is_private: false,
+            is_private: Some(false),
             accessible: true,
             decision: Some(RepositoryDecision::Selected),
             decided_name: Some("northwind/public-docs".to_owned()),
@@ -682,7 +1039,7 @@ pub fn northwind_stored_repositories() -> Vec<StoredRepositoryDecision> {
             full_name: "northwind/sandbox".to_owned(),
             main_branch: Some("main".to_owned()),
             production_branch: None,
-            is_private: true,
+            is_private: Some(true),
             accessible: true,
             decision: Some(RepositoryDecision::OutOfScope),
             decided_name: Some("northwind/sandbox".to_owned()),
@@ -750,10 +1107,12 @@ pub fn northwind_manual_evidence(
             target_name: "northwind/core-api".to_owned(),
             production_branch: Some("main".to_owned()),
             evidence_document_id: Some(10),
+            evidence_document_version: Some(1),
             title: "core-api branch restrictions screenshot".to_owned(),
             evidence_date: today,
             custodian_ref: "doc:10".to_owned(),
-            digest: "sha256:1111aaaa".to_owned(),
+            digest: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                .to_owned(),
             outcome: Outcome::Passed,
             notes: Some("Verified main branch restriction screenshot".to_owned()),
             recorded_by_member_id: "operator-1".to_owned(),
@@ -766,10 +1125,12 @@ pub fn northwind_manual_evidence(
             target_name: "northwind/core-api".to_owned(),
             production_branch: Some("main".to_owned()),
             evidence_document_id: Some(11),
+            evidence_document_version: Some(1),
             title: "core-api merge checks screenshot".to_owned(),
             evidence_date: today,
             custodian_ref: "doc:11".to_owned(),
-            digest: "sha256:2222bbbb".to_owned(),
+            digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                .to_owned(),
             outcome: Outcome::Passed,
             notes: Some("1 minimum approval enforced on main".to_owned()),
             recorded_by_member_id: "operator-1".to_owned(),
@@ -782,10 +1143,12 @@ pub fn northwind_manual_evidence(
             target_name: "northwind/public-docs".to_owned(),
             production_branch: Some("main".to_owned()),
             evidence_document_id: Some(12),
+            evidence_document_version: Some(1),
             title: "public-docs branch restrictions screenshot".to_owned(),
             evidence_date: today,
             custodian_ref: "doc:12".to_owned(),
-            digest: "sha256:3333cccc".to_owned(),
+            digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+                .to_owned(),
             outcome: Outcome::Passed,
             notes: None,
             recorded_by_member_id: "operator-1".to_owned(),
@@ -798,10 +1161,12 @@ pub fn northwind_manual_evidence(
             target_name: "northwind/public-docs".to_owned(),
             production_branch: Some("main".to_owned()),
             evidence_document_id: Some(13),
+            evidence_document_version: Some(1),
             title: "public-docs merge checks screenshot".to_owned(),
             evidence_date: today,
             custodian_ref: "doc:13".to_owned(),
-            digest: "sha256:4444dddd".to_owned(),
+            digest: "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+                .to_owned(),
             outcome: Outcome::Passed,
             notes: None,
             recorded_by_member_id: "operator-1".to_owned(),
@@ -814,10 +1179,12 @@ pub fn northwind_manual_evidence(
             target_name: TEST_BB_WORKSPACE.to_owned(),
             production_branch: None,
             evidence_document_id: Some(14),
+            evidence_document_version: Some(1),
             title: "Workspace 2SV access controls screenshot".to_owned(),
             evidence_date: today,
             custodian_ref: "doc:14".to_owned(),
-            digest: "sha256:5555eeee".to_owned(),
+            digest: "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+                .to_owned(),
             outcome: Outcome::Passed,
             notes: Some("Require 2SV enabled on Northwind Premium workspace".to_owned()),
             recorded_by_member_id: "operator-1".to_owned(),

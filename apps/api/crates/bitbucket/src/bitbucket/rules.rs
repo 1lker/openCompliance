@@ -1,9 +1,9 @@
 //! All 9 critical Bitbucket Cloud compliance rules (IAN-217), their catalog metadata,
 //! operator parameters, portable replay judges, and deterministic offline run receipts.
 
-pub mod manual;
-pub mod merged_pr;
-pub mod workspace;
+pub(crate) mod manual;
+pub(crate) mod merged_pr;
+pub(crate) mod workspace;
 
 use std::collections::BTreeMap;
 
@@ -22,16 +22,16 @@ pub use self::{
         COLLECTOR_VERSION, EMERGENCY_TITLE_MARKER, PARAMETERS as MERGED_PR_PARAMETERS,
         PullRequestObserved, PullRequestReceipt, RETROSPECTIVE_WINDOW_DAYS,
         RULE as MERGED_PR_APPROVED, RepositoryMergedPrInputs, RetrospectiveApprovalRecord,
-        describe_failure,
     },
     workspace::{
         ACCOUNTS_LINKED_PARAMETERS, ACCOUNTS_LINKED_TO_PEOPLE, APPROVED_PUBLIC_REPOSITORIES,
         APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, IN_SCOPE_REPOSITORIES_COVERED,
         MEMBERS_2FA, NotCoveredChange, NotCoveredEntry, REPOSITORY_VISIBILITY_APPROVED,
         REPOSITORY_VISIBILITY_PARAMETERS, RepositoryDecision, StoredRepositoryDecision,
-        WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS, compute_not_covered,
+        WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS,
     },
 };
+pub(crate) use self::workspace::compute_not_covered;
 use crate::{
     bitbucket::{
         RunFailure,
@@ -51,7 +51,7 @@ use crate::{
     test_settings::{self, RuleParameters, Setting, Settings},
 };
 
-pub const RECEIPT_FORMAT: &str = "open-compliance.bitbucket-run-receipt.v1";
+pub(crate) const RECEIPT_FORMAT: &str = "open-compliance.bitbucket-run-receipt.v1";
 
 /// Every critical Bitbucket Cloud rule (IAN-217).
 pub const RULES: [RuleIdentity; 9] = [
@@ -64,23 +64,6 @@ pub const RULES: [RuleIdentity; 9] = [
     ACCOUNTS_LINKED_TO_PEOPLE,
     REPOSITORY_VISIBILITY_APPROVED,
     IN_SCOPE_REPOSITORIES_COVERED,
-];
-
-/// Organization/workspace-scoped Bitbucket Cloud rules (target = Bitbucket workspace slug).
-pub const ORG_RULES: [RuleIdentity; 5] = [
-    WORKSPACE_2FA_REQUIRED,
-    MEMBERS_2FA,
-    WORKSPACE_ADMINS_APPROVED,
-    ACCOUNTS_LINKED_TO_PEOPLE,
-    IN_SCOPE_REPOSITORIES_COVERED,
-];
-
-/// Repository-scoped Bitbucket Cloud rules (target = immutable Bitbucket repository UUID).
-pub const REPO_RULES: [RuleIdentity; 4] = [
-    MERGED_PR_APPROVED,
-    PRODUCTION_BRANCH_RESTRICTED,
-    APPROVALS_REQUIRED_TO_MERGE,
-    REPOSITORY_VISIBILITY_APPROVED,
 ];
 
 /// Shipped test catalog entries for all 9 Bitbucket Cloud rules.
@@ -134,6 +117,7 @@ pub struct RuleSettings {
 
 impl RuleSettings {
     /// Every Bitbucket parameter unset (no invented defaults).
+    #[cfg(any(test, feature = "test-support"))]
     pub fn defaults() -> Self {
         Self {
             merged_pr: Settings::defaults(MERGED_PR_PARAMETERS.parameters),
@@ -147,7 +131,7 @@ impl RuleSettings {
     }
 
     /// Reads the current `test_settings` for all 7 parameterized Bitbucket rules in one snapshot.
-    pub async fn resolve(
+    pub(crate) async fn resolve(
         connection: &mut PgConnection,
         workspace: &str,
     ) -> Result<Self, sqlx::Error> {
@@ -188,7 +172,7 @@ impl RuleSettings {
         })
     }
 
-    pub fn conforms(&self) -> bool {
+    pub(crate) fn conforms(&self) -> bool {
         self.merged_pr.conforms(MERGED_PR_PARAMETERS.parameters)
             && self
                 .branch_restricted
@@ -210,7 +194,7 @@ impl RuleSettings {
                 .conforms(REPOSITORY_VISIBILITY_PARAMETERS.parameters)
     }
 
-    pub fn recorded(&self) -> RecordedRuleSettings {
+    pub(crate) fn recorded(&self) -> RecordedRuleSettings {
         RecordedRuleSettings {
             merged_pr: self.merged_pr.all().to_vec(),
             branch_restricted: self.branch_restricted.all().to_vec(),
@@ -237,7 +221,7 @@ pub struct RecordedRuleSettings {
 }
 
 impl RecordedRuleSettings {
-    pub fn into_settings(&self) -> RuleSettings {
+    pub(crate) fn into_settings(&self) -> RuleSettings {
         RuleSettings {
             merged_pr: Settings::new(self.merged_pr.clone()),
             branch_restricted: Settings::new(self.branch_restricted.clone()),
@@ -282,12 +266,16 @@ impl RecordedHrRoster {
 pub struct RunInputs {
     pub bb_workspace: String,
     pub bb_workspace_name: String,
+    #[serde(default)]
+    pub workspace_failure: Option<CallFailure>,
     pub repositories: Vec<RepositoryInfo>,
     pub repositories_failure: Option<CallFailure>,
     pub stored_repositories: Vec<StoredRepositoryDecision>,
     pub merged_pr_repositories: Vec<RepositoryMergedPrInputs>,
     pub members: Vec<WorkspaceMember>,
     pub members_failure: Option<CallFailure>,
+    #[serde(default)]
+    pub member_emails_failure: Option<CallFailure>,
     pub workspace_permissions: Vec<WorkspacePermission>,
     pub workspace_permissions_failure: Option<CallFailure>,
     pub repository_permissions: Vec<RepositoryPermission>,
@@ -297,46 +285,81 @@ pub struct RunInputs {
 }
 
 impl RunInputs {
-    /// Any provider failure recorded anywhere in this run.
-    pub fn first_failure(&self) -> Option<&CallFailure> {
-        self.repositories_failure
-            .as_ref()
-            .or(self.members_failure.as_ref())
-            .or(self.workspace_permissions_failure.as_ref())
-            .or(self.repository_permissions_failure.as_ref())
-            .or_else(|| {
-                self.merged_pr_repositories.iter().find_map(|repo| {
-                    repo.listing_failure.as_ref().or_else(|| {
-                        repo.pull_requests.iter().find_map(|pr| {
-                            pr.detail_failure.as_ref().or(pr.activity_failure.as_ref())
-                        })
-                    })
-                })
-            })
+    fn visit_failures(&self, mut f: impl FnMut(&CallFailure)) {
+        for failure in [
+            self.workspace_failure.as_ref(),
+            self.repositories_failure.as_ref(),
+            self.members_failure.as_ref(),
+            self.member_emails_failure.as_ref(),
+            self.workspace_permissions_failure.as_ref(),
+            self.repository_permissions_failure.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            f(failure);
+        }
+        for repo in &self.merged_pr_repositories {
+            if let Some(failure) = &repo.listing_failure {
+                f(failure);
+            }
+            for pr in &repo.pull_requests {
+                if let Some(failure) = &pr.detail_failure {
+                    f(failure);
+                }
+                if let Some(failure) = &pr.activity_failure {
+                    f(failure);
+                }
+            }
+        }
+    }
+
+    /// Highest-priority non-admin provider failure recorded anywhere in this run.
+    ///
+    /// Documented non-admin permission limits (`WorkspaceAdminRequired`) are excluded from run
+    /// failure and health degradation so healthy non-admin setups keep `complete = true` and
+    /// `HealthState::Verified` while individual admin-gated checks record exact coverage gaps.
+    pub(crate) fn prioritized_failure(&self) -> Option<SourceError> {
+        let mut saw_auth = false;
+        let mut saw_scope = false;
+        let mut saw_rate = false;
+        let mut saw_pagination = false;
+        let mut saw_unavailable = false;
+        self.visit_failures(|failure| match failure.error {
+            SourceError::Authentication => saw_auth = true,
+            SourceError::ScopeDenied => saw_scope = true,
+            SourceError::RateLimited => saw_rate = true,
+            SourceError::PaginationGap => saw_pagination = true,
+            SourceError::NotFound | SourceError::Unavailable | SourceError::InvalidResponse => {
+                saw_unavailable = true;
+            }
+            SourceError::WorkspaceAdminRequired => {}
+        });
+        if saw_auth {
+            Some(SourceError::Authentication)
+        } else if saw_scope {
+            Some(SourceError::ScopeDenied)
+        } else if saw_rate {
+            Some(SourceError::RateLimited)
+        } else if saw_pagination {
+            Some(SourceError::PaginationGap)
+        } else if saw_unavailable {
+            Some(SourceError::Unavailable)
+        } else {
+            None
+        }
     }
 
     /// Names every missing Bitbucket scope observed across all calls in this run.
-    pub fn missing_scopes(&self) -> Vec<String> {
+    pub(crate) fn missing_scopes(&self) -> Vec<String> {
         let mut scopes = std::collections::BTreeSet::new();
-        let mut collect = |failure: Option<&CallFailure>| {
-            if let Some(failure) = failure
-                && failure.error == SourceError::ScopeDenied
+        self.visit_failures(|failure| {
+            if failure.error == SourceError::ScopeDenied
                 && let Some(scope) = &failure.missing_scope
             {
                 scopes.insert(scope.clone());
             }
-        };
-        collect(self.repositories_failure.as_ref());
-        collect(self.members_failure.as_ref());
-        collect(self.workspace_permissions_failure.as_ref());
-        collect(self.repository_permissions_failure.as_ref());
-        for repo in &self.merged_pr_repositories {
-            collect(repo.listing_failure.as_ref());
-            for pr in &repo.pull_requests {
-                collect(pr.detail_failure.as_ref());
-                collect(pr.activity_failure.as_ref());
-            }
-        }
+        });
         scopes.into_iter().collect()
     }
 }
@@ -371,10 +394,12 @@ pub struct RunReceipt {
     pub outcomes: Vec<RecordedCheckOutcome>,
 }
 
-/// Output of evaluating one Bitbucket Cloud run: contract check results plus the receipt.
+/// Output of evaluating one Bitbucket Cloud run: contract check results, receipt, and open
+/// emergency PRs still awaiting retrospective approval.
 pub struct EvaluatedRun {
     pub results: Vec<CheckResult>,
     pub receipt: RunReceipt,
+    pub(crate) open_emergency_prs: Vec<PullRequestObserved>,
 }
 
 /// Why an offline receipt replay failed.
@@ -389,7 +414,7 @@ pub enum ReplayError {
 }
 
 /// Evaluates all 9 Bitbucket Cloud rules against `inputs` and `settings`.
-pub fn evaluate_run(
+pub(crate) fn evaluate_run(
     workspace_id: &str,
     inputs: RunInputs,
     settings: &RuleSettings,
@@ -398,6 +423,7 @@ pub fn evaluate_run(
 ) -> EvaluatedRun {
     let mut results = Vec::new();
     let mut pr_receipts = Vec::new();
+    let mut open_emergency_prs = Vec::new();
 
     // Index live repositories by normalized UUID.
     let live_by_uuid: BTreeMap<String, &RepositoryInfo> = inputs
@@ -420,12 +446,18 @@ pub fn evaluate_run(
             .or_insert(record);
     }
 
-    // 1. bitbucket-merged-pr-approved (per merged PR into production branch of each selected repo)
+    // 1. bitbucket-merged-pr-approved (one aggregated check per selected repository)
     for repo_prs in &inputs.merged_pr_repositories {
-        let (repo_results, repo_receipts) =
-            merged_pr::evaluate_repository(repo_prs, &settings.merged_pr, started_at, finished_at);
-        results.extend(repo_results);
+        let (repo_result, repo_receipts, repo_open_emergencies) = merged_pr::evaluate_repository(
+            workspace_id,
+            repo_prs,
+            &settings.merged_pr,
+            started_at,
+            finished_at,
+        );
+        results.push(repo_result);
         pr_receipts.extend(repo_receipts);
+        open_emergency_prs.extend(repo_open_emergencies);
     }
 
     // Selected repositories sorted deterministically by (full_name, uuid) for repo-scoped rules.
@@ -453,6 +485,7 @@ pub fn evaluate_run(
             .get(&(PRODUCTION_BRANCH_RESTRICTED.id, norm_uuid.clone()))
             .copied();
         results.push(manual::evaluate_manual_rule(
+            workspace_id,
             PRODUCTION_BRANCH_RESTRICTED,
             true,
             target.clone(),
@@ -468,6 +501,7 @@ pub fn evaluate_run(
             .get(&(APPROVALS_REQUIRED_TO_MERGE.id, norm_uuid.clone()))
             .copied();
         results.push(manual::evaluate_manual_rule(
+            workspace_id,
             APPROVALS_REQUIRED_TO_MERGE,
             true,
             target,
@@ -480,6 +514,7 @@ pub fn evaluate_run(
 
         // 8. bitbucket-repository-visibility-approved (automated)
         results.push(workspace::evaluate_repository_visibility(
+            workspace_id,
             &repo.repository_uuid,
             current_name,
             live,
@@ -498,6 +533,7 @@ pub fn evaluate_run(
         ))
         .copied();
     results.push(manual::evaluate_manual_rule(
+        workspace_id,
         WORKSPACE_2FA_REQUIRED,
         false,
         Target {
@@ -544,6 +580,7 @@ pub fn evaluate_run(
         &inputs.bb_workspace_name,
         &inputs.members,
         inputs.members_failure.as_ref(),
+        inputs.member_emails_failure.as_ref(),
         recorded_roster.as_ref(),
         &settings.accounts_linked,
         started_at,
@@ -589,12 +626,17 @@ pub fn evaluate_run(
         outcomes,
     };
 
-    EvaluatedRun { results, receipt }
+    EvaluatedRun {
+        results,
+        receipt,
+        open_emergency_prs,
+    }
 }
 
 impl RunReceipt {
     /// Replays this receipt completely offline, confirming that every check outcome, pull request
-    /// receipt, not-covered entry, and portable contract bundle matches deterministically.
+    /// receipt, not-covered entry, and portable contract bundle (<= 64 KiB) matches
+    /// deterministically.
     pub fn replay(&self) -> Result<Vec<portable::Verification>, ReplayError> {
         if self.format != RECEIPT_FORMAT {
             return Err(ReplayError::UnsupportedFormat);
@@ -621,6 +663,9 @@ impl RunReceipt {
         }
         let mut verifications = Vec::with_capacity(replayed.results.len());
         for result in &replayed.results {
+            if !portable::fits(&self.workspace_id, result) {
+                return Err(ReplayError::PortableVerificationFailed);
+            }
             let bundle = portable::export(&self.workspace_id, result)
                 .map_err(|_| ReplayError::PortableVerificationFailed)?;
             let verification = bundle
@@ -636,38 +681,49 @@ impl RunReceipt {
 }
 
 /// Derives connector health from a Bitbucket run (separate from check outcomes per IAN-82).
-pub fn health(inputs: &RunInputs, failure: Option<RunFailure>) -> HealthChange {
+///
+/// Follows `connector_inventory` contract:
+/// - Refused or unreadable credentials record `HealthState::Revoked` with `reason: None`.
+/// - Documented non-admin permission limits (`WorkspaceAdminRequired`) do not degrade health or
+///   shadow higher-priority failures such as `RateLimited`.
+/// - Non-admin failures map by priority (`Authentication > ScopeDenied > RateLimited >
+///   PaginationGap > Unavailable`).
+pub(crate) fn health(inputs: &RunInputs, failure: Option<RunFailure>) -> HealthChange {
     if matches!(
         failure,
         Some(RunFailure::TokenUnreadable | RunFailure::TokenRefused)
     ) {
         return HealthChange {
             state: HealthState::Revoked,
-            reason: Some(CoverageReason::MissingPermission),
-        };
-    }
-    if let Some(call_failure) = inputs.first_failure() {
-        return HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(call_failure.error.coverage_reason()),
-        };
-    }
-    match failure {
-        Some(RunFailure::ScopeDenied) => HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::MissingPermission),
-        },
-        Some(RunFailure::RateLimited) => HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::RateLimit),
-        },
-        Some(RunFailure::Unavailable) => HealthChange {
-            state: HealthState::Degraded,
-            reason: Some(CoverageReason::SourceUnavailable),
-        },
-        None | Some(RunFailure::TokenUnreadable | RunFailure::TokenRefused) => HealthChange {
-            state: HealthState::Verified,
             reason: None,
+        };
+    }
+    match inputs.prioritized_failure() {
+        Some(SourceError::Authentication) => HealthChange {
+            state: HealthState::Revoked,
+            reason: None,
+        },
+        Some(error) => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(error.coverage_reason()),
+        },
+        None => match failure {
+            Some(RunFailure::ScopeDenied) => HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::MissingPermission),
+            },
+            Some(RunFailure::RateLimited) => HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::RateLimit),
+            },
+            Some(RunFailure::Unavailable) => HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(CoverageReason::SourceUnavailable),
+            },
+            None | Some(RunFailure::TokenUnreadable | RunFailure::TokenRefused) => HealthChange {
+                state: HealthState::Verified,
+                reason: None,
+            },
         },
     }
 }

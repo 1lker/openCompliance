@@ -190,6 +190,9 @@ pub async fn change(
         Err(Refusal::Invalid) => {
             return Err(api_error(StatusCode::BAD_REQUEST, "invalid_test_setting"));
         }
+        Err(Refusal::OutOfVendorRange(code)) => {
+            return Err(api_error(StatusCode::BAD_REQUEST, code));
+        }
     };
     if before != after {
         sqlx::query(

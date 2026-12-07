@@ -1586,7 +1586,6 @@
         "bitbucket-merged-pr-approved@1",
         "bitbucket-production-branch-restricted@1",
         "bitbucket-approvals-required-to-merge@1",
-        "bitbucket-in-scope-repositories-covered@1",
         "gitlab-merged-mr-approved@1",
         "gitlab-approval-rule-on-production-branch@1",
         "gitlab-author-and-committers-cannot-approve@1",
@@ -1756,7 +1755,8 @@
       "connectorTests": [
         "github.code-scanning-enabled@1",
         "github.code-scanning-critical-high-within-sla@1",
-        "ado-advsec-scanning-enabled@1"
+        "ado-advsec-scanning-enabled@1",
+        "ado-advsec-critical-high-within-sla@1"
       ],
       "mappings": [
         {
@@ -2093,10 +2093,7 @@
         "microsoft-entra-id-device-os-version-inventory@1",
         "google-workspace.chrome-browser-policies@1",
         "google-workspace.chromeos-mobile-os-eol@1",
-        "google-workspace.chrome-browser-version-extensions@1",
-        "ado-advsec-scanning-enabled@1",
-        "ado-advsec-critical-high-within-sla@1",
-        "ado-advsec-secret-alerts-resolved@1"
+        "google-workspace.chrome-browser-version-extensions@1"
       ],
       "mappings": [
         {
@@ -3017,6 +3014,7 @@
         "aws-redshiftserverless-not-public@1",
         "github.repository-visibility-approved@1",
         "ado-public-projects-approved@1",
+        "ado-advsec-scanning-enabled@1",
         "bitbucket-repository-visibility-approved@1"
       ],
       "mappings": [

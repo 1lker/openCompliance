@@ -1,17 +1,19 @@
-//! Synthetic GitLab HTTP and TLS servers for unit and integration tests.
-//! Uses `axum::handler::Handler` + `axum::serve` and `rcgen` + `tokio-rustls` for real
-//! private-CA TLS verification tests.
+//! Synthetic GitLab HTTP, streaming, and private-CA TLS servers for unit and integration tests.
+//! Models realistic GitLab REST API v4 responses (including extra vendor fields on `UserBasic`,
+//! `/versions`, `/notes`, `/approvals`, `/approval_state`, `/approval_rules`, `/protected_branches`)
+//! and strictly checks HTTP methods and documented query parameters.
 
 use std::{
     collections::{HashMap, HashSet},
     io,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use axum::{
     extract::State,
     handler::Handler,
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, SanType};
@@ -27,6 +29,23 @@ use tokio::{
     task::JoinHandle,
 };
 use tokio_rustls::TlsAcceptor;
+use url::form_urlencoded;
+
+/// Builds a realistic GitLab REST v4 `UserBasic` JSON object carrying the extra fields live
+/// GitLab emits (`state`, `locked`, `avatar_url`, `web_url`, `public_email`).
+/// (`https://docs.gitlab.com/api/merge_requests/`, `https://docs.gitlab.com/api/users/`).
+pub fn user_basic(id: u64, username: &str, name: &str) -> Value {
+    json!({
+        "id": id,
+        "username": username,
+        "name": name,
+        "state": "active",
+        "locked": false,
+        "avatar_url": format!("https://gitlab.example/uploads/-/system/user/avatar/{id}/avatar.png"),
+        "web_url": format!("https://gitlab.example/{username}"),
+        "public_email": ""
+    })
+}
 
 /// One synthetic HTTP response served by [`FakeGitLab`].
 #[derive(Clone, Debug)]
@@ -66,6 +85,7 @@ struct Inner {
     allowed_projects: Option<HashSet<i64>>,
     pages: HashMap<String, FakePage>,
     hits: HashMap<String, usize>,
+    requests: Vec<(String, String)>,
     seen_tokens: Vec<String>,
 }
 
@@ -77,7 +97,8 @@ pub struct FakeGitLab {
 }
 
 impl FakeGitLab {
-    /// Starts a synthetic GitLab server accepting `token` with default `read_api` metadata.
+    /// Starts a synthetic GitLab server accepting `token` with realistic default `read_api`
+    /// metadata and an empty `/api/v4/projects` listing.
     pub async fn start(token: &str) -> Self {
         let inner = Arc::new(Mutex::new(Inner {
             expected_token: token.to_owned(),
@@ -100,6 +121,7 @@ impl FakeGitLab {
             true,
             false,
         );
+        fake.set("/api/v4/projects", FakePage::ok(json!([])));
         fake
     }
 
@@ -117,10 +139,15 @@ impl FakeGitLab {
             FakePage::ok(json!({
                 "id": id,
                 "name": name,
-                "scopes": scopes,
-                "active": active,
                 "revoked": revoked,
+                "created_at": "2026-01-01T00:00:00.000Z",
+                "description": "Open Compliance read-only collector token",
+                "scopes": scopes,
+                "user_id": 42,
+                "last_used_at": "2026-12-01T11:00:00.000Z",
+                "active": active,
                 "expires_at": expires_at,
+                "last_used_ips": ["10.0.0.5"]
             })),
         );
     }
@@ -159,13 +186,106 @@ impl FakeGitLab {
             .unwrap_or(0)
     }
 
+    /// Returns total hit count for paths starting with `prefix`.
+    pub fn hits_with_prefix(&self, prefix: &str) -> usize {
+        self.inner
+            .lock()
+            .unwrap()
+            .hits
+            .iter()
+            .filter(|(path, _)| path.starts_with(prefix))
+            .map(|(_, count)| *count)
+            .sum()
+    }
+
+    /// Clears recorded hit counters and request log (keeping registered pages).
+    pub fn reset_hits(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        inner.hits.clear();
+        inner.requests.clear();
+    }
+
+    pub fn requests(&self) -> Vec<(String, String)> {
+        self.inner.lock().unwrap().requests.clone()
+    }
+
     pub fn seen_tokens(&self) -> Vec<String> {
         self.inner.lock().unwrap().seen_tokens.clone()
     }
 }
 
+/// Verifies documented GitLab REST v4 query-parameter contracts on paginated endpoints so
+/// regressions in parameter naming or bounds fail tests immediately.
+fn validate_gitlab_query(path: &str, query: Option<&str>) -> Result<(), &'static str> {
+    let params: HashMap<String, String> = query
+        .map(|q| form_urlencoded::parse(q.as_bytes()).into_owned().collect())
+        .unwrap_or_default();
+
+    let check_pagination = |params: &HashMap<String, String>| -> Result<(), &'static str> {
+        let per_page = params
+            .get("per_page")
+            .and_then(|v| v.parse::<usize>().ok())
+            .ok_or("missing or invalid per_page")?;
+        if !(1..=100).contains(&per_page) {
+            return Err("per_page must be in 1..=100");
+        }
+        let page = params
+            .get("page")
+            .and_then(|v| v.parse::<usize>().ok())
+            .ok_or("missing or invalid page")?;
+        if page == 0 {
+            return Err("page must be >= 1");
+        }
+        Ok(())
+    };
+
+    if path == "/api/v4/projects" {
+        if params.get("membership").map(String::as_str) != Some("true") {
+            return Err("projects listing must pass membership=true");
+        }
+        return check_pagination(&params);
+    }
+    if path.ends_with("/merge_requests") {
+        if params.get("state").map(String::as_str) != Some("merged") {
+            return Err("merge_requests listing must pass state=merged");
+        }
+        if params
+            .get("target_branch")
+            .is_none_or(|b| b.trim().is_empty())
+        {
+            return Err("merge_requests listing must pass non-empty target_branch");
+        }
+        if params
+            .get("updated_after")
+            .is_none_or(|v| v.trim().is_empty())
+        {
+            return Err("merge_requests listing must pass updated_after");
+        }
+        if params.get("order_by").map(String::as_str) != Some("updated_at")
+            || params.get("sort").map(String::as_str) != Some("asc")
+        {
+            return Err("merge_requests listing must pass order_by=updated_at&sort=asc");
+        }
+        return check_pagination(&params);
+    }
+    if path.ends_with("/notes") {
+        if params.get("activity_filter").map(String::as_str) != Some("only_activity") {
+            return Err("notes listing must pass activity_filter=only_activity");
+        }
+        return check_pagination(&params);
+    }
+    if path.ends_with("/versions")
+        || path.ends_with("/protected_branches")
+        || path.ends_with("/approval_rules")
+    {
+        return check_pagination(&params);
+    }
+    Ok(())
+}
+
 async fn handle_fake_request(
     State(state): State<Arc<Mutex<Inner>>>,
+    method: Method,
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
@@ -175,6 +295,18 @@ async fn handle_fake_request(
         .map_or_else(|| uri.path().to_owned(), |pq| pq.as_str().to_owned());
     let path = uri.path().to_owned();
     *inner.hits.entry(path.clone()).or_insert(0) += 1;
+    inner
+        .requests
+        .push((method.as_str().to_owned(), path_and_query.clone()));
+
+    // The GitLab connector is strictly read-only: reject any non-GET request.
+    if method != Method::GET {
+        return json_response(
+            StatusCode::METHOD_NOT_ALLOWED,
+            json!({"message": "405 Method Not Allowed"}),
+            &[],
+        );
+    }
 
     let presented = headers
         .get("PRIVATE-TOKEN")
@@ -192,6 +324,14 @@ async fn handle_fake_request(
         return json_response(
             StatusCode::UNAUTHORIZED,
             json!({"message": "401 Unauthorized"}),
+            &[],
+        );
+    }
+
+    if let Err(reason) = validate_gitlab_query(&path, uri.query()) {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({"message": format!("400 Bad Request: {reason}")}),
             &[],
         );
     }
@@ -243,6 +383,79 @@ fn json_response(status: StatusCode, body: Value, extra_headers: &[(String, Stri
         }
     }
     response
+}
+
+/// Behavior mode for [`FakeRawHttpServer`] to test streaming body caps and mid-body deadlines.
+#[derive(Clone, Copy)]
+pub enum RawStreamMode {
+    /// Sends `200 OK` with `Transfer-Encoding: chunked` (no `Content-Length`) streaming `total_bytes`.
+    ChunkedOversized { total_bytes: usize },
+    /// Sends `200 OK` headers immediately, writes a tiny partial JSON prefix, then stalls for
+    /// `stall_duration` before finishing so body-download deadline enforcement is verified.
+    StalledBody { stall_duration: Duration },
+}
+
+/// Low-level HTTP/1.1 TCP server for streaming body-cap and body-deadline tests.
+pub struct FakeRawHttpServer {
+    pub origin: String,
+    task: JoinHandle<()>,
+}
+
+impl Drop for FakeRawHttpServer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl FakeRawHttpServer {
+    pub async fn start(mode: RawStreamMode) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut tcp, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let _ = tcp.read(&mut buf).await;
+                    match mode {
+                        RawStreamMode::ChunkedOversized { total_bytes } => {
+                            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+                            if tcp.write_all(head.as_bytes()).await.is_err() {
+                                return;
+                            }
+                            let chunk = vec![b' '; 64 * 1024];
+                            let mut sent = 0usize;
+                            while sent < total_bytes {
+                                let len = chunk.len().min(total_bytes - sent);
+                                let header = format!("{len:x}\r\n");
+                                if tcp.write_all(header.as_bytes()).await.is_err()
+                                    || tcp.write_all(&chunk[..len]).await.is_err()
+                                    || tcp.write_all(b"\r\n").await.is_err()
+                                {
+                                    return;
+                                }
+                                sent += len;
+                            }
+                            let _ = tcp.write_all(b"0\r\n\r\n").await;
+                        }
+                        RawStreamMode::StalledBody { stall_duration } => {
+                            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\nConnection: close\r\n\r\n{\"id\":1";
+                            if tcp.write_all(head.as_bytes()).await.is_err() {
+                                return;
+                            }
+                            let _ = tcp.flush().await;
+                            tokio::time::sleep(stall_duration).await;
+                            let _ = tcp.write_all(&vec![b' '; 93]).await;
+                        }
+                    }
+                    let _ = tcp.shutdown().await;
+                });
+            }
+        });
+        Self { origin, task }
+    }
 }
 
 /// Self-managed HTTPS GitLab server signed by a freshly generated private CA certificate.
@@ -331,29 +544,50 @@ async fn serve_tls_http(
     };
     let head = String::from_utf8_lossy(&received[..head_end]);
     let mut lines = head.lines();
-    let path = lines
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .unwrap_or_default();
-    let path_only = path.split('?').next().unwrap_or_default();
+    let request_line = lines.next().unwrap_or_default();
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or_default();
+    let path = parts.next().unwrap_or_default();
+    let (path_only, query) = path.split_once('?').map_or((path, None), |(p, q)| (p, Some(q)));
     let token_ok = lines.any(|line| {
         line.split_once(':').is_some_and(|(name, value)| {
             name.eq_ignore_ascii_case("private-token") && value.trim() == expected_token
         })
     });
-    let (status, body) = if !token_ok {
+    let (status, body) = if method != "GET" {
+        (405, json!({"message": "405 Method Not Allowed"}).to_string())
+    } else if !token_ok {
         (401, json!({"message": "401 Unauthorized"}).to_string())
+    } else if let Err(reason) = validate_gitlab_query(path_only, query) {
+        (
+            400,
+            json!({"message": format!("400 Bad Request: {reason}")}).to_string(),
+        )
     } else if path_only == "/api/v4/personal_access_tokens/self" {
         (
             200,
             json!({
                 "id": 77,
                 "name": "self-managed-read-api",
-                "scopes": ["read_api"],
-                "active": true,
                 "revoked": false,
+                "created_at": "2026-01-01T00:00:00.000Z",
+                "scopes": ["read_api"],
+                "user_id": 7,
+                "active": true,
                 "expires_at": "2099-12-31"
             })
+            .to_string(),
+        )
+    } else if path_only == "/api/v4/projects" {
+        (
+            200,
+            json!([{
+                "id": 101,
+                "path_with_namespace": "corp/platform-api",
+                "default_branch": "main",
+                "archived": false,
+                "visibility": "private"
+            }])
             .to_string(),
         )
     } else if path_only == "/api/v4/projects/101" {
@@ -363,7 +597,8 @@ async fn serve_tls_http(
                 "id": 101,
                 "path_with_namespace": "corp/platform-api",
                 "default_branch": "main",
-                "archived": false
+                "archived": false,
+                "visibility": "private"
             })
             .to_string(),
         )

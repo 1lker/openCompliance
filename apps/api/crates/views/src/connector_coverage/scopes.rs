@@ -11,14 +11,16 @@ use axum::Extension;
 use sqlx::PgConnection;
 
 use crate::{
-    azure,
+    azure, azure_devops, bitbucket,
     connector_contract::Provider,
     github_tests::rules::ORGANIZATION_RULES,
+    gitlab,
     google_cloud::Scope,
     google_routes, okta_connector, rippling,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
-        AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, OktaConfig, RipplingConfig,
+        AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
+        GoogleCloudConfig, OktaConfig, RipplingConfig,
     },
     test_settings,
 };
@@ -86,6 +88,9 @@ impl Configured {
         google: &GoogleWorkspaceConfig,
         entra: &EntraConfig,
         rippling: &RipplingConfig,
+        azure_devops: &AzureDevopsConfig,
+        bitbucket: &BitbucketConfig,
+        gitlab: &GitlabConfig,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
         let mut listed = Vec::new();
@@ -160,12 +165,12 @@ impl Configured {
         }
         listed.push((
             Provider::Gitlab,
-            Listed::Only(gitlab_projects(connection, workspace).await?),
+            Listed::Only(gitlab_projects(connection, workspace, gitlab).await?),
         ));
         let (ado_organization, ado_projects, ado_repositories) =
-            azure_devops_scopes(connection, workspace).await?;
+            azure_devops_scopes(connection, workspace, azure_devops).await?;
         let (bitbucket_workspace, bitbucket_repositories) =
-            bitbucket_scopes(connection, workspace).await?;
+            bitbucket_scopes(connection, workspace, bitbucket).await?;
         Ok(Self {
             github_repositories: repositories(connection, workspace, github).await?,
             github_organization: organization(connection, workspace, github).await?,
@@ -325,11 +330,15 @@ async fn slack_team(
         .await
 }
 
-/// Selected GitLab project IDs when GitLab is connected for `workspace`.
+/// Selected GitLab project IDs when GitLab is configured and connected for `workspace`.
 async fn gitlab_projects(
     connection: &mut PgConnection,
     workspace: &str,
+    gitlab: &GitlabConfig,
 ) -> Result<BTreeSet<String>, sqlx::Error> {
+    if gitlab::routes::configured_for(gitlab, workspace).is_none() {
+        return Ok(BTreeSet::new());
+    }
     let connected = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (
              SELECT 1 FROM gitlab_connections
@@ -353,10 +362,16 @@ async fn gitlab_projects(
 }
 
 /// Active Azure DevOps organisation, project and selected repository scopes for `workspace`.
+/// Projects include both repo-less projects persisted in `azure_devops_projects` and projects
+/// referenced by accessible repositories in `azure_devops_repositories`.
 async fn azure_devops_scopes(
     connection: &mut PgConnection,
     workspace: &str,
+    azure_devops: &AzureDevopsConfig,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>), sqlx::Error> {
+    if azure_devops::routes::configured_for(azure_devops, workspace).is_none() {
+        return Ok((BTreeSet::new(), BTreeSet::new(), BTreeSet::new()));
+    }
     let Some(org) = sqlx::query_scalar::<_, String>(
         "SELECT organization FROM azure_devops_connections
          WHERE workspace_id = $1 AND disconnected_at IS NULL",
@@ -367,32 +382,39 @@ async fn azure_devops_scopes(
     else {
         return Ok((BTreeSet::new(), BTreeSet::new(), BTreeSet::new()));
     };
-    let rows: Vec<(String, String, bool, Option<String>)> = sqlx::query_as(
-        "SELECT project_id, repository_id, accessible, decision
-         FROM azure_devops_repositories
-         WHERE workspace_id = $1",
+    let project_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT project_id FROM azure_devops_projects
+         WHERE workspace_id = $1 AND accessible
+         UNION
+         SELECT project_id FROM azure_devops_repositories
+         WHERE workspace_id = $1 AND accessible",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await?;
+    let repo_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT repository_id FROM azure_devops_repositories
+         WHERE workspace_id = $1 AND decision = 'selected'",
     )
     .bind(workspace)
     .fetch_all(connection)
     .await?;
-    let mut projects = BTreeSet::new();
-    let mut repos = BTreeSet::new();
-    for (project_id, repository_id, accessible, decision) in rows {
-        if accessible {
-            projects.insert(project_id);
-        }
-        if decision.as_deref() == Some("selected") {
-            repos.insert(repository_id);
-        }
-    }
-    Ok((BTreeSet::from([org]), projects, repos))
+    Ok((
+        BTreeSet::from([org]),
+        project_ids.into_iter().collect(),
+        repo_ids.into_iter().collect(),
+    ))
 }
 
 /// Active Bitbucket Cloud workspace and selected repository UUID scopes for `workspace`.
 async fn bitbucket_scopes(
     connection: &mut PgConnection,
     workspace: &str,
+    bitbucket: &BitbucketConfig,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), sqlx::Error> {
+    if bitbucket::routes::configured_for(bitbucket, workspace).is_none() {
+        return Ok((BTreeSet::new(), BTreeSet::new()));
+    }
     let Some(bb_workspace) = sqlx::query_scalar::<_, String>(
         "SELECT bb_workspace FROM bitbucket_connections
          WHERE workspace_id = $1 AND disconnected_at IS NULL",

@@ -22,10 +22,13 @@ use crate::{
 
 mod aws;
 mod azure;
+pub(crate) mod azure_devops;
+pub(crate) mod bitbucket;
 mod database;
 pub(crate) mod entra;
 mod evidence;
 mod github;
+pub(crate) mod gitlab;
 mod google;
 mod google_cloud;
 mod oidc;
@@ -69,6 +72,12 @@ pub(crate) enum ProbeId {
     OktaWorkspace,
     RipplingConnection,
     RipplingWorkspace,
+    AzureDevopsConnection,
+    AzureDevopsWorkspace,
+    BitbucketConnection,
+    BitbucketWorkspace,
+    GitlabConnection,
+    GitlabWorkspace,
     TlsCertificate,
     EvidenceDirectory,
     ClockSkew,
@@ -255,6 +264,10 @@ pub(crate) struct Target {
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
+    pub(crate) azure_devops:
+        ConnectorSetup<Arc<crate::azure_devops::Config>, azure_devops::Issue>,
+    pub(crate) bitbucket: ConnectorSetup<Arc<crate::bitbucket::Config>, bitbucket::Issue>,
+    pub(crate) gitlab: ConnectorSetup<Arc<crate::gitlab::Config>, gitlab::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
 }
@@ -279,6 +292,9 @@ impl Target {
             entra: entra::load(policy, shared_oidc),
             okta: okta::load(policy, shared_oidc),
             rippling: rippling::load(policy, shared_oidc),
+            azure_devops: azure_devops::load(policy, shared_oidc),
+            bitbucket: bitbucket::load(policy, shared_oidc),
+            gitlab: gitlab::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             thresholds: Thresholds::from_environment(),
         }
@@ -302,6 +318,9 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra,
         okta,
         rippling,
+        azure_devops,
+        bitbucket,
+        gitlab,
         tls,
         evidence,
         clock,
@@ -317,6 +336,9 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         entra::probes(&target.entra, scope),
         okta::probes(&target.okta, scope),
         rippling::probes(&target.rippling, scope),
+        azure_devops::probes(&target.azure_devops, scope),
+        bitbucket::probes(&target.bitbucket, scope),
+        gitlab::probes(&target.gitlab, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -337,6 +359,9 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.extend(entra);
     probes.extend(okta);
     probes.extend(rippling);
+    probes.extend(azure_devops);
+    probes.extend(bitbucket);
+    probes.extend(gitlab);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

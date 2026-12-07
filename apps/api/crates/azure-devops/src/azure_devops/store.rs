@@ -1,8 +1,9 @@
-//! PostgreSQL persistence for Azure DevOps Services connections, repository selection and
-//! "not covered" tracking, retrospective approvals for emergency pull requests, run history,
+//! PostgreSQL persistence for Azure DevOps Services connections, discovered projects and
+//! repositories with "not covered" tracking, per-repository PR collection checkpoints and
+//! carried-forward open emergency PRs, server-timestamped retrospective approvals, run history,
 //! and lease/claim-fence coordination.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -10,12 +11,12 @@ use sqlx::{FromRow, PgConnection, types::Json};
 use utoipa::ToSchema;
 
 use super::{
-    ConfiguredScopes, Failure, Trigger,
+    Failure, Trigger,
     auth::AuthKind,
-    client::Repository,
+    client::{Project, Repository},
     rules::{
-        JudgedRepoCoverage, Receipt, RunCheckSummary, normalize_ref_name,
-        pr_approval::RetrospectiveApproval,
+        JudgedRepoCoverage, Receipt, RepoCoverageDetails, RunCheckSummary, normalize_ref_name,
+        pr_approval::{ObservedPullRequest, RetrospectiveApproval},
     },
 };
 use crate::{
@@ -176,7 +177,11 @@ pub async fn connect(
 /// Disconnects the workspace's Azure DevOps connection: wipes the sealed secret, disables
 /// scheduled runs, releases any lease, bumps `claim_fence` so in-flight runs stop recording,
 /// and preserves historical runs/checks.
-pub async fn disconnect(conn: &mut PgConnection, member: &Member) -> Result<bool, sqlx::Error> {
+pub async fn disconnect(
+    conn: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE azure_devops_connections
          SET sealed_secret = NULL,
@@ -189,11 +194,31 @@ pub async fn disconnect(conn: &mut PgConnection, member: &Member) -> Result<bool
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND disconnected_at IS NULL",
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
+    .bind(workspace)
+    .bind(member_id)
     .execute(conn)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+/// Purges organisation-scoped operational tables when a disconnected workspace reconnects to a
+/// different Azure DevOps organisation, while preserving historical `checks` and
+/// `azure_devops_runs`.
+pub async fn purge_org_data(conn: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
+    for table in [
+        "azure_devops_open_emergency_prs",
+        "azure_devops_pr_checkpoints",
+        "azure_devops_retrospective_approvals",
+        "azure_devops_repositories",
+        "azure_devops_projects",
+    ] {
+        let sql = format!("DELETE FROM {table} WHERE workspace_id = $1");
+        sqlx::query(&sql)
+            .bind(workspace)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 pub async fn configure_schedule(
@@ -250,16 +275,24 @@ pub async fn configure_schedule(
     Ok(result.rows_affected() == 1)
 }
 
-/// Claims a manual run lease for `workspace` when connected and no other run holds the lease.
+/// Claims a manual run lease for `workspace` when connected (including inventory state) and no
+/// other run holds the lease, bumping `claim_fence` so any earlier expired run cannot commit.
 pub async fn claim_now(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
     let row = sqlx::query_as::<_, (i64, DateTime<Utc>)>(
         "UPDATE azure_devops_connections
-         SET lease_until = statement_timestamp() + make_interval(secs => $2)
+         SET lease_until = statement_timestamp() + make_interval(secs => $2),
+             claim_fence = claim_fence + 1
          WHERE workspace_id = $1
            AND disconnected_at IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_inventory ci
+               WHERE ci.workspace_id = azure_devops_connections.workspace_id
+                 AND ci.provider = 'azure_devops'
+                 AND ci.disconnected_at IS NOT NULL
+           )
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING claim_fence, lease_until",
     )
@@ -274,30 +307,40 @@ pub async fn claim_now(
     }))
 }
 
-/// Claims due scheduled runs across all connected workspaces whose schedule is enabled.
-pub async fn claim_due(conn: &mut PgConnection) -> Result<Vec<Claim>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
+/// Claims a due scheduled run for `workspace` when connected (including inventory state) and
+/// scheduled, bumping `claim_fence` so expired runs cannot commit over newer claims.
+pub async fn claim_due(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
+    let row = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
         "UPDATE azure_devops_connections
-         SET lease_until = statement_timestamp() + make_interval(secs => $1),
+         SET lease_until = statement_timestamp() + make_interval(secs => $2),
+             claim_fence = claim_fence + 1,
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE disconnected_at IS NULL
+         WHERE workspace_id = $1
+           AND disconnected_at IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_inventory ci
+               WHERE ci.workspace_id = azure_devops_connections.workspace_id
+                 AND ci.provider = 'azure_devops'
+                 AND ci.disconnected_at IS NOT NULL
+           )
            AND schedule_enabled = true
            AND interval_hours IS NOT NULL
            AND (next_due_at IS NULL OR next_due_at <= statement_timestamp())
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING workspace_id, claim_fence, lease_until",
     )
+    .bind(workspace)
     .bind(f64::from(LEASE_SECONDS))
-    .fetch_all(conn)
+    .fetch_optional(conn)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(workspace_id, claim_fence, lease_until)| Claim {
-            workspace_id,
-            claim_fence,
-            lease_until,
-        })
-        .collect())
+    Ok(row.map(|(workspace_id, claim_fence, lease_until)| Claim {
+        workspace_id,
+        claim_fence,
+        lease_until,
+    }))
 }
 
 /// Locks the connection row and checks whether it is still connected under `claim_fence`.
@@ -321,10 +364,56 @@ pub async fn release_lease(conn: &mut PgConnection, claim: &Claim) -> Result<(),
     sqlx::query(
         "UPDATE azure_devops_connections
          SET lease_until = NULL
-         WHERE workspace_id = $1 AND lease_until = $2",
+         WHERE workspace_id = $1 AND claim_fence = $2 AND lease_until = $3",
     )
     .bind(&claim.workspace_id)
+    .bind(claim.claim_fence)
     .bind(claim.lease_until)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+// =============================================================================
+// Discovered projects (including repo-less projects)
+// =============================================================================
+
+/// Persists a complete listing of well-formed Azure DevOps projects, marking missing
+/// previously-known projects as `accessible = false`.
+pub async fn record_discovered_projects(
+    conn: &mut PgConnection,
+    workspace: &str,
+    listed: &[Project],
+) -> Result<(), sqlx::Error> {
+    let ids: Vec<&str> = listed.iter().map(|p| p.id.as_str()).collect();
+    for project in listed {
+        sqlx::query(
+            "INSERT INTO azure_devops_projects
+                 (workspace_id, project_id, name, visibility, state, accessible, last_seen_at)
+             VALUES ($1, $2, $3, $4, $5, true, statement_timestamp())
+             ON CONFLICT (workspace_id, project_id) DO UPDATE SET
+                 name = EXCLUDED.name,
+                 visibility = EXCLUDED.visibility,
+                 state = EXCLUDED.state,
+                 accessible = true,
+                 last_seen_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(&project.id)
+        .bind(&project.name)
+        .bind(project.visibility.as_deref())
+        .bind(project.state.as_deref())
+        .execute(&mut *conn)
+        .await?;
+    }
+
+    sqlx::query(
+        "UPDATE azure_devops_projects
+         SET accessible = false
+         WHERE workspace_id = $1 AND NOT (project_id = ANY($2))",
+    )
+    .bind(workspace)
+    .bind(&ids)
     .execute(conn)
     .await?;
     Ok(())
@@ -472,19 +561,16 @@ pub fn not_covered_repositories(repos: &[StoredRepository]) -> Vec<NotCoveredRep
     out
 }
 
-/// Builds the judged repository coverage snapshot for `ado-in-scope-repositories-covered`.
+/// Builds the compact judged repository coverage snapshot and named observation details for
+/// `ado-in-scope-repositories-covered`.
 pub fn repo_coverage_judged(
     repos: &[StoredRepository],
     listing_complete: bool,
-) -> JudgedRepoCoverage {
+) -> (JudgedRepoCoverage, RepoCoverageDetails) {
     let mut total_listed: usize = 0;
     let mut selected_count: usize = 0;
     let mut out_of_scope_count: usize = 0;
-    let mut missing_selected = Vec::new();
-    let mut undecided = Vec::new();
-    let mut disabled_selected = Vec::new();
-    let mut in_maintenance_selected = Vec::new();
-    let mut no_production_branch = Vec::new();
+    let mut details = RepoCoverageDetails::default();
 
     for repo in repos {
         if repo.accessible {
@@ -494,16 +580,16 @@ pub fn repo_coverage_judged(
             Some(RepositoryDecision::Selected) => {
                 selected_count = selected_count.saturating_add(1);
                 if !repo.accessible {
-                    missing_selected.push(repo.full_name());
+                    details.missing_selected.push(repo.full_name());
                 } else {
                     if repo.is_disabled == Some(true) {
-                        disabled_selected.push(repo.full_name());
+                        details.disabled_selected.push(repo.full_name());
                     }
                     if repo.is_in_maintenance == Some(true) {
-                        in_maintenance_selected.push(repo.full_name());
+                        details.in_maintenance_selected.push(repo.full_name());
                     }
                     if repo.effective_production_branch().is_none() {
-                        no_production_branch.push(repo.full_name());
+                        details.no_production_branch.push(repo.full_name());
                     }
                 }
             }
@@ -514,29 +600,30 @@ pub fn repo_coverage_judged(
             }
             None => {
                 if repo.accessible {
-                    undecided.push(repo.full_name());
+                    details.undecided.push(repo.full_name());
                 }
             }
         }
     }
 
-    missing_selected.sort();
-    undecided.sort();
-    disabled_selected.sort();
-    in_maintenance_selected.sort();
-    no_production_branch.sort();
+    details.missing_selected.sort();
+    details.undecided.sort();
+    details.disabled_selected.sort();
+    details.in_maintenance_selected.sort();
+    details.no_production_branch.sort();
 
-    JudgedRepoCoverage {
+    let judged = JudgedRepoCoverage {
         listing_complete,
         total_listed,
         selected_count,
         out_of_scope_count,
-        missing_selected,
-        undecided,
-        disabled_selected,
-        in_maintenance_selected,
-        no_production_branch,
-    }
+        missing_selected_count: details.missing_selected.len(),
+        undecided_count: details.undecided.len(),
+        disabled_selected_count: details.disabled_selected.len(),
+        in_maintenance_selected_count: details.in_maintenance_selected.len(),
+        no_production_branch_count: details.no_production_branch.len(),
+    };
+    (judged, details)
 }
 
 /// Persists a complete listing of organisation repositories, marking missing previously-known
@@ -620,7 +707,17 @@ pub async fn decide_repository(
     repository_id: &str,
     update: RepositoryDecisionUpdate<'_>,
 ) -> Result<Option<StoredRepository>, sqlx::Error> {
-    sqlx::query_as::<_, StoredRepository>(
+    let previous_branch: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT production_branch
+         FROM azure_devops_repositories
+         WHERE workspace_id = $1 AND repository_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(repository_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let updated = sqlx::query_as::<_, StoredRepository>(
         "UPDATE azure_devops_repositories
          SET decision = $3,
              decided_name = project_name || '/' || name,
@@ -646,50 +743,188 @@ pub async fn decide_repository(
     .bind(update.production_branch)
     .bind(update.out_of_scope_reason)
     .bind(&member.member_id)
-    .fetch_optional(conn)
-    .await
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    if let Some(ref repo) = updated {
+        let old_branch = previous_branch
+            .flatten()
+            .as_deref()
+            .and_then(normalize_ref_name);
+        let new_branch = repo.effective_production_branch();
+        if update.decision == RepositoryDecision::OutOfScope || old_branch != new_branch {
+            sqlx::query(
+                "DELETE FROM azure_devops_pr_checkpoints
+                 WHERE workspace_id = $1 AND repository_id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(repository_id)
+            .execute(&mut *conn)
+            .await?;
+            sqlx::query(
+                "DELETE FROM azure_devops_open_emergency_prs
+                 WHERE workspace_id = $1 AND repository_id = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(repository_id)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+
+    Ok(updated)
+}
+
+// =============================================================================
+// Per-repository PR collection checkpoints & open emergency PR carry-forward
+// =============================================================================
+
+pub async fn pr_checkpoints(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<BTreeMap<String, (String, DateTime<Utc>)>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, (String, String, DateTime<Utc>)>(
+        "SELECT repository_id, production_branch, checkpoint
+         FROM azure_devops_pr_checkpoints
+         WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(repo_id, branch, checkpoint)| (repo_id, (branch, checkpoint)))
+        .collect())
+}
+
+pub async fn advance_pr_checkpoint(
+    conn: &mut PgConnection,
+    workspace: &str,
+    repository_id: &str,
+    production_branch: &str,
+    checkpoint: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO azure_devops_pr_checkpoints
+             (workspace_id, repository_id, production_branch, checkpoint, updated_at)
+         VALUES ($1, $2, $3, $4, statement_timestamp())
+         ON CONFLICT (workspace_id, repository_id) DO UPDATE SET
+             production_branch = EXCLUDED.production_branch,
+             checkpoint = CASE
+                 WHEN azure_devops_pr_checkpoints.production_branch = EXCLUDED.production_branch
+                     THEN GREATEST(azure_devops_pr_checkpoints.checkpoint, EXCLUDED.checkpoint)
+                 ELSE EXCLUDED.checkpoint
+             END,
+             updated_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(repository_id)
+    .bind(production_branch)
+    .bind(checkpoint)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn open_emergency_prs(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<BTreeMap<String, Vec<ObservedPullRequest>>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, (String, Json<ObservedPullRequest>)>(
+        "SELECT repository_id, observed_pr
+         FROM azure_devops_open_emergency_prs
+         WHERE workspace_id = $1
+         ORDER BY repository_id, pull_request_id",
+    )
+    .bind(workspace)
+    .fetch_all(conn)
+    .await?;
+    let mut out: BTreeMap<String, Vec<ObservedPullRequest>> = BTreeMap::new();
+    for (repo_id, Json(pr)) in rows {
+        out.entry(repo_id).or_default().push(pr);
+    }
+    Ok(out)
+}
+
+pub async fn save_open_emergency_pr(
+    conn: &mut PgConnection,
+    workspace: &str,
+    repository_id: &str,
+    observed: &ObservedPullRequest,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO azure_devops_open_emergency_prs
+             (workspace_id, repository_id, pull_request_id, observed_pr, updated_at)
+         VALUES ($1, $2, $3, $4, statement_timestamp())
+         ON CONFLICT (workspace_id, repository_id, pull_request_id) DO UPDATE SET
+             observed_pr = EXCLUDED.observed_pr,
+             updated_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(repository_id)
+    .bind(observed.pull_request.pull_request_id)
+    .bind(Json(observed))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_open_emergency_pr(
+    conn: &mut PgConnection,
+    workspace: &str,
+    repository_id: &str,
+    pull_request_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM azure_devops_open_emergency_prs
+         WHERE workspace_id = $1 AND repository_id = $2 AND pull_request_id = $3",
+    )
+    .bind(workspace)
+    .bind(repository_id)
+    .bind(pull_request_id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 // =============================================================================
 // Retrospective approvals for emergency changes
 // =============================================================================
 
+/// Records one immutable retrospective approval with `approved_at` stamped server-side from
+/// PostgreSQL UTC time (`DEFAULT statement_timestamp()`). Returns `Ok(None)` without overwriting
+/// if a retrospective approval already exists for `(workspace, repository_id, pull_request_id)`.
 pub async fn record_retrospective_approval(
     conn: &mut PgConnection,
     member: &Member,
     repository_id: &str,
     pull_request_id: i64,
     approver_ado_id: Option<&str>,
-    approved_at: DateTime<Utc>,
     reason: &str,
-) -> Result<RetrospectiveApproval, sqlx::Error> {
-    sqlx::query(
+) -> Result<Option<RetrospectiveApproval>, sqlx::Error> {
+    let approved_at: Option<DateTime<Utc>> = sqlx::query_scalar(
         "INSERT INTO azure_devops_retrospective_approvals
              (workspace_id, repository_id, pull_request_id, approver_member_id,
-              approver_ado_id, approved_at, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (workspace_id, repository_id, pull_request_id) DO UPDATE SET
-             approver_member_id = EXCLUDED.approver_member_id,
-             approver_ado_id = EXCLUDED.approver_ado_id,
-             approved_at = EXCLUDED.approved_at,
-             reason = EXCLUDED.reason",
+              approver_ado_id, reason)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (workspace_id, repository_id, pull_request_id) DO NOTHING
+         RETURNING approved_at",
     )
     .bind(&member.workspace_id)
     .bind(repository_id)
     .bind(pull_request_id)
     .bind(&member.member_id)
     .bind(approver_ado_id)
-    .bind(approved_at)
     .bind(reason)
-    .execute(conn)
+    .fetch_optional(conn)
     .await?;
 
-    Ok(RetrospectiveApproval {
+    Ok(approved_at.map(|approved_at| RetrospectiveApproval {
         approver_member_id: member.member_id.clone(),
         approver_ado_id: approver_ado_id.map(str::to_owned),
         approved_at,
         reason: reason.to_owned(),
-    })
+    }))
 }
 
 pub async fn retrospective_approvals(
@@ -725,7 +960,7 @@ pub async fn retrospective_approvals(
 }
 
 // =============================================================================
-// Runs & Activity Events & Coverage Scopes
+// Runs & Activity Events
 // =============================================================================
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -814,40 +1049,4 @@ pub async fn record_activity(
         .execute(conn)
         .await?;
     Ok(())
-}
-
-/// Returns the connected organisation, project, and selected repository scopes for workspace
-/// coverage views (`views::connector_coverage`). Returns `None` when not connected or disconnected.
-pub async fn configured_scopes(
-    conn: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<ConfiguredScopes>, sqlx::Error> {
-    let row = sqlx::query_as::<_, (String, Option<i32>, bool)>(
-        "SELECT organization, interval_hours, schedule_enabled
-         FROM azure_devops_connections
-         WHERE workspace_id = $1 AND disconnected_at IS NULL",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some((organization, interval_hours, schedule_enabled)) = row else {
-        return Ok(None);
-    };
-    let repos = list_repositories(conn, workspace).await?;
-    let mut project_set = BTreeSet::new();
-    let mut repo_scopes = Vec::new();
-    for repo in repos {
-        if repo.accessible {
-            project_set.insert(repo.project_id.clone());
-        }
-        if repo.parsed_decision() == Some(RepositoryDecision::Selected) {
-            repo_scopes.push(repo.repository_id);
-        }
-    }
-    Ok(Some(ConfiguredScopes {
-        org_scope: organization,
-        project_scopes: project_set.into_iter().collect(),
-        repo_scopes,
-        interval_hours: schedule_enabled.then_some(interval_hours).flatten(),
-    }))
 }

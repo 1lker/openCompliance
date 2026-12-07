@@ -1,5 +1,5 @@
-//! Database queries for Bitbucket Cloud connections, repositories, retrospective approvals,
-//! manual evidence records, and collection runs.
+//! Database queries for Bitbucket Cloud connections, repositories, PR checkpoints, open
+//! emergency PRs, retrospective approvals, manual evidence records, and collection runs.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -10,13 +10,14 @@ use super::{
     RunFailure, Trigger,
     client::RepositoryInfo,
     rules::{
-        ManualEvidenceRecord, RepositoryDecision, RetrospectiveApprovalRecord, RunReceipt,
-        StoredRepositoryDecision,
+        ManualEvidenceRecord, PullRequestObserved, RepositoryDecision, RetrospectiveApprovalRecord,
+        RunReceipt, StoredRepositoryDecision,
     },
 };
 use crate::{
     access::Member,
-    connector_contract::{Outcome, schedule::LEASE_SECONDS},
+    connector_contract::{Outcome, Provider, schedule::LEASE_SECONDS},
+    connector_inventory,
     people::{PersonRef, person_sql},
 };
 
@@ -130,7 +131,11 @@ pub async fn upsert_connection(
 
 /// Disconnects Bitbucket Cloud: wipes `sealed_token`, disables the schedule, clears any lease,
 /// bumps `claim_fence` so in-flight runs stop recording, and preserves historical runs/checks.
-pub async fn disconnect(conn: &mut PgConnection, member: &Member) -> Result<bool, sqlx::Error> {
+pub async fn disconnect(
+    conn: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE bitbucket_connections
          SET sealed_token = NULL,
@@ -143,20 +148,48 @@ pub async fn disconnect(conn: &mut PgConnection, member: &Member) -> Result<bool
              updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND disconnected_at IS NULL",
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
+    .bind(workspace)
+    .bind(member_id)
     .execute(conn)
     .await?;
     Ok(result.rows_affected() == 1)
 }
 
-/// Updates schedule cadence and enabled state for an active Bitbucket Cloud connection.
+/// Purges target-scoped Bitbucket Cloud state when reconnecting after disconnect to a different
+/// Bitbucket Cloud workspace: repositories, PR checkpoints, cached open emergency PRs, manual
+/// evidence, and retrospective approvals. Preserves historical runs (`bitbucket_runs`) and
+/// recorded checks (`connector_check_records`).
+pub async fn purge_target_data(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    for table in [
+        "bitbucket_open_emergency_prs",
+        "bitbucket_pr_checkpoints",
+        "bitbucket_retrospective_approvals",
+        "bitbucket_manual_evidence",
+        "bitbucket_repositories",
+    ] {
+        let query = format!("DELETE FROM {table} WHERE workspace_id = $1");
+        sqlx::query(&query)
+            .bind(workspace)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Updates schedule cadence and enabled state for an active (non-disconnected) Bitbucket Cloud
+/// connection.
 pub async fn update_schedule(
     conn: &mut PgConnection,
     workspace: &str,
     interval_hours: Option<i32>,
     schedule_enabled: bool,
 ) -> Result<bool, sqlx::Error> {
+    if connector_inventory::disconnected_held(conn, workspace, Provider::Bitbucket).await? {
+        return Ok(false);
+    }
     let result = sqlx::query(
         "UPDATE bitbucket_connections
          SET interval_hours = $2,
@@ -194,7 +227,28 @@ pub async fn still_connected(
     Ok(current == Some(claim_fence))
 }
 
-/// Lease claimed by the background scheduler for one workspace.
+/// Returns whether this workspace currently has an active, non-disconnected Bitbucket Cloud
+/// connection in both `bitbucket_connections` and `connector_inventory` (holding the inventory
+/// row `FOR SHARE` for the caller's transaction).
+pub async fn is_actively_connected(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    if connector_inventory::disconnected_held(conn, workspace, Provider::Bitbucket).await? {
+        return Ok(false);
+    }
+    let active = sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM bitbucket_connections
+         WHERE workspace_id = $1 AND disconnected_at IS NULL
+         FOR SHARE",
+    )
+    .bind(workspace)
+    .fetch_optional(conn)
+    .await?;
+    Ok(active.is_some())
+}
+
+/// Lease claimed by a scheduled or manual Bitbucket Cloud collection run.
 #[derive(Clone, Debug)]
 pub struct LeaseClaim {
     pub workspace_id: String,
@@ -202,26 +256,46 @@ pub struct LeaseClaim {
     pub lease_until: DateTime<Utc>,
 }
 
-/// Claims one due, connected, unleased workspace for scheduled collection.
-pub async fn claim_due(conn: &mut PgConnection) -> Result<Option<LeaseClaim>, sqlx::Error> {
+/// Result of attempting to acquire a run lease for a manual `POST /runs` invocation.
+#[derive(Clone, Debug)]
+pub enum ManualClaim {
+    Claimed(LeaseClaim),
+    Busy,
+    NotConnected,
+}
+
+/// Claims the configured workspace if it is due, connected, unleased, and not disconnected in
+/// `connector_inventory`, advancing `claim_fence` so stale runs cannot commit after a new claim.
+pub async fn claim_due(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<LeaseClaim>, sqlx::Error> {
     let row = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
         "UPDATE bitbucket_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $1),
-             next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
+             next_due_at = statement_timestamp() + make_interval(hours => interval_hours),
+             claim_fence = claim_fence + 1
          WHERE workspace_id = (
-             SELECT workspace_id FROM bitbucket_connections
-             WHERE disconnected_at IS NULL
-               AND schedule_enabled
-               AND interval_hours IS NOT NULL
-               AND next_due_at <= statement_timestamp()
-               AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-             ORDER BY next_due_at ASC, workspace_id ASC
+             SELECT c.workspace_id FROM bitbucket_connections c
+             WHERE c.workspace_id = $2
+               AND c.disconnected_at IS NULL
+               AND c.schedule_enabled
+               AND c.interval_hours IS NOT NULL
+               AND c.next_due_at <= statement_timestamp()
+               AND (c.lease_until IS NULL OR c.lease_until <= statement_timestamp())
+               AND NOT EXISTS (
+                   SELECT 1 FROM connector_inventory ci
+                   WHERE ci.workspace_id = c.workspace_id
+                     AND ci.provider = 'bitbucket'
+                     AND ci.disconnected_at IS NOT NULL
+               )
              FOR UPDATE SKIP LOCKED
              LIMIT 1
          )
          RETURNING workspace_id, claim_fence, lease_until",
     )
     .bind(f64::from(LEASE_SECONDS))
+    .bind(workspace)
     .fetch_optional(conn)
     .await?;
     Ok(
@@ -231,6 +305,52 @@ pub async fn claim_due(conn: &mut PgConnection) -> Result<Option<LeaseClaim>, sq
             lease_until,
         }),
     )
+}
+
+/// Claims a run lease for one workspace's manual `POST /runs` request, preventing overlapping
+/// manual and scheduled runs and bumping `claim_fence` atomically.
+pub async fn claim_manual(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<ManualClaim, sqlx::Error> {
+    if connector_inventory::disconnected_held(conn, workspace, Provider::Bitbucket).await? {
+        return Ok(ManualClaim::NotConnected);
+    }
+    let state = sqlx::query_as::<_, (bool, bool)>(
+        "SELECT disconnected_at IS NOT NULL,
+                COALESCE(lease_until > statement_timestamp(), false)
+         FROM bitbucket_connections
+         WHERE workspace_id = $1
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((disconnected, leased)) = state else {
+        return Ok(ManualClaim::NotConnected);
+    };
+    if disconnected {
+        return Ok(ManualClaim::NotConnected);
+    }
+    if leased {
+        return Ok(ManualClaim::Busy);
+    }
+    let (workspace_id, claim_fence, lease_until) = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
+        "UPDATE bitbucket_connections
+         SET lease_until = statement_timestamp() + make_interval(secs => $2),
+             claim_fence = claim_fence + 1
+         WHERE workspace_id = $1
+         RETURNING workspace_id, claim_fence, lease_until",
+    )
+    .bind(workspace)
+    .bind(f64::from(LEASE_SECONDS))
+    .fetch_one(conn)
+    .await?;
+    Ok(ManualClaim::Claimed(LeaseClaim {
+        workspace_id,
+        claim_fence,
+        lease_until,
+    }))
 }
 
 /// Releases only the exact lease taken by `claim`.
@@ -259,7 +379,7 @@ struct RepositoryRow {
     full_name: String,
     main_branch: Option<String>,
     production_branch: Option<String>,
-    is_private: bool,
+    is_private: Option<bool>,
     accessible: bool,
     decision: Option<String>,
     decided_name: Option<String>,
@@ -282,7 +402,8 @@ pub struct RepositoryView {
     pub main_branch: Option<String>,
     #[schema(required = true)]
     pub production_branch: Option<String>,
-    pub is_private: bool,
+    #[schema(required = true)]
+    pub is_private: Option<bool>,
     pub accessible: bool,
     #[schema(required = true)]
     pub decision: Option<RepositoryDecision>,
@@ -356,8 +477,10 @@ pub async fn stored_repository_decisions(
         .collect())
 }
 
-/// Upserts repositories observed from Bitbucket Cloud. When `listing_complete` is true, any
-/// stored repository absent from `listed` is marked `accessible = false`.
+/// Upserts repositories observed from Bitbucket Cloud. Never coerces `None` `is_private` to
+/// `true`; missing visibility stays `NULL` so the visibility rule fails closed. When
+/// `listing_complete` is true, any stored repository absent from `listed` is marked
+/// `accessible = false`.
 pub async fn sync_repositories(
     conn: &mut PgConnection,
     workspace: &str,
@@ -383,7 +506,7 @@ pub async fn sync_repositories(
         .bind(&repo.slug)
         .bind(&repo.full_name)
         .bind(repo.main_branch.as_deref())
-        .bind(repo.is_private.unwrap_or(true))
+        .bind(repo.is_private)
         .execute(&mut *conn)
         .await?;
     }
@@ -470,6 +593,122 @@ pub async fn repository_exists(
 }
 
 // ============================================================================
+// Merged PR collection checkpoints & open emergency PR retention
+// ============================================================================
+
+/// Stored merged-PR collection checkpoint for one selected repository.
+#[derive(Clone, Debug, FromRow)]
+pub struct PrCheckpoint {
+    pub repository_uuid: String,
+    pub production_branch: String,
+    pub checkpoint: DateTime<Utc>,
+}
+
+pub async fn list_pr_checkpoints(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<PrCheckpoint>, sqlx::Error> {
+    sqlx::query_as::<_, PrCheckpoint>(
+        "SELECT repository_uuid, production_branch, checkpoint
+         FROM bitbucket_pr_checkpoints
+         WHERE workspace_id = $1
+         ORDER BY repository_uuid",
+    )
+    .bind(workspace)
+    .fetch_all(conn)
+    .await
+}
+
+/// Advances a repository's PR collection checkpoint after a complete run. Only advances using
+/// `started_at` (never `finished_at`) so pull requests merged while a run is executing are
+/// covered by the next run's window.
+pub async fn advance_pr_checkpoint(
+    conn: &mut PgConnection,
+    workspace: &str,
+    repository_uuid: &str,
+    production_branch: &str,
+    checkpoint: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO bitbucket_pr_checkpoints
+             (workspace_id, repository_uuid, production_branch, checkpoint, updated_at)
+         VALUES ($1, $2, $3, $4, statement_timestamp())
+         ON CONFLICT (workspace_id, repository_uuid) DO UPDATE SET
+             production_branch = EXCLUDED.production_branch,
+             checkpoint = CASE
+                 WHEN bitbucket_pr_checkpoints.production_branch = EXCLUDED.production_branch
+                 THEN GREATEST(bitbucket_pr_checkpoints.checkpoint, EXCLUDED.checkpoint)
+                 ELSE EXCLUDED.checkpoint
+             END,
+             updated_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(repository_uuid)
+    .bind(production_branch)
+    .bind(checkpoint)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Lists retained open emergency pull requests awaiting retrospective approval or SLA expiry.
+pub async fn list_open_emergency_prs(
+    conn: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<PullRequestObserved>, sqlx::Error> {
+    let rows = sqlx::query_scalar::<_, Json<PullRequestObserved>>(
+        "SELECT observed_pr
+         FROM bitbucket_open_emergency_prs
+         WHERE workspace_id = $1
+         ORDER BY repository_uuid, pull_request_id",
+    )
+    .bind(workspace)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|Json(pr)| pr).collect())
+}
+
+/// Replaces the retained open emergency PR set for `workspace` after a complete run: upserts
+/// every PR still awaiting retrospective approval inside its SLA window, and removes any that
+/// were approved, expired, or belong to repositories no longer in scope.
+pub async fn sync_open_emergency_prs(
+    conn: &mut PgConnection,
+    workspace: &str,
+    open_prs: &[PullRequestObserved],
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM bitbucket_open_emergency_prs WHERE workspace_id = $1")
+        .bind(workspace)
+        .execute(&mut *conn)
+        .await?;
+    for pr in open_prs {
+        let Ok(pr_id) = i64::try_from(pr.pull_request_id) else {
+            continue;
+        };
+        if pr_id <= 0 || pr.production_branch.trim().is_empty() {
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO bitbucket_open_emergency_prs
+                 (workspace_id, repository_uuid, pull_request_id, production_branch,
+                  observed_pr, updated_at)
+             VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+             ON CONFLICT (workspace_id, repository_uuid, pull_request_id) DO UPDATE SET
+                 production_branch = EXCLUDED.production_branch,
+                 observed_pr = EXCLUDED.observed_pr,
+                 updated_at = statement_timestamp()",
+        )
+        .bind(workspace)
+        .bind(&pr.repository_uuid)
+        .bind(pr_id)
+        .bind(&pr.production_branch)
+        .bind(Json(pr))
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+// ============================================================================
 // Retrospective approvals
 // ============================================================================
 
@@ -483,25 +722,23 @@ struct RetrospectiveRow {
     reason: String,
 }
 
-pub async fn upsert_retrospective_approval(
+/// Records an immutable retrospective approval for `(workspace, repository_uuid, pull_request_id)`
+/// using the database's current server timestamp (`statement_timestamp()`). Returns `Ok(None)` if
+/// an approval was already recorded so existing approvals are never silently overwritten.
+pub async fn insert_retrospective_approval(
     conn: &mut PgConnection,
     member: &Member,
     repository_uuid: &str,
     pull_request_id: i64,
     approver_bitbucket_uuid: Option<&str>,
-    approved_at: DateTime<Utc>,
     reason: &str,
-) -> Result<RetrospectiveApprovalRecord, sqlx::Error> {
+) -> Result<Option<RetrospectiveApprovalRecord>, sqlx::Error> {
     let row = sqlx::query_as::<_, RetrospectiveRow>(
         "INSERT INTO bitbucket_retrospective_approvals
              (workspace_id, repository_uuid, pull_request_id, approver_member_id,
               approver_bitbucket_uuid, approved_at, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (workspace_id, repository_uuid, pull_request_id) DO UPDATE SET
-             approver_member_id = EXCLUDED.approver_member_id,
-             approver_bitbucket_uuid = EXCLUDED.approver_bitbucket_uuid,
-             approved_at = EXCLUDED.approved_at,
-             reason = EXCLUDED.reason
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6)
+         ON CONFLICT (workspace_id, repository_uuid, pull_request_id) DO NOTHING
          RETURNING repository_uuid, pull_request_id, approver_member_id,
                    approver_bitbucket_uuid, approved_at, reason",
     )
@@ -510,18 +747,17 @@ pub async fn upsert_retrospective_approval(
     .bind(pull_request_id)
     .bind(&member.member_id)
     .bind(approver_bitbucket_uuid)
-    .bind(approved_at)
     .bind(reason)
-    .fetch_one(conn)
+    .fetch_optional(conn)
     .await?;
-    Ok(RetrospectiveApprovalRecord {
+    Ok(row.map(|row| RetrospectiveApprovalRecord {
         repository_uuid: row.repository_uuid,
         pull_request_id: row.pull_request_id as u64,
         approver_member_id: row.approver_member_id,
         approver_bitbucket_uuid: row.approver_bitbucket_uuid,
         approved_at: row.approved_at,
         reason: row.reason,
-    })
+    }))
 }
 
 pub async fn list_retrospective_approvals(
@@ -567,6 +803,7 @@ struct ManualEvidenceRow {
     target_name: String,
     production_branch: Option<String>,
     evidence_document_id: Option<i64>,
+    evidence_document_version: Option<i32>,
     title: String,
     evidence_date: NaiveDate,
     custodian_ref: String,
@@ -591,6 +828,7 @@ impl ManualEvidenceRow {
             target_name: self.target_name,
             production_branch: self.production_branch,
             evidence_document_id: self.evidence_document_id,
+            evidence_document_version: self.evidence_document_version,
             title: self.title,
             evidence_date: self.evidence_date,
             custodian_ref: self.custodian_ref,
@@ -609,6 +847,7 @@ pub struct NewManualEvidence<'a> {
     pub target_name: &'a str,
     pub production_branch: Option<&'a str>,
     pub evidence_document_id: Option<i64>,
+    pub evidence_document_version: Option<i32>,
     pub title: &'a str,
     pub evidence_date: NaiveDate,
     pub custodian_ref: &'a str,
@@ -617,20 +856,41 @@ pub struct NewManualEvidence<'a> {
     pub notes: Option<&'a str>,
 }
 
-/// Checks whether a private evidence document ID exists inside this workspace.
-pub async fn evidence_document_exists(
+/// Resolves an uploaded evidence document version and its stored lowercase SHA-256 `content_digest`
+/// inside `workspace`. When `requested_version` is `None`, resolves the latest uploaded version.
+pub async fn evidence_document_version(
     conn: &mut PgConnection,
     workspace: &str,
     document_id: i64,
-) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i32>(
-        "SELECT 1 FROM evidence_documents WHERE workspace_id = $1 AND id = $2",
-    )
-    .bind(workspace)
-    .bind(document_id)
-    .fetch_optional(conn)
-    .await?
-    .is_some())
+    requested_version: Option<i32>,
+) -> Result<Option<(i32, String)>, sqlx::Error> {
+    match requested_version {
+        Some(version) => {
+            sqlx::query_as::<_, (i32, String)>(
+                "SELECT version, content_digest
+                 FROM evidence_document_versions
+                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+            )
+            .bind(workspace)
+            .bind(document_id)
+            .bind(version)
+            .fetch_optional(conn)
+            .await
+        }
+        None => {
+            sqlx::query_as::<_, (i32, String)>(
+                "SELECT version, content_digest
+                 FROM evidence_document_versions
+                 WHERE workspace_id = $1 AND document_id = $2
+                 ORDER BY version DESC
+                 LIMIT 1",
+            )
+            .bind(workspace)
+            .bind(document_id)
+            .fetch_optional(conn)
+            .await
+        }
+    }
 }
 
 pub async fn insert_manual_evidence(
@@ -641,12 +901,12 @@ pub async fn insert_manual_evidence(
     let row = sqlx::query_as::<_, ManualEvidenceRow>(
         "INSERT INTO bitbucket_manual_evidence
              (workspace_id, rule_id, target_id, target_name, production_branch,
-              evidence_document_id, title, evidence_date, custodian_ref, digest,
-              outcome, notes, recorded_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+              evidence_document_id, evidence_document_version, title, evidence_date,
+              custodian_ref, digest, outcome, notes, recorded_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING id, rule_id, target_id, target_name, production_branch,
-                   evidence_document_id, title, evidence_date, custodian_ref, digest,
-                   outcome, notes, recorded_by_member_id, recorded_at",
+                   evidence_document_id, evidence_document_version, title, evidence_date,
+                   custodian_ref, digest, outcome, notes, recorded_by_member_id, recorded_at",
     )
     .bind(&member.workspace_id)
     .bind(new.rule_id)
@@ -654,6 +914,7 @@ pub async fn insert_manual_evidence(
     .bind(new.target_name)
     .bind(new.production_branch)
     .bind(new.evidence_document_id)
+    .bind(new.evidence_document_version)
     .bind(new.title)
     .bind(new.evidence_date)
     .bind(new.custodian_ref)
@@ -674,8 +935,8 @@ pub async fn latest_manual_evidence(
     let rows = sqlx::query_as::<_, ManualEvidenceRow>(
         "SELECT DISTINCT ON (rule_id, target_id)
                 id, rule_id, target_id, target_name, production_branch,
-                evidence_document_id, title, evidence_date, custodian_ref, digest,
-                outcome, notes, recorded_by_member_id, recorded_at
+                evidence_document_id, evidence_document_version, title, evidence_date,
+                custodian_ref, digest, outcome, notes, recorded_by_member_id, recorded_at
          FROM bitbucket_manual_evidence
          WHERE workspace_id = $1
          ORDER BY rule_id, target_id, id DESC",

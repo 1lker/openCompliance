@@ -1,11 +1,17 @@
 //! Collection runner and background scheduler for Bitbucket Cloud.
 //!
 //! `observe` performs all read-only Bitbucket Cloud HTTP calls without holding any database
-//! connection or transaction. `run_for_workspace` reads the DB snapshot first, calls `observe`,
-//! and then opens a fresh transaction (re-verifying the member for manual runs and `claim_fence`
-//! for all runs) before recording checks, health, repositories, and the run receipt.
+//! connection or transaction. `run_for_workspace` acquires a per-workspace lease, reads the DB
+//! snapshot first, calls `observe`, and then opens a fresh transaction (re-verifying the member
+//! for manual runs, `claim_fence` on `bitbucket_connections`, and
+//! `connector_inventory::disconnected_held` for all runs) before recording checks, health,
+//! repositories, PR checkpoints, open emergency PRs, and the run receipt.
 
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::http::{HeaderMap, StatusCode};
 use chrono::{DateTime, Utc};
@@ -13,17 +19,17 @@ use sqlx::PgPool;
 use tokio::time::Instant;
 
 use super::{
-    RunFailure, TokenSeal, Trigger,
+    Config, RunFailure, TokenSeal, Trigger,
     client::{
         ApiToken, BitbucketClient, CallFailure, RepositoryInfo, SourceError, validate_api_base_url,
     },
-    constants::{EVENT_COLLECTED, normalize_id},
+    constants::{EVENT_COLLECTED, normalize_id, valid_email, valid_workspace_slug},
     rules::{
         self, EvaluatedRun, ManualEvidenceRecord, PullRequestObserved, RecordedHrRoster,
         RepositoryDecision, RepositoryMergedPrInputs, RetrospectiveApprovalRecord, RuleSettings,
         RunInputs, StoredRepositoryDecision,
     },
-    store::{self, NewRun, TestResult},
+    store::{self, LeaseClaim, ManualClaim, NewRun, TestResult},
 };
 use crate::{
     AppState, access,
@@ -41,6 +47,8 @@ use crate::{
 pub enum RunError {
     /// No active connection, disconnected during collection, or replaced during collection.
     NotConnected,
+    /// Another manual or scheduled run holds the lease for this workspace.
+    Busy,
     /// Invalid or refused operator session/role when re-checked in the recording transaction.
     Refused(StatusCode, &'static str),
     /// Database or contract store failure.
@@ -73,6 +81,10 @@ pub struct ObservationContext {
     pub workspace_id: String,
     pub bb_workspace: String,
     pub stored_repositories: Vec<StoredRepositoryDecision>,
+    /// Normalized `repository_uuid` -> `(production_branch, checkpoint)` from prior complete runs.
+    pub pr_checkpoints: BTreeMap<String, (String, DateTime<Utc>)>,
+    /// Normalized `repository_uuid` -> retained open emergency PRs awaiting approval or SLA expiry.
+    pub open_emergency_prs: BTreeMap<String, Vec<PullRequestObserved>>,
     pub retrospective_approvals: Vec<RetrospectiveApprovalRecord>,
     pub manual_evidence: Vec<ManualEvidenceRecord>,
     pub hr_roster: Option<hr_roster::Recorded>,
@@ -86,6 +98,38 @@ pub struct CollectedRun {
     pub evaluated: EvaluatedRun,
     pub failure: Option<RunFailure>,
     pub health: HealthChange,
+}
+
+fn is_short_circuit(failure: &CallFailure) -> bool {
+    matches!(
+        failure.error,
+        SourceError::Authentication | SourceError::RateLimited
+    )
+}
+
+fn aborted_merged_pr_repositories(
+    stored_repositories: &[StoredRepositoryDecision],
+    fatal: &CallFailure,
+) -> Vec<RepositoryMergedPrInputs> {
+    let mut selected: Vec<&StoredRepositoryDecision> = stored_repositories
+        .iter()
+        .filter(|repo| repo.decision == Some(RepositoryDecision::Selected))
+        .collect();
+    selected.sort_by(|a, b| {
+        (a.full_name.as_str(), a.repository_uuid.as_str())
+            .cmp(&(b.full_name.as_str(), b.repository_uuid.as_str()))
+    });
+    selected
+        .into_iter()
+        .map(|repo| RepositoryMergedPrInputs {
+            repository_uuid: repo.repository_uuid.clone(),
+            repository_full_name: repo.full_name.clone(),
+            production_branch: repo.production_branch.clone(),
+            window_from: None,
+            listing_failure: Some(fatal.clone()),
+            pull_requests: Vec::new(),
+        })
+        .collect()
 }
 
 /// Runs all read-only Bitbucket Cloud API calls for one workspace and evaluates all 9 rules
@@ -103,27 +147,19 @@ pub async fn observe(
     let (inputs, failure) = match token {
         None => {
             let auth_fail = CallFailure::of(SourceError::Authentication);
-            let merged_pr_repositories = context
-                .stored_repositories
-                .iter()
-                .filter(|repo| repo.decision == Some(RepositoryDecision::Selected))
-                .map(|repo| RepositoryMergedPrInputs {
-                    repository_uuid: repo.repository_uuid.clone(),
-                    repository_full_name: repo.full_name.clone(),
-                    production_branch: repo.production_branch.clone(),
-                    listing_failure: Some(auth_fail.clone()),
-                    pull_requests: Vec::new(),
-                })
-                .collect();
+            let merged_pr_repositories =
+                aborted_merged_pr_repositories(&context.stored_repositories, &auth_fail);
             let inputs = RunInputs {
                 bb_workspace: context.bb_workspace.clone(),
                 bb_workspace_name: context.bb_workspace.clone(),
+                workspace_failure: Some(auth_fail.clone()),
                 repositories: Vec::new(),
                 repositories_failure: Some(auth_fail.clone()),
                 stored_repositories: context.stored_repositories,
                 merged_pr_repositories,
                 members: Vec::new(),
                 members_failure: Some(auth_fail.clone()),
+                member_emails_failure: None,
                 workspace_permissions: Vec::new(),
                 workspace_permissions_failure: Some(auth_fail.clone()),
                 repository_permissions: Vec::new(),
@@ -133,7 +169,9 @@ pub async fn observe(
             };
             (inputs, Some(RunFailure::TokenUnreadable))
         }
-        Some(token) => collect_with_token(client, token, account_email, context, deadline).await,
+        Some(token) => {
+            collect_with_token(client, token, account_email, context, started_at, deadline).await
+        }
     };
     let finished_at = Utc::now().max(started_at);
     let health = rules::health(&inputs, failure);
@@ -152,6 +190,7 @@ async fn collect_with_token(
     token: &ApiToken,
     account_email: Option<&str>,
     context: ObservationContext,
+    started_at: DateTime<Utc>,
     deadline: Instant,
 ) -> (RunInputs, Option<RunFailure>) {
     let bb_workspace = context.bb_workspace.clone();
@@ -161,51 +200,71 @@ async fn collect_with_token(
         .workspace(token, account_email, &bb_workspace, deadline)
         .await;
     if let Err(failure) = &ws_result
-        && failure.error == SourceError::Authentication
+        && is_short_circuit(failure)
     {
-        let auth_fail = failure.clone();
-        let merged_pr_repositories = context
-            .stored_repositories
-            .iter()
-            .filter(|repo| repo.decision == Some(RepositoryDecision::Selected))
-            .map(|repo| RepositoryMergedPrInputs {
-                repository_uuid: repo.repository_uuid.clone(),
-                repository_full_name: repo.full_name.clone(),
-                production_branch: repo.production_branch.clone(),
-                listing_failure: Some(auth_fail.clone()),
-                pull_requests: Vec::new(),
-            })
-            .collect();
-        return (
-            RunInputs {
-                bb_workspace: bb_workspace.clone(),
-                bb_workspace_name: bb_workspace,
-                repositories: Vec::new(),
-                repositories_failure: Some(auth_fail.clone()),
-                stored_repositories: context.stored_repositories,
-                merged_pr_repositories,
-                members: Vec::new(),
-                members_failure: Some(auth_fail.clone()),
-                workspace_permissions: Vec::new(),
-                workspace_permissions_failure: Some(auth_fail.clone()),
-                repository_permissions: Vec::new(),
-                repository_permissions_failure: Some(auth_fail),
-                hr_roster: context.hr_roster.map(RecordedHrRoster::from),
-                manual_evidence: context.manual_evidence,
-            },
-            Some(RunFailure::TokenRefused),
-        );
+        let fatal = failure.clone();
+        let merged_pr_repositories =
+            aborted_merged_pr_repositories(&context.stored_repositories, &fatal);
+        let inputs = RunInputs {
+            bb_workspace: bb_workspace.clone(),
+            bb_workspace_name: bb_workspace,
+            workspace_failure: Some(fatal.clone()),
+            repositories: Vec::new(),
+            repositories_failure: Some(fatal.clone()),
+            stored_repositories: context.stored_repositories,
+            merged_pr_repositories,
+            members: Vec::new(),
+            members_failure: Some(fatal.clone()),
+            member_emails_failure: None,
+            workspace_permissions: Vec::new(),
+            workspace_permissions_failure: Some(fatal.clone()),
+            repository_permissions: Vec::new(),
+            repository_permissions_failure: Some(fatal),
+            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            manual_evidence: context.manual_evidence,
+        };
+        let failure = classify_run_failure(&inputs);
+        return (inputs, failure);
     }
 
-    let (bb_workspace_name, mut workspace_scope_verified) = match ws_result {
-        Ok(info) => (info.name, true),
-        Err(_) => (bb_workspace.clone(), false),
+    let (bb_workspace_name, mut workspace_scope_verified, workspace_failure) = match ws_result {
+        Ok(info) => (info.name, true, None),
+        Err(failure) => (bb_workspace.clone(), false, Some(failure)),
     };
 
     // 2. List all repositories in workspace (scope: read:repository:bitbucket).
     let repos_listing = client
         .repositories(token, account_email, &bb_workspace, deadline)
         .await;
+    if let Some(fatal) = repos_listing
+        .failure
+        .as_ref()
+        .filter(|failure| is_short_circuit(failure))
+        .cloned()
+    {
+        let merged_pr_repositories =
+            aborted_merged_pr_repositories(&context.stored_repositories, &fatal);
+        let inputs = RunInputs {
+            bb_workspace,
+            bb_workspace_name,
+            workspace_failure,
+            repositories: repos_listing.items,
+            repositories_failure: repos_listing.failure,
+            stored_repositories: context.stored_repositories,
+            merged_pr_repositories,
+            members: Vec::new(),
+            members_failure: Some(fatal.clone()),
+            member_emails_failure: None,
+            workspace_permissions: Vec::new(),
+            workspace_permissions_failure: Some(fatal.clone()),
+            repository_permissions: Vec::new(),
+            repository_permissions_failure: Some(fatal),
+            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            manual_evidence: context.manual_evidence,
+        };
+        let failure = classify_run_failure(&inputs);
+        return (inputs, failure);
+    }
     let repository_scope_verified = repos_listing.failure.is_none();
 
     let live_by_uuid: BTreeMap<String, &RepositoryInfo> = repos_listing
@@ -226,7 +285,8 @@ async fn collect_with_token(
         })
         .collect();
 
-    // 3. Collect merged PRs into production branch for each selected repository.
+    // 3. Collect merged PRs into production branch for each selected repository, windowed by the
+    //    repository's last complete checkpoint and merging retained open emergency PRs.
     let mut selected_repos: Vec<&StoredRepositoryDecision> = context
         .stored_repositories
         .iter()
@@ -238,11 +298,25 @@ async fn collect_with_token(
     });
 
     let mut merged_pr_repositories = Vec::with_capacity(selected_repos.len());
+    let mut short_circuit: Option<CallFailure> = None;
+
     for repo in &selected_repos {
         let norm_uuid = normalize_id(&repo.repository_uuid);
         let live = live_by_uuid.get(&norm_uuid).copied();
         let slug = live.map_or(repo.slug.as_str(), |item| item.slug.as_str());
         let full_name = live.map_or(repo.full_name.as_str(), |item| item.full_name.as_str());
+
+        if let Some(fatal) = &short_circuit {
+            merged_pr_repositories.push(RepositoryMergedPrInputs {
+                repository_uuid: repo.repository_uuid.clone(),
+                repository_full_name: full_name.to_owned(),
+                production_branch: repo.production_branch.clone(),
+                window_from: None,
+                listing_failure: Some(fatal.clone()),
+                pull_requests: Vec::new(),
+            });
+            continue;
+        }
 
         let Some(production_branch) = repo
             .production_branch
@@ -254,15 +328,48 @@ async fn collect_with_token(
                 repository_uuid: repo.repository_uuid.clone(),
                 repository_full_name: full_name.to_owned(),
                 production_branch: None,
+                window_from: None,
                 listing_failure: None,
                 pull_requests: Vec::new(),
             });
             continue;
         };
 
+        let window_from = context
+            .pr_checkpoints
+            .get(&norm_uuid)
+            .filter(|(branch, _)| branch.trim() == production_branch)
+            .map(|(_, checkpoint)| *checkpoint);
+
         let prs_listing = client
-            .merged_pull_requests(token, account_email, &bb_workspace, slug, deadline)
+            .merged_pull_requests(
+                token,
+                account_email,
+                &bb_workspace,
+                slug,
+                window_from,
+                Some(started_at),
+                deadline,
+            )
             .await;
+        if let Some(fatal) = prs_listing
+            .failure
+            .as_ref()
+            .filter(|failure| is_short_circuit(failure))
+            .cloned()
+        {
+            short_circuit = Some(fatal);
+            merged_pr_repositories.push(RepositoryMergedPrInputs {
+                repository_uuid: repo.repository_uuid.clone(),
+                repository_full_name: full_name.to_owned(),
+                production_branch: Some(production_branch.to_owned()),
+                window_from,
+                listing_failure: prs_listing.failure,
+                pull_requests: Vec::new(),
+            });
+            continue;
+        }
+
         let mut target_prs: Vec<_> = prs_listing
             .items
             .into_iter()
@@ -271,6 +378,9 @@ async fn collect_with_token(
         target_prs.sort_by_key(|pr| pr.id);
 
         let mut pull_requests = Vec::with_capacity(target_prs.len());
+        let mut fetched_ids = BTreeSet::new();
+        let mut listing_failure = prs_listing.failure;
+
         for summary in target_prs {
             let detail = client
                 .pull_request_detail(
@@ -282,6 +392,39 @@ async fn collect_with_token(
                     deadline,
                 )
                 .await;
+            if let Err(failure) = &detail
+                && is_short_circuit(failure)
+            {
+                let fatal = failure.clone();
+                short_circuit = Some(fatal.clone());
+                listing_failure = listing_failure.or(Some(fatal.clone()));
+                pull_requests.push(PullRequestObserved {
+                    repository_uuid: repo.repository_uuid.clone(),
+                    repository_full_name: full_name.to_owned(),
+                    production_branch: production_branch.to_owned(),
+                    pull_request_id: summary.id,
+                    title_as_read: summary.title,
+                    author: None,
+                    destination_branch: summary.destination_branch,
+                    destination_commit: None,
+                    merge_commit: None,
+                    closed_by: None,
+                    created_on: None,
+                    updated_on: summary.updated_on,
+                    detail_failure: Some(fatal.clone()),
+                    participants_complete: false,
+                    participants: Vec::new(),
+                    activity_complete: false,
+                    activity_failure: Some(fatal),
+                    approvals: Vec::new(),
+                    updates: Vec::new(),
+                    retrospective_approval: retro_by_key
+                        .get(&(norm_uuid.clone(), summary.id))
+                        .cloned(),
+                });
+                break;
+            }
+
             let activity = client
                 .pull_request_activity(
                     token,
@@ -292,8 +435,14 @@ async fn collect_with_token(
                     deadline,
                 )
                 .await;
+            let activity_fatal = activity
+                .failure
+                .as_ref()
+                .filter(|failure| is_short_circuit(failure))
+                .cloned();
             let retrospective_approval =
                 retro_by_key.get(&(norm_uuid.clone(), summary.id)).cloned();
+            fetched_ids.insert(summary.id);
             match detail {
                 Ok(detail) => {
                     let participants_complete = detail.participants.is_some();
@@ -311,7 +460,7 @@ async fn collect_with_token(
                         merge_commit: detail.merge_commit,
                         closed_by: detail.closed_by,
                         created_on: detail.created_on,
-                        updated_on: detail.updated_on,
+                        updated_on: detail.updated_on.or(summary.updated_on),
                         detail_failure: None,
                         participants_complete,
                         participants: detail.participants.unwrap_or_default(),
@@ -335,7 +484,7 @@ async fn collect_with_token(
                         merge_commit: None,
                         closed_by: None,
                         created_on: None,
-                        updated_on: None,
+                        updated_on: summary.updated_on,
                         detail_failure: Some(failure),
                         participants_complete: false,
                         participants: Vec::new(),
@@ -347,27 +496,174 @@ async fn collect_with_token(
                     });
                 }
             }
+            if let Some(fatal) = activity_fatal {
+                short_circuit = Some(fatal.clone());
+                listing_failure = listing_failure.or(Some(fatal));
+                break;
+            }
+        }
+
+        // Retain open emergency PRs from prior complete runs until approved or expired.
+        if short_circuit.is_none()
+            && let Some(cached) = context.open_emergency_prs.get(&norm_uuid)
+        {
+            for open_pr in cached {
+                if open_pr.production_branch.trim() != production_branch
+                    || fetched_ids.contains(&open_pr.pull_request_id)
+                {
+                    continue;
+                }
+                let mut retained = open_pr.clone();
+                retained.repository_full_name = full_name.to_owned();
+                retained.retrospective_approval = retro_by_key
+                    .get(&(norm_uuid.clone(), retained.pull_request_id))
+                    .cloned();
+                pull_requests.push(retained);
+            }
+            pull_requests.sort_by_key(|pr| pr.pull_request_id);
         }
 
         merged_pr_repositories.push(RepositoryMergedPrInputs {
             repository_uuid: repo.repository_uuid.clone(),
             repository_full_name: full_name.to_owned(),
             production_branch: Some(production_branch.to_owned()),
-            listing_failure: prs_listing.failure,
+            window_from,
+            listing_failure,
             pull_requests,
         });
     }
 
-    // 4. List workspace members (scope: read:workspace:bitbucket).
-    let members_listing = client
+    if let Some(fatal) = short_circuit {
+        let inputs = RunInputs {
+            bb_workspace,
+            bb_workspace_name,
+            workspace_failure,
+            repositories: repos_listing.items,
+            repositories_failure: repos_listing.failure,
+            stored_repositories: context.stored_repositories,
+            merged_pr_repositories,
+            members: Vec::new(),
+            members_failure: Some(fatal.clone()),
+            member_emails_failure: None,
+            workspace_permissions: Vec::new(),
+            workspace_permissions_failure: Some(fatal.clone()),
+            repository_permissions: Vec::new(),
+            repository_permissions_failure: Some(fatal),
+            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            manual_evidence: context.manual_evidence,
+        };
+        let failure = classify_run_failure(&inputs);
+        return (inputs, failure);
+    }
+
+    // 4a. List all workspace members (scope: read:workspace:bitbucket). Bitbucket omits
+    //     `user.email` on unfiltered listings.
+    let mut members_listing = client
         .workspace_members(token, account_email, &bb_workspace, deadline)
         .await;
+    if let Some(fatal) = members_listing
+        .failure
+        .as_ref()
+        .filter(|failure| is_short_circuit(failure))
+        .cloned()
+    {
+        let inputs = RunInputs {
+            bb_workspace,
+            bb_workspace_name,
+            workspace_failure,
+            repositories: repos_listing.items,
+            repositories_failure: repos_listing.failure,
+            stored_repositories: context.stored_repositories,
+            merged_pr_repositories,
+            members: members_listing.items,
+            members_failure: members_listing.failure,
+            member_emails_failure: None,
+            workspace_permissions: Vec::new(),
+            workspace_permissions_failure: Some(fatal.clone()),
+            repository_permissions: Vec::new(),
+            repository_permissions_failure: Some(fatal),
+            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            manual_evidence: context.manual_evidence,
+        };
+        let failure = classify_run_failure(&inputs);
+        return (inputs, failure);
+    }
     if members_listing.failure.is_none() {
         workspace_scope_verified = true;
     }
 
+    // 4b. When an HR roster with emails is available, correlate member UUIDs with emails in
+    //     batches of at most 90 HR emails using `q=user.email IN (...)&fields=+values.user.email`.
+    let hr_emails: Vec<String> = context
+        .hr_roster
+        .as_ref()
+        .map(|roster| {
+            roster
+                .people
+                .iter()
+                .filter_map(|person| person.work_email.as_deref())
+                .map(normalize_id)
+                .filter(|email| valid_email(email))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut email_by_uuid: BTreeMap<String, String> = BTreeMap::new();
+    let mut member_emails_failure: Option<CallFailure> = None;
+
+    if members_listing.failure.is_none() && !hr_emails.is_empty() {
+        let email_lookup = client
+            .workspace_members_by_emails(
+                token,
+                account_email,
+                &bb_workspace,
+                &hr_emails,
+                workspace_scope_verified,
+                deadline,
+            )
+            .await;
+        email_by_uuid = email_lookup.emails_by_uuid;
+        for member in &mut members_listing.items {
+            if member.email.is_none()
+                && let Some(email) = email_by_uuid.get(&normalize_id(&member.uuid))
+            {
+                member.email = Some(email.clone());
+            }
+        }
+        if let Some(fatal) = email_lookup
+            .failure
+            .as_ref()
+            .filter(|failure| is_short_circuit(failure))
+            .cloned()
+        {
+            let inputs = RunInputs {
+                bb_workspace,
+                bb_workspace_name,
+                workspace_failure,
+                repositories: repos_listing.items,
+                repositories_failure: repos_listing.failure,
+                stored_repositories: context.stored_repositories,
+                merged_pr_repositories,
+                members: members_listing.items,
+                members_failure: members_listing.failure,
+                member_emails_failure: email_lookup.failure,
+                workspace_permissions: Vec::new(),
+                workspace_permissions_failure: Some(fatal.clone()),
+                repository_permissions: Vec::new(),
+                repository_permissions_failure: Some(fatal),
+                hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+                manual_evidence: context.manual_evidence,
+            };
+            let failure = classify_run_failure(&inputs);
+            return (inputs, failure);
+        }
+        member_emails_failure = email_lookup.failure;
+    }
+
     // 5. List workspace permissions (scope: read:workspace:bitbucket; admin-gated when enforced).
-    let ws_perms_listing = client
+    let mut ws_perms_listing = client
         .workspace_permissions(
             token,
             account_email,
@@ -376,14 +672,49 @@ async fn collect_with_token(
             deadline,
         )
         .await;
+    for perm in &mut ws_perms_listing.items {
+        if perm.email.is_none()
+            && let Some(email) = email_by_uuid.get(&normalize_id(&perm.user_uuid))
+        {
+            perm.email = Some(email.clone());
+        }
+    }
+    if let Some(fatal) = ws_perms_listing
+        .failure
+        .as_ref()
+        .filter(|failure| is_short_circuit(failure))
+        .cloned()
+    {
+        let inputs = RunInputs {
+            bb_workspace,
+            bb_workspace_name,
+            workspace_failure,
+            repositories: repos_listing.items,
+            repositories_failure: repos_listing.failure,
+            stored_repositories: context.stored_repositories,
+            merged_pr_repositories,
+            members: members_listing.items,
+            members_failure: members_listing.failure,
+            member_emails_failure,
+            workspace_permissions: ws_perms_listing.items,
+            workspace_permissions_failure: ws_perms_listing.failure,
+            repository_permissions: Vec::new(),
+            repository_permissions_failure: Some(fatal),
+            hr_roster: context.hr_roster.map(RecordedHrRoster::from),
+            manual_evidence: context.manual_evidence,
+        };
+        let failure = classify_run_failure(&inputs);
+        return (inputs, failure);
+    }
 
-    // 6. List effective repository permissions for has_2fa_enabled (scope: read:repository:bitbucket;
-    //    requires workspace administrator role on the service account).
+    // 6. List effective repository permissions for has_2fa_enabled (requires both workspace and
+    //    repository read scopes and workspace administrator role on the service account).
     let repo_perms_listing = client
         .repository_permissions(
             token,
             account_email,
             &bb_workspace,
+            workspace_scope_verified,
             repository_scope_verified,
             deadline,
         )
@@ -392,12 +723,14 @@ async fn collect_with_token(
     let inputs = RunInputs {
         bb_workspace,
         bb_workspace_name,
+        workspace_failure,
         repositories: repos_listing.items,
         repositories_failure: repos_listing.failure,
         stored_repositories: context.stored_repositories,
         merged_pr_repositories,
         members: members_listing.items,
         members_failure: members_listing.failure,
+        member_emails_failure,
         workspace_permissions: ws_perms_listing.items,
         workspace_permissions_failure: ws_perms_listing.failure,
         repository_permissions: repo_perms_listing.items,
@@ -410,56 +743,28 @@ async fn collect_with_token(
 }
 
 fn classify_run_failure(inputs: &RunInputs) -> Option<RunFailure> {
-    let mut saw_auth = false;
-    let mut saw_scope = false;
-    let mut saw_rate = false;
-    let mut saw_unavailable = false;
+    inputs.prioritized_failure().map(|error| match error {
+        SourceError::Authentication => RunFailure::TokenRefused,
+        SourceError::ScopeDenied => RunFailure::ScopeDenied,
+        SourceError::RateLimited => RunFailure::RateLimited,
+        SourceError::NotFound
+        | SourceError::PaginationGap
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::WorkspaceAdminRequired => RunFailure::Unavailable,
+    })
+}
 
-    let mut visit = |failure: Option<&CallFailure>| {
-        if let Some(failure) = failure {
-            match failure.error {
-                SourceError::Authentication => saw_auth = true,
-                SourceError::ScopeDenied => saw_scope = true,
-                SourceError::RateLimited => saw_rate = true,
-                SourceError::NotFound
-                | SourceError::PaginationGap
-                | SourceError::Unavailable
-                | SourceError::InvalidResponse => saw_unavailable = true,
-                // Non-admin 403 on admin-gated endpoints is a documented permission limit that
-                // leaves 2FA/admin rules as insufficient_evidence rather than failing auth.
-                SourceError::WorkspaceAdminRequired => {}
-            }
-        }
-    };
-
-    visit(inputs.repositories_failure.as_ref());
-    visit(inputs.members_failure.as_ref());
-    visit(inputs.workspace_permissions_failure.as_ref());
-    visit(inputs.repository_permissions_failure.as_ref());
-    for repo in &inputs.merged_pr_repositories {
-        visit(repo.listing_failure.as_ref());
-        for pr in &repo.pull_requests {
-            visit(pr.detail_failure.as_ref());
-            visit(pr.activity_failure.as_ref());
-        }
-    }
-
-    if saw_auth {
-        Some(RunFailure::TokenRefused)
-    } else if saw_scope {
-        Some(RunFailure::ScopeDenied)
-    } else if saw_rate {
-        Some(RunFailure::RateLimited)
-    } else if saw_unavailable {
-        Some(RunFailure::Unavailable)
-    } else {
-        None
+async fn release_claim(pool: &PgPool, claim: &LeaseClaim) {
+    if let Ok(mut conn) = pool.acquire().await
+        && store::release_lease(&mut conn, claim).await.is_err()
+    {
+        tracing::warn!("Could not release Bitbucket collection lease");
     }
 }
 
-/// Runs one full collection for `workspace_id`, persisting repositories, contract check results,
-/// health state, and the run receipt when the connection is still active under the same
-/// `claim_fence`.
+/// Runs one full manual collection for `workspace_id`, acquiring a per-workspace lease first so
+/// concurrent manual or scheduled runs cannot overlap, and always releasing the lease on exit.
 pub async fn run_for_workspace(
     pool: &PgPool,
     seal: &TokenSeal,
@@ -467,12 +772,35 @@ pub async fn run_for_workspace(
     secure_deployment: bool,
     trigger: TriggerContext<'_>,
 ) -> Result<Vec<TestResult>, RunError> {
+    let claim = {
+        let mut tx = pool.begin().await?;
+        let claim = match store::claim_manual(&mut tx, workspace_id).await? {
+            ManualClaim::Claimed(claim) => claim,
+            ManualClaim::Busy => return Err(RunError::Busy),
+            ManualClaim::NotConnected => return Err(RunError::NotConnected),
+        };
+        tx.commit().await?;
+        claim
+    };
+    let result = execute_claimed_run(pool, seal, secure_deployment, &claim, trigger).await;
+    release_claim(pool, &claim).await;
+    result
+}
+
+async fn execute_claimed_run(
+    pool: &PgPool,
+    seal: &TokenSeal,
+    secure_deployment: bool,
+    claim: &LeaseClaim,
+    trigger: TriggerContext<'_>,
+) -> Result<Vec<TestResult>, RunError> {
+    let workspace_id = claim.workspace_id.as_str();
     let (stored, context) = {
         let mut conn = pool.acquire().await?;
         let Some(stored) = store::connection(&mut conn, workspace_id, false).await? else {
             return Err(RunError::NotConnected);
         };
-        if stored.disconnected_at.is_some() {
+        if stored.disconnected_at.is_some() || stored.claim_fence != claim.claim_fence {
             return Err(RunError::NotConnected);
         }
         if connector_inventory::collection_state(&mut conn, workspace_id, Provider::Bitbucket, true)
@@ -483,6 +811,23 @@ pub async fn run_for_workspace(
         }
         let stored_repositories =
             store::stored_repository_decisions(&mut conn, workspace_id).await?;
+        let pr_checkpoints = store::list_pr_checkpoints(&mut conn, workspace_id)
+            .await?
+            .into_iter()
+            .map(|row| {
+                (
+                    normalize_id(&row.repository_uuid),
+                    (row.production_branch, row.checkpoint),
+                )
+            })
+            .collect();
+        let mut open_emergency_prs: BTreeMap<String, Vec<PullRequestObserved>> = BTreeMap::new();
+        for pr in store::list_open_emergency_prs(&mut conn, workspace_id).await? {
+            open_emergency_prs
+                .entry(normalize_id(&pr.repository_uuid))
+                .or_default()
+                .push(pr);
+        }
         let retrospective_approvals =
             store::list_retrospective_approvals(&mut conn, workspace_id).await?;
         let manual_evidence = store::latest_manual_evidence(&mut conn, workspace_id).await?;
@@ -495,6 +840,8 @@ pub async fn run_for_workspace(
                 workspace_id: workspace_id.to_owned(),
                 bb_workspace,
                 stored_repositories,
+                pr_checkpoints,
+                open_emergency_prs,
                 retrospective_approvals,
                 manual_evidence,
                 hr_roster,
@@ -503,6 +850,10 @@ pub async fn run_for_workspace(
         )
     };
 
+    // Re-validate stored target URL and workspace slug on every run before any HTTP call.
+    if !valid_workspace_slug(&stored.bb_workspace) {
+        return Err(RunError::NotConnected);
+    }
     let origin = validate_api_base_url(Some(&stored.api_base_url), secure_deployment)
         .ok_or(RunError::NotConnected)?;
     let client = BitbucketClient::new(origin).map_err(|_| RunError::Database)?;
@@ -519,6 +870,7 @@ pub async fn run_for_workspace(
         deadline,
     )
     .await;
+    drop(token);
 
     let mut tx = pool.begin().await?;
     let (trigger_kind, requested_by) = match trigger {
@@ -535,7 +887,7 @@ pub async fn run_for_workspace(
         }
     };
 
-    if !store::still_connected(&mut tx, workspace_id, stored.claim_fence).await?
+    if !store::still_connected(&mut tx, workspace_id, claim.claim_fence).await?
         || connector_inventory::disconnected_held(&mut tx, workspace_id, Provider::Bitbucket)
             .await?
     {
@@ -572,8 +924,42 @@ pub async fn run_for_workspace(
 
     health::record_change(&mut tx, workspace_id, Provider::Bitbucket, collected.health).await?;
 
-    let complete =
-        collected.failure.is_none() && collected.evaluated.receipt.inputs.first_failure().is_none();
+    // Exclude WorkspaceAdminRequired (already filtered out by prioritized_failure) from failing
+    // `complete` on documented non-admin setups while keeping exact per-check coverage gaps.
+    let complete = collected.failure.is_none();
+
+    // Advance PR checkpoints and replace retained open emergency PRs ONLY after a complete run,
+    // advancing each repository's checkpoint to `started_at` (never `finished_at`).
+    if complete {
+        for repo in &collected.evaluated.receipt.inputs.merged_pr_repositories {
+            let Some(branch) = repo
+                .production_branch
+                .as_deref()
+                .map(str::trim)
+                .filter(|branch| !branch.is_empty())
+            else {
+                continue;
+            };
+            let repo_complete = repo.listing_failure.is_none()
+                && repo
+                    .pull_requests
+                    .iter()
+                    .all(|pr| pr.detail_failure.is_none() && pr.activity_failure.is_none());
+            if repo_complete {
+                store::advance_pr_checkpoint(
+                    &mut tx,
+                    workspace_id,
+                    &repo.repository_uuid,
+                    branch,
+                    collected.started_at,
+                )
+                .await?;
+            }
+        }
+        store::sync_open_emergency_prs(&mut tx, workspace_id, &collected.evaluated.open_emergency_prs)
+            .await?;
+    }
+
     let run_id = store::record_run(
         &mut tx,
         workspace_id,
@@ -607,32 +993,24 @@ pub async fn run_for_workspace(
     Ok(recorded)
 }
 
-/// Claims and executes one due scheduled Bitbucket run across all connected workspaces.
-/// Returns `Ok(true)` if a due workspace was claimed and processed.
-pub async fn run_once(
-    pool: &PgPool,
-    seal: &TokenSeal,
-    secure_deployment: bool,
-) -> Result<bool, RunError> {
+/// Claims and executes at most one due scheduled Bitbucket run for the configured workspace.
+/// Returns `Ok(true)` if a due run was claimed and processed.
+pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
     let mut tx = pool.begin().await?;
-    let claimed = store::claim_due(&mut tx).await?;
+    let claimed = store::claim_due(&mut tx, config.workspace()).await?;
     tx.commit().await?;
     let Some(claim) = claimed else {
         return Ok(false);
     };
-    let result = run_for_workspace(
+    let result = execute_claimed_run(
         pool,
-        seal,
-        &claim.workspace_id,
-        secure_deployment,
+        config.seal(),
+        config.secure(),
+        &claim,
         TriggerContext::Scheduled,
     )
     .await;
-    if let Ok(mut conn) = pool.acquire().await
-        && store::release_lease(&mut conn, &claim).await.is_err()
-    {
-        tracing::warn!("Could not release Bitbucket schedule lease");
-    }
+    release_claim(pool, &claim).await;
     match result {
         Ok(_) | Err(RunError::NotConnected) => Ok(true),
         Err(error) => Err(error),
@@ -640,13 +1018,13 @@ pub async fn run_once(
 }
 
 /// Background polling loop checking for due Bitbucket Cloud schedules every `POLL_INTERVAL`.
-pub async fn run(pool: PgPool, seal: Arc<TokenSeal>) {
+pub async fn run(pool: PgPool, config: Arc<Config>) {
     let mut tick = tokio::time::interval(POLL_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
         loop {
-            match run_once(&pool, &seal, true).await {
+            match run_once(&pool, &config).await {
                 Ok(true) => continue,
                 Ok(false) => break,
                 Err(_) => {

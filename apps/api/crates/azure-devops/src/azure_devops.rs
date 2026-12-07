@@ -1,10 +1,11 @@
-//! Azure DevOps Services connector: credential sealing (`TokenSeal`), scheduled and manual
-//! collection across all 11 critical rules (IAN-216), repository scope discovery, and workspace
-//! coverage reporting.
+//! Azure DevOps Services connector: operator-configured credentials (`Config` and `TokenSeal`),
+//! scheduled and manual collection across all 11 critical rules (IAN-216), repository scope
+//! discovery, per-repository PR checkpointing with open emergency PR carry-forward, and
+//! deterministic offline replay.
 
 pub mod auth;
 pub mod client;
-pub mod constants;
+pub(crate) mod constants;
 pub mod routes;
 pub mod rules;
 pub mod store;
@@ -13,41 +14,60 @@ pub mod test_support;
 #[cfg(test)]
 mod tests;
 
-use std::{collections::BTreeMap, fmt, io, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use chrono::{DateTime, Duration, Utc};
 use ring::aead::LessSafeKey;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
+use tokio::time::Instant;
 use tracing::{error, info, warn};
 use utoipa::ToSchema;
 
 use self::{
-    auth::{AuthError, Credentials, SecretMaterial},
+    auth::{AuthError, AuthKind, Credentials, SecretMaterial},
     client::{
         AdoClient, AdvSecAlert, AdvSecAlertType, AdvSecEnablement, AuditLogSample,
         CollectionAdminExpansion, Hosts, PolicyConfiguration, Project, PullRequest, Repository,
-        SourceError, UserEntitlementsListing, parse_base_url,
+        SourceError, UserEntitlementsListing,
     },
-    constants::{AUDIT_RETENTION_DAYS, MIN_APPROVAL_COUNT_POLICY_TYPE_ID},
+    constants::AUDIT_RETENTION_DAYS,
     rules::{
-        AdvSecReadStatus, JudgedAdvSecAlert, JudgedAdvSecEnablement, JudgedAdvSecSecrets,
+        AdvSecReadStatus, AlertGroupSummary, JudgedAdvSecEnablement, JudgedAdvSecSecrets,
         JudgedAdvSecVulns, JudgedAuditing, JudgedCollectionAdmins, JudgedCreatorVote,
         JudgedMinReviewers, JudgedProjectVisibility, Receipt, ReceiptCheckEntry, RunCheckSummary,
         RunSettings,
-        pr_approval::{self, JudgedRepoPrs, ObservedPullRequest, RetrospectiveApproval},
+        pr_approval::{self, ObservedPullRequest, RetrospectiveApproval},
     },
     store::{Claim, RepositoryDecision, StoredConnection, StoredRepository},
 };
 use crate::{
+    access::{self, AccessPolicy},
+    config,
     connector_contract::{
         CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, Target, health,
-        schedule::POLL_INTERVAL,
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store::{self as contract_store, StoreError},
     },
-    connector_inventory, hr_roster,
+    connector_inventory, hr_roster, secret_file,
     server_secret::{self, EncryptionSecret, Purpose},
+    valid_id,
 };
+
+pub(crate) const ENV_WORKSPACE: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE";
+pub(crate) const ENV_MANAGED_IDENTITY: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY";
+pub(crate) const ENV_CLIENT_ID: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID";
+pub(crate) const ENV_CLIENT_SECRET_FILE: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE";
+pub(crate) const ENV_CLIENT_CERTIFICATE_FILE: &str =
+    "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE";
+pub(crate) const ENV_PAT_FILE: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE";
+pub(crate) const ENV_DELEGATED_TOKEN_FILE: &str =
+    "OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE";
 
 /// AES-256-GCM key derived from the server encryption secret for sealing Azure DevOps
 /// credentials at rest. Its bytes never leave this value or print.
@@ -69,10 +89,6 @@ fn aad(workspace: &str, organization: &str) -> Vec<u8> {
 impl TokenSeal {
     pub fn new(secret: &EncryptionSecret) -> Self {
         Self(secret.key(Purpose::AzureDevopsCredential))
-    }
-
-    pub fn load() -> io::Result<Option<Arc<Self>>> {
-        Ok(server_secret::configure()?.map(|secret| Arc::new(Self::new(&secret))))
     }
 
     pub fn seal(
@@ -104,20 +120,256 @@ impl TokenSeal {
     }
 }
 
-/// Configured Azure DevOps scopes reported to the workspace connector coverage view.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConfiguredScopes {
-    pub org_scope: String,
-    pub project_scopes: Vec<String>,
-    pub repo_scopes: Vec<String>,
-    pub interval_hours: Option<i32>,
+/// Deployment-level Azure DevOps Services configuration loaded from operator environment settings.
+/// Credentials are sourced exclusively from server-managed files (`OPEN_COMPLIANCE_AZURE_DEVOPS_*_FILE`)
+/// or deployment-configured Azure Managed Identity (`OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY`),
+/// never from HTTP request bodies.
+pub struct Config {
+    workspace: String,
+    auth_kind: AuthKind,
+    secret_file: Option<PathBuf>,
+    managed_identity_client_id: Option<String>,
+    seal: Option<Arc<TokenSeal>>,
 }
 
-pub async fn configured_scopes(
-    conn: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<ConfiguredScopes>, sqlx::Error> {
-    store::configured_scopes(conn, workspace).await
+impl fmt::Debug for Config {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AzureDevopsConfig")
+            .field("workspace", &self.workspace)
+            .field("auth_kind", &self.auth_kind)
+            .field("has_secret_file", &self.secret_file.is_some())
+            .field(
+                "has_managed_identity_client_id",
+                &self.managed_identity_client_id.is_some(),
+            )
+            .field("has_seal", &self.seal.is_some())
+            .finish()
+    }
+}
+
+impl Config {
+    /// Loads and validates Azure DevOps deployment settings from the process environment.
+    /// Returns `Ok(None)` when none of the `OPEN_COMPLIANCE_AZURE_DEVOPS_*` settings are set.
+    pub fn load(policy: &AccessPolicy, shared_oidc: bool) -> io::Result<Option<Arc<Self>>> {
+        Self::load_with(
+            policy,
+            shared_oidc,
+            &config::setting,
+            server_secret::configure,
+        )
+    }
+
+    /// Loads and validates Azure DevOps deployment settings using the supplied `lookup` and
+    /// encryption-secret loader (for deterministic testing and `check-deployment`).
+    pub fn load_with(
+        policy: &AccessPolicy,
+        shared_oidc: bool,
+        lookup: config::Lookup<'_>,
+        secret: impl FnOnce() -> io::Result<Option<EncryptionSecret>>,
+    ) -> io::Result<Option<Arc<Self>>> {
+        let workspace = lookup(ENV_WORKSPACE);
+        let managed_identity_raw = lookup(ENV_MANAGED_IDENTITY);
+        let client_id_raw = lookup(ENV_CLIENT_ID);
+        let client_secret_file = lookup(ENV_CLIENT_SECRET_FILE);
+        let client_cert_file = lookup(ENV_CLIENT_CERTIFICATE_FILE);
+        let pat_file = lookup(ENV_PAT_FILE);
+        let delegated_token_file = lookup(ENV_DELEGATED_TOKEN_FILE);
+
+        if workspace.is_none()
+            && managed_identity_raw.is_none()
+            && client_id_raw.is_none()
+            && client_secret_file.is_none()
+            && client_cert_file.is_none()
+            && pat_file.is_none()
+            && delegated_token_file.is_none()
+        {
+            return Ok(None);
+        }
+
+        if policy.public_demo {
+            return Err(io::Error::other(
+                "Azure DevOps connector is not allowed in public demo",
+            ));
+        }
+        if policy.approval_example {
+            return Err(io::Error::other(
+                "Azure DevOps connector is not allowed in approval example",
+            ));
+        }
+        if !shared_oidc {
+            return Err(io::Error::other(
+                "Azure DevOps connector requires shared OIDC sign-in",
+            ));
+        }
+
+        let Some(workspace) = workspace
+            .map(|w| w.trim().to_owned())
+            .filter(|w| valid_id(w) && w != access::DEMO_WORKSPACE)
+        else {
+            return Err(io::Error::other(format!(
+                "{ENV_WORKSPACE} is missing or invalid"
+            )));
+        };
+
+        let managed_identity = match managed_identity_raw.as_deref().map(str::trim) {
+            None => false,
+            Some(raw) if raw.eq_ignore_ascii_case("true") || raw == "1" => true,
+            Some(raw) if raw.eq_ignore_ascii_case("false") || raw == "0" => false,
+            Some(_) => {
+                return Err(io::Error::other(format!(
+                    "{ENV_MANAGED_IDENTITY} must be true, false, 1, or 0"
+                )));
+            }
+        };
+
+        let mut sources: Vec<(AuthKind, Option<PathBuf>, &'static str)> = Vec::new();
+        if managed_identity {
+            sources.push((AuthKind::EntraManagedIdentity, None, ENV_MANAGED_IDENTITY));
+        }
+        if let Some(path) = client_secret_file {
+            sources.push((
+                AuthKind::EntraClientSecret,
+                Some(PathBuf::from(path)),
+                ENV_CLIENT_SECRET_FILE,
+            ));
+        }
+        if let Some(path) = client_cert_file {
+            sources.push((
+                AuthKind::EntraClientCertificate,
+                Some(PathBuf::from(path)),
+                ENV_CLIENT_CERTIFICATE_FILE,
+            ));
+        }
+        if let Some(path) = pat_file {
+            sources.push((AuthKind::Pat, Some(PathBuf::from(path)), ENV_PAT_FILE));
+        }
+        if let Some(path) = delegated_token_file {
+            sources.push((
+                AuthKind::DelegatedToken,
+                Some(PathBuf::from(path)),
+                ENV_DELEGATED_TOKEN_FILE,
+            ));
+        }
+
+        if sources.len() != 1 {
+            return Err(io::Error::other(
+                "configure exactly one Azure DevOps credential source",
+            ));
+        }
+        let (auth_kind, secret_file, source_env) = sources.remove(0);
+
+        let managed_identity_client_id = match client_id_raw {
+            Some(raw) => {
+                let trimmed = raw.trim().to_owned();
+                if auth_kind != AuthKind::EntraManagedIdentity || !auth::valid_guid(&trimmed) {
+                    return Err(io::Error::other(format!(
+                        "{ENV_CLIENT_ID} must be a valid GUID and may only be set when managed identity is enabled"
+                    )));
+                }
+                Some(trimmed)
+            }
+            None => None,
+        };
+
+        if let Some(ref path) = secret_file {
+            let buffer = secret_file::read_blocking(path).map_err(|_| {
+                io::Error::other(format!(
+                    "{source_env} could not be read or is not a valid regular file"
+                ))
+            })?;
+            let Some(material) = SecretMaterial::parse(buffer.as_str()) else {
+                return Err(io::Error::other(format!(
+                    "{source_env} is empty or exceeds size limit"
+                )));
+            };
+            if auth_kind == AuthKind::EntraClientCertificate
+                && auth::validate_certificate_pem(buffer.as_str()).is_err()
+            {
+                drop(material);
+                return Err(io::Error::other(format!(
+                    "{source_env} does not hold a valid RSA private key and X.509 certificate PEM"
+                )));
+            }
+            drop(material);
+            drop(buffer);
+        }
+
+        let seal = if auth_kind == AuthKind::EntraManagedIdentity {
+            // Secretless managed identity works without OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+            None
+        } else {
+            let encryption_secret = secret()
+                .map_err(|_| {
+                    io::Error::other(
+                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE could not be read or is invalid",
+                    )
+                })?
+                .ok_or_else(|| {
+                    io::Error::other(
+                        "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE is required for file-based Azure DevOps credentials",
+                    )
+                })?;
+            Some(Arc::new(TokenSeal::new(&encryption_secret)))
+        };
+
+        Ok(Some(Arc::new(Self {
+            workspace,
+            auth_kind,
+            secret_file,
+            managed_identity_client_id,
+            seal,
+        })))
+    }
+
+    pub fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    pub fn auth_kind(&self) -> AuthKind {
+        self.auth_kind
+    }
+
+    pub fn secret_file(&self) -> Option<&Path> {
+        self.secret_file.as_deref()
+    }
+
+    pub fn managed_identity_client_id(&self) -> Option<&str> {
+        self.managed_identity_client_id.as_deref()
+    }
+
+    pub fn seal(&self) -> Option<&TokenSeal> {
+        self.seal.as_deref()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_file(
+        workspace: impl Into<String>,
+        auth_kind: AuthKind,
+        secret_file: PathBuf,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            workspace: workspace.into(),
+            auth_kind,
+            secret_file: Some(secret_file),
+            managed_identity_client_id: None,
+            seal: Some(TokenSeal::fixture_seal()),
+        })
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_managed_identity(
+        workspace: impl Into<String>,
+        client_id: Option<String>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            workspace: workspace.into(),
+            auth_kind: AuthKind::EntraManagedIdentity,
+            secret_file: None,
+            managed_identity_client_id: client_id,
+            seal: None,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -179,8 +431,23 @@ impl From<StoreError> for RunError {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ShortCircuit {
+    Authentication,
+    RateLimited,
+}
+
+fn short_circuit_for(err: &SourceError) -> Option<ShortCircuit> {
+    match err {
+        SourceError::Authentication => Some(ShortCircuit::Authentication),
+        SourceError::RateLimited { .. } => Some(ShortCircuit::RateLimited),
+        _ => None,
+    }
+}
+
 /// All raw HTTP observations captured during one Azure DevOps collection run (no DB tx open).
 struct ObservedRun {
+    short_circuit: Option<ShortCircuit>,
     projects: Result<Vec<Project>, SourceError>,
     discovered_repos: Result<Vec<Repository>, SourceError>,
     auditing: Result<AuditLogSample, SourceError>,
@@ -191,8 +458,8 @@ struct ObservedRun {
 }
 
 struct RepoObservation {
+    window_from: DateTime<Utc>,
     prs: Result<Vec<ObservedPullRequest>, SourceError>,
-    policy_type_verified: Option<bool>,
     min_reviewer_policies: Result<Vec<PolicyConfiguration>, SourceError>,
     advsec_enablement: Result<AdvSecEnablement, SourceError>,
     advsec_dep_alerts: Option<Result<Vec<AdvSecAlert>, SourceError>>,
@@ -201,7 +468,9 @@ struct RepoObservation {
 }
 
 /// Checks whether a PR already has a qualifying independent non-container approval and no `-10`.
-fn pr_needs_labels(pr: &PullRequest) -> bool {
+/// Mirrors `rules::pr_approval` creator matching (both identity ID and `uniqueName`) so labels are
+/// always fetched whenever approval independence is not guaranteed.
+pub(crate) fn pr_needs_labels(pr: &PullRequest) -> bool {
     let (Some(creator), Some(reviewers)) = (&pr.created_by, pr.reviewers.as_deref()) else {
         return true;
     };
@@ -216,30 +485,73 @@ fn pr_needs_labels(pr: &PullRequest) -> bool {
                 rev.vote,
                 Some(constants::VOTE_APPROVED | constants::VOTE_APPROVED_WITH_SUGGESTIONS)
             )
-            && rev
+        {
+            let same_id = rev
                 .id
                 .as_deref()
-                .is_some_and(|id| !id.trim().eq_ignore_ascii_case(creator.id.trim()))
-        {
-            has_approval = true;
+                .is_none_or(|id| id.trim().eq_ignore_ascii_case(creator.id.trim()));
+            let same_unique = match (
+                rev.unique_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+                creator
+                    .unique_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+            ) {
+                (Some(rev_u), Some(cr_u)) => rev_u.eq_ignore_ascii_case(cr_u),
+                _ => false,
+            };
+            if !same_id && !same_unique {
+                has_approval = true;
+            }
         }
     }
     !has_approval
 }
 
+fn empty_observed_run(short_circuit: ShortCircuit) -> ObservedRun {
+    let err = match short_circuit {
+        ShortCircuit::Authentication => SourceError::Authentication,
+        ShortCircuit::RateLimited => SourceError::RateLimited { retry_after: None },
+    };
+    ObservedRun {
+        short_circuit: Some(short_circuit),
+        projects: Err(err.clone()),
+        discovered_repos: Err(err.clone()),
+        auditing: Err(err.clone()),
+        audit_read_perm: None,
+        collection_admins: Err(err.clone()),
+        user_entitlements: Err(err),
+        repo_observations: BTreeMap::new(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn observe(
     client: &AdoClient,
     stored_repos: &[StoredRepository],
     retro_map: &BTreeMap<(String, i64), RetrospectiveApproval>,
-    window_from: DateTime<Utc>,
+    checkpoints: &BTreeMap<String, (String, DateTime<Utc>)>,
+    open_emergency: &BTreeMap<String, Vec<ObservedPullRequest>>,
+    default_window_from: DateTime<Utc>,
     as_of: DateTime<Utc>,
+    deadline: Instant,
 ) -> ObservedRun {
-    let projects = client.projects().await;
+    let projects = client.projects(deadline).await;
+    if let Err(ref err) = projects
+        && let Some(sc) = short_circuit_for(err)
+    {
+        return empty_observed_run(sc);
+    }
 
     let mut discovered_repos: Result<Vec<Repository>, SourceError> =
         Err(SourceError::Unavailable {
             detail: "projects listing failed before repositories could be discovered".to_owned(),
         });
+    let mut queried_enablement_projects: BTreeSet<String> = BTreeSet::new();
     let mut project_enablements: BTreeMap<String, AdvSecEnablement> = BTreeMap::new();
     let mut project_enablement_errors: BTreeMap<String, SourceError> = BTreeMap::new();
 
@@ -247,9 +559,15 @@ async fn observe(
         let mut all_repos = Vec::new();
         let mut repo_err: Option<SourceError> = None;
         for project in project_list {
-            match client.repositories(&project.id, &project.name).await {
+            match client
+                .repositories(&project.id, &project.name, deadline)
+                .await
+            {
                 Ok(mut repos) => all_repos.append(&mut repos),
                 Err(err) => {
+                    if let Some(sc) = short_circuit_for(&err) {
+                        return empty_observed_run(sc);
+                    }
                     repo_err = Some(err);
                     break;
                 }
@@ -263,15 +581,40 @@ async fn observe(
 
     let audit_start = as_of
         .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
-        .unwrap_or(window_from);
-    let auditing = client.audit_log_sample(audit_start, as_of).await;
+        .unwrap_or(default_window_from);
+    let auditing = client.audit_log_sample(audit_start, as_of, deadline).await;
+    if let Err(ref err) = auditing
+        && let Some(sc) = short_circuit_for(err)
+    {
+        return empty_observed_run(sc);
+    }
     let audit_read_perm = match &auditing {
         Ok(sample) if sample.entry_count > 0 || sample.has_more => Some(true),
-        _ => client.audit_log_read_permission().await.ok().flatten(),
+        Err(SourceError::AuditingUnavailable) => None,
+        _ => match client.audit_log_read_permission(deadline).await {
+            Ok(perm) => perm,
+            Err(err) => {
+                if let Some(sc) = short_circuit_for(&err) {
+                    return empty_observed_run(sc);
+                }
+                None
+            }
+        },
     };
 
-    let collection_admins = client.expand_collection_admins().await;
-    let user_entitlements = client.user_entitlements().await;
+    let collection_admins = client.expand_collection_admins(deadline).await;
+    if let Err(ref err) = collection_admins
+        && let Some(sc) = short_circuit_for(err)
+    {
+        return empty_observed_run(sc);
+    }
+
+    let user_entitlements = client.user_entitlements(deadline).await;
+    if let Err(ref err) = user_entitlements
+        && let Some(sc) = short_circuit_for(err)
+    {
+        return empty_observed_run(sc);
+    }
 
     // Build effective selected repositories list (using updated project/name if discovered).
     let discovered_by_id: BTreeMap<String, &Repository> = discovered_repos
@@ -280,101 +623,156 @@ async fn observe(
         .unwrap_or_default();
 
     let mut repo_observations = BTreeMap::new();
-    let mut verified_policy_types_by_project: BTreeMap<String, Option<bool>> = BTreeMap::new();
 
     for repo in stored_repos
         .iter()
         .filter(|r| r.parsed_decision() == Some(RepositoryDecision::Selected))
     {
-        let (project_name, repo_name) = match discovered_by_id.get(&repo.repository_id) {
-            Some(fresh) => (fresh.project_name.clone(), fresh.name.clone()),
-            None => (repo.project_name.clone(), repo.name.clone()),
+        let project_name = match discovered_by_id.get(&repo.repository_id) {
+            Some(fresh) => fresh.project_name.clone(),
+            None => repo.project_name.clone(),
         };
-        let _ = repo_name;
         let production_branch = repo.effective_production_branch();
+        let repo_window_from = match production_branch.as_deref() {
+            Some(branch) => checkpoints
+                .get(&repo.repository_id)
+                .filter(|(saved_branch, _)| saved_branch == branch)
+                .map(|(_, ts)| *ts)
+                .unwrap_or(default_window_from),
+            None => default_window_from,
+        };
 
-        let (prs, policy_type_verified, min_reviewer_policies) = match production_branch.as_deref()
-        {
+        let (prs, min_reviewer_policies) = match production_branch.as_deref() {
             Some(target_ref) => {
                 let raw_prs = client
                     .completed_pull_requests(
                         &project_name,
                         &repo.repository_id,
                         target_ref,
-                        window_from,
+                        repo_window_from,
                         as_of,
+                        deadline,
                     )
                     .await;
                 let prs = match raw_prs {
                     Ok(list) => {
-                        let mut observed = Vec::with_capacity(list.len());
+                        let mut by_id: BTreeMap<i64, ObservedPullRequest> = BTreeMap::new();
+                        let mut pr_fetch_err: Option<SourceError> = None;
                         for mut pr in list {
-                            if pr.completion_options.is_none()
-                                && let Ok(detail) = client
+                            if pr.completion_options.is_none() {
+                                match client
                                     .pull_request_detail(
                                         &project_name,
                                         &repo.repository_id,
                                         pr.pull_request_id,
+                                        deadline,
                                     )
                                     .await
-                            {
-                                pr.completion_options = detail.completion_options;
-                                if pr.closed_by.is_none() {
-                                    pr.closed_by = detail.closed_by;
+                                {
+                                    Ok(detail) => {
+                                        pr.completion_options = detail.completion_options;
+                                        if pr.closed_by.is_none() {
+                                            pr.closed_by = detail.closed_by;
+                                        }
+                                    }
+                                    Err(err) => {
+                                        if let Some(sc) = short_circuit_for(&err) {
+                                            return empty_observed_run(sc);
+                                        }
+                                        pr_fetch_err = Some(err);
+                                        break;
+                                    }
                                 }
                             }
                             let labels = if pr_needs_labels(&pr) {
-                                client
+                                match client
                                     .pull_request_labels(
                                         &project_name,
                                         &repo.repository_id,
                                         pr.pull_request_id,
+                                        deadline,
                                     )
                                     .await
-                                    .ok()
+                                {
+                                    Ok(list) => Some(list),
+                                    Err(err) => {
+                                        if let Some(sc) = short_circuit_for(&err) {
+                                            return empty_observed_run(sc);
+                                        }
+                                        pr_fetch_err = Some(err);
+                                        break;
+                                    }
+                                }
                             } else {
                                 Some(Vec::new())
                             };
                             let retro = retro_map
                                 .get(&(repo.repository_id.clone(), pr.pull_request_id))
                                 .cloned();
-                            observed.push(ObservedPullRequest {
-                                pull_request: pr,
-                                labels,
-                                retrospective_approval: retro,
-                            });
+                            by_id.insert(
+                                pr.pull_request_id,
+                                ObservedPullRequest {
+                                    pull_request: pr,
+                                    labels,
+                                    retrospective_approval: retro,
+                                },
+                            );
                         }
-                        Ok(observed)
+                        if let Some(err) = pr_fetch_err {
+                            Err(err)
+                        } else {
+                            // Merge carried-forward open emergency PRs targeting the same
+                            // production branch so they stay evaluated until approved or expired.
+                            if let Some(retained) = open_emergency.get(&repo.repository_id) {
+                                for item in retained {
+                                    let pr_id = item.pull_request.pull_request_id;
+                                    let same_branch = item
+                                        .pull_request
+                                        .target_ref_name
+                                        .as_deref()
+                                        .and_then(rules::normalize_ref_name)
+                                        .as_deref()
+                                        == Some(target_ref);
+                                    if same_branch && !by_id.contains_key(&pr_id) {
+                                        let mut refreshed = item.clone();
+                                        refreshed.retrospective_approval = retro_map
+                                            .get(&(repo.repository_id.clone(), pr_id))
+                                            .cloned()
+                                            .or(refreshed.retrospective_approval);
+                                        by_id.insert(pr_id, refreshed);
+                                    }
+                                }
+                            }
+                            Ok(by_id.into_values().collect())
+                        }
                     }
-                    Err(err) => Err(err),
+                    Err(err) => {
+                        if let Some(sc) = short_circuit_for(&err) {
+                            return empty_observed_run(sc);
+                        }
+                        Err(err)
+                    }
                 };
 
-                let pt_verified =
-                    if let Some(&cached) = verified_policy_types_by_project.get(&project_name) {
-                        cached
-                    } else {
-                        let verified = client.policy_types(&project_name).await.ok().map(|types| {
-                            types.iter().any(|t| {
-                                t.id.eq_ignore_ascii_case(MIN_APPROVAL_COUNT_POLICY_TYPE_ID)
-                            })
-                        });
-                        verified_policy_types_by_project.insert(project_name.clone(), verified);
-                        verified
-                    };
-
                 let policies = client
-                    .min_reviewer_policies(&project_name, &repo.repository_id, target_ref)
+                    .min_reviewer_policies(&project_name, &repo.repository_id, target_ref, deadline)
                     .await;
-                (prs, pt_verified, policies)
+                if let Err(ref err) = policies
+                    && let Some(sc) = short_circuit_for(err)
+                {
+                    return empty_observed_run(sc);
+                }
+                (prs, policies)
             }
-            None => (Ok(Vec::new()), None, Ok(Vec::new())),
+            None => (Ok(Vec::new()), Ok(Vec::new())),
         };
 
-        // Fetch project-level AdvSec enablement once per project; fallback to per-repo enablement.
-        if !project_enablement_errors.contains_key(&project_name)
-            && !project_enablements.contains_key(&repo.repository_id)
-        {
-            match client.project_advsec_enablement(&project_name).await {
+        // Query project-level AdvSec enablement at most once per project; fall back per repo.
+        if queried_enablement_projects.insert(project_name.clone()) {
+            match client
+                .project_advsec_enablement(&project_name, deadline)
+                .await
+            {
                 Ok(list) => {
                     for item in list {
                         if let Some(ref rid) = item.repository_id {
@@ -383,6 +781,9 @@ async fn observe(
                     }
                 }
                 Err(err) => {
+                    if let Some(sc) = short_circuit_for(&err) {
+                        return empty_observed_run(sc);
+                    }
                     project_enablement_errors.insert(project_name.clone(), err);
                 }
             }
@@ -392,51 +793,83 @@ async fn observe(
             Ok(found.clone())
         } else {
             match client
-                .repo_advsec_enablement(&project_name, &repo.repository_id)
+                .repo_advsec_enablement(&project_name, &repo.repository_id, deadline)
                 .await
             {
                 Ok(e) => Ok(e),
-                Err(err) => Err(project_enablement_errors
-                    .get(&project_name)
-                    .cloned()
-                    .unwrap_or(err)),
+                // Preserve OutOfLicence (`AdvSecNotEnabled`) from repo fallback instead of
+                // overwriting with a project-level `MissingPermission`.
+                Err(SourceError::AdvSecNotEnabled) => Err(SourceError::AdvSecNotEnabled),
+                Err(err) => {
+                    if let Some(sc) = short_circuit_for(&err) {
+                        return empty_observed_run(sc);
+                    }
+                    Err(project_enablement_errors
+                        .get(&project_name)
+                        .cloned()
+                        .unwrap_or(err))
+                }
             }
         };
 
         let (advsec_dep_alerts, advsec_code_alerts) = match &advsec_enablement {
-            Ok(e) if e.code_security_enabled == Some(true) => (
-                Some(
-                    client
-                        .advsec_alerts(
-                            &project_name,
-                            &repo.repository_id,
-                            AdvSecAlertType::Dependency,
-                        )
-                        .await,
-                ),
-                Some(
-                    client
-                        .advsec_alerts(&project_name, &repo.repository_id, AdvSecAlertType::Code)
-                        .await,
-                ),
-            ),
+            Ok(e) if e.code_security_enabled == Some(true) => {
+                let dep = client
+                    .advsec_alerts(
+                        &project_name,
+                        &repo.repository_id,
+                        AdvSecAlertType::Dependency,
+                        deadline,
+                    )
+                    .await;
+                if let Err(ref err) = dep
+                    && let Some(sc) = short_circuit_for(err)
+                {
+                    return empty_observed_run(sc);
+                }
+                let code = client
+                    .advsec_alerts(
+                        &project_name,
+                        &repo.repository_id,
+                        AdvSecAlertType::Code,
+                        deadline,
+                    )
+                    .await;
+                if let Err(ref err) = code
+                    && let Some(sc) = short_circuit_for(err)
+                {
+                    return empty_observed_run(sc);
+                }
+                (Some(dep), Some(code))
+            }
             _ => (None, None),
         };
 
         let advsec_secret_alerts = match &advsec_enablement {
-            Ok(e) if e.secret_protection_enabled == Some(true) => Some(
-                client
-                    .advsec_alerts(&project_name, &repo.repository_id, AdvSecAlertType::Secret)
-                    .await,
-            ),
+            Ok(e) if e.secret_protection_enabled == Some(true) => {
+                let sec = client
+                    .advsec_alerts(
+                        &project_name,
+                        &repo.repository_id,
+                        AdvSecAlertType::Secret,
+                        deadline,
+                    )
+                    .await;
+                if let Err(ref err) = sec
+                    && let Some(sc) = short_circuit_for(err)
+                {
+                    return empty_observed_run(sc);
+                }
+                Some(sec)
+            }
             _ => None,
         };
 
         repo_observations.insert(
             repo.repository_id.clone(),
             RepoObservation {
+                window_from: repo_window_from,
                 prs,
-                policy_type_verified,
                 min_reviewer_policies,
                 advsec_enablement,
                 advsec_dep_alerts,
@@ -447,6 +880,7 @@ async fn observe(
     }
 
     ObservedRun {
+        short_circuit: None,
         projects,
         discovered_repos,
         auditing,
@@ -457,33 +891,101 @@ async fn observe(
     }
 }
 
-fn build_credentials(stored: &StoredConnection, seal: &TokenSeal) -> Result<Credentials, Failure> {
+/// Re-validates stored connection parameters and endpoints on every run, ensuring production
+/// builds never call custom API/token URLs and managed identity can only run when enabled in the
+/// deployment [`Config`].
+fn build_run_target(
+    stored: &StoredConnection,
+    config: &Config,
+) -> Result<(Hosts, Credentials), Failure> {
+    if !client::valid_organization(&stored.organization) {
+        return Err(Failure::CredentialUnreadable);
+    }
     let auth_kind = stored
         .parsed_auth_kind()
         .ok_or(Failure::CredentialUnreadable)?;
-    let secret = if auth_kind.requires_secret() {
+
+    let (tenant_id, client_id, secret) = if auth_kind == AuthKind::EntraManagedIdentity {
+        if config.auth_kind() != AuthKind::EntraManagedIdentity {
+            return Err(Failure::CredentialUnreadable);
+        }
+        let expected_client_id = config.managed_identity_client_id().map(str::to_owned);
+        if let Some(ref cid) = expected_client_id
+            && !auth::valid_guid(cid)
+        {
+            return Err(Failure::CredentialUnreadable);
+        }
+        if stored.client_id.as_deref() != expected_client_id.as_deref() {
+            return Err(Failure::CredentialUnreadable);
+        }
+        (None, expected_client_id, None)
+    } else {
+        if auth_kind.requires_tenant_and_client() {
+            let tid = stored
+                .tenant_id
+                .as_deref()
+                .filter(|v| auth::valid_tenant_id(v))
+                .ok_or(Failure::CredentialUnreadable)?;
+            let cid = stored
+                .client_id
+                .as_deref()
+                .filter(|v| auth::valid_guid(v))
+                .ok_or(Failure::CredentialUnreadable)?;
+            let _ = (tid, cid);
+        }
+        let seal = config.seal().ok_or(Failure::CredentialUnreadable)?;
         let sealed = stored
             .sealed_secret
             .as_deref()
             .ok_or(Failure::CredentialUnreadable)?;
-        Some(
-            seal.open(&stored.workspace_id, &stored.organization, sealed)
-                .ok_or(Failure::CredentialUnreadable)?,
+        let opened = seal
+            .open(&stored.workspace_id, &stored.organization, sealed)
+            .ok_or(Failure::CredentialUnreadable)?;
+        (
+            stored.tenant_id.clone(),
+            stored.client_id.clone(),
+            Some(opened),
         )
-    } else {
-        None
     };
-    let token_endpoint_url = stored
-        .token_endpoint_url
-        .as_deref()
-        .and_then(|raw| parse_base_url(raw, true));
-    Ok(Credentials {
-        auth_kind,
-        tenant_id: stored.tenant_id.clone(),
-        client_id: stored.client_id.clone(),
-        secret,
-        token_endpoint_url,
-    })
+
+    #[cfg(not(any(test, feature = "test-support")))]
+    let (hosts, token_endpoint_url) = {
+        if stored.api_base_url.is_some() || stored.token_endpoint_url.is_some() {
+            return Err(Failure::CredentialUnreadable);
+        }
+        (Hosts::production(), None)
+    };
+
+    #[cfg(any(test, feature = "test-support"))]
+    let (hosts, token_endpoint_url) = {
+        let parse_loopback = |raw: &str| -> Result<url::Url, Failure> {
+            let url = client::parse_base_url(raw, true).ok_or(Failure::CredentialUnreadable)?;
+            match url.host_str() {
+                Some("127.0.0.1" | "localhost" | "::1" | "[::1]") => Ok(url),
+                _ => Err(Failure::CredentialUnreadable),
+            }
+        };
+        let hosts = match stored.api_base_url.as_deref() {
+            Some(raw) => Hosts::from_single_base(parse_loopback(raw)?),
+            None => Hosts::production(),
+        };
+        let token_endpoint_url = match stored.token_endpoint_url.as_deref() {
+            Some(raw) => Some(parse_loopback(raw)?),
+            None => None,
+        };
+        (hosts, token_endpoint_url)
+    };
+
+    Ok((
+        hosts,
+        Credentials {
+            auth_kind,
+            tenant_id,
+            client_id,
+            secret,
+            token_endpoint_url,
+        },
+    ))
 }
 
 async fn record_failed_run(
@@ -497,7 +999,14 @@ async fn record_failed_run(
 ) -> Result<(), RunError> {
     let finished_at = Utc::now().max(started_at);
     let mut tx = pool.begin().await?;
-    if !store::still_connected(&mut tx, &claim.workspace_id, claim.claim_fence).await? {
+    if !store::still_connected(&mut tx, &claim.workspace_id, claim.claim_fence).await?
+        || connector_inventory::disconnected_held(
+            &mut tx,
+            &claim.workspace_id,
+            Provider::AzureDevops,
+        )
+        .await?
+    {
         store::release_lease(&mut tx, claim).await?;
         tx.commit().await?;
         return Ok(());
@@ -569,9 +1078,27 @@ fn note_source_error(
     let (cov, reason) = coverage_for_error(err);
     if reason != CoverageReason::OutOfLicence {
         health_issues.push(reason);
+        *all_complete = false;
     }
-    *all_complete = false;
     cov
+}
+
+/// Expected Azure DevOps Auditing API limitations documented by Microsoft: non-Entra orgs return
+/// 404 (`AuditingUnavailable`) and Entra service principals / managed identities may receive 403
+/// on the Auditing API. Keep the exact per-check coverage gap without failing `runs.complete` or
+/// degrading overall connector health.
+/// https://learn.microsoft.com/en-us/azure/devops/organizations/audit/azure-devops-auditing?view=azure-devops
+fn is_expected_auditing_limit(auth_kind: AuthKind, err: &SourceError) -> bool {
+    match err {
+        SourceError::AuditingUnavailable => true,
+        SourceError::MissingPermission { .. } => matches!(
+            auth_kind,
+            AuthKind::EntraClientSecret
+                | AuthKind::EntraClientCertificate
+                | AuthKind::EntraManagedIdentity
+        ),
+        _ => false,
+    }
 }
 
 fn attach_permission_observation(
@@ -595,19 +1122,21 @@ fn attach_permission_observation(
     result
 }
 
-/// Executes one Azure DevOps collection run for `claim`, records every check through the shared
-/// connector contract, stores the replayable receipt, updates health, and releases the lease.
+/// Executes one Azure DevOps collection run for `claim`, bounded by `LEASE_SECONDS`, records
+/// every check through the shared connector contract, stores the replayable receipt, advances
+/// per-repo PR checkpoints on complete listings, updates health, and releases the lease.
 pub async fn run(
     pool: &PgPool,
-    seal: &TokenSeal,
+    config: &Config,
     claim: &Claim,
     trigger: Trigger,
     requested_by: Option<&str>,
 ) -> Result<(), RunError> {
     let started_at = Utc::now();
+    let deadline = Instant::now() + std::time::Duration::from_secs(u64::from(LEASE_SECONDS));
 
     // 1. Read workspace configuration and settings without holding a transaction across HTTP.
-    let (stored, stored_repos, retro_map, settings, hr, previous_finished) = {
+    let (stored, stored_repos, retro_map, checkpoints, open_emergency, settings, hr) = {
         let mut conn = pool.acquire().await?;
         let Some(stored) = store::connection(&mut conn, &claim.workspace_id, false).await? else {
             store::release_lease(&mut conn, claim).await?;
@@ -627,16 +1156,23 @@ pub async fn run(
         }
         let repos = store::list_repositories(&mut conn, &claim.workspace_id).await?;
         let retro = store::retrospective_approvals(&mut conn, &claim.workspace_id).await?;
+        let checkpoints = store::pr_checkpoints(&mut conn, &claim.workspace_id).await?;
+        let open_emergency = store::open_emergency_prs(&mut conn, &claim.workspace_id).await?;
         let settings = RunSettings::resolve(&mut conn, &claim.workspace_id).await?;
         let hr = hr_roster::latest(&mut conn, &claim.workspace_id).await?;
-        let prev = store::latest_run(&mut conn, &claim.workspace_id)
-            .await?
-            .map(|r| r.finished_at);
-        (stored, repos, retro, settings, hr, prev)
+        (
+            stored,
+            repos,
+            retro,
+            checkpoints,
+            open_emergency,
+            settings,
+            hr,
+        )
     };
 
-    let credentials = match build_credentials(&stored, seal) {
-        Ok(creds) => creds,
+    let (hosts, credentials) = match build_run_target(&stored, config) {
+        Ok(target) => target,
         Err(failure) => {
             return record_failed_run(
                 pool,
@@ -650,21 +1186,15 @@ pub async fn run(
             .await;
         }
     };
+    let auth_kind = credentials.auth_kind;
 
-    let hosts = match stored
-        .api_base_url
-        .as_deref()
-        .and_then(|raw| parse_base_url(raw, true))
+    let client = match AdoClient::connect(hosts, stored.organization.clone(), &credentials, deadline)
+        .await
     {
-        Some(url) => Hosts::from_single_base(url),
-        None => Hosts::production(),
-    };
-
-    let client = match AdoClient::connect(hosts, stored.organization.clone(), &credentials).await {
         Ok(client) => client,
         Err(err) => {
             let failure = match err {
-                AuthError::Unreadable => Failure::CredentialUnreadable,
+                AuthError::Unreadable | AuthError::InvalidConfig => Failure::CredentialUnreadable,
                 AuthError::Refused => Failure::CredentialRefused,
                 AuthError::Unavailable => Failure::Unavailable,
             };
@@ -680,18 +1210,30 @@ pub async fn run(
             .await;
         }
     };
+    drop(credentials);
 
-    let window_from = previous_finished.unwrap_or_else(|| {
-        started_at
-            .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
-            .unwrap_or(started_at)
-    });
+    let default_window_from = started_at
+        .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
+        .unwrap_or(started_at);
 
-    // 2. Collect from Azure DevOps with NO DB transaction open.
-    let observed = observe(&client, &stored_repos, &retro_map, window_from, started_at).await;
+    // 2. Collect from Azure DevOps with NO DB transaction open, bounded by `deadline`.
+    let observed = observe(
+        &client,
+        &stored_repos,
+        &retro_map,
+        &checkpoints,
+        &open_emergency,
+        default_window_from,
+        started_at,
+        deadline,
+    )
+    .await;
 
-    // Detect connection-level authentication / rate-limit failure on the initial org probe.
-    if let Err(SourceError::Authentication) = &observed.projects {
+    if let Some(sc) = observed.short_circuit {
+        let failure = match sc {
+            ShortCircuit::Authentication => Failure::CredentialRefused,
+            ShortCircuit::RateLimited => Failure::RateLimited,
+        };
         return record_failed_run(
             pool,
             claim,
@@ -699,26 +1241,14 @@ pub async fn run(
             trigger,
             requested_by,
             started_at,
-            Failure::CredentialRefused,
-        )
-        .await;
-    }
-    if let Err(SourceError::RateLimited { .. }) = &observed.projects {
-        return record_failed_run(
-            pool,
-            claim,
-            &stored.organization,
-            trigger,
-            requested_by,
-            started_at,
-            Failure::RateLimited,
+            failure,
         )
         .await;
     }
 
     let finished_at = Utc::now().max(started_at);
 
-    // 3. Persist atomically only if still connected under the same claim_fence.
+    // 3. Persist atomically only if still connected under the same claim_fence and inventory.
     let mut tx = pool.begin().await?;
     if !store::still_connected(&mut tx, &claim.workspace_id, claim.claim_fence).await?
         || connector_inventory::disconnected_held(
@@ -733,6 +1263,9 @@ pub async fn run(
         return Ok(());
     }
 
+    if let Ok(ref projects) = observed.projects {
+        store::record_discovered_projects(&mut tx, &claim.workspace_id, projects).await?;
+    }
     let repos_listing_complete = if let Ok(ref discovered) = observed.discovered_repos {
         store::record_discovered_repositories(&mut tx, &claim.workspace_id, discovered).await?;
         true
@@ -757,13 +1290,14 @@ pub async fn run(
             Ok(_) => Coverage::complete(),
             Err(err) => note_source_error(err, &mut health_issues, &mut all_complete),
         };
-        let judged = store::repo_coverage_judged(&current_repos, repos_listing_complete);
+        let (judged, details) = store::repo_coverage_judged(&current_repos, repos_listing_complete);
         let judged_val = serde_json::to_value(&judged).expect("JudgedRepoCoverage serializes");
         let res = attach_permission_observation(
             rules::repos_covered_check(
                 &claim.workspace_id,
                 org_target.clone(),
                 &judged,
+                &details,
                 cov,
                 started_at,
                 finished_at,
@@ -791,7 +1325,11 @@ pub async fn run(
             ),
             Err(err) => {
                 let (_, note) = rules::coverage_from_source_error(err);
-                let cov = note_source_error(err, &mut health_issues, &mut all_complete);
+                let cov = if is_expected_auditing_limit(auth_kind, err) {
+                    coverage_for_error(err).0
+                } else {
+                    note_source_error(err, &mut health_issues, &mut all_complete)
+                };
                 (
                     cov,
                     JudgedAuditing {
@@ -817,33 +1355,32 @@ pub async fn run(
 
     // Rule 5: ado-collection-admins-approved (org)
     {
-        let (cov, judged) = match &observed.collection_admins {
+        let (cov, judged, unexpanded) = match &observed.collection_admins {
             Ok(exp) => (
                 Coverage::complete(),
-                JudgedCollectionAdmins::from_expansion(exp.clone()),
+                JudgedCollectionAdmins::from_expansion(exp),
+                exp.unexpanded_groups.as_slice(),
             ),
             Err(err) => (
                 note_source_error(err, &mut health_issues, &mut all_complete),
-                JudgedCollectionAdmins {
-                    listing_complete: false,
-                    pca_found: false,
-                    members: Vec::new(),
-                    unexpanded_groups: Vec::new(),
-                    unresolved_members: Vec::new(),
-                },
+                JudgedCollectionAdmins::incomplete(),
+                &[][..],
             ),
         };
-        let judged_val = serde_json::to_value(&judged).expect("JudgedCollectionAdmins serializes");
+        let (res, fitted_judged) = rules::collection_admins_check(
+            &claim.workspace_id,
+            org_target.clone(),
+            &judged,
+            unexpanded,
+            &settings.collection_admins,
+            cov,
+            started_at,
+            finished_at,
+        );
+        let judged_val =
+            serde_json::to_value(&fitted_judged).expect("JudgedCollectionAdmins serializes");
         let res = attach_permission_observation(
-            rules::collection_admins_check(
-                &claim.workspace_id,
-                org_target.clone(),
-                &judged,
-                &settings.collection_admins,
-                cov,
-                started_at,
-                finished_at,
-            ),
+            res,
             observed.collection_admins.as_ref().err(),
             &org_target.name,
             finished_at,
@@ -853,32 +1390,40 @@ pub async fn run(
 
     // Rule 6: ado-users-linked-to-current-people (org)
     {
-        let (cov, judged) = match &observed.user_entitlements {
-            Ok(listing) => (
-                Coverage::complete(),
-                rules::build_judged_users_linked(
+        let (cov, judged, hr_findings) = match &observed.user_entitlements {
+            Ok(listing) => {
+                let (judged, findings) = rules::build_judged_users_linked(
                     true,
                     listing.total_count,
                     &listing.users,
                     hr.as_ref(),
-                ),
-            ),
-            Err(err) => (
-                note_source_error(err, &mut health_issues, &mut all_complete),
-                rules::build_judged_users_linked(false, None, &[], hr.as_ref()),
-            ),
+                );
+                (Coverage::complete(), judged, findings)
+            }
+            Err(err) => {
+                let (judged, findings) =
+                    rules::build_judged_users_linked(false, None, &[], hr.as_ref());
+                (
+                    note_source_error(err, &mut health_issues, &mut all_complete),
+                    judged,
+                    findings,
+                )
+            }
         };
-        let judged_val = serde_json::to_value(&judged).expect("JudgedUsersLinked serializes");
+        let (res, fitted_judged) = rules::users_linked_check(
+            &claim.workspace_id,
+            org_target.clone(),
+            &judged,
+            &hr_findings,
+            &settings.users_linked,
+            cov,
+            started_at,
+            finished_at,
+        );
+        let judged_val =
+            serde_json::to_value(&fitted_judged).expect("JudgedUsersLinked serializes");
         let res = attach_permission_observation(
-            rules::users_linked_check(
-                &claim.workspace_id,
-                org_target.clone(),
-                &judged,
-                &settings.users_linked,
-                cov,
-                started_at,
-                finished_at,
-            ),
+            res,
             observed.user_entitlements.as_ref().err(),
             &org_target.name,
             finished_at,
@@ -953,31 +1498,70 @@ pub async fn run(
 
         // Rule 1: ado-merged-pr-approved
         {
-            let (cov, listing_complete, prs) = match &obs.prs {
-                Ok(list) => (Coverage::complete(), true, list.clone()),
-                Err(err) => (
-                    note_source_error(err, &mut health_issues, &mut all_complete),
-                    false,
-                    Vec::new(),
-                ),
-            };
-            let judged = JudgedRepoPrs {
-                repository_id: repo.repository_id.clone(),
-                repository_name: repo.full_name(),
-                production_branch: production_branch.clone(),
-                listing_complete,
-                prs,
-            };
-            let judged_val = serde_json::to_value(&judged).expect("JudgedRepoPrs serializes");
-            let (res, eval) = pr_approval::check_result(
+            let (cov, listing_complete, prs_slice): (Coverage, bool, &[ObservedPullRequest]) =
+                match &obs.prs {
+                    Ok(list) => (Coverage::complete(), true, list.as_slice()),
+                    Err(err) => (
+                        note_source_error(err, &mut health_issues, &mut all_complete),
+                        false,
+                        &[],
+                    ),
+                };
+            let (res, eval, fitted_judged) = pr_approval::check_result(
                 &claim.workspace_id,
-                &judged,
+                &repo.repository_id,
+                &repo.full_name(),
+                production_branch.clone(),
+                listing_complete,
+                prs_slice,
                 &settings.pr_approval,
                 cov,
-                Some(window_from),
+                Some(obs.window_from),
                 started_at,
                 finished_at,
             );
+            let judged_val =
+                serde_json::to_value(&fitted_judged).expect("JudgedRepoPrs serializes");
+            if let (Ok(observed_prs), Some(branch)) = (&obs.prs, production_branch.as_deref()) {
+                // Advance per-repo checkpoint ONLY after a complete PR listing, using `started_at`
+                // as upper bound so PRs closing during `(started_at, finished_at)` are never lost.
+                store::advance_pr_checkpoint(
+                    &mut tx,
+                    &claim.workspace_id,
+                    &repo.repository_id,
+                    branch,
+                    started_at,
+                )
+                .await?;
+                let verdict_by_id: BTreeMap<i64, pr_approval::PrVerdict> = eval
+                    .receipts
+                    .iter()
+                    .map(|r| (r.pull_request_id, r.verdict))
+                    .collect();
+                for observed_pr in observed_prs {
+                    let pr_id = observed_pr.pull_request.pull_request_id;
+                    if verdict_by_id
+                        .get(&pr_id)
+                        .is_some_and(|v| v.should_retain_open_emergency())
+                    {
+                        store::save_open_emergency_pr(
+                            &mut tx,
+                            &claim.workspace_id,
+                            &repo.repository_id,
+                            observed_pr,
+                        )
+                        .await?;
+                    } else {
+                        store::delete_open_emergency_pr(
+                            &mut tx,
+                            &claim.workspace_id,
+                            &repo.repository_id,
+                            pr_id,
+                        )
+                        .await?;
+                    }
+                }
+            }
             pr_receipts.extend(eval.receipts);
             let res = attach_permission_observation(
                 res,
@@ -990,20 +1574,20 @@ pub async fn run(
 
         // Rule 2: ado-min-reviewers-policy & Rule 3: ado-creator-vote-not-counted
         {
-            let (cov, policies_complete, policies) = match &obs.min_reviewer_policies {
-                Ok(list) => (Coverage::complete(), true, list.clone()),
-                Err(err) => (
-                    note_source_error(err, &mut health_issues, &mut all_complete),
-                    false,
-                    Vec::new(),
-                ),
-            };
-            let judged_min = JudgedMinReviewers {
-                production_branch: production_branch.clone(),
-                policy_type_verified: obs.policy_type_verified,
+            let (cov, policies_complete, policies): (Coverage, bool, &[PolicyConfiguration]) =
+                match &obs.min_reviewer_policies {
+                    Ok(list) => (Coverage::complete(), true, list.as_slice()),
+                    Err(err) => (
+                        note_source_error(err, &mut health_issues, &mut all_complete),
+                        false,
+                        &[],
+                    ),
+                };
+            let judged_min = JudgedMinReviewers::from_policies(
+                production_branch.clone(),
                 policies_complete,
-                policies: policies.clone(),
-            };
+                policies,
+            );
             let judged_min_val =
                 serde_json::to_value(&judged_min).expect("JudgedMinReviewers serializes");
             let res_min = attach_permission_observation(
@@ -1022,11 +1606,8 @@ pub async fn run(
             );
             check_results.push((res_min, judged_min_val));
 
-            let judged_creator = JudgedCreatorVote {
-                production_branch,
-                policies_complete,
-                policies,
-            };
+            let judged_creator =
+                JudgedCreatorVote::from_policies(production_branch, policies_complete, policies);
             let judged_creator_val =
                 serde_json::to_value(&judged_creator).expect("JudgedCreatorVote serializes");
             let res_creator = attach_permission_observation(
@@ -1097,10 +1678,8 @@ pub async fn run(
                     Ok(alerts) => {
                         for alert in alerts {
                             match alert.severity.as_str() {
-                                "critical" => {
-                                    critical_alerts.push(JudgedAdvSecAlert::from(alert));
-                                }
-                                "high" => high_alerts.push(JudgedAdvSecAlert::from(alert)),
+                                "critical" => critical_alerts.push(alert.clone()),
+                                "high" => high_alerts.push(alert.clone()),
                                 _ => {}
                             }
                         }
@@ -1120,8 +1699,8 @@ pub async fn run(
                 read_status,
                 code_security_enabled: enablement_opt.and_then(|e| e.code_security_enabled),
                 listing_complete,
-                critical_alerts,
-                high_alerts,
+                critical: AlertGroupSummary::from_alerts(&critical_alerts),
+                high: AlertGroupSummary::from_alerts(&high_alerts),
             };
             let judged_val = serde_json::to_value(&judged).expect("JudgedAdvSecVulns serializes");
             let perm_err = obs
@@ -1143,6 +1722,8 @@ pub async fn run(
                     &claim.workspace_id,
                     repo_target.clone(),
                     &judged,
+                    &critical_alerts,
+                    &high_alerts,
                     &settings.advsec_vulns,
                     cov,
                     started_at,
@@ -1163,7 +1744,7 @@ pub async fn run(
             if let Some(res) = &obs.advsec_secret_alerts {
                 match res {
                     Ok(alerts) => {
-                        secret_alerts = alerts.iter().map(JudgedAdvSecAlert::from).collect();
+                        secret_alerts = alerts.clone();
                     }
                     Err(err) => {
                         listing_complete = false;
@@ -1180,7 +1761,7 @@ pub async fn run(
                 read_status,
                 secret_protection_enabled: enablement_opt.and_then(|e| e.secret_protection_enabled),
                 listing_complete,
-                secret_alerts,
+                secrets: AlertGroupSummary::from_alerts(&secret_alerts),
             };
             let judged_val = serde_json::to_value(&judged).expect("JudgedAdvSecSecrets serializes");
             let perm_err = obs.advsec_enablement.as_ref().err().or_else(|| {
@@ -1193,6 +1774,7 @@ pub async fn run(
                     &claim.workspace_id,
                     repo_target.clone(),
                     &judged,
+                    &secret_alerts,
                     &settings.advsec_secrets,
                     cov,
                     started_at,
@@ -1272,12 +1854,12 @@ pub async fn run(
 
 pub async fn run_logged(
     pool: &PgPool,
-    seal: &TokenSeal,
+    config: &Config,
     claim: &Claim,
     trigger: Trigger,
     requested_by: Option<&str>,
 ) {
-    match run(pool, seal, claim, trigger, requested_by).await {
+    match run(pool, config, claim, trigger, requested_by).await {
         Ok(()) => {
             info!(
                 workspace_id = %claim.workspace_id,
@@ -1316,16 +1898,17 @@ pub async fn run_logged(
     }
 }
 
-/// Background scheduler polling for due Azure DevOps workspaces every `POLL_INTERVAL`.
-pub async fn schedule(pool: PgPool, seal: Arc<TokenSeal>) {
+/// Background scheduler polling for due Azure DevOps runs for `config.workspace()` every
+/// `POLL_INTERVAL`.
+pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     let mut ticker = tokio::time::interval(POLL_INTERVAL);
     loop {
         ticker.tick().await;
-        let claims = match pool.acquire().await {
-            Ok(mut conn) => match store::claim_due(&mut conn).await {
-                Ok(claims) => claims,
+        let claim = match pool.acquire().await {
+            Ok(mut conn) => match store::claim_due(&mut conn, config.workspace()).await {
+                Ok(claim) => claim,
                 Err(err) => {
-                    error!(error = %err, "azure devops scheduler failed to claim due runs");
+                    error!(error = %err, "azure devops scheduler failed to claim due run");
                     continue;
                 }
             },
@@ -1334,8 +1917,8 @@ pub async fn schedule(pool: PgPool, seal: Arc<TokenSeal>) {
                 continue;
             }
         };
-        for claim in claims {
-            run_logged(&pool, &seal, &claim, Trigger::Scheduled, None).await;
+        if let Some(claim) = claim {
+            run_logged(&pool, &config, &claim, Trigger::Scheduled, None).await;
         }
     }
 }

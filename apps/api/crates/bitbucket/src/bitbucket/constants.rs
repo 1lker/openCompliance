@@ -1,34 +1,70 @@
 //! Published Bitbucket Cloud API constants, scopes, and validation bounds.
 //!
-//! Every provider value cites its published Atlassian reference read on 2026-12-04.
-//! Organisation-specific policies (emergency title marker, retrospective approval window,
-//! approved workspace admins, approved public repositories, approved service accounts, and
-//! manual evidence validity period) have no invented defaults: they live in `test_settings`
-//! and return insufficient evidence until the operator sets them.
+//! Every provider value cites its published Atlassian reference. Organisation-specific policies
+//! (emergency title marker, retrospective approval window, approved workspace admins, approved
+//! public repositories, approved service accounts, and manual evidence validity period) have no
+//! invented defaults: they live in `test_settings` and return insufficient evidence until the
+//! operator sets them.
+
+use crate::{evidence_store, valid_id};
+
+/// Environment setting naming the private workspace that owns this deployment's Bitbucket
+/// Cloud connector.
+pub const WORKSPACE_ENV: &str = "OPEN_COMPLIANCE_BITBUCKET_WORKSPACE";
+
+/// Environment setting naming the operator-managed regular file holding the scoped Bitbucket
+/// Cloud API token.
+pub const TOKEN_FILE_ENV: &str = "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE";
+
+/// Every deployment setting belonging to the Bitbucket Cloud connector.
+pub const SETTINGS: [&str; 2] = [WORKSPACE_ENV, TOKEN_FILE_ENV];
 
 /// Production Bitbucket Cloud REST API 2.0 origin.
-/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (read 2026-12-04).
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>.
 pub const API_ORIGIN: &str = "https://api.bitbucket.org";
 
-/// Maximum items per page on Bitbucket Cloud 2.0 paginated endpoints (`pagelen` default 10,
-/// maximum 100).
-/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (read 2026-12-04).
+/// Global maximum items per page on Bitbucket Cloud 2.0 paginated endpoints (`pagelen` default 10,
+/// maximum 100 on endpoints such as `/repositories`, `/members`, `/permissions`).
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (paginated schemas).
 pub const PAGELEN_MAX: &str = "100";
+
+/// Maximum items per page accepted by Bitbucket Cloud pull request endpoints
+/// (`GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests` and
+/// `GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests/{id}/activity`).
+/// Bitbucket Cloud rejects `pagelen > 50` on these endpoints with HTTP 400 `Invalid pagelen`.
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>
+/// ("Individual APIs may enforce different values") and live Bitbucket Cloud API 2.0 validation.
+pub const PAGELEN_PULLREQUEST_MAX: &str = "50";
+
+/// Maximum email addresses per `q=user.email IN (...)` filter request on
+/// `GET /2.0/workspaces/{workspace}/members`.
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>
+/// (`/workspaces/{workspace}/members`: "When filtering by email, you can query up to 90 addresses
+/// at a time.").
+pub const WORKSPACE_MEMBERS_EMAIL_BATCH_MAX: usize = 90;
+
+/// Maximum response body size read from Bitbucket Cloud, traced to `evidence_store::MAX_OBJECT_BYTES`
+/// (8 MiB, matching `github_transport::MAX_BODY` on `main`).
+pub const MAX_RESPONSE_BODY_BYTES: usize = evidence_store::MAX_OBJECT_BYTES;
 
 /// Read pull requests, participants, and pull request activity logs (legacy OAuth scope:
 /// `pullrequest`). Atlassian describes this scope as viewing pull requests plus commenting;
 /// this connector never calls a write or comment operation.
-/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/> (read 2026-12-04).
+/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/>.
 pub const SCOPE_PULLREQUEST_READ: &str = "read:pullrequest:bitbucket";
 
-/// Read repositories, branching models, and workspace repository permissions (legacy OAuth
-/// scope: `repository`). Does not include `admin:repository:bitbucket`, which is excluded.
-/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/> (read 2026-12-04).
+/// Read repositories, visibility, and repository permissions (legacy OAuth scope: `repository`;
+/// `x-atlassian-oauth2-scopes` on `/workspaces/{workspace}/permissions/repositories`).
+/// Does not include `admin:repository:bitbucket`, which is excluded.
+/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/> and
+/// <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>.
 pub const SCOPE_REPOSITORY_READ: &str = "read:repository:bitbucket";
 
 /// Read workspace metadata, workspace members, and workspace permissions (legacy OAuth scope:
-/// `account`).
-/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/> (read 2026-12-04).
+/// `account`, which `swagger.v3.json` also lists in `security.oauth2` on
+/// `/workspaces/{workspace}/permissions/repositories`).
+/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/> and
+/// <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>.
 pub const SCOPE_WORKSPACE_READ: &str = "read:workspace:bitbucket";
 
 /// Every read-only scope the connector uses. No admin scope (`admin:repository:bitbucket`,
@@ -47,17 +83,17 @@ pub const SCOPE_PURPOSES: [(&str, &str); 3] = [
     ),
     (
         SCOPE_REPOSITORY_READ,
-        "List workspace repositories, visibility, branching models, and effective repository permissions (for member 2SV status when the service account is a workspace administrator).",
+        "List workspace repositories and visibility, and read repository permissions when scoped API tokens require it.",
     ),
     (
         SCOPE_WORKSPACE_READ,
-        "Verify the Bitbucket workspace, list workspace members, and list workspace permissions.",
+        "Verify the Bitbucket workspace, list workspace members and permissions, and read effective workspace repository permissions (for member 2SV status when the service account is a workspace administrator).",
     ),
 ];
 
 /// Bitbucket Cloud rate-limit response headers (authenticated calls are measured against the
 /// user ID over a one-hour rolling window).
-/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-request-limits/> (read 2026-12-04).
+/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-request-limits/>.
 pub const HEADER_RATELIMIT_LIMIT: &str = "x-ratelimit-limit";
 pub const HEADER_RATELIMIT_RESOURCE: &str = "x-ratelimit-resource";
 pub const HEADER_RATELIMIT_NEARLIMIT: &str = "x-ratelimit-nearlimit";
@@ -90,10 +126,45 @@ pub const EVENT_REPOSITORY_DECIDED: &str = "bitbucket_repository_decided";
 pub const EVENT_RETROSPECTIVE_APPROVED: &str = "bitbucket_retrospective_approved";
 pub const EVENT_MANUAL_EVIDENCE_RECORDED: &str = "bitbucket_manual_evidence_recorded";
 
-/// Validates a Bitbucket workspace slug or repository slug (printable ASCII slug characters,
-/// no whitespace, slashes, or traversal segments).
-pub fn valid_slug(value: &str) -> bool {
+/// Validates a canonical Bitbucket braced UUID: `{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`.
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (UUID path/object parameters).
+pub fn valid_braced_uuid(value: &str) -> bool {
     let value = value.trim();
+    let Some(inner) = value.strip_prefix('{').and_then(|s| s.strip_suffix('}')) else {
+        return false;
+    };
+    let bytes = inner.as_bytes();
+    if bytes.len() != 36 {
+        return false;
+    }
+    bytes.iter().enumerate().all(|(idx, byte)| {
+        if matches!(idx, 8 | 13 | 18 | 23) {
+            *byte == b'-'
+        } else {
+            byte.is_ascii_hexdigit()
+        }
+    })
+}
+
+/// Validates a Bitbucket Cloud workspace ID (slug) per Atlassian documentation:
+/// lowercase ASCII letters, digits, hyphens, and underscores (`[a-z0-9_-]+`, bounded by
+/// `core::valid_id`'s 64-byte limit), or a braced workspace UUID `{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`.
+/// Rejects dots, slashes, query/fragment delimiters, whitespace, and uppercase letters.
+/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/change-a-workspace-id/> and
+/// <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`/workspaces/{workspace}`).
+pub fn valid_workspace_slug(value: &str) -> bool {
+    let value = value.trim();
+    valid_id(value) || valid_braced_uuid(value)
+}
+
+/// Validates a Bitbucket Cloud repository slug (ASCII alphanumeric, `-`, `_`, `.`, never `.` or
+/// `..`) or a braced repository UUID `{...}`.
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`/repositories/{workspace}/{repo_slug}`).
+pub fn valid_repo_slug(value: &str) -> bool {
+    let value = value.trim();
+    if valid_braced_uuid(value) {
+        return true;
+    }
     !value.is_empty()
         && value.len() <= 128
         && !matches!(value, "." | "..")
@@ -108,26 +179,41 @@ pub fn valid_uuid(value: &str) -> bool {
     let value = value.trim();
     !value.is_empty()
         && value.len() <= 128
+        && !matches!(value, "." | "..")
         && value
             .bytes()
             .all(|byte| byte.is_ascii_graphic() && !matches!(byte, b'/' | b'\\' | b'?' | b'#'))
 }
 
-/// Validates a Bitbucket repository full name (`workspace/repo_slug`) or UUID.
+/// Validates a Bitbucket repository full name (`workspace/repo_slug`) or braced UUID.
 pub fn valid_repo_name_or_uuid(value: &str) -> bool {
     let value = value.trim();
     if let Some((workspace, repo)) = value.split_once('/') {
-        valid_slug(workspace) && valid_slug(repo)
+        let workspace_lower = workspace.to_ascii_lowercase();
+        valid_workspace_slug(&workspace_lower) && valid_repo_slug(repo)
     } else {
-        value.starts_with('{') && value.ends_with('}') && valid_uuid(value)
+        valid_braced_uuid(value)
     }
 }
 
-/// Validates an operator-provided principal identifier (Bitbucket account UUID, email, or
-/// display name without control characters).
-pub fn valid_principal_name(value: &str) -> bool {
+/// Validates an Atlassian Cloud `account_id` (immutable opaque ID: 1..=128 ASCII letters, digits,
+/// `:`, `-`, `_`, never whitespace or display names).
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`user.account_id`).
+pub fn valid_atlassian_account_id(value: &str) -> bool {
     let value = value.trim();
-    !value.is_empty() && value.chars().count() <= 256 && !value.chars().any(char::is_control)
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'-' | b'_'))
+}
+
+/// Validates an immutable Bitbucket principal identifier for `approved_workspace_admins` and
+/// `approved_service_accounts`: braced Bitbucket user UUID (`{...}`), Atlassian `account_id`, or
+/// verified work email address. Refuses mutable display names (spaces / arbitrary text).
+pub fn valid_immutable_principal_id(value: &str) -> bool {
+    let value = value.trim();
+    valid_braced_uuid(value) || valid_email(value) || valid_atlassian_account_id(value)
 }
 
 /// Validates a Git branch name for Bitbucket (non-empty, bounded, no control chars or spaces).
@@ -139,7 +225,8 @@ pub fn valid_branch_name(value: &str) -> bool {
         && !value.contains("..")
 }
 
-/// Validates an optional Atlassian account email for Basic authentication with a scoped API token.
+/// Validates an optional Atlassian account email for Basic authentication with a scoped API token,
+/// and for Bitbucket `q=user.email IN (...)` queries (forbids quotes, backslashes, colons, spaces).
 pub fn valid_email(value: &str) -> bool {
     let value = value.trim();
     let Some((local, domain)) = value.split_once('@') else {
@@ -150,9 +237,9 @@ pub fn valid_email(value: &str) -> bool {
         && !domain.contains('@')
         && domain.contains('.')
         && value.len() <= 254
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_graphic() && !matches!(byte, b':' | b' '))
+        && value.bytes().all(|byte| {
+            byte.is_ascii_graphic() && !matches!(byte, b':' | b' ' | b'"' | b'\\' | b',' | b'(' | b')')
+        })
 }
 
 /// Normalizes a Bitbucket UUID or identifier for case-insensitive comparison.

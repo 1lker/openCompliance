@@ -1,4 +1,6 @@
-//! PostgreSQL persistence, window idempotency, collection runner, and scheduler for GitLab.
+//! PostgreSQL persistence, target-switch purging, MR window idempotency decoupled from as-of
+//! project config checks, bounded `collection_catch_up` scheduling, lease/fence safety, and
+//! `connector_inventory` disconnect enforcement for GitLab.
 
 use std::{collections::HashMap, fmt, time::Duration};
 
@@ -10,50 +12,54 @@ use tokio::time::Instant;
 use utoipa::ToSchema;
 
 use super::{
-    ConfiguredScopes, TokenSeal,
-    client::{GitLabClient, GitLabProject, Listing, SourceError, TokenMetadata},
+    Config,
+    client::{AccessToken, GitLabClient, GitLabProject, Listing, SourceError, TokenMetadata},
     rules::{
-        self, ApprovalRuleReading, MergedMrWindowReading, MrApprovalReceipt, MrReceipt,
-        ProjectApprovalsReading, RetrospectiveApprovalReceipt, TokenExpiryWarning,
+        self, ApprovalRuleReading, MergedMrWindowReading, MrReceipt, ProjectApprovalsReading,
+        RetrospectiveApprovalReceipt, TokenExpiryWarning,
     },
 };
 use crate::{
     AppState, access,
+    collection_catch_up::{
+        CatchUpSettings, Resume, RunBudget, Step, WindowCollector, catch_up,
+    },
     connector_contract::{
-        CheckResult, CoverageState, Outcome, Provider, health,
+        CheckResult, CoverageState, Provider,
+        health::{self, HealthState},
         schedule::{INTERVAL_HOURS, LEASE_SECONDS},
         store as contract_store,
     },
+    connector_inventory,
+    oidc_provider::REQUEST_TIMEOUT,
+    people::{PersonRef, person_sql},
     test_settings,
 };
 
 /// Stored GitLab connection row. Never logs or prints the sealed token or CA PEM.
 #[derive(FromRow)]
-pub struct StoredConnection {
-    pub workspace_id: String,
-    pub base_url: String,
-    pub ca_cert_pem: Option<String>,
-    pub sealed_token: Option<Vec<u8>>,
-    pub token_name: Option<String>,
-    pub token_scopes: Vec<String>,
-    pub token_expires_at: Option<DateTime<Utc>>,
-    pub token_expiry_warning_days: Option<i32>,
-    pub interval_hours: Option<i32>,
-    pub schedule_enabled: bool,
-    pub next_due_at: Option<DateTime<Utc>>,
-    pub claim_fence: i64,
-    pub disconnected_at: Option<DateTime<Utc>>,
-    pub disconnected_by_member_id: Option<String>,
-    pub connected_by_member_id: String,
-    pub connected_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+pub(crate) struct StoredConnection {
+    pub(crate) base_url: String,
+    pub(crate) ca_cert_pem: Option<String>,
+    pub(crate) sealed_token: Option<Vec<u8>>,
+    pub(crate) token_name: Option<String>,
+    pub(crate) token_scopes: Vec<String>,
+    pub(crate) token_expires_at: Option<DateTime<Utc>>,
+    pub(crate) token_expiry_warning_days: Option<i32>,
+    pub(crate) interval_hours: Option<i32>,
+    pub(crate) schedule_enabled: bool,
+    pub(crate) next_due_at: Option<DateTime<Utc>>,
+    pub(crate) lease_until: Option<DateTime<Utc>>,
+    pub(crate) claim_fence: i64,
+    pub(crate) disconnected_at: Option<DateTime<Utc>>,
+    pub(crate) connected_by: Json<PersonRef>,
+    pub(crate) connected_at: DateTime<Utc>,
 }
 
 impl fmt::Debug for StoredConnection {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("StoredConnection")
-            .field("workspace_id", &self.workspace_id)
             .field("base_url", &self.base_url)
             .field("token_name", &self.token_name)
             .field("token_scopes", &self.token_scopes)
@@ -122,14 +128,24 @@ pub struct RunSummary {
 
 /// Explicit window bounds supplied by a manual run or test.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ExplicitWindow {
-    pub from: DateTime<Utc>,
-    pub until: DateTime<Utc>,
+pub(crate) struct ExplicitWindow {
+    pub(crate) from: DateTime<Utc>,
+    pub(crate) until: DateTime<Utc>,
+}
+
+/// Claimed scheduler or manual run lease fence. Only the exact matching `(claim_fence, lease_until)`
+/// may write results or release `lease_until`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ClaimedLease {
+    pub(crate) claim_fence: i64,
+    pub(crate) lease_until: DateTime<Utc>,
 }
 
 /// Who triggered a collection run.
-pub enum Trigger<'a> {
-    Scheduled,
+pub(crate) enum Trigger<'a> {
+    Scheduled {
+        claim: ClaimedLease,
+    },
     Manual {
         state: &'a AppState,
         headers: &'a HeaderMap,
@@ -139,8 +155,10 @@ pub enum Trigger<'a> {
 
 /// Why a GitLab collection run did not complete.
 #[derive(Debug, PartialEq, Eq)]
-pub enum RunError {
+pub(crate) enum RunError {
     NotConnected,
+    Disconnected,
+    RunInProgress,
     InvalidWindow,
     Database,
     Refused(StatusCode, &'static str),
@@ -152,30 +170,41 @@ impl From<sqlx::Error> for RunError {
     }
 }
 
-/// Input parameters for connecting or updating a GitLab connection.
-pub struct ConnectInput<'a> {
-    pub base_url: &'a str,
-    pub ca_cert_pem: Option<&'a str>,
-    pub sealed_token: &'a [u8],
-    pub token_metadata: &'a TokenMetadata,
-    pub token_expiry_warning_days: Option<i32>,
-    pub interval_hours: Option<i32>,
-    pub schedule_enabled: bool,
+/// Returned when an operator attempts to connect a different GitLab `base_url` while already
+/// connected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TargetConflict {
+    pub(crate) current_base_url: String,
+    pub(crate) requested_base_url: String,
 }
 
-pub async fn connection(
+/// Input parameters for connecting or updating a GitLab connection.
+pub(crate) struct ConnectInput<'a> {
+    pub(crate) base_url: &'a str,
+    pub(crate) ca_cert_pem: Option<&'a str>,
+    pub(crate) sealed_token: &'a [u8],
+    pub(crate) token_metadata: &'a TokenMetadata,
+    pub(crate) token_expiry_warning_days: Option<i32>,
+    pub(crate) interval_hours: Option<i32>,
+    pub(crate) schedule_enabled: bool,
+}
+
+pub(crate) async fn connection(
     conn: &mut PgConnection,
     workspace: &str,
     lock: bool,
 ) -> Result<Option<StoredConnection>, sqlx::Error> {
     let suffix = if lock { " FOR UPDATE" } else { "" };
     let query = format!(
-        "SELECT workspace_id, base_url, ca_cert_pem, sealed_token, token_name, token_scopes,
-                token_expires_at, token_expiry_warning_days, interval_hours, schedule_enabled,
-                next_due_at, claim_fence, disconnected_at, disconnected_by_member_id,
-                connected_by_member_id, connected_at, updated_at
-         FROM gitlab_connections
-         WHERE workspace_id = $1{suffix}"
+        "SELECT c.base_url, c.ca_cert_pem, c.sealed_token, c.token_name, c.token_scopes,
+                c.token_expires_at, c.token_expiry_warning_days, c.interval_hours,
+                c.schedule_enabled, c.next_due_at, c.lease_until, c.claim_fence,
+                c.disconnected_at,
+                {} AS connected_by,
+                c.connected_at
+         FROM gitlab_connections c
+         WHERE c.workspace_id = $1{suffix}",
+        person_sql!("c.workspace_id", "c.connected_by_member_id"),
     );
     sqlx::query_as::<_, StoredConnection>(&query)
         .bind(workspace)
@@ -183,36 +212,63 @@ pub async fn connection(
         .await
 }
 
-pub async fn configured_scopes(
+pub(crate) async fn inventory_resources(
     conn: &mut PgConnection,
     workspace: &str,
-) -> Result<Option<ConfiguredScopes>, sqlx::Error> {
-    let Some(stored) = connection(conn, workspace, false).await? else {
-        return Ok(None);
-    };
-    if stored.disconnected_at.is_some() {
-        return Ok(None);
-    }
-    let projects = selected_projects(conn, workspace).await?;
-    Ok(Some(ConfiguredScopes {
-        org_scope: stored.base_url,
-        repo_scopes: projects
-            .into_iter()
-            .map(|project| project.path_with_namespace)
-            .collect(),
-        interval_hours: stored
-            .schedule_enabled
-            .then_some(stored.interval_hours)
-            .flatten(),
-    }))
+    base_url: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    let mut resources = vec![base_url.to_owned()];
+    let selected: Vec<String> = sqlx::query_scalar(
+        "SELECT path_with_namespace FROM gitlab_projects
+         WHERE workspace_id = $1 AND decision = 'selected'
+         ORDER BY path_with_namespace",
+    )
+    .bind(workspace)
+    .fetch_all(conn)
+    .await?;
+    resources.extend(selected);
+    Ok(resources)
 }
 
-pub async fn save_connection(
+/// Saves or updates a GitLab connection.
+/// - Refuses switching to a different `base_url` while connected, returning [`TargetConflict`].
+/// - After disconnect, switching to a new `base_url` purges old projects, checkpoints, cached
+///   windows, and retrospective approvals while preserving historical `checks` and `gitlab_runs`.
+pub(crate) async fn save_connection(
     conn: &mut PgConnection,
     member: &access::Member,
     input: &ConnectInput<'_>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<Result<(), TargetConflict>, sqlx::Error> {
+    if let Some(existing) = connection(conn, &member.workspace_id, true).await?
+        && existing.base_url != input.base_url
+    {
+        if existing.disconnected_at.is_none() {
+            return Ok(Err(TargetConflict {
+                current_base_url: existing.base_url,
+                requested_base_url: input.base_url.to_owned(),
+            }));
+        }
+        // Disconnected target switch: purge old target's instance-bound child tables while
+        // preserving historical `checks` and `gitlab_runs`.
+        sqlx::query("DELETE FROM gitlab_projects WHERE workspace_id = $1")
+            .bind(&member.workspace_id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("DELETE FROM gitlab_collection_checkpoints WHERE workspace_id = $1")
+            .bind(&member.workspace_id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("DELETE FROM gitlab_collection_windows WHERE workspace_id = $1")
+            .bind(&member.workspace_id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("DELETE FROM gitlab_retrospective_approvals WHERE workspace_id = $1")
+            .bind(&member.workspace_id)
+            .execute(&mut *conn)
+            .await?;
+    }
+
+    let next_due_at: Option<DateTime<Utc>> = sqlx::query_scalar(
         "INSERT INTO gitlab_connections
              (workspace_id, base_url, ca_cert_pem, sealed_token, token_name, token_scopes,
               token_expires_at, token_expiry_warning_days, interval_hours, schedule_enabled,
@@ -240,7 +296,8 @@ pub async fn save_connection(
              disconnected_by_member_id = NULL,
              connected_by_member_id = EXCLUDED.connected_by_member_id,
              connected_at = statement_timestamp(),
-             updated_at = statement_timestamp()",
+             updated_at = statement_timestamp()
+         RETURNING next_due_at",
     )
     .bind(&member.workspace_id)
     .bind(input.base_url)
@@ -253,14 +310,20 @@ pub async fn save_connection(
     .bind(input.interval_hours)
     .bind(input.schedule_enabled)
     .bind(&member.member_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
 
+    let expiry_warning = rules::token_expiry_warning(
+        input.token_metadata.expires_at,
+        input.token_expiry_warning_days,
+        next_due_at,
+        Utc::now(),
+    );
     health::record_change(
         conn,
         &member.workspace_id,
         Provider::Gitlab,
-        rules::health_change(None, true),
+        rules::health_change(None, expiry_warning.is_some()),
     )
     .await?;
     access::event(
@@ -271,14 +334,18 @@ pub async fn save_connection(
         None,
     )
     .await?;
-    Ok(())
+    Ok(Ok(()))
 }
 
-/// Disconnects the workspace's GitLab connection, wiping sealed secret bytes and stopping
-/// scheduled and in-flight collection. Returns `false` if no connection row existed.
-pub async fn disconnect(
+/// Disconnects an active GitLab connection row (`AND disconnected_at IS NULL`), wiping sealed
+/// secret bytes, stopping schedules, and bumping `claim_fence`. Returns `false` if no active
+/// connection existed. Callers must go through [`super::routes::finish_disconnect`] so central
+/// inventory state, `HealthState::NotConfigured`, and the `"gitlab_disconnected"` event stay
+/// synchronized across both disconnect paths.
+pub(crate) async fn disconnect_by_ids(
     conn: &mut PgConnection,
-    member: &access::Member,
+    workspace: &str,
+    member_id: &str,
 ) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query(
         "UPDATE gitlab_connections
@@ -290,39 +357,32 @@ pub async fn disconnect(
              lease_until = NULL,
              claim_fence = claim_fence + 1,
              updated_at = statement_timestamp()
-         WHERE workspace_id = $1",
+         WHERE workspace_id = $1 AND disconnected_at IS NULL",
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
+    .bind(workspace)
+    .bind(member_id)
     .execute(&mut *conn)
     .await?
     .rows_affected();
-    if updated == 0 {
-        return Ok(false);
-    }
-    access::event(
-        conn,
-        &member.workspace_id,
-        &member.member_id,
-        "gitlab_disconnected",
-        None,
-    )
-    .await?;
-    Ok(true)
+    Ok(updated > 0)
 }
 
-pub async fn configure_schedule(
+/// Updates schedule cadence/enabled state and optionally updates or clears
+/// `token_expiry_warning_days` (`None` preserves the existing stored threshold).
+pub(crate) async fn configure_schedule(
     conn: &mut PgConnection,
     member: &access::Member,
     interval_hours: Option<i32>,
     enabled: bool,
-    token_expiry_warning_days: Option<i32>,
+    token_expiry_warning_days: Option<Option<i32>>,
 ) -> Result<bool, sqlx::Error> {
+    let update_warning = token_expiry_warning_days.is_some();
+    let warning_value = token_expiry_warning_days.flatten();
     let updated = sqlx::query(
         "UPDATE gitlab_connections
          SET interval_hours = $2,
              schedule_enabled = $3,
-             token_expiry_warning_days = $4,
+             token_expiry_warning_days = CASE WHEN $4 THEN $5 ELSE token_expiry_warning_days END,
              next_due_at = CASE WHEN $3
                                 THEN statement_timestamp() + make_interval(hours => $2)
                                 ELSE NULL END,
@@ -332,12 +392,35 @@ pub async fn configure_schedule(
     .bind(&member.workspace_id)
     .bind(interval_hours)
     .bind(enabled)
-    .bind(token_expiry_warning_days)
+    .bind(update_warning)
+    .bind(warning_value)
     .execute(&mut *conn)
     .await?
     .rows_affected();
     if updated == 0 {
         return Ok(false);
+    }
+    // Re-evaluate token expiry health warning against updated threshold / next_due_at without
+    // clobbering any active non-expiry degradation or revocation.
+    let latest_health = health::latest(conn, &member.workspace_id, Provider::Gitlab).await?;
+    if matches!(
+        (latest_health.state, latest_health.reason),
+        (HealthState::Verified, None) | (HealthState::Degraded, None)
+    ) && let Some(row) = connection(conn, &member.workspace_id, false).await?
+    {
+        let warn = rules::token_expiry_warning(
+            row.token_expires_at,
+            row.token_expiry_warning_days,
+            row.schedule_enabled.then_some(row.next_due_at).flatten(),
+            Utc::now(),
+        );
+        health::record_change(
+            conn,
+            &member.workspace_id,
+            Provider::Gitlab,
+            rules::health_change(None, warn.is_some()),
+        )
+        .await?;
     }
     access::event(
         conn,
@@ -350,7 +433,7 @@ pub async fn configure_schedule(
     Ok(true)
 }
 
-pub async fn upsert_discovered_projects(
+pub(crate) async fn upsert_discovered_projects(
     conn: &mut PgConnection,
     workspace: &str,
     projects: &[GitLabProject],
@@ -380,7 +463,7 @@ pub async fn upsert_discovered_projects(
     Ok(())
 }
 
-pub async fn projects(
+pub(crate) async fn projects(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<StoredProject>, sqlx::Error> {
@@ -396,7 +479,7 @@ pub async fn projects(
     .await
 }
 
-pub async fn selected_projects(
+pub(crate) async fn selected_projects(
     conn: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<StoredProject>, sqlx::Error> {
@@ -414,7 +497,7 @@ pub async fn selected_projects(
 
 /// Records an operator decision (`selected` or `out_of_scope`) for a project by immutable ID,
 /// capturing reachability from `probe`.
-pub async fn decide_project(
+pub(crate) async fn decide_project(
     conn: &mut PgConnection,
     member: &access::Member,
     project_id: i64,
@@ -477,40 +560,53 @@ pub async fn decide_project(
     Ok(row)
 }
 
-pub async fn record_retrospective_approval(
+/// Records an immutable retrospective approval stamped server-side with `statement_timestamp()`.
+/// Never silently overwrites an existing approval: returns `Ok(None)` when a retrospective
+/// approval already exists for `(workspace_id, project_id, merge_request_iid)`.
+pub(crate) async fn record_retrospective_approval(
     conn: &mut PgConnection,
     member: &access::Member,
     project_id: i64,
     merge_request_iid: i64,
     approver_gitlab_username: Option<&str>,
-    approved_at: DateTime<Utc>,
     reason: &str,
-) -> Result<RetrospectiveApprovalReceipt, sqlx::Error> {
+) -> Result<Option<RetrospectiveApprovalReceipt>, sqlx::Error> {
     let normalized_username = approver_gitlab_username
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
     let trimmed_reason = reason.trim();
-    sqlx::query(
+    let approver_email: Option<String> = sqlx::query_scalar(
+        "SELECT contact_email FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .flatten();
+
+    let approved_at: Option<DateTime<Utc>> = sqlx::query_scalar(
         "INSERT INTO gitlab_retrospective_approvals
              (workspace_id, project_id, merge_request_iid, approver_member_id,
-              approver_gitlab_username, approved_at, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (workspace_id, project_id, merge_request_iid) DO UPDATE SET
-             approver_member_id = EXCLUDED.approver_member_id,
-             approver_gitlab_username = EXCLUDED.approver_gitlab_username,
-             approved_at = EXCLUDED.approved_at,
-             reason = EXCLUDED.reason",
+              approver_gitlab_username, approver_email, approved_at, reason)
+         VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp(), $7)
+         ON CONFLICT (workspace_id, project_id, merge_request_iid) DO NOTHING
+         RETURNING approved_at",
     )
     .bind(&member.workspace_id)
     .bind(project_id)
     .bind(merge_request_iid)
     .bind(&member.member_id)
     .bind(&normalized_username)
-    .bind(approved_at)
+    .bind(&approver_email)
     .bind(trimmed_reason)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
+
+    let Some(approved_at) = approved_at else {
+        return Ok(None);
+    };
 
     access::event(
         conn,
@@ -520,13 +616,13 @@ pub async fn record_retrospective_approval(
         None,
     )
     .await?;
-    Ok(RetrospectiveApprovalReceipt {
+    Ok(Some(RetrospectiveApprovalReceipt {
         approver_member_id: member.member_id.clone(),
         approver_gitlab_username: normalized_username,
-        approver_email: None,
+        approver_email,
         approved_at,
         reason: trimmed_reason.to_owned(),
-    })
+    }))
 }
 
 async fn retrospective_approvals_for_project(
@@ -534,10 +630,25 @@ async fn retrospective_approvals_for_project(
     workspace: &str,
     project_id: i64,
 ) -> Result<HashMap<i64, RetrospectiveApprovalReceipt>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, (i64, String, Option<String>, DateTime<Utc>, String)>(
-        "SELECT merge_request_iid, approver_member_id, approver_gitlab_username, approved_at, reason
-         FROM gitlab_retrospective_approvals
-         WHERE workspace_id = $1 AND project_id = $2",
+    #[allow(clippy::type_complexity)]
+    let rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            String,
+            Option<String>,
+            Option<String>,
+            DateTime<Utc>,
+            String,
+        ),
+    >(
+        "SELECT r.merge_request_iid, r.approver_member_id, r.approver_gitlab_username,
+                COALESCE(r.approver_email, p.contact_email) AS approver_email,
+                r.approved_at, r.reason
+         FROM gitlab_retrospective_approvals r
+         LEFT JOIN workspace_member_profiles p
+           ON p.workspace_id = r.workspace_id AND p.member_id = r.approver_member_id
+         WHERE r.workspace_id = $1 AND r.project_id = $2",
     )
     .bind(workspace)
     .bind(project_id)
@@ -546,13 +657,20 @@ async fn retrospective_approvals_for_project(
     Ok(rows
         .into_iter()
         .map(
-            |(iid, approver_member_id, approver_gitlab_username, approved_at, reason)| {
+            |(
+                iid,
+                approver_member_id,
+                approver_gitlab_username,
+                approver_email,
+                approved_at,
+                reason,
+            )| {
                 (
                     iid,
                     RetrospectiveApprovalReceipt {
                         approver_member_id,
                         approver_gitlab_username,
-                        approver_email: None,
+                        approver_email,
                         approved_at,
                         reason,
                     },
@@ -598,11 +716,12 @@ async fn completed_window_check_ids(
     .await
 }
 
-pub async fn latest_run(
+pub(crate) async fn latest_run(
     conn: &mut PgConnection,
     workspace: &str,
     expiry_warning: Option<TokenExpiryWarning>,
 ) -> Result<Option<RunSummary>, sqlx::Error> {
+    #[allow(clippy::type_complexity)]
     let row = sqlx::query_as::<
         _,
         (
@@ -653,83 +772,172 @@ pub async fn latest_run(
     ))
 }
 
-struct ProjectCollectionOutcome {
-    project: StoredProject,
+fn error_priority(error: SourceError) -> u8 {
+    match error {
+        SourceError::Authentication => 0,
+        SourceError::RateLimited => 1,
+        SourceError::ScopeDenied => 2,
+        SourceError::ProjectUnreachable => 3,
+        SourceError::PaginationGap => 4,
+        SourceError::InvalidResponse => 5,
+        SourceError::Unavailable => 6,
+        SourceError::PlanUnavailable => 7,
+    }
+}
+
+fn merge_error(current: Option<SourceError>, candidate: Option<SourceError>) -> Option<SourceError> {
+    match (current, candidate) {
+        (None, other) | (other, None) => other,
+        (Some(a), Some(b)) => Some(if error_priority(a) <= error_priority(b) {
+            a
+        } else {
+            b
+        }),
+    }
+}
+
+fn is_abort_error(error: SourceError) -> bool {
+    matches!(error, SourceError::RateLimited | SourceError::Authentication)
+}
+
+/// One collected MR window for a project (kept strictly separate from as-of project config checks).
+struct MrWindowOutcome {
     window_from: DateTime<Utc>,
     window_until: DateTime<Utc>,
-    reused_check_ids: Option<Vec<String>>,
-    live_project: Option<GitLabProject>,
-    accessible_update: Option<bool>,
-    results: Vec<CheckResult>,
-    complete: bool,
+    reused_mr_check_ids: Option<Vec<String>>,
+    mr_result: Option<CheckResult>,
+    mr_api_complete: bool,
+    advance_checkpoint: bool,
+    cache_window: bool,
     failure: Option<String>,
     mr_receipts: Vec<MrReceipt>,
 }
 
-/// Runs one GitLab collection pass across all selected projects for `workspace`, enforcing strict
-/// window idempotency (re-running a completed window records no duplicate checks) and verifying
-/// that the connection was not disconnected or replaced before committing.
-pub async fn collect_workspace(
+struct ProjectCollectionOutcome {
+    project: StoredProject,
+    live_project: Option<GitLabProject>,
+    accessible_update: Option<bool>,
+    mr_windows: Vec<MrWindowOutcome>,
+    config_results: Vec<CheckResult>,
+    api_error: Option<SourceError>,
+}
+
+async fn claim_manual_lease(
     pool: &PgPool,
-    seal: &TokenSeal,
+    workspace: &str,
+) -> Result<(StoredConnection, ClaimedLease), RunError> {
+    let mut tx = pool.begin().await?;
+    if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Gitlab).await? {
+        let _ = tx.rollback().await;
+        return Err(RunError::Disconnected);
+    }
+    let Some(existing) = connection(&mut tx, workspace, true).await? else {
+        let _ = tx.rollback().await;
+        return Err(RunError::NotConnected);
+    };
+    if existing.disconnected_at.is_some() {
+        let _ = tx.rollback().await;
+        return Err(RunError::NotConnected);
+    }
+    let active_lease: bool = sqlx::query_scalar(
+        "SELECT COALESCE(lease_until > statement_timestamp(), false)
+         FROM gitlab_connections WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_one(&mut *tx)
+    .await?;
+    if active_lease {
+        let _ = tx.rollback().await;
+        return Err(RunError::RunInProgress);
+    }
+    let (claim_fence, lease_until): (i64, DateTime<Utc>) = sqlx::query_as(
+        "UPDATE gitlab_connections
+         SET lease_until = statement_timestamp() + make_interval(secs => $2),
+             claim_fence = claim_fence + 1,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = $1
+         RETURNING claim_fence, lease_until",
+    )
+    .bind(workspace)
+    .bind(f64::from(LEASE_SECONDS))
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok((
+        existing,
+        ClaimedLease {
+            claim_fence,
+            lease_until,
+        },
+    ))
+}
+
+async fn release_lease_matching(pool: &PgPool, workspace: &str, claim: ClaimedLease) {
+    let _ = sqlx::query(
+        "UPDATE gitlab_connections
+         SET lease_until = NULL,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND claim_fence = $2 AND lease_until = $3",
+    )
+    .bind(workspace)
+    .bind(claim.claim_fence)
+    .bind(claim.lease_until)
+    .execute(pool)
+    .await;
+}
+
+/// Runs one GitLab collection pass across all selected projects for `workspace`, enforcing:
+/// - `connector_inventory` disconnect checks before and inside every post-HTTP write transaction,
+/// - `base_url` re-validation under `config.secure()` on every run,
+/// - immediate stop on HTTP `429 RateLimited` or `401 Authentication`,
+/// - bounded `collection_catch_up` windows when catching up behind `started_at`,
+/// - MR window idempotency decoupled from as-of project config checks,
+/// - exact `(claim_fence, lease_until)` matched lease release.
+pub(crate) async fn collect_workspace(
+    pool: &PgPool,
+    config: &Config,
     workspace: &str,
     trigger: Trigger<'_>,
     explicit_window: Option<ExplicitWindow>,
 ) -> Result<RunSummary, RunError> {
+    let started_at = Utc::now().trunc_subsecs(6);
     if let Some(window) = explicit_window
-        && window.from >= window.until
+        && (window.from >= window.until || window.until > started_at)
     {
         return Err(RunError::InvalidWindow);
     }
 
-    let started_at = Utc::now().trunc_subsecs(6);
-    let (
-        stored,
-        selected,
-        checkpoints,
-        existing_windows,
-        retros_by_project,
-        mr_settings,
-        rule_settings,
-    ) = {
-        let mut conn = pool.acquire().await?;
-        let Some(stored) = connection(&mut conn, workspace, false).await? else {
-            return Err(RunError::NotConnected);
-        };
-        if stored.disconnected_at.is_some() {
-            return Err(RunError::NotConnected);
+    let (stored, claim) = match &trigger {
+        Trigger::Scheduled { claim } => {
+            let mut conn = pool.acquire().await?;
+            if connector_inventory::disconnected_held(&mut conn, workspace, Provider::Gitlab)
+                .await?
+            {
+                release_lease_matching(pool, workspace, *claim).await;
+                return Err(RunError::Disconnected);
+            }
+            let Some(stored) = connection(&mut conn, workspace, false).await? else {
+                return Err(RunError::NotConnected);
+            };
+            if stored.disconnected_at.is_some()
+                || stored.claim_fence != claim.claim_fence
+                || stored.lease_until != Some(claim.lease_until)
+            {
+                return Err(RunError::NotConnected);
+            }
+            (stored, *claim)
         }
+        Trigger::Manual { .. } => claim_manual_lease(pool, workspace).await?,
+    };
+
+    let (selected, checkpoints_by_project, retros_by_project, mr_settings, rule_settings) = {
+        let mut conn = pool.acquire().await?;
         let selected = selected_projects(&mut conn, workspace).await?;
-        let mut checkpoints = HashMap::new();
-        let mut existing_windows = HashMap::new();
+        let mut checkpoints_by_project = HashMap::new();
         let mut retros_by_project = HashMap::new();
         for project in &selected {
-            let checkpoint = project_checkpoint(&mut conn, workspace, project.project_id).await?;
-            let (win_from, win_until) = match explicit_window {
-                Some(win) => (win.from.trunc_subsecs(6), win.until.trunc_subsecs(6)),
-                None => {
-                    let until = started_at;
-                    let hours = i64::from(stored.interval_hours.unwrap_or(24).clamp(1, 168));
-                    let default_from = until - chrono::Duration::hours(hours);
-                    let from = checkpoint
-                        .filter(|cp| *cp < until)
-                        .unwrap_or(default_from)
-                        .trunc_subsecs(6);
-                    (from, until)
-                }
-            };
-            let reused = completed_window_check_ids(
-                &mut conn,
-                workspace,
-                project.project_id,
-                win_from,
-                win_until,
-            )
-            .await?;
-            checkpoints.insert(project.project_id, (win_from, win_until));
-            if let Some(ids) = reused {
-                existing_windows.insert(project.project_id, ids);
-            }
+            let cp = project_checkpoint(&mut conn, workspace, project.project_id).await?;
+            checkpoints_by_project.insert(project.project_id, cp);
             let retros =
                 retrospective_approvals_for_project(&mut conn, workspace, project.project_id)
                     .await?;
@@ -740,184 +948,186 @@ pub async fn collect_workspace(
         let rule_settings =
             test_settings::resolve(&mut conn, workspace, &rules::PARAMETERS[1]).await?;
         (
-            stored,
             selected,
-            checkpoints,
-            existing_windows,
+            checkpoints_by_project,
             retros_by_project,
             mr_settings,
             rule_settings,
         )
     };
 
-    let expected_fence = stored.claim_fence;
-    let budget = Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()));
-    let deadline = Instant::now() + budget;
+    let interval_hours = i64::from(stored.interval_hours.unwrap_or(24).clamp(1, 168));
+    let budget_duration = Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()));
+    let run_started_instant = Instant::now();
+    let deadline = run_started_instant + budget_duration;
 
     let token = stored
         .sealed_token
         .as_deref()
-        .and_then(|bytes| seal.open(workspace, &stored.base_url, bytes));
-    let client = GitLabClient::for_connection(&stored.base_url, stored.ca_cert_pem.as_deref());
+        .and_then(|bytes| config.seal().open(workspace, &stored.base_url, bytes));
+    // Re-validate stored `base_url` (including DNS/IP checks when `config.secure()` is true) on every run.
+    let client = GitLabClient::connect_validated(
+        &stored.base_url,
+        stored.ca_cert_pem.as_deref(),
+        config.secure(),
+    )
+    .await;
 
     let mut refreshed_token_meta: Option<TokenMetadata> = None;
     let mut top_error: Option<SourceError> = None;
-    let mut observed_any = false;
     let mut outcomes: Vec<ProjectCollectionOutcome> = Vec::with_capacity(selected.len());
+    let mut resume = Resume::Interval;
 
     match (token, client) {
         (None, _) => {
             top_error = Some(SourceError::Authentication);
             let finished_at = Utc::now().trunc_subsecs(6);
             for project in selected {
-                let (window_from, window_until) = checkpoints[&project.project_id];
-                if let Some(ids) = existing_windows.get(&project.project_id) {
-                    outcomes.push(ProjectCollectionOutcome {
-                        project,
-                        window_from,
-                        window_until,
-                        reused_check_ids: Some(ids.clone()),
-                        live_project: None,
-                        accessible_update: None,
-                        results: Vec::new(),
-                        complete: true,
-                        failure: None,
-                        mr_receipts: Vec::new(),
-                    });
-                    continue;
-                }
-                let results = evaluate_project_error(
-                    &project,
-                    window_from,
-                    window_until,
+                let (win_from, win_until) = default_single_window(
+                    explicit_window,
+                    checkpoints_by_project.get(&project.project_id).copied().flatten(),
+                    interval_hours,
+                    started_at,
+                );
+                outcomes.push(project_error_outcome(
+                    project,
+                    win_from,
+                    win_until,
                     started_at,
                     finished_at,
                     SourceError::Authentication,
                     &mr_settings,
                     &rule_settings,
-                );
-                outcomes.push(ProjectCollectionOutcome {
-                    project,
-                    window_from,
-                    window_until,
-                    reused_check_ids: None,
-                    live_project: None,
-                    accessible_update: None,
-                    results,
-                    complete: false,
-                    failure: Some("token_unreadable".to_owned()),
-                    mr_receipts: Vec::new(),
-                });
+                ));
             }
         }
         (Some(_), Err(_)) => {
             top_error = Some(SourceError::Unavailable);
             let finished_at = Utc::now().trunc_subsecs(6);
             for project in selected {
-                let (window_from, window_until) = checkpoints[&project.project_id];
-                if let Some(ids) = existing_windows.get(&project.project_id) {
-                    outcomes.push(ProjectCollectionOutcome {
-                        project,
-                        window_from,
-                        window_until,
-                        reused_check_ids: Some(ids.clone()),
-                        live_project: None,
-                        accessible_update: None,
-                        results: Vec::new(),
-                        complete: true,
-                        failure: None,
-                        mr_receipts: Vec::new(),
-                    });
-                    continue;
-                }
-                let results = evaluate_project_error(
-                    &project,
-                    window_from,
-                    window_until,
+                let (win_from, win_until) = default_single_window(
+                    explicit_window,
+                    checkpoints_by_project.get(&project.project_id).copied().flatten(),
+                    interval_hours,
+                    started_at,
+                );
+                outcomes.push(project_error_outcome(
+                    project,
+                    win_from,
+                    win_until,
                     started_at,
                     finished_at,
                     SourceError::Unavailable,
                     &mr_settings,
                     &rule_settings,
-                );
-                outcomes.push(ProjectCollectionOutcome {
-                    project,
-                    window_from,
-                    window_until,
-                    reused_check_ids: None,
-                    live_project: None,
-                    accessible_update: None,
-                    results,
-                    complete: false,
-                    failure: Some("client_unavailable".to_owned()),
-                    mr_receipts: Vec::new(),
-                });
+                ));
             }
         }
         (Some(token), Ok(client)) => {
-            match client.inspect_token(&token).await {
+            let mut aborted_error: Option<SourceError> = None;
+            match client.inspect_token(&token, Some(deadline)).await {
                 Ok(meta) => {
-                    observed_any = true;
                     refreshed_token_meta = Some(meta);
                 }
                 Err(error) => {
-                    top_error = Some(error);
+                    top_error = merge_error(top_error, Some(error));
+                    if is_abort_error(error) {
+                        aborted_error = Some(error);
+                    }
                 }
             }
-            for project in selected {
-                let (window_from, window_until) = checkpoints[&project.project_id];
-                if let Some(ids) = existing_windows.get(&project.project_id) {
-                    outcomes.push(ProjectCollectionOutcome {
+
+            if let Some(abort) = aborted_error {
+                // Stop immediately on 429 RateLimited or 401 Authentication from `inspect_token`:
+                // do NOT issue further HTTP calls to any selected project.
+                let finished_at = Utc::now().trunc_subsecs(6);
+                for project in selected {
+                    let (win_from, win_until) = default_single_window(
+                        explicit_window,
+                        checkpoints_by_project
+                            .get(&project.project_id)
+                            .copied()
+                            .flatten(),
+                        interval_hours,
+                        started_at,
+                    );
+                    outcomes.push(project_error_outcome(
                         project,
-                        window_from,
-                        window_until,
-                        reused_check_ids: Some(ids.clone()),
-                        live_project: None,
-                        accessible_update: None,
-                        results: Vec::new(),
-                        complete: true,
-                        failure: None,
-                        mr_receipts: Vec::new(),
-                    });
-                    continue;
+                        win_from,
+                        win_until,
+                        started_at,
+                        finished_at,
+                        abort,
+                        &mr_settings,
+                        &rule_settings,
+                    ));
                 }
-                let retros = retros_by_project
-                    .get(&project.project_id)
-                    .cloned()
-                    .unwrap_or_default();
-                let outcome = collect_single_project(
-                    &client,
-                    &token,
-                    &project,
-                    window_from,
-                    window_until,
-                    started_at,
-                    deadline,
-                    &retros,
-                    &mr_settings,
-                    &rule_settings,
-                )
-                .await;
-                if outcome.live_project.is_some() {
-                    observed_any = true;
+            } else {
+                for project in selected {
+                    if let Some(abort) = aborted_error {
+                        let finished_at = Utc::now().trunc_subsecs(6);
+                        let (win_from, win_until) = default_single_window(
+                            explicit_window,
+                            checkpoints_by_project
+                                .get(&project.project_id)
+                                .copied()
+                                .flatten(),
+                            interval_hours,
+                            started_at,
+                        );
+                        outcomes.push(project_error_outcome(
+                            project,
+                            win_from,
+                            win_until,
+                            started_at,
+                            finished_at,
+                            abort,
+                            &mr_settings,
+                            &rule_settings,
+                        ));
+                        continue;
+                    }
+                    let retros = retros_by_project
+                        .get(&project.project_id)
+                        .cloned()
+                        .unwrap_or_default();
+                    let cp = checkpoints_by_project
+                        .get(&project.project_id)
+                        .copied()
+                        .flatten();
+                    let (outcome, proj_resume, proj_abort) = collect_single_project(
+                        pool,
+                        workspace,
+                        &client,
+                        &token,
+                        &project,
+                        explicit_window,
+                        cp,
+                        interval_hours,
+                        started_at,
+                        run_started_instant,
+                        budget_duration,
+                        deadline,
+                        &retros,
+                        &mr_settings,
+                        &rule_settings,
+                    )
+                    .await?;
+                    if let Some(err) = outcome.api_error {
+                        top_error = merge_error(top_error, Some(err));
+                    }
+                    if let Some(err) = proj_abort {
+                        top_error = merge_error(top_error, Some(err));
+                        aborted_error = Some(err);
+                    }
+                    resume = combine_resume(resume, proj_resume);
+                    outcomes.push(outcome);
                 }
-                if outcome.failure.is_some() && top_error.is_none() {
-                    top_error = Some(SourceError::Unavailable);
-                }
-                outcomes.push(outcome);
             }
         }
     }
 
     let finished_at = Utc::now().trunc_subsecs(6);
-    let effective_expires_at = refreshed_token_meta
-        .as_ref()
-        .map_or(stored.token_expires_at, |meta| meta.expires_at);
-    let expiry_warning = rules::token_expiry_warning(
-        effective_expires_at,
-        stored.token_expiry_warning_days,
-        finished_at,
-    );
 
     let mut tx = pool.begin().await?;
     let (trigger_str, requested_by) = match &trigger {
@@ -930,20 +1140,29 @@ pub async fn collect_workspace(
                 access::require_same_member(&mut tx, state, headers, member).await
             {
                 let _ = tx.rollback().await;
+                release_lease_matching(pool, workspace, claim).await;
                 return Err(RunError::Refused(status, code.error));
             }
             ("manual", Some(member.member_id.as_str()))
         }
-        Trigger::Scheduled => ("scheduled", None),
+        Trigger::Scheduled { .. } => ("scheduled", None),
     };
 
-    // Re-check connection row under FOR UPDATE to ensure disconnect/reconnect stops stale runs.
-    let current = connection(&mut tx, workspace, true).await?;
-    let Some(current) = current else {
+    // Enforce central connector inventory disconnect inside the post-HTTP write transaction.
+    if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Gitlab).await? {
+        let _ = tx.rollback().await;
+        return Err(RunError::Disconnected);
+    }
+
+    // Re-check connection row under FOR UPDATE and verify exact claimed `(claim_fence, lease_until)`.
+    let Some(current) = connection(&mut tx, workspace, true).await? else {
         let _ = tx.rollback().await;
         return Err(RunError::NotConnected);
     };
-    if current.disconnected_at.is_some() || current.claim_fence != expected_fence {
+    if current.disconnected_at.is_some()
+        || current.claim_fence != claim.claim_fence
+        || current.lease_until != Some(claim.lease_until)
+    {
         let _ = tx.rollback().await;
         return Err(RunError::NotConnected);
     }
@@ -975,6 +1194,9 @@ pub async fn collect_workspace(
             || outcome.project.path_with_namespace.clone(),
             |project| project.path_with_namespace.clone(),
         );
+        if outcome.api_error.is_some() {
+            all_complete = false;
+        }
 
         if let Some(live) = &outcome.live_project {
             sqlx::query(
@@ -1005,61 +1227,135 @@ pub async fn collect_workspace(
             .await?;
         }
 
-        // Race-safe idempotency check inside the write transaction.
-        let existing_in_tx = match outcome.reused_check_ids {
-            Some(ids) => Some(ids),
-            None => {
-                completed_window_check_ids(
-                    &mut tx,
-                    workspace,
-                    project_id,
-                    outcome.window_from,
-                    outcome.window_until,
-                )
-                .await?
+        // 1. Record / reuse MR window checks (decoupled from as-of project config checks).
+        for mr_win in outcome.mr_windows {
+            if !mr_win.mr_api_complete {
+                all_complete = false;
             }
-        };
+            let existing_in_tx = match mr_win.reused_mr_check_ids {
+                Some(ids) => Some(ids),
+                None => {
+                    completed_window_check_ids(
+                        &mut tx,
+                        workspace,
+                        project_id,
+                        mr_win.window_from,
+                        mr_win.window_until,
+                    )
+                    .await?
+                }
+            };
 
-        if let Some(existing_ids) = existing_in_tx {
-            for check_id in existing_ids {
-                let row = sqlx::query_as::<_, (String, String, String)>(
-                    "SELECT r.rule_id, c.status::text, r.coverage
-                     FROM connector_check_records r
-                     JOIN checks c ON c.workspace_id = r.workspace_id AND c.id = r.check_id
-                     WHERE r.workspace_id = $1 AND r.check_id = $2",
+            if let Some(existing_ids) = existing_in_tx {
+                for check_id in existing_ids {
+                    let row = sqlx::query_as::<_, (String, String, String)>(
+                        "SELECT r.rule_id, c.status::text, r.coverage
+                         FROM connector_check_records r
+                         JOIN checks c ON c.workspace_id = r.workspace_id AND c.id = r.check_id
+                         WHERE r.workspace_id = $1 AND r.check_id = $2",
+                    )
+                    .bind(workspace)
+                    .bind(&check_id)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+                    if let Some((rule_id, status, cov)) = row {
+                        recorded_checks.push(RecordedCheck {
+                            check_id,
+                            rule_id,
+                            project_id,
+                            project_path: project_path.clone(),
+                            outcome: status,
+                            coverage: CoverageState::parse(&cov)
+                                .unwrap_or(CoverageState::Unknown),
+                            reused_window: true,
+                        });
+                    }
+                }
+                receipt_projects.push(serde_json::json!({
+                    "projectId": project_id,
+                    "projectPath": project_path,
+                    "windowFrom": mr_win.window_from,
+                    "windowUntil": mr_win.window_until,
+                    "reusedWindow": true,
+                }));
+                continue;
+            }
+
+            let mut mr_check_ids: Vec<String> = Vec::new();
+            if let Some(mr_result) = &mr_win.mr_result {
+                let check_id = contract_store::record(&mut tx, workspace, mr_result)
+                    .await
+                    .map_err(|_| RunError::Database)?;
+                mr_check_ids.push(check_id.clone());
+                recorded_checks.push(RecordedCheck {
+                    check_id,
+                    rule_id: mr_result.collection().rule.id.to_owned(),
+                    project_id,
+                    project_path: project_path.clone(),
+                    outcome: mr_result.outcome().as_str().to_owned(),
+                    coverage: mr_result.collection().coverage.state(),
+                    reused_window: false,
+                });
+            }
+
+            // Only cache MR window check IDs (never as-of project config checks), and only mark
+            // the window row complete for cache reuse when MR API coverage completed without
+            // pending emergency MRs.
+            sqlx::query(
+                "INSERT INTO gitlab_collection_windows
+                     (workspace_id, project_id, window_from, window_until, complete, failure,
+                      check_ids, recorded_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, statement_timestamp())
+                 ON CONFLICT (workspace_id, project_id, window_from, window_until)
+                     WHERE complete DO NOTHING",
+            )
+            .bind(workspace)
+            .bind(project_id)
+            .bind(mr_win.window_from)
+            .bind(mr_win.window_until)
+            .bind(mr_win.cache_window)
+            .bind(mr_win.failure.as_deref())
+            .bind(&mr_check_ids)
+            .execute(&mut *tx)
+            .await?;
+
+            // Advance checkpoint whenever API coverage of the MR window completed — an open
+            // emergency MR returning InsufficientEvidence in a completely read window MUST NOT
+            // stall checkpointing (325-13).
+            if mr_win.advance_checkpoint {
+                sqlx::query(
+                    "INSERT INTO gitlab_collection_checkpoints (workspace_id, project_id, checkpoint)
+                     VALUES ($1, $2, $3)
+                     ON CONFLICT (workspace_id, project_id) DO UPDATE SET
+                         checkpoint = GREATEST(
+                             COALESCE(gitlab_collection_checkpoints.checkpoint, EXCLUDED.checkpoint),
+                             EXCLUDED.checkpoint
+                         )",
                 )
                 .bind(workspace)
-                .bind(&check_id)
-                .fetch_optional(&mut *tx)
+                .bind(project_id)
+                .bind(mr_win.window_until)
+                .execute(&mut *tx)
                 .await?;
-                if let Some((rule_id, status, cov)) = row {
-                    recorded_checks.push(RecordedCheck {
-                        check_id,
-                        rule_id,
-                        project_id,
-                        project_path: project_path.clone(),
-                        outcome: status,
-                        coverage: CoverageState::parse(&cov).unwrap_or(CoverageState::Unknown),
-                        reused_window: true,
-                    });
-                }
             }
+
             receipt_projects.push(serde_json::json!({
                 "projectId": project_id,
                 "projectPath": project_path,
-                "windowFrom": outcome.window_from,
-                "windowUntil": outcome.window_until,
-                "reusedWindow": true,
+                "windowFrom": mr_win.window_from,
+                "windowUntil": mr_win.window_until,
+                "complete": mr_win.mr_api_complete,
+                "reusedWindow": false,
+                "mergeRequests": mr_win.mr_receipts,
             }));
-            continue;
         }
 
-        let mut window_check_ids: Vec<String> = Vec::with_capacity(outcome.results.len());
-        for result in &outcome.results {
+        // 2. Always record fresh as-of project config checks (approval_rule, author_committer,
+        //    reset_on_push) — never cached in `gitlab_collection_windows`.
+        for result in &outcome.config_results {
             let check_id = contract_store::record(&mut tx, workspace, result)
                 .await
                 .map_err(|_| RunError::Database)?;
-            window_check_ids.push(check_id.clone());
             recorded_checks.push(RecordedCheck {
                 check_id,
                 rule_id: result.collection().rule.id.to_owned(),
@@ -1070,61 +1366,84 @@ pub async fn collect_workspace(
                 reused_window: false,
             });
         }
+    }
 
-        if !outcome.complete {
-            all_complete = false;
-        }
-        sqlx::query(
-            "INSERT INTO gitlab_collection_windows
-                 (workspace_id, project_id, window_from, window_until, complete, failure,
-                  check_ids, recorded_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, statement_timestamp())
-             ON CONFLICT (workspace_id, project_id, window_from, window_until)
-                 WHERE complete DO NOTHING",
-        )
-        .bind(workspace)
-        .bind(project_id)
-        .bind(outcome.window_from)
-        .bind(outcome.window_until)
-        .bind(outcome.complete)
-        .bind(outcome.failure.as_deref())
-        .bind(&window_check_ids)
-        .execute(&mut *tx)
-        .await?;
-
-        if outcome.complete {
-            sqlx::query(
-                "INSERT INTO gitlab_collection_checkpoints (workspace_id, project_id, checkpoint)
-                 VALUES ($1, $2, $3)
-                 ON CONFLICT (workspace_id, project_id) DO UPDATE SET
-                     checkpoint = GREATEST(
-                         COALESCE(gitlab_collection_checkpoints.checkpoint, EXCLUDED.checkpoint),
-                         EXCLUDED.checkpoint
-                     )",
+    // Release lease ONLY matching exact claimed `(claim_fence, lease_until)` and compute the
+    // updated `next_due_at` for token-expiry-before-next-run evaluation.
+    let updated_next_due: Option<DateTime<Utc>> = if matches!(trigger, Trigger::Scheduled { .. }) {
+        let hours = current
+            .interval_hours
+            .filter(|h| INTERVAL_HOURS.contains(h))
+            .unwrap_or(24);
+        match resume {
+            Resume::Interval => sqlx::query_scalar(
+                "UPDATE gitlab_connections
+                 SET next_due_at = CASE WHEN schedule_enabled
+                                        THEN statement_timestamp() + make_interval(hours => $4)
+                                        ELSE NULL END,
+                     lease_until = NULL,
+                     updated_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND claim_fence = $2 AND lease_until = $3
+                 RETURNING next_due_at",
             )
             .bind(workspace)
-            .bind(project_id)
-            .bind(outcome.window_until)
-            .execute(&mut *tx)
-            .await?;
+            .bind(claim.claim_fence)
+            .bind(claim.lease_until)
+            .bind(hours)
+            .fetch_optional(&mut *tx)
+            .await?
+            .flatten(),
+            Resume::After(wait) => sqlx::query_scalar(
+                "UPDATE gitlab_connections
+                 SET next_due_at = CASE WHEN schedule_enabled
+                                        THEN statement_timestamp() + make_interval(secs => $4)
+                                        ELSE NULL END,
+                     lease_until = NULL,
+                     updated_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND claim_fence = $2 AND lease_until = $3
+                 RETURNING next_due_at",
+            )
+            .bind(workspace)
+            .bind(claim.claim_fence)
+            .bind(claim.lease_until)
+            .bind(wait.as_secs_f64())
+            .fetch_optional(&mut *tx)
+            .await?
+            .flatten(),
         }
+    } else {
+        sqlx::query(
+            "UPDATE gitlab_connections
+             SET lease_until = NULL,
+                 updated_at = statement_timestamp()
+             WHERE workspace_id = $1 AND claim_fence = $2 AND lease_until = $3",
+        )
+        .bind(workspace)
+        .bind(claim.claim_fence)
+        .bind(claim.lease_until)
+        .execute(&mut *tx)
+        .await?;
+        current
+            .schedule_enabled
+            .then_some(current.next_due_at)
+            .flatten()
+    };
 
-        receipt_projects.push(serde_json::json!({
-            "projectId": project_id,
-            "projectPath": project_path,
-            "windowFrom": outcome.window_from,
-            "windowUntil": outcome.window_until,
-            "complete": outcome.complete,
-            "reusedWindow": false,
-            "mergeRequests": outcome.mr_receipts,
-        }));
-    }
+    let effective_expires_at = refreshed_token_meta
+        .as_ref()
+        .map_or(current.token_expires_at, |meta| meta.expires_at);
+    let expiry_warning = rules::token_expiry_warning(
+        effective_expires_at,
+        current.token_expiry_warning_days,
+        updated_next_due,
+        finished_at,
+    );
 
     health::record_change(
         &mut tx,
         workspace,
         Provider::Gitlab,
-        rules::health_change(top_error, observed_any),
+        rules::health_change(top_error, expiry_warning.is_some()),
     )
     .await?;
 
@@ -1154,25 +1473,7 @@ pub async fn collect_workspace(
     .fetch_one(&mut *tx)
     .await?;
 
-    if matches!(trigger, Trigger::Scheduled) {
-        let hours = current
-            .interval_hours
-            .filter(|h| INTERVAL_HOURS.contains(h))
-            .unwrap_or(24);
-        sqlx::query(
-            "UPDATE gitlab_connections
-             SET next_due_at = CASE WHEN schedule_enabled
-                                    THEN statement_timestamp() + make_interval(hours => $2)
-                                    ELSE NULL END,
-                 lease_until = NULL,
-                 updated_at = statement_timestamp()
-             WHERE workspace_id = $1",
-        )
-        .bind(workspace)
-        .bind(hours)
-        .execute(&mut *tx)
-        .await?;
-    } else if let Some(member_id) = requested_by {
+    if let Some(member_id) = requested_by {
         access::event(&mut tx, workspace, member_id, "gitlab_collected", None).await?;
     }
 
@@ -1191,19 +1492,341 @@ pub async fn collect_workspace(
     })
 }
 
+fn default_single_window(
+    explicit_window: Option<ExplicitWindow>,
+    checkpoint: Option<DateTime<Utc>>,
+    interval_hours: i64,
+    started_at: DateTime<Utc>,
+) -> (DateTime<Utc>, DateTime<Utc>) {
+    match explicit_window {
+        Some(win) => (win.from.trunc_subsecs(6), win.until.trunc_subsecs(6)),
+        None => {
+            let step = chrono::Duration::hours(interval_hours);
+            let from = checkpoint
+                .filter(|cp| *cp < started_at)
+                .unwrap_or_else(|| started_at - step)
+                .trunc_subsecs(6);
+            let until = (from + step).min(started_at).trunc_subsecs(6);
+            (from, until)
+        }
+    }
+}
+
+fn combine_resume(current: Resume, next: Resume) -> Resume {
+    match (current, next) {
+        (Resume::After(a), Resume::After(b)) => Resume::After(a.min(b)),
+        (Resume::After(wait), Resume::Interval) | (Resume::Interval, Resume::After(wait)) => {
+            Resume::After(wait)
+        }
+        (Resume::Interval, Resume::Interval) => Resume::Interval,
+    }
+}
+
+/// Drives bounded catch-up windows (`collection_catch_up`) for one project's merged MR collection.
+struct ProjectWindowCollector<'a> {
+    pool: &'a PgPool,
+    workspace: &'a str,
+    client: &'a GitLabClient,
+    token: &'a AccessToken,
+    project: &'a StoredProject,
+    live_path: &'a str,
+    production_branch: &'a str,
+    max_window: chrono::Duration,
+    started_at: DateTime<Utc>,
+    deadline: Instant,
+    retros: &'a HashMap<i64, RetrospectiveApprovalReceipt>,
+    mr_settings: &'a test_settings::Settings,
+    windows: Vec<MrWindowOutcome>,
+    first_error: Option<SourceError>,
+    abort_error: Option<SourceError>,
+    approvers_available_hint: Option<bool>,
+}
+
+impl WindowCollector for ProjectWindowCollector<'_> {
+    async fn collect(
+        &mut self,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+    ) -> Result<Step, sqlx::Error> {
+        if until - from > self.max_window {
+            return Ok(Step::TooLarge {
+                reason: "window_exceeds_interval",
+                fits_before: Some(from + self.max_window),
+            });
+        }
+        let mut conn = self.pool.acquire().await?;
+        let existing =
+            completed_window_check_ids(&mut conn, self.workspace, self.project.project_id, from, until)
+                .await?;
+        drop(conn);
+
+        if let Some(ids) = existing {
+            self.windows.push(MrWindowOutcome {
+                window_from: from,
+                window_until: until,
+                reused_mr_check_ids: Some(ids),
+                mr_result: None,
+                mr_api_complete: true,
+                advance_checkpoint: true,
+                cache_window: true,
+                failure: None,
+                mr_receipts: Vec::new(),
+            });
+            return Ok(Step::Recorded {
+                complete: true,
+                reason: None,
+            });
+        }
+
+        let (outcome, err, abort) = collect_mr_window(
+            self.client,
+            self.token,
+            self.project.project_id,
+            self.live_path,
+            self.production_branch,
+            from,
+            until,
+            self.started_at,
+            self.deadline,
+            self.retros,
+            self.mr_settings,
+            &mut self.approvers_available_hint,
+        )
+        .await;
+        if let Some(e) = err {
+            self.first_error = merge_error(self.first_error, Some(e));
+        }
+        if let Some(a) = abort {
+            self.abort_error = Some(a);
+        }
+        let complete = outcome.mr_api_complete;
+        self.windows.push(outcome);
+
+        if abort == Some(SourceError::RateLimited) {
+            return Ok(Step::RateLimited {
+                wait: None,
+                reason: "gitlab_rate_limited",
+            });
+        }
+        if abort == Some(SourceError::Authentication) {
+            return Ok(Step::Incomplete("gitlab_token_refused"));
+        }
+        Ok(Step::Recorded {
+            complete,
+            reason: (!complete).then_some("gitlab_mr_window_incomplete"),
+        })
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-async fn collect_single_project(
+async fn collect_mr_window(
     client: &GitLabClient,
-    token: &super::client::AccessToken,
-    project: &StoredProject,
+    token: &AccessToken,
+    project_id: i64,
+    project_path: &str,
+    production_branch: &str,
     window_from: DateTime<Utc>,
     window_until: DateTime<Utc>,
     started_at: DateTime<Utc>,
     deadline: Instant,
     retros: &HashMap<i64, RetrospectiveApprovalReceipt>,
     mr_settings: &test_settings::Settings,
+    approvers_available_hint: &mut Option<bool>,
+) -> (MrWindowOutcome, Option<SourceError>, Option<SourceError>) {
+    let mr_listing = client
+        .list_merged_merge_requests(token, project_id, production_branch, window_from, Some(deadline))
+        .await;
+    let mut first_error = mr_listing.error;
+    let mut abort_error = mr_listing.error.filter(|err| is_abort_error(*err));
+
+    let mut mr_receipts = Vec::new();
+    if abort_error.is_none() {
+        for mr in mr_listing.items {
+            let Some(merged_at) = mr.merged_at else {
+                continue;
+            };
+            if mr.target_branch != production_branch
+                || merged_at < window_from
+                || merged_at >= window_until
+            {
+                continue;
+            }
+            let approvals_res = client
+                .merge_request_approvals(token, project_id, mr.iid, Some(deadline))
+                .await;
+            let approvals_error = approvals_res.as_ref().err().copied();
+            if let Ok(data) = &approvals_res {
+                if data.merge_request_approvers_available == Some(false)
+                    || data.multiple_approval_rules_available == Some(false)
+                {
+                    *approvers_available_hint = Some(false);
+                } else if data.merge_request_approvers_available == Some(true)
+                    && approvers_available_hint.is_none()
+                {
+                    *approvers_available_hint = Some(true);
+                }
+            }
+            if let Some(err) = approvals_error {
+                first_error = merge_error(first_error, Some(err));
+                if is_abort_error(err) {
+                    abort_error = Some(err);
+                }
+            }
+
+            let versions_res = if abort_error.is_some() {
+                Listing {
+                    items: Vec::new(),
+                    error: abort_error,
+                }
+            } else {
+                client
+                    .merge_request_versions(token, project_id, mr.iid, Some(deadline))
+                    .await
+            };
+            if let Some(err) = versions_res.error {
+                first_error = merge_error(first_error, Some(err));
+                if is_abort_error(err) {
+                    abort_error = Some(err);
+                }
+            }
+
+            let notes_res = if abort_error.is_some() {
+                Listing {
+                    items: Vec::new(),
+                    error: abort_error,
+                }
+            } else {
+                client
+                    .merge_request_system_notes(token, project_id, mr.iid, Some(deadline))
+                    .await
+            };
+            if let Some(err) = notes_res.error {
+                first_error = merge_error(first_error, Some(err));
+                if is_abort_error(err) {
+                    abort_error = Some(err);
+                }
+            }
+
+            // Query `/approval_state` to detect `approval_rules_overwritten` (325-37); propagate
+            // real API errors into coverage while ignoring expected Free-tier `PlanUnavailable`.
+            let (approval_rules_overwritten, approval_state_error) = if abort_error.is_some() {
+                (None, abort_error)
+            } else if *approvers_available_hint == Some(false) {
+                (None, None)
+            } else {
+                match client
+                    .merge_request_approval_state(token, project_id, mr.iid, Some(deadline))
+                    .await
+                {
+                    Ok(state) => (state.approval_rules_overwritten, None),
+                    Err(SourceError::PlanUnavailable) => (None, None),
+                    Err(err) => {
+                        first_error = merge_error(first_error, Some(err));
+                        if is_abort_error(err) {
+                            abort_error = Some(err);
+                        }
+                        (None, Some(err))
+                    }
+                }
+            };
+
+            let correlated = rules::correlate_mr_evidence(
+                approvals_res.as_ref().ok(),
+                &versions_res.items,
+                &notes_res.items,
+                merged_at,
+            );
+            let (approvals_required, approvals_left) = match &approvals_res {
+                Ok(data) => (data.approvals_required, data.approvals_left),
+                Err(_) => (None, None),
+            };
+            let observed_at = Utc::now().trunc_subsecs(6);
+            mr_receipts.push(MrReceipt {
+                project_id,
+                mr_iid: mr.iid,
+                target_branch: mr.target_branch,
+                author: mr.author,
+                merge_user: mr.merge_user,
+                head_sha: mr.sha,
+                merge_commit_sha: mr.merge_commit_sha,
+                merged_at,
+                latest_version_head_sha: correlated.latest_version_head_sha,
+                latest_version_created_at: correlated.latest_version_created_at,
+                labels: mr.labels,
+                approvals_required,
+                approvals_left,
+                approvers: correlated.approvers,
+                saw_dismissed_or_reset_note: correlated.saw_dismissed_or_reset_note,
+                approval_rules_overwritten,
+                approvals_error,
+                versions_error: versions_res.error,
+                notes_error: notes_res.error,
+                approval_state_error,
+                observed_at,
+                retrospective_approval: retros.get(&mr.iid).cloned(),
+            });
+            if abort_error.is_some() {
+                break;
+            }
+        }
+    }
+
+    let finished_at = Utc::now().trunc_subsecs(6);
+    let mr_reading = MergedMrWindowReading {
+        project_id,
+        project_path: project_path.to_owned(),
+        production_branch: Some(production_branch.to_owned()),
+        window_from,
+        window_until,
+        started_at,
+        finished_at,
+        project_error: None,
+        listing_error: mr_listing.error,
+        merge_requests: mr_receipts.clone(),
+    };
+    let mr_result = rules::evaluate_merged_mr_approved(&mr_reading, mr_settings.clone());
+    let mr_api_complete = first_error.is_none();
+    let has_pending_emergency = mr_receipts
+        .iter()
+        .any(|mr| rules::mr_has_pending_emergency(mr, mr_settings, finished_at));
+    let cache_window = mr_api_complete && !has_pending_emergency;
+    let failure = first_error.map(|err| format!("{err}"));
+
+    (
+        MrWindowOutcome {
+            window_from,
+            window_until,
+            reused_mr_check_ids: None,
+            mr_result: Some(mr_result),
+            mr_api_complete,
+            advance_checkpoint: mr_api_complete,
+            cache_window,
+            failure,
+            mr_receipts,
+        },
+        first_error,
+        abort_error,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn collect_single_project(
+    pool: &PgPool,
+    workspace: &str,
+    client: &GitLabClient,
+    token: &AccessToken,
+    project: &StoredProject,
+    explicit_window: Option<ExplicitWindow>,
+    checkpoint: Option<DateTime<Utc>>,
+    interval_hours: i64,
+    started_at: DateTime<Utc>,
+    run_started_instant: Instant,
+    budget_duration: Duration,
+    deadline: Instant,
+    retros: &HashMap<i64, RetrospectiveApprovalReceipt>,
+    mr_settings: &test_settings::Settings,
     rule_settings: &test_settings::Settings,
-) -> ProjectCollectionOutcome {
+) -> Result<(ProjectCollectionOutcome, Resume, Option<SourceError>), sqlx::Error> {
     let live = match client
         .get_project(token, project.project_id, Some(deadline))
         .await
@@ -1211,28 +1834,21 @@ async fn collect_single_project(
         Ok(live) => live,
         Err(error) => {
             let finished_at = Utc::now().trunc_subsecs(6);
-            let results = evaluate_project_error(
-                project,
-                window_from,
-                window_until,
+            let (win_from, win_until) =
+                default_single_window(explicit_window, checkpoint, interval_hours, started_at);
+            let mut outcome = project_error_outcome(
+                project.clone(),
+                win_from,
+                win_until,
                 started_at,
                 finished_at,
                 error,
                 mr_settings,
                 rule_settings,
             );
-            return ProjectCollectionOutcome {
-                project: project.clone(),
-                window_from,
-                window_until,
-                reused_check_ids: None,
-                live_project: None,
-                accessible_update: (error == SourceError::ProjectUnreachable).then_some(false),
-                results,
-                complete: false,
-                failure: Some(format!("{error}")),
-                mr_receipts: Vec::new(),
-            };
+            outcome.accessible_update = (error == SourceError::ProjectUnreachable).then_some(false);
+            let abort = is_abort_error(error).then_some(error);
+            return Ok((outcome, Resume::Interval, abort));
         }
     };
 
@@ -1242,130 +1858,222 @@ async fn collect_single_project(
         .or(live.default_branch.as_deref())
         .map(str::trim)
         .filter(|branch| !branch.is_empty())
-        .unwrap_or("(unknown)")
-        .to_owned();
+        .map(str::to_owned);
 
-    let project_approvals = client
-        .project_approvals(token, project.project_id, Some(deadline))
-        .await;
-    let project_approvals_error = project_approvals.as_ref().err().copied();
-    let protected_branches = client
-        .project_protected_branches(token, project.project_id, Some(deadline))
-        .await;
-    let approval_rules = client
-        .project_approval_rules(token, project.project_id, Some(deadline))
-        .await;
-    let mr_listing = client
-        .list_merged_merge_requests(
-            token,
-            project.project_id,
-            &production_branch,
-            window_from,
-            Some(deadline),
-        )
-        .await;
+    let mut api_error: Option<SourceError> = None;
+    let mut abort_error: Option<SourceError> = None;
+    let mut resume = Resume::Interval;
+    let mut approvers_available_hint: Option<bool> = None;
+    let mut mr_windows: Vec<MrWindowOutcome> = Vec::new();
 
-    let mut mr_receipts = Vec::new();
-    let mut mr_sub_error = false;
-    for mr in mr_listing.items {
-        let Some(merged_at) = mr.merged_at else {
-            continue;
-        };
-        if mr.target_branch != production_branch
-            || merged_at < window_from
-            || merged_at >= window_until
-        {
-            continue;
+    // 1. Collect merged MR window(s) for `gitlab-merged-mr-approved`.
+    match &production_branch {
+        None => {
+            // Unset production_branch and GitLab `default_branch: null` (325-36): do NOT query
+            // `"(unknown)"`; record InsufficientEvidence naming the unset production/default branch.
+            let (win_from, win_until) =
+                default_single_window(explicit_window, checkpoint, interval_hours, started_at);
+            let finished_at = Utc::now().trunc_subsecs(6);
+            let reading = MergedMrWindowReading {
+                project_id: project.project_id,
+                project_path: live.path_with_namespace.clone(),
+                production_branch: None,
+                window_from: win_from,
+                window_until: win_until,
+                started_at,
+                finished_at,
+                project_error: None,
+                listing_error: None,
+                merge_requests: Vec::new(),
+            };
+            mr_windows.push(MrWindowOutcome {
+                window_from: win_from,
+                window_until: win_until,
+                reused_mr_check_ids: None,
+                mr_result: Some(rules::evaluate_merged_mr_approved(
+                    &reading,
+                    mr_settings.clone(),
+                )),
+                mr_api_complete: true,
+                advance_checkpoint: false,
+                cache_window: false,
+                failure: None,
+                mr_receipts: Vec::new(),
+            });
         }
-        let approvals_res = client
-            .merge_request_approvals(token, project.project_id, mr.iid, Some(deadline))
-            .await;
-        let commits_res = client
-            .merge_request_commits(token, project.project_id, mr.iid, Some(deadline))
-            .await;
-        let approval_state_overwritten = if project_approvals.is_ok() {
-            client
-                .merge_request_approval_state(token, project.project_id, mr.iid, Some(deadline))
-                .await
-                .ok()
-                .and_then(|state| state.approval_rules_overwritten)
-        } else {
-            None
-        };
-
-        let (approvals_required, approvals_left, approvers, approvals_error) = match approvals_res {
-            Ok(data) => (
-                data.approvals_required,
-                data.approvals_left,
-                data.approved_by
-                    .into_iter()
-                    .map(|entry| MrApprovalReceipt {
-                        user: entry.user,
-                        approved_at: entry.approved_at,
-                        approved_commit_sha: entry.approved_commit_sha,
-                        dismissed_or_reset: entry.dismissed_or_reset,
-                    })
-                    .collect(),
-                None,
-            ),
-            Err(err) => {
-                mr_sub_error = true;
-                (None, None, Vec::new(), Some(err))
+        Some(branch) => match explicit_window {
+            Some(win) => {
+                let win_from = win.from.trunc_subsecs(6);
+                let win_until = win.until.trunc_subsecs(6);
+                let mut conn = pool.acquire().await?;
+                let existing = completed_window_check_ids(
+                    &mut conn,
+                    workspace,
+                    project.project_id,
+                    win_from,
+                    win_until,
+                )
+                .await?;
+                drop(conn);
+                if let Some(ids) = existing {
+                    mr_windows.push(MrWindowOutcome {
+                        window_from: win_from,
+                        window_until: win_until,
+                        reused_mr_check_ids: Some(ids),
+                        mr_result: None,
+                        mr_api_complete: true,
+                        advance_checkpoint: true,
+                        cache_window: true,
+                        failure: None,
+                        mr_receipts: Vec::new(),
+                    });
+                } else {
+                    let (outcome, err, abort) = collect_mr_window(
+                        client,
+                        token,
+                        project.project_id,
+                        &live.path_with_namespace,
+                        branch,
+                        win_from,
+                        win_until,
+                        started_at,
+                        deadline,
+                        retros,
+                        mr_settings,
+                        &mut approvers_available_hint,
+                    )
+                    .await;
+                    api_error = merge_error(api_error, err);
+                    abort_error = abort;
+                    mr_windows.push(outcome);
+                }
             }
-        };
-        let commits_error = commits_res.error;
-        if commits_error.is_some() {
-            mr_sub_error = true;
-        }
-        let newest_commit = commits_res
-            .items
-            .iter()
-            .max_by_key(|commit| commit.committed_date);
-        let observed_at = Utc::now().trunc_subsecs(6);
-        mr_receipts.push(MrReceipt {
-            project_id: project.project_id,
-            mr_iid: mr.iid,
-            target_branch: mr.target_branch,
-            author: mr.author,
-            merge_user: mr.merge_user,
-            head_sha: mr.sha,
-            merge_commit_sha: mr.merge_commit_sha,
-            merged_at,
-            newest_commit_sha: newest_commit.map(|commit| commit.id.clone()),
-            newest_commit_at: newest_commit.map(|commit| commit.committed_date),
-            labels: mr.labels,
-            approvals_required,
-            approvals_left,
-            approvers,
-            approval_rules_overwritten: approval_state_overwritten,
-            approvals_error,
-            commits_error,
-            observed_at,
-            retrospective_approval: retros.get(&mr.iid).cloned(),
-        });
+            None => {
+                // Bounded `collection_catch_up` windows (325-39): split overdue catch-up spans into
+                // interval-bounded contiguous chunks under the run budget.
+                let max_window = chrono::Duration::hours(interval_hours);
+                let from = checkpoint
+                    .filter(|cp| *cp < started_at)
+                    .unwrap_or_else(|| started_at - max_window)
+                    .trunc_subsecs(6);
+                let mut collector = ProjectWindowCollector {
+                    pool,
+                    workspace,
+                    client,
+                    token,
+                    project,
+                    live_path: &live.path_with_namespace,
+                    production_branch: branch,
+                    max_window,
+                    started_at,
+                    deadline,
+                    retros,
+                    mr_settings,
+                    windows: Vec::new(),
+                    first_error: None,
+                    abort_error: None,
+                    approvers_available_hint: None,
+                };
+                let catch_up_settings = CatchUpSettings {
+                    smallest_window: Duration::from_secs(1),
+                    backoff_min: Duration::from_secs(60),
+                    // Stop immediately on HTTP 429 without sleeping inside the run.
+                    backoff_max: Duration::ZERO,
+                    incomplete_runs_alert: 1,
+                };
+                let run_budget = RunBudget {
+                    started: run_started_instant,
+                    total: budget_duration,
+                    attempt: REQUEST_TIMEOUT,
+                };
+                if let Some(progress) =
+                    catch_up(&mut collector, from, started_at, &catch_up_settings, &run_budget)
+                        .await?
+                {
+                    resume = progress.resume;
+                }
+                approvers_available_hint = collector.approvers_available_hint;
+                api_error = merge_error(api_error, collector.first_error);
+                abort_error = collector.abort_error;
+                mr_windows = collector.windows;
+            }
+        },
     }
 
-    let finished_at = Utc::now().trunc_subsecs(6);
-    let mr_reading = MergedMrWindowReading {
-        project_id: project.project_id,
-        project_path: live.path_with_namespace.clone(),
-        production_branch: production_branch.clone(),
-        window_from,
-        window_until,
-        started_at,
-        finished_at,
-        project_error: None,
-        listing_error: mr_listing.error,
-        project_reset_approvals_on_push: project_approvals
-            .as_ref()
-            .ok()
-            .map(|cfg| cfg.reset_approvals_on_push),
-        project_disable_committers_approval: project_approvals
-            .as_ref()
-            .ok()
-            .map(|cfg| cfg.merge_requests_disable_committers_approval),
-        merge_requests: mr_receipts.clone(),
+    // 2. Collect the 3 as-of project config endpoint groups (unless aborted on 429 / 401).
+    let project_approvals = if let Some(err) = abort_error {
+        Err(err)
+    } else {
+        let mut res = client
+            .project_approvals(token, project.project_id, Some(deadline))
+            .await;
+        // If MR `/approvals` explicitly reported `merge_request_approvers_available: true`,
+        // a 403 on `/projects/:id/approvals` is an insufficient project role, not Free tier (325-35).
+        if res == Err(SourceError::PlanUnavailable) && approvers_available_hint == Some(true) {
+            res = Err(SourceError::ScopeDenied);
+        }
+        if let Err(err) = res {
+            if err != SourceError::PlanUnavailable {
+                api_error = merge_error(api_error, Some(err));
+            }
+            if is_abort_error(err) {
+                abort_error = Some(err);
+            }
+        }
+        res
     };
+    let mut project_approvals_error = project_approvals.as_ref().err().copied();
+
+    let protected_branches = if let Some(err) = abort_error {
+        Listing {
+            items: Vec::new(),
+            error: Some(err),
+        }
+    } else {
+        let listing = client
+            .project_protected_branches(token, project.project_id, Some(deadline))
+            .await;
+        if let Some(err) = listing.error {
+            api_error = merge_error(api_error, Some(err));
+            if is_abort_error(err) {
+                abort_error = Some(err);
+            }
+        }
+        listing
+    };
+
+    let approval_rules = if let Some(err) = abort_error {
+        Listing {
+            items: Vec::new(),
+            error: Some(err),
+        }
+    } else {
+        let mut listing = client
+            .project_approval_rules(token, project.project_id, Some(deadline))
+            .await;
+        if listing.error == Some(SourceError::PlanUnavailable)
+            && approvers_available_hint == Some(true)
+        {
+            listing.error = Some(SourceError::ScopeDenied);
+        }
+        if approvers_available_hint == Some(false)
+            && listing.error.is_none()
+            && listing.items.is_empty()
+        {
+            project_approvals_error = Some(SourceError::PlanUnavailable);
+        }
+        if let Some(err) = listing.error {
+            if err != SourceError::PlanUnavailable {
+                api_error = merge_error(api_error, Some(err));
+            }
+            if is_abort_error(err) {
+                abort_error = Some(err);
+            }
+        }
+        listing
+    };
+
+    let finished_at = Utc::now().trunc_subsecs(6);
     let approval_rule_reading = ApprovalRuleReading {
         project_id: project.project_id,
         project_path: live.path_with_namespace.clone(),
@@ -1386,7 +2094,6 @@ async fn collect_single_project(
         approvals: project_approvals,
     };
 
-    let mr_result = rules::evaluate_merged_mr_approved(&mr_reading, mr_settings.clone());
     let rule_result = rules::evaluate_approval_rule_on_production_branch(
         &approval_rule_reading,
         rule_settings.clone(),
@@ -1395,28 +2102,23 @@ async fn collect_single_project(
         rules::evaluate_author_and_committers_cannot_approve(&project_approvals_reading);
     let reset_result = rules::evaluate_approvals_reset_on_push(&project_approvals_reading);
 
-    let window_complete = mr_listing.error.is_none()
-        && !mr_sub_error
-        && mr_result.outcome() != Outcome::InsufficientEvidence;
-    let failure = mr_listing.error.map(|err| format!("{err}"));
-
-    ProjectCollectionOutcome {
-        project: project.clone(),
-        window_from,
-        window_until,
-        reused_check_ids: None,
-        live_project: Some(live),
-        accessible_update: Some(true),
-        results: vec![mr_result, rule_result, author_result, reset_result],
-        complete: window_complete,
-        failure,
-        mr_receipts,
-    }
+    Ok((
+        ProjectCollectionOutcome {
+            project: project.clone(),
+            live_project: Some(live),
+            accessible_update: Some(true),
+            mr_windows,
+            config_results: vec![rule_result, author_result, reset_result],
+            api_error,
+        },
+        resume,
+        abort_error,
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn evaluate_project_error(
-    project: &StoredProject,
+fn project_error_outcome(
+    project: StoredProject,
     window_from: DateTime<Utc>,
     window_until: DateTime<Utc>,
     started_at: DateTime<Utc>,
@@ -1424,15 +2126,14 @@ fn evaluate_project_error(
     error: SourceError,
     mr_settings: &test_settings::Settings,
     rule_settings: &test_settings::Settings,
-) -> Vec<CheckResult> {
+) -> ProjectCollectionOutcome {
     let production_branch = project
         .production_branch
         .as_deref()
         .or(project.default_branch.as_deref())
         .map(str::trim)
         .filter(|branch| !branch.is_empty())
-        .unwrap_or("(unknown)")
-        .to_owned();
+        .map(str::to_owned);
     let mr_reading = MergedMrWindowReading {
         project_id: project.project_id,
         project_path: project.path_with_namespace.clone(),
@@ -1443,8 +2144,6 @@ fn evaluate_project_error(
         finished_at,
         project_error: Some(error),
         listing_error: None,
-        project_reset_approvals_on_push: None,
-        project_disable_committers_approval: None,
         merge_requests: Vec::new(),
     };
     let approval_rule_reading = ApprovalRuleReading {
@@ -1472,46 +2171,85 @@ fn evaluate_project_error(
         project_error: Some(error),
         approvals: Err(error),
     };
-    vec![
-        rules::evaluate_merged_mr_approved(&mr_reading, mr_settings.clone()),
+    let mr_result = rules::evaluate_merged_mr_approved(&mr_reading, mr_settings.clone());
+    let config_results = vec![
         rules::evaluate_approval_rule_on_production_branch(
             &approval_rule_reading,
             rule_settings.clone(),
         ),
         rules::evaluate_author_and_committers_cannot_approve(&approvals_reading),
         rules::evaluate_approvals_reset_on_push(&approvals_reading),
-    ]
+    ];
+    ProjectCollectionOutcome {
+        project,
+        live_project: None,
+        accessible_update: None,
+        mr_windows: vec![MrWindowOutcome {
+            window_from,
+            window_until,
+            reused_mr_check_ids: None,
+            mr_result: Some(mr_result),
+            mr_api_complete: false,
+            advance_checkpoint: false,
+            cache_window: false,
+            failure: Some(format!("{error}")),
+            mr_receipts: Vec::new(),
+        }],
+        config_results,
+        api_error: Some(error),
+    }
 }
 
-/// Claims and runs every due scheduled GitLab connection respecting `disconnected_at IS NULL`,
-/// `lease_until`, and `claim_fence`.
-pub async fn run_due_schedules(pool: &PgPool, seal: &TokenSeal) -> Result<usize, sqlx::Error> {
-    let mut ran = 0usize;
-    loop {
-        let claimed = sqlx::query_scalar::<_, String>(
-            "UPDATE gitlab_connections
-             SET lease_until = statement_timestamp() + make_interval(secs => $1)
-             WHERE workspace_id = (
-                 SELECT workspace_id FROM gitlab_connections
-                 WHERE disconnected_at IS NULL
-                   AND schedule_enabled = true
-                   AND interval_hours IS NOT NULL
-                   AND (next_due_at IS NULL OR next_due_at <= statement_timestamp())
-                   AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-                 ORDER BY next_due_at ASC NULLS FIRST
-                 LIMIT 1
-                 FOR UPDATE SKIP LOCKED
-             )
-             RETURNING workspace_id",
-        )
-        .bind(LEASE_SECONDS)
-        .fetch_optional(pool)
-        .await?;
-        let Some(workspace_id) = claimed else {
-            break;
-        };
-        let _ = collect_workspace(pool, seal, &workspace_id, Trigger::Scheduled, None).await;
-        ran += 1;
+/// Claims and runs the due scheduled GitLab connection for `config.workspace()` (at most one pass
+/// per scheduler tick), respecting `disconnected_at IS NULL`, central `connector_inventory`
+/// disconnect state, `lease_until`, and exact `claim_fence` bumping.
+pub(crate) async fn run_due_schedules(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Error> {
+    let claimed: Option<(String, i64, DateTime<Utc>)> = sqlx::query_as(
+        "UPDATE gitlab_connections
+         SET lease_until = statement_timestamp() + make_interval(secs => $1),
+             claim_fence = claim_fence + 1,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = (
+             SELECT workspace_id FROM gitlab_connections
+             WHERE workspace_id = $2
+               AND disconnected_at IS NULL
+               AND schedule_enabled = true
+               AND interval_hours IS NOT NULL
+               AND (next_due_at IS NULL OR next_due_at <= statement_timestamp())
+               AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+               AND NOT EXISTS (
+                   SELECT 1 FROM connector_inventory ci
+                   WHERE ci.workspace_id = gitlab_connections.workspace_id
+                     AND ci.provider = 'gitlab'
+                     AND ci.disconnected_at IS NOT NULL
+               )
+             ORDER BY next_due_at ASC NULLS FIRST
+             LIMIT 1
+             FOR UPDATE SKIP LOCKED
+         )
+         RETURNING workspace_id, claim_fence, lease_until",
+    )
+    .bind(f64::from(LEASE_SECONDS))
+    .bind(config.workspace())
+    .fetch_optional(pool)
+    .await?;
+    let Some((workspace_id, claim_fence, lease_until)) = claimed else {
+        return Ok(0);
+    };
+    let claim = ClaimedLease {
+        claim_fence,
+        lease_until,
+    };
+    let result = collect_workspace(
+        pool,
+        config,
+        &workspace_id,
+        Trigger::Scheduled { claim },
+        None,
+    )
+    .await;
+    if result.is_err() {
+        release_lease_matching(pool, &workspace_id, claim).await;
     }
-    Ok(ran)
+    Ok(1)
 }

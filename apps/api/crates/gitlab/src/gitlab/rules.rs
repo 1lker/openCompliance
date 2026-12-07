@@ -1,13 +1,17 @@
 //! The four GitLab connector rules (IAN-68), their catalog entries, operator parameters,
-//! deterministic offline replay judges, and token expiry health warning calculation.
+//! server-side MR timing correlation (`/versions` + `/notes`), deterministic offline replay judges
+//! bounded to the 64 KiB portable export limit, and token expiry health warning calculation.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::client::{
-    GitLabActor, GitLabApprovalRule, GitLabProjectApprovals, GitLabProtectedBranch, Listing,
-    REQUIRED_SCOPE, SourceError,
+    GitLabActor, GitLabApprovalRule, GitLabMrApprovals, GitLabMrNote, GitLabMrVersion,
+    GitLabProjectApprovals, GitLabProtectedBranch, Listing, MAX_APPROVALS_REQUIRED,
+    MAX_TOKEN_EXPIRY_WARNING_DAYS, REQUIRED_SCOPE, SourceError,
 };
 use crate::{
     connector_contract::{
@@ -15,15 +19,21 @@ use crate::{
         Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
         health::{HealthChange, HealthState},
-        portable::{Judge, Judged},
+        portable::{self, Judge, Judged},
     },
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
 const COLLECTOR_VERSION: &str = "gitlab-connector@1";
-const MR_SOURCE: &str = "GitLab REST API v4 merge_requests, approvals and commits";
+const MR_SOURCE: &str = "GitLab REST API v4 merge_requests, approvals, versions and notes";
 const APPROVAL_RULES_SOURCE: &str = "GitLab REST API v4 approval_rules and protected_branches";
 const PROJECT_APPROVALS_SOURCE: &str = "GitLab REST API v4 project approvals";
+
+/// Maximum-length valid workspace ID (64 ASCII bytes, per `open_compliance_core::valid_id`).
+/// Guaranteeing `portable::fits(WORST_CASE_WORKSPACE_ID, &result)` guarantees the record fits
+/// within `portable::MAX_BYTES` (64 KiB) for every valid workspace ID.
+const WORST_CASE_WORKSPACE_ID: &str =
+    "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
 
 /// Exact message required on GitLab Free / CE when approval rules or project approval settings
 /// are unavailable on the instance plan.
@@ -48,7 +58,7 @@ pub const APPROVAL_RULE_ON_PRODUCTION_BRANCH: RuleIdentity = RuleIdentity {
     check_prefix: "gitlab-approval-rule",
     record_addressed: true,
     title: "GitLab approval rule on production branch",
-    statement: "The production branch must have at least one GitLab approval rule requiring independent approval before merging.",
+    statement: "The production branch must have at least one GitLab approval rule requiring independent approval within the configured required_approvals range before merging.",
 };
 
 pub const AUTHOR_AND_COMMITTERS_CANNOT_APPROVE: RuleIdentity = RuleIdentity {
@@ -87,22 +97,22 @@ pub const CATALOG: [CatalogRule; 4] = [
         how_to_fix: "Require at least one independent approval on the final head commit before merging to the production branch, enable resetting approvals on push, and record independent retrospective approval in Open Compliance within the configured window for emergency changes.",
         versions: &[RuleVersion {
             version: MERGED_MR_APPROVED.version,
-            checks: "Every merge request merged to the production branch during the window: author, approvers and approval times, commits and commit dates, merged head SHA, merge user, labels, and recorded retrospective approvals for emergency changes.",
-            passes_when: "Every merged merge request has at least one active independent approval on the merged head commit with no bypassed required approvals, or is an emergency change with independent retrospective approval recorded within the configured window.",
-            fails_when: "A merged merge request has only self-approval, stale approval from before a later push or older commit, dismissed or reset approvals, bypassed required approvals, or an emergency change past its retrospective-approval deadline without independent retrospective approval.",
-            insufficient_when: "The project is unreachable, the merge request, approvals or commits listing is incomplete or failed, an emergency change is still inside its retrospective-approval window without retrospective approval, or a needed emergency setting is unset.",
+            checks: "Every merge request merged to the production branch during the window: author, approvers, server-side diff version push times and head commit SHAs, system activity notes, merged head SHA, merge user, labels, approval rule overrides, and recorded retrospective approvals for emergency changes.",
+            passes_when: "Every merged merge request has at least one active independent pre-merge approval on the merged head commit with no bypassed or overwritten required approvals, or is an emergency change with verified independent retrospective approval recorded within the configured window.",
+            fails_when: "A merged merge request has only self-approval, stale approval from before a later push or older commit, post-merge approval, dismissed or reset approvals, bypassed or overwritten required approvals, or an emergency change past its retrospective-approval deadline without verified independent retrospective approval.",
+            insufficient_when: "The project is unreachable, the production or default branch is unset, any merge request listing or sub-endpoint read failed, head commit timing or retrospective approver independence cannot be verified, an emergency change is still inside its retrospective-approval window without independent retrospective approval, or a needed emergency setting is unset.",
         }],
     },
     CatalogRule {
         rule: APPROVAL_RULE_ON_PRODUCTION_BRANCH,
         resource_scope: "Every selected GitLab project's production branch.",
-        how_to_fix: "Create an approval rule of type any_approver or regular applying to the protected production branch with approvals_required of at least 1 (or the operator minimum). On GitLab Free, upgrade to Premium or Ultimate for project approval rules.",
+        how_to_fix: "Create an approval rule of type any_approver or regular applying to the protected production branch with approvals_required within your configured required_approvals range (1 to 100), and set required_approvals on this test's page. On GitLab Free, upgrade to Premium or Ultimate for project approval rules.",
         versions: &[RuleVersion {
             version: APPROVAL_RULE_ON_PRODUCTION_BRANCH.version,
-            checks: "Project approval rules and protected branches for the production branch, checking whether an any_approver or regular rule applies with required approvals meeting the minimum.",
-            passes_when: "At least one any_approver or regular approval rule applies to the production branch and requires at least 1 approval (and matches the operator minimum if set).",
-            fails_when: "No qualifying approval rule applies to the production branch, or its approvals_required is 0 or outside the operator setting.",
-            insufficient_when: "The project is on GitLab Free (approval rules not available on this plan), the project is unreachable, or approval rules or protected branches could not be read in full.",
+            checks: "Project approval rules and protected branches for the production branch, checking whether an any_approver or regular rule applies with approvals_required within the operator's required_approvals range.",
+            passes_when: "required_approvals is set and at least one any_approver or regular approval rule applies to the production branch with approvals_required within that range.",
+            fails_when: "required_approvals is set, approval rules and protected branches were read in full, and no qualifying approval rule applies to the production branch with approvals_required within that range.",
+            insufficient_when: "required_approvals is not set, the production or default branch is unset, the project is on GitLab Free (approval rules not available on this plan), the project is unreachable, or approval rules or protected branches could not be read in full.",
         }],
     },
     CatalogRule {
@@ -157,12 +167,14 @@ pub const RETROSPECTIVE_APPROVAL_DAYS: Parameter = Parameter {
     ignore_case: false,
 };
 
-/// Optional operator range for required approvals on the production branch; unset defaults to at
-/// least 1 independent approval.
+/// Operator range for required approvals on the production branch (1 to 100 per GitLab's
+/// documented `approvals_required` bound at
+/// `https://docs.gitlab.com/api/merge_request_approvals/#create-project-level-rule`).
+/// Starts unset with no default.
 pub const REQUIRED_APPROVALS_RANGE: Parameter = Parameter {
     key: "required_approvals",
     label: "Required approvals",
-    description: "Minimum and maximum required approvals on the production branch; leave unset to require at least 1 approval.",
+    description: "Minimum and maximum required approvals on the production branch (1 to 100 per GitLab's approval rule limit); must be set before this check can pass.",
     kind: Kind::Range,
     default: None,
     valid_name: test_settings::any_name,
@@ -207,7 +219,7 @@ pub const JUDGES: [Judge; 4] = [
     },
 ];
 
-pub fn coverage_reason(error: SourceError) -> CoverageReason {
+pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::Authentication
         | SourceError::ScopeDenied
@@ -221,17 +233,35 @@ pub fn coverage_reason(error: SourceError) -> CoverageReason {
     }
 }
 
-/// Connection health derived from a GitLab collection error. Separate from every check outcome.
-pub fn health_change(error: Option<SourceError>, observed_any: bool) -> HealthChange {
+/// Connection health derived from a GitLab collection error and token expiry warning.
+/// Separate from every check outcome.
+/// - Refused or unreadable credentials record `HealthState::Revoked` with `reason: None` per
+///   `connector_inventory.rs:243-244`.
+/// - Free-tier `PlanUnavailable` does not degrade connection health.
+/// - An active token expiry warning records `HealthState::Degraded` with `reason: None` so
+///   Connector Inventory and My work surface it without changing check outcomes.
+pub(crate) fn health_change(
+    error: Option<SourceError>,
+    has_expiry_warning: bool,
+) -> HealthChange {
     match error {
-        None => HealthChange {
-            state: HealthState::Verified,
+        Some(SourceError::Authentication) => HealthChange {
+            state: HealthState::Revoked,
             reason: None,
         },
-        Some(SourceError::Authentication) if !observed_any => HealthChange {
-            state: HealthState::Revoked,
-            reason: Some(CoverageReason::MissingPermission),
-        },
+        Some(SourceError::PlanUnavailable) | None => {
+            if has_expiry_warning {
+                HealthChange {
+                    state: HealthState::Degraded,
+                    reason: None,
+                }
+            } else {
+                HealthChange {
+                    state: HealthState::Verified,
+                    reason: None,
+                }
+            }
+        }
         Some(err) => HealthChange {
             state: HealthState::Degraded,
             reason: Some(coverage_reason(err)),
@@ -239,47 +269,73 @@ pub fn health_change(error: Option<SourceError>, observed_any: bool) -> HealthCh
     }
 }
 
-/// Health warning surfaced when the GitLab access token approaches or passes expiry.
-/// Never alters any check result or outcome.
+/// Health warning surfaced when the GitLab access token approaches or passes expiry, or will
+/// expire before the next scheduled run. Never alters any check result or outcome.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GitlabTokenExpiryWarning)]
 pub struct TokenExpiryWarning {
     pub expires_at: DateTime<Utc>,
     pub days_remaining: i64,
-    pub warning_threshold_days: i32,
+    #[schema(required = true)]
+    pub warning_threshold_days: Option<i32>,
+    pub expires_before_next_run: bool,
     pub message: String,
 }
 
 /// Computes the token expiry health warning without touching any check outcome.
-/// Returns `None` when `expires_at` or `warning_threshold_days` is unset, or when expiry lies
-/// strictly beyond the configured warning window.
-pub fn token_expiry_warning(
+/// Triggers when `expires_at` is present and:
+/// - the token is already expired (`expires_at <= now`),
+/// - `warning_threshold_days` is set (within `0..=400`) and `expires_at - now <= threshold`, OR
+/// - `next_due_at` is set and `expires_at <= next_due_at` (token expires before the next scheduled
+///   run, even when `warning_threshold_days` is unset).
+pub(crate) fn token_expiry_warning(
     expires_at: Option<DateTime<Utc>>,
     warning_threshold_days: Option<i32>,
+    next_due_at: Option<DateTime<Utc>>,
     now: DateTime<Utc>,
 ) -> Option<TokenExpiryWarning> {
     let expires_at = expires_at?;
-    let threshold = warning_threshold_days.filter(|days| *days >= 0)?;
-    let threshold_duration = Duration::try_days(i64::from(threshold))?;
+    let threshold = warning_threshold_days
+        .filter(|days| (0..=MAX_TOKEN_EXPIRY_WARNING_DAYS).contains(days));
     let remaining = expires_at.signed_duration_since(now);
-    if remaining > threshold_duration {
+    let already_expired = remaining <= Duration::zero();
+    let within_threshold = threshold.is_some_and(|days| {
+        Duration::try_days(i64::from(days)).is_some_and(|limit| remaining <= limit)
+    });
+    let expires_before_next_run = next_due_at.is_some_and(|due| expires_at <= due);
+
+    if !already_expired && !within_threshold && !expires_before_next_run {
         return None;
     }
+
     let days_remaining = remaining.num_days();
-    let message = if remaining <= Duration::zero() {
+    let message = if already_expired {
         format!(
             "GitLab access token expired on {}",
             expires_at.format("%Y-%m-%d")
+        )
+    } else if expires_before_next_run && !within_threshold {
+        format!(
+            "GitLab access token expires on {} before the next scheduled run ({}) — rotate before expiry",
+            expires_at.format("%Y-%m-%d"),
+            next_due_at
+                .expect("checked expires_before_next_run")
+                .format("%Y-%m-%dT%H:%M:%SZ"),
         )
     } else if days_remaining == 0 {
         format!(
             "GitLab access token expires in less than 1 day ({}) — rotate before expiry",
             expires_at.format("%Y-%m-%d")
         )
+    } else if let Some(days) = threshold {
+        format!(
+            "GitLab access token expires in {days_remaining} day(s) on {} (warning threshold: {days} day(s))",
+            expires_at.format("%Y-%m-%d")
+        )
     } else {
         format!(
-            "GitLab access token expires in {days_remaining} day(s) on {} (warning threshold: {threshold} day(s))",
+            "GitLab access token expires in {days_remaining} day(s) on {} — rotate before expiry",
             expires_at.format("%Y-%m-%d")
         )
     };
@@ -287,12 +343,14 @@ pub fn token_expiry_warning(
         expires_at,
         days_remaining,
         warning_threshold_days: threshold,
+        expires_before_next_run,
         message,
     })
 }
 
-/// Matches a GitLab protected branch pattern (supporting `*` wildcards) against `branch`.
-pub fn branch_pattern_matches(pattern: &str, branch: &str) -> bool {
+/// Matches a GitLab protected branch pattern (supporting `*` wildcards) against `branch`
+/// (`https://docs.gitlab.com/user/project/repository/branches/protected/#configure-multiple-protected-branches-by-using-wildcard-rules`).
+pub(crate) fn branch_pattern_matches(pattern: &str, branch: &str) -> bool {
     let pat = pattern.as_bytes();
     let text = branch.as_bytes();
     let (mut pi, mut ti) = (0usize, 0usize);
@@ -321,7 +379,7 @@ pub fn branch_pattern_matches(pattern: &str, branch: &str) -> bool {
     pi == pat.len()
 }
 
-/// One approver recorded on a GitLab merge request receipt.
+/// One active approver recorded on a GitLab merge request receipt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = GitlabMrApprovalReceipt)]
@@ -329,9 +387,10 @@ pub struct MrApprovalReceipt {
     pub user: GitLabActor,
     #[schema(required = true)]
     pub approved_at: Option<DateTime<Utc>>,
+    /// Diff version head commit SHA active at `approved_at`, correlated from server-side
+    /// `GET /projects/:id/merge_requests/:iid/versions`.
     #[schema(required = true)]
     pub approved_commit_sha: Option<String>,
-    pub dismissed_or_reset: bool,
 }
 
 /// Retrospective approval recorded in Open Compliance for an emergency-labeled merge request.
@@ -348,74 +407,418 @@ pub struct RetrospectiveApprovalReceipt {
     pub reason: String,
 }
 
-/// Complete offline-replayable receipt for one merged GitLab merge request.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// Complete receipt for one merged GitLab merge request assembled from GitLab REST v4
+/// `/merge_requests`, `/approvals`, `/versions`, `/notes`, and `/approval_state`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = GitlabMrReceipt)]
-pub struct MrReceipt {
-    pub project_id: i64,
-    pub mr_iid: i64,
-    pub target_branch: String,
-    pub author: GitLabActor,
-    #[schema(required = true)]
-    pub merge_user: Option<GitLabActor>,
-    pub head_sha: String,
-    #[schema(required = true)]
-    pub merge_commit_sha: Option<String>,
-    pub merged_at: DateTime<Utc>,
-    #[schema(required = true)]
-    pub newest_commit_sha: Option<String>,
-    #[schema(required = true)]
-    pub newest_commit_at: Option<DateTime<Utc>>,
-    pub labels: Vec<String>,
-    #[schema(required = true)]
-    pub approvals_required: Option<u32>,
-    #[schema(required = true)]
-    pub approvals_left: Option<u32>,
-    pub approvers: Vec<MrApprovalReceipt>,
-    #[schema(required = true)]
-    pub approval_rules_overwritten: Option<bool>,
-    #[schema(required = true)]
-    pub approvals_error: Option<SourceError>,
-    #[schema(required = true)]
-    pub commits_error: Option<SourceError>,
-    pub observed_at: DateTime<Utc>,
-    #[schema(required = true)]
-    pub retrospective_approval: Option<RetrospectiveApprovalReceipt>,
+pub(crate) struct MrReceipt {
+    pub(crate) project_id: i64,
+    pub(crate) mr_iid: i64,
+    pub(crate) target_branch: String,
+    pub(crate) author: GitLabActor,
+    pub(crate) merge_user: Option<GitLabActor>,
+    /// Merged head commit SHA reported by GitLab (`mr.sha`); nullable on GitLab.
+    pub(crate) head_sha: Option<String>,
+    pub(crate) merge_commit_sha: Option<String>,
+    pub(crate) merged_at: DateTime<Utc>,
+    /// Server-side head commit SHA of the latest diff version (`/versions`).
+    pub(crate) latest_version_head_sha: Option<String>,
+    /// Server-side creation/push timestamp of the latest diff version (`/versions`).
+    pub(crate) latest_version_created_at: Option<DateTime<Utc>>,
+    pub(crate) labels: Vec<String>,
+    pub(crate) approvals_required: Option<u32>,
+    pub(crate) approvals_left: Option<u32>,
+    pub(crate) approvers: Vec<MrApprovalReceipt>,
+    pub(crate) saw_dismissed_or_reset_note: bool,
+    pub(crate) approval_rules_overwritten: Option<bool>,
+    pub(crate) approvals_error: Option<SourceError>,
+    pub(crate) versions_error: Option<SourceError>,
+    pub(crate) notes_error: Option<SourceError>,
+    pub(crate) approval_state_error: Option<SourceError>,
+    pub(crate) observed_at: DateTime<Utc>,
+    pub(crate) retrospective_approval: Option<RetrospectiveApprovalReceipt>,
+}
+
+/// Correlated server-side approval and push timing derived from GitLab REST v4 `/approvals`,
+/// `/versions`, and `/notes`.
+pub(crate) struct CorrelatedMrTiming {
+    pub(crate) latest_version_head_sha: Option<String>,
+    pub(crate) latest_version_created_at: Option<DateTime<Utc>>,
+    pub(crate) approvers: Vec<MrApprovalReceipt>,
+    pub(crate) saw_dismissed_or_reset_note: bool,
+}
+
+/// Correlates active `/approvals` entries with server-side `/versions` push records
+/// (`https://docs.gitlab.com/api/merge_requests/#get-mr-diff-versions`) and `/notes` system
+/// activity notes (`https://docs.gitlab.com/api/notes/#list-all-merge-request-notes`):
+/// - Picks the latest diff version by `(created_at, id)` for `latest_version_head_sha` and
+///   server-side push timestamp `latest_version_created_at` (never client-forged `committed_date`).
+/// - Uses `entry.approved_at` from `/approvals`, falling back to server-side
+///   `"approved this merge request"` system notes when GitLab omits `approved_at` (e.g. CE/Free),
+///   respecting subsequent `"unapproved this merge request"` and `"reset approvals"` system notes.
+/// - Records `approved_commit_sha` as the `head_commit_sha` of the latest diff version created at
+///   or before `approved_at`.
+pub(crate) fn correlate_mr_evidence(
+    approvals: Option<&GitLabMrApprovals>,
+    versions: &[GitLabMrVersion],
+    notes: &[GitLabMrNote],
+    merged_at: DateTime<Utc>,
+) -> CorrelatedMrTiming {
+    let mut sorted_versions: Vec<&GitLabMrVersion> = versions.iter().collect();
+    sorted_versions.sort_by_key(|v| (v.created_at, v.id));
+
+    let latest_version = sorted_versions.last().copied();
+    let latest_version_head_sha = latest_version.and_then(|v| v.head_commit_sha.clone());
+    let latest_version_created_at = latest_version.map(|v| v.created_at);
+
+    let mut sorted_notes: Vec<&GitLabMrNote> = notes.iter().filter(|n| n.system).collect();
+    sorted_notes.sort_by_key(|n| (n.created_at, n.id));
+
+    let mut saw_dismissed_or_reset_note = false;
+    let mut note_approved_at: BTreeMap<u64, DateTime<Utc>> = BTreeMap::new();
+    for note in sorted_notes {
+        let lower = note.body.to_ascii_lowercase();
+        if lower.contains("unapproved this merge request") {
+            saw_dismissed_or_reset_note = true;
+            if let Some(author) = &note.author {
+                note_approved_at.remove(&author.id);
+            }
+        } else if lower.contains("reset approvals") {
+            saw_dismissed_or_reset_note = true;
+            note_approved_at.clear();
+        } else if lower.contains("approved this merge request")
+            && let Some(author) = &note.author
+            && note.created_at <= merged_at
+        {
+            note_approved_at.insert(author.id, note.created_at);
+        }
+    }
+
+    let approvers = match approvals {
+        Some(data) => data
+            .approved_by
+            .iter()
+            .map(|entry| {
+                let approved_at = entry
+                    .approved_at
+                    .or_else(|| note_approved_at.get(&entry.user.id).copied());
+                let approved_commit_sha = approved_at.and_then(|app_at| {
+                    sorted_versions
+                        .iter()
+                        .rev()
+                        .find(|v| v.created_at <= app_at)
+                        .and_then(|v| v.head_commit_sha.clone())
+                });
+                MrApprovalReceipt {
+                    user: entry.user.clone(),
+                    approved_at,
+                    approved_commit_sha,
+                }
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+
+    CorrelatedMrTiming {
+        latest_version_head_sha,
+        latest_version_created_at,
+        approvers,
+        saw_dismissed_or_reset_note,
+    }
 }
 
 /// Input reading for `gitlab-merged-mr-approved` over one project window.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MergedMrWindowReading {
-    pub project_id: i64,
-    pub project_path: String,
-    pub production_branch: String,
-    pub window_from: DateTime<Utc>,
-    pub window_until: DateTime<Utc>,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub project_error: Option<SourceError>,
-    pub listing_error: Option<SourceError>,
-    pub project_reset_approvals_on_push: Option<bool>,
-    pub project_disable_committers_approval: Option<bool>,
-    pub merge_requests: Vec<MrReceipt>,
+pub(crate) struct MergedMrWindowReading {
+    pub(crate) project_id: i64,
+    pub(crate) project_path: String,
+    /// `None` when no production branch override is set and GitLab returned `default_branch: null`.
+    pub(crate) production_branch: Option<String>,
+    pub(crate) window_from: DateTime<Utc>,
+    pub(crate) window_until: DateTime<Utc>,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) project_error: Option<SourceError>,
+    pub(crate) listing_error: Option<SourceError>,
+    pub(crate) merge_requests: Vec<MrReceipt>,
 }
 
-/// Recorded inputs stored inside `CheckResult::judged` for offline deterministic replay of
-/// `gitlab-merged-mr-approved`.
+/// Verdict bucket of one merged merge request, persisted in compact aggregate counts inside
+/// [`MergedMrJudged`] so offline replay stays O(1) bounded under `portable::MAX_BYTES` (64 KiB)
+/// even for windows with hundreds of merge requests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum MrBucket {
+    PassedPreMerge,
+    PassedEmergencyRetro,
+    FailedSelfApproval,
+    FailedStaleApproval,
+    FailedPostMergeApproval,
+    FailedDismissedOrReset,
+    FailedBypassed,
+    FailedEmergencyPastDeadline,
+    InsufficientSubError,
+    InsufficientUnverifiableHead,
+    InsufficientEmergencyPending,
+    InsufficientEmergencyUnverifiedApprover,
+    InsufficientEmergencySettingUnset,
+}
+
+impl MrBucket {
+    fn outcome(self) -> Outcome {
+        match self {
+            Self::PassedPreMerge | Self::PassedEmergencyRetro => Outcome::Passed,
+            Self::FailedSelfApproval
+            | Self::FailedStaleApproval
+            | Self::FailedPostMergeApproval
+            | Self::FailedDismissedOrReset
+            | Self::FailedBypassed
+            | Self::FailedEmergencyPastDeadline => Outcome::Failed,
+            Self::InsufficientSubError
+            | Self::InsufficientUnverifiableHead
+            | Self::InsufficientEmergencyPending
+            | Self::InsufficientEmergencyUnverifiedApprover
+            | Self::InsufficientEmergencySettingUnset => Outcome::InsufficientEvidence,
+        }
+    }
+
+    /// Keep-first priority when trimming large windows to fit 64 KiB: failing MRs stay first,
+    /// then insufficient-evidence MRs, then passing MRs.
+    fn priority(self) -> u8 {
+        match self.outcome() {
+            Outcome::Failed => 0,
+            Outcome::InsufficientEvidence => 1,
+            Outcome::Passed | Outcome::NotApplicable => 2,
+        }
+    }
+}
+
+/// Compact per-MR summary kept inside [`MergedMrJudged::merge_requests`] up to the 64 KiB portable
+/// export budget (preserving audit receipt fields: MR IID, author, approvers, approved commit,
+/// merged commit, merge time, observation time, and verdict bucket).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MergedMrJudged {
-    pub project_id: i64,
-    pub production_branch: String,
-    pub window_from: DateTime<Utc>,
-    pub window_until: DateTime<Utc>,
-    pub project_error: Option<SourceError>,
-    pub listing_error: Option<SourceError>,
-    pub project_reset_approvals_on_push: Option<bool>,
-    pub project_disable_committers_approval: Option<bool>,
-    pub total_merge_requests: u32,
-    pub merge_requests: Vec<MrReceipt>,
+struct CompactMrReceipt {
+    mr_iid: i64,
+    author: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    approvers: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    approved_commit_sha: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    head_sha: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    merge_commit_sha: Option<String>,
+    merged_at: DateTime<Utc>,
+    observed_at: DateTime<Utc>,
+    bucket: MrBucket,
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+/// Recorded inputs stored inside `CheckResult::judged` for deterministic offline replay of
+/// `gitlab-merged-mr-approved`, guaranteed to fit within `portable::MAX_BYTES` (64 KiB).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MergedMrJudged {
+    project_id: i64,
+    #[serde(default)]
+    production_branch_unset: bool,
+    #[serde(default)]
+    production_branch: Option<String>,
+    window_from: DateTime<Utc>,
+    window_until: DateTime<Utc>,
+    project_error: Option<SourceError>,
+    listing_error: Option<SourceError>,
+    total_merge_requests: u32,
+    passed_pre_merge: u32,
+    passed_emergency_retro: u32,
+    failed_self_approval: u32,
+    failed_stale_approval: u32,
+    failed_post_merge_approval: u32,
+    failed_dismissed_or_reset: u32,
+    failed_bypassed: u32,
+    failed_emergency_past_deadline: u32,
+    insufficient_sub_error: u32,
+    insufficient_unverifiable_head: u32,
+    insufficient_emergency_pending: u32,
+    insufficient_emergency_unverified_approver: u32,
+    insufficient_emergency_setting_unset: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    merge_requests: Vec<CompactMrReceipt>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    omitted_merge_requests: u32,
+}
+
+impl MergedMrJudged {
+    fn count_for(&self, bucket: MrBucket) -> u32 {
+        match bucket {
+            MrBucket::PassedPreMerge => self.passed_pre_merge,
+            MrBucket::PassedEmergencyRetro => self.passed_emergency_retro,
+            MrBucket::FailedSelfApproval => self.failed_self_approval,
+            MrBucket::FailedStaleApproval => self.failed_stale_approval,
+            MrBucket::FailedPostMergeApproval => self.failed_post_merge_approval,
+            MrBucket::FailedDismissedOrReset => self.failed_dismissed_or_reset,
+            MrBucket::FailedBypassed => self.failed_bypassed,
+            MrBucket::FailedEmergencyPastDeadline => self.failed_emergency_past_deadline,
+            MrBucket::InsufficientSubError => self.insufficient_sub_error,
+            MrBucket::InsufficientUnverifiableHead => self.insufficient_unverifiable_head,
+            MrBucket::InsufficientEmergencyPending => self.insufficient_emergency_pending,
+            MrBucket::InsufficientEmergencyUnverifiedApprover => {
+                self.insufficient_emergency_unverified_approver
+            }
+            MrBucket::InsufficientEmergencySettingUnset => {
+                self.insufficient_emergency_setting_unset
+            }
+        }
+    }
+
+    fn increment(&mut self, bucket: MrBucket) -> Option<()> {
+        let slot = match bucket {
+            MrBucket::PassedPreMerge => &mut self.passed_pre_merge,
+            MrBucket::PassedEmergencyRetro => &mut self.passed_emergency_retro,
+            MrBucket::FailedSelfApproval => &mut self.failed_self_approval,
+            MrBucket::FailedStaleApproval => &mut self.failed_stale_approval,
+            MrBucket::FailedPostMergeApproval => &mut self.failed_post_merge_approval,
+            MrBucket::FailedDismissedOrReset => &mut self.failed_dismissed_or_reset,
+            MrBucket::FailedBypassed => &mut self.failed_bypassed,
+            MrBucket::FailedEmergencyPastDeadline => &mut self.failed_emergency_past_deadline,
+            MrBucket::InsufficientSubError => &mut self.insufficient_sub_error,
+            MrBucket::InsufficientUnverifiableHead => &mut self.insufficient_unverifiable_head,
+            MrBucket::InsufficientEmergencyPending => &mut self.insufficient_emergency_pending,
+            MrBucket::InsufficientEmergencyUnverifiedApprover => {
+                &mut self.insufficient_emergency_unverified_approver
+            }
+            MrBucket::InsufficientEmergencySettingUnset => {
+                &mut self.insufficient_emergency_setting_unset
+            }
+        };
+        *slot = slot.checked_add(1)?;
+        Some(())
+    }
+
+    fn total_passed(&self) -> Option<u32> {
+        self.passed_pre_merge.checked_add(self.passed_emergency_retro)
+    }
+
+    fn total_failed(&self) -> Option<u32> {
+        self.failed_self_approval
+            .checked_add(self.failed_stale_approval)?
+            .checked_add(self.failed_post_merge_approval)?
+            .checked_add(self.failed_dismissed_or_reset)?
+            .checked_add(self.failed_bypassed)?
+            .checked_add(self.failed_emergency_past_deadline)
+    }
+
+    fn total_insufficient(&self) -> Option<u32> {
+        self.insufficient_sub_error
+            .checked_add(self.insufficient_unverifiable_head)?
+            .checked_add(self.insufficient_emergency_pending)?
+            .checked_add(self.insufficient_emergency_unverified_approver)?
+            .checked_add(self.insufficient_emergency_setting_unset)
+    }
+
+    fn consistent(&self, params: &EmergencyParams) -> bool {
+        if self.project_id <= 0 || self.window_from >= self.window_until {
+            return false;
+        }
+        if self.production_branch_unset {
+            if self.production_branch.is_some() || self.total_merge_requests != 0 {
+                return false;
+            }
+        } else if self
+            .production_branch
+            .as_deref()
+            .is_none_or(|b| b.trim().is_empty())
+        {
+            return false;
+        }
+
+        let Some(passed) = self.total_passed() else {
+            return false;
+        };
+        let Some(failed) = self.total_failed() else {
+            return false;
+        };
+        let Some(insufficient) = self.total_insufficient() else {
+            return false;
+        };
+        let Some(sum) = passed
+            .checked_add(failed)
+            .and_then(|v| v.checked_add(insufficient))
+        else {
+            return false;
+        };
+        if sum != self.total_merge_requests {
+            return false;
+        }
+
+        let Ok(listed_len) = u32::try_from(self.merge_requests.len()) else {
+            return false;
+        };
+        if listed_len
+            .checked_add(self.omitted_merge_requests)
+            .is_none_or(|total| total != self.total_merge_requests)
+        {
+            return false;
+        }
+
+        // Cross-check emergency counts against the recorded settings so settings tampering fails replay.
+        let emergency_path_enabled =
+            params.emergency_label.is_some() && params.retrospective_approval_days.is_some();
+        if !emergency_path_enabled
+            && (self.passed_emergency_retro > 0
+                || self.failed_emergency_past_deadline > 0
+                || self.insufficient_emergency_pending > 0
+                || self.insufficient_emergency_unverified_approver > 0)
+        {
+            return false;
+        }
+        if emergency_path_enabled && self.insufficient_emergency_setting_unset > 0 {
+            return false;
+        }
+
+        let mut seen_iids = BTreeSet::new();
+        let mut bucket_listed: BTreeMap<u8, u32> = BTreeMap::new();
+        for mr in &self.merge_requests {
+            if mr.mr_iid <= 0
+                || !seen_iids.insert(mr.mr_iid)
+                || mr.author.trim().is_empty()
+                || mr.merged_at < self.window_from
+                || mr.merged_at >= self.window_until
+            {
+                return false;
+            }
+            let key = mr.bucket as u8;
+            let count = bucket_listed.entry(key).or_insert(0);
+            *count = match count.checked_add(1) {
+                Some(next) => next,
+                None => return false,
+            };
+            if *count > self.count_for(mr.bucket) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn outcome(&self) -> Option<Outcome> {
+        let failed = self.total_failed()?;
+        let insufficient = self.total_insufficient()?;
+        if failed > 0 {
+            Some(Outcome::Failed)
+        } else if self.production_branch_unset
+            || self.project_error.is_some()
+            || self.listing_error.is_some()
+            || insufficient > 0
+        {
+            Some(Outcome::InsufficientEvidence)
+        } else {
+            Some(Outcome::Passed)
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -439,21 +842,38 @@ impl EmergencyParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum MrVerdict {
-    Passed(String),
-    Failed(String),
-    Insufficient(String),
+struct EvaluatedMr {
+    bucket: MrBucket,
+    detail: String,
+    approvers: Vec<String>,
+    approved_commit_sha: Option<String>,
 }
 
 fn is_self_approver(author: &GitLabActor, approver: &GitLabActor) -> bool {
     approver.id == author.id || approver.username.eq_ignore_ascii_case(&author.username)
 }
 
-fn is_self_retro_approver(author: &GitLabActor, retro: &RetrospectiveApprovalReceipt) -> bool {
-    retro
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RetroIndependence {
+    Independent,
+    SelfApproved,
+    Unverifiable,
+}
+
+/// Verifies whether a recorded retrospective approver is provably independent of the GitLab MR
+/// author. Fails closed to [`RetroIndependence::Unverifiable`] whenever no GitLab provider
+/// username was recorded for the retrospective approver.
+fn verify_retro_independence(
+    author: &GitLabActor,
+    retro: &RetrospectiveApprovalReceipt,
+) -> RetroIndependence {
+    let provider_username = retro
         .approver_gitlab_username
         .as_deref()
-        .is_some_and(|name| name.trim().eq_ignore_ascii_case(&author.username))
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let matches_author = provider_username
+        .is_some_and(|name| name.eq_ignore_ascii_case(&author.username))
         || retro
             .approver_member_id
             .trim()
@@ -461,105 +881,223 @@ fn is_self_retro_approver(author: &GitLabActor, retro: &RetrospectiveApprovalRec
         || retro
             .approver_email
             .as_deref()
-            .is_some_and(|email| email.trim().eq_ignore_ascii_case(&author.username))
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .is_some_and(|email| email.eq_ignore_ascii_case(&author.username));
+    if matches_author {
+        return RetroIndependence::SelfApproved;
+    }
+    if provider_username.is_none() {
+        return RetroIndependence::Unverifiable;
+    }
+    RetroIndependence::Independent
+}
+
+/// Evaluates whether a single merged MR has any pending emergency retrospective approval (inside
+/// its retrospective deadline without verified independent retrospective approval).
+pub(crate) fn mr_has_pending_emergency(
+    mr: &MrReceipt,
+    settings: &Settings,
+    observed_at: DateTime<Utc>,
+) -> bool {
+    let params = EmergencyParams::from_settings(settings);
+    evaluate_single_mr(mr, &params, observed_at).is_some_and(|eval| {
+        matches!(
+            eval.bucket,
+            MrBucket::InsufficientEmergencyPending
+                | MrBucket::InsufficientEmergencyUnverifiedApprover
+                | MrBucket::InsufficientEmergencySettingUnset
+        )
+    })
 }
 
 fn evaluate_single_mr(
     mr: &MrReceipt,
-    project_reset_approvals_on_push: Option<bool>,
     params: &EmergencyParams,
     observed_at: DateTime<Utc>,
-) -> Option<MrVerdict> {
+) -> Option<EvaluatedMr> {
     if let Some(error) = mr.approvals_error {
-        return Some(MrVerdict::Insufficient(format!(
-            "MR !{}: approvals could not be read ({error})",
-            mr.mr_iid
-        )));
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientSubError,
+            detail: format!("MR !{}: approvals could not be read ({error})", mr.mr_iid),
+            approvers: Vec::new(),
+            approved_commit_sha: None,
+        });
     }
-    if let Some(error) = mr.commits_error {
-        return Some(MrVerdict::Insufficient(format!(
-            "MR !{}: commits could not be read ({error})",
-            mr.mr_iid
-        )));
+    if let Some(error) = mr.versions_error {
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientSubError,
+            detail: format!(
+                "MR !{}: diff versions could not be read ({error})",
+                mr.mr_iid
+            ),
+            approvers: Vec::new(),
+            approved_commit_sha: None,
+        });
+    }
+    if let Some(error) = mr.notes_error {
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientSubError,
+            detail: format!(
+                "MR !{}: system notes could not be read ({error})",
+                mr.mr_iid
+            ),
+            approvers: Vec::new(),
+            approved_commit_sha: None,
+        });
+    }
+    if let Some(error) = mr.approval_state_error {
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientSubError,
+            detail: format!(
+                "MR !{}: approval state could not be read ({error})",
+                mr.mr_iid
+            ),
+            approvers: Vec::new(),
+            approved_commit_sha: None,
+        });
+    }
+    let Some(head_sha) = mr
+        .head_sha
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientSubError,
+            detail: format!(
+                "MR !{}: GitLab did not return a head commit SHA (sha was null/empty)",
+                mr.mr_iid
+            ),
+            approvers: Vec::new(),
+            approved_commit_sha: None,
+        });
+    };
+
+    // Deduplicate active approvers by GitLab user ID, keeping the latest approval timestamp per user.
+    let mut unique_approvers: BTreeMap<u64, &MrApprovalReceipt> = BTreeMap::new();
+    for entry in &mr.approvers {
+        unique_approvers
+            .entry(entry.user.id)
+            .and_modify(|existing| {
+                if entry.approved_at > existing.approved_at {
+                    *existing = entry;
+                }
+            })
+            .or_insert(entry);
     }
 
     let mut valid_independent: u32 = 0;
+    let mut unverifiable_independent: u32 = 0;
     let mut saw_self = false;
     let mut saw_stale = false;
-    let mut saw_dismissed = false;
-    let mut saw_unverifiable_head = false;
-    let mut valid_names: Vec<&str> = Vec::new();
+    let mut saw_post_merge = false;
+    let mut valid_names: Vec<String> = Vec::new();
+    let mut all_approver_names: Vec<String> = Vec::new();
+    let mut latest_approved_sha: Option<String> = None;
 
-    for entry in &mr.approvers {
-        if entry.dismissed_or_reset {
-            saw_dismissed = true;
-            continue;
-        }
+    for entry in unique_approvers.values() {
+        all_approver_names.push(entry.user.username.clone());
         if is_self_approver(&mr.author, &entry.user) {
             saw_self = true;
             continue;
         }
+        // Require pre-merge approval timestamp (`approved_at <= merged_at`) and compare against
+        // server-recorded push/diff version timing (`/versions`), never client-forged Git
+        // `committed_date` and never retroactive current-time `reset_approvals_on_push`.
         let head_status = match (
-            entry.approved_commit_sha.as_deref(),
             entry.approved_at,
-            mr.newest_commit_at,
-            project_reset_approvals_on_push,
+            mr.latest_version_created_at,
+            mr.latest_version_head_sha.as_deref(),
         ) {
-            (Some(approved_sha), approved_at, newest_at, _) => {
-                if approved_sha != mr.head_sha {
+            (Some(approved_at), _, _) if approved_at > mr.merged_at => HeadCheck::PostMerge,
+            (Some(approved_at), Some(version_created_at), Some(version_head_sha)) => {
+                if version_head_sha != head_sha {
+                    HeadCheck::Unverifiable
+                } else if approved_at < version_created_at {
                     HeadCheck::Stale
-                } else if let (Some(app), Some(commit)) = (approved_at, newest_at)
-                    && app < commit
+                } else if entry
+                    .approved_commit_sha
+                    .as_deref()
+                    .is_some_and(|sha| sha != head_sha)
                 {
                     HeadCheck::Stale
                 } else {
                     HeadCheck::Valid
                 }
             }
-            (None, Some(approved_at), Some(newest_at), _) => {
-                if approved_at < newest_at {
-                    HeadCheck::Stale
-                } else {
-                    HeadCheck::Valid
-                }
-            }
-            (None, _, _, Some(true)) => HeadCheck::Valid,
-            (None, _, _, _) => HeadCheck::Unverifiable,
+            _ => HeadCheck::Unverifiable,
         };
         match head_status {
             HeadCheck::Valid => {
                 valid_independent = valid_independent.checked_add(1)?;
-                valid_names.push(&entry.user.username);
+                valid_names.push(entry.user.username.clone());
+                latest_approved_sha = Some(head_sha.to_owned());
             }
-            HeadCheck::Stale => saw_stale = true,
-            HeadCheck::Unverifiable => saw_unverifiable_head = true,
+            HeadCheck::Stale => {
+                saw_stale = true;
+                if latest_approved_sha.is_none() {
+                    latest_approved_sha = entry.approved_commit_sha.clone();
+                }
+            }
+            HeadCheck::PostMerge => saw_post_merge = true,
+            HeadCheck::Unverifiable => {
+                unverifiable_independent = unverifiable_independent.checked_add(1)?;
+            }
         }
     }
 
+    all_approver_names.sort();
+    all_approver_names.dedup();
+    valid_names.sort();
+    valid_names.dedup();
+
     let required = mr.approvals_required.unwrap_or(1).max(1);
     let bypassed_left = mr.approvals_left.is_some_and(|left| left > 0);
+    let rules_overwritten = mr.approval_rules_overwritten == Some(true);
 
-    if valid_independent >= required && !bypassed_left {
-        valid_names.sort_unstable();
-        valid_names.dedup();
-        return Some(MrVerdict::Passed(format!(
-            "MR !{} (head {}, merged {} by {}, author {}) approved on merged head by {}",
-            mr.mr_iid,
-            mr.head_sha,
-            mr.merged_at.to_rfc3339(),
-            mr.merge_user
-                .as_ref()
-                .map_or("unknown", |user| user.username.as_str()),
-            mr.author.username,
-            valid_names.join(", "),
-        )));
+    // Evaluate `approval_rules_overwritten` BEFORE passing so an overwritten rule never passes.
+    if !rules_overwritten && !bypassed_left && valid_independent >= required {
+        let merge_commit_note = mr
+            .merge_commit_sha
+            .as_deref()
+            .map_or_else(String::new, |sha| format!(", merge commit {sha}"));
+        return Some(EvaluatedMr {
+            bucket: MrBucket::PassedPreMerge,
+            detail: format!(
+                "MR !{} (project {}, head {head_sha}{merge_commit_note}, merged {} by {}, author {}, observed {}) approved on merged head by {}",
+                mr.mr_iid,
+                mr.project_id,
+                mr.merged_at.to_rfc3339(),
+                mr.merge_user
+                    .as_ref()
+                    .map_or("unknown", |user| user.username.as_str()),
+                mr.author.username,
+                mr.observed_at.to_rfc3339(),
+                valid_names.join(", "),
+            ),
+            approvers: valid_names,
+            approved_commit_sha: Some(head_sha.to_owned()),
+        });
     }
 
-    if valid_independent == 0 && saw_unverifiable_head && !saw_stale && !bypassed_left {
-        return Some(MrVerdict::Insufficient(format!(
-            "MR !{}: independent approval present but head commit timing could not be verified",
-            mr.mr_iid
-        )));
+    // Return InsufficientEvidence whenever verifiable + unverifiable independent approvals could
+    // satisfy `required` (325-37).
+    let potential_independent = valid_independent.checked_add(unverifiable_independent)?;
+    if !rules_overwritten
+        && !bypassed_left
+        && unverifiable_independent > 0
+        && potential_independent >= required
+    {
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientUnverifiableHead,
+            detail: format!(
+                "MR !{} (head {head_sha}): {valid_independent} verifiable and {unverifiable_independent} unverifiable independent approval(s) could satisfy required {required}, but server-side head commit timing could not be verified",
+                mr.mr_iid
+            ),
+            approvers: all_approver_names,
+            approved_commit_sha: latest_approved_sha,
+        });
     }
 
     // Emergency-label retrospective-approval path.
@@ -570,41 +1108,114 @@ fn evaluate_single_mr(
             .any(|label| label.trim().eq_ignore_ascii_case(emergency_label))
     {
         let Some(days) = params.retrospective_approval_days else {
-            return Some(MrVerdict::Insufficient(format!(
-                "MR !{} carries emergency label '{emergency_label}', but retrospective_approval_days is not set",
-                mr.mr_iid
-            )));
+            return Some(EvaluatedMr {
+                bucket: MrBucket::InsufficientEmergencySettingUnset,
+                detail: format!(
+                    "MR !{} carries emergency label '{emergency_label}', but retrospective_approval_days is not set",
+                    mr.mr_iid
+                ),
+                approvers: all_approver_names,
+                approved_commit_sha: latest_approved_sha,
+            });
         };
         let window = Duration::try_days(i64::from(days))?;
         let deadline = mr.merged_at.checked_add_signed(window)?;
         if let Some(retro) = &mr.retrospective_approval
-            && !is_self_retro_approver(&mr.author, retro)
             && retro.approved_at >= mr.merged_at
             && retro.approved_at <= deadline
         {
-            return Some(MrVerdict::Passed(format!(
-                "MR !{} (emergency label '{emergency_label}', merged {}) retrospectively approved by {} at {} (deadline {})",
-                mr.mr_iid,
-                mr.merged_at.to_rfc3339(),
-                retro.approver_member_id,
-                retro.approved_at.to_rfc3339(),
-                deadline.to_rfc3339(),
-            )));
+            match verify_retro_independence(&mr.author, retro) {
+                RetroIndependence::Independent => {
+                    let approver = retro
+                        .approver_gitlab_username
+                        .as_deref()
+                        .unwrap_or(retro.approver_member_id.as_str());
+                    return Some(EvaluatedMr {
+                        bucket: MrBucket::PassedEmergencyRetro,
+                        detail: format!(
+                            "MR !{} (project {}, emergency label '{emergency_label}', head {head_sha}, merged {}, observed {}) retrospectively approved by {} ({}) at {} (deadline {})",
+                            mr.mr_iid,
+                            mr.project_id,
+                            mr.merged_at.to_rfc3339(),
+                            mr.observed_at.to_rfc3339(),
+                            approver,
+                            retro.approver_member_id,
+                            retro.approved_at.to_rfc3339(),
+                            deadline.to_rfc3339(),
+                        ),
+                        approvers: vec![approver.to_owned()],
+                        approved_commit_sha: Some(head_sha.to_owned()),
+                    });
+                }
+                RetroIndependence::Unverifiable => {
+                    return Some(EvaluatedMr {
+                        bucket: MrBucket::InsufficientEmergencyUnverifiedApprover,
+                        detail: format!(
+                            "MR !{} (emergency label '{emergency_label}', merged {}) has a retrospective approval by member '{}' without a GitLab provider username, so approver independence from author '{}' cannot be verified",
+                            mr.mr_iid,
+                            mr.merged_at.to_rfc3339(),
+                            retro.approver_member_id,
+                            mr.author.username,
+                        ),
+                        approvers: all_approver_names,
+                        approved_commit_sha: latest_approved_sha,
+                    });
+                }
+                RetroIndependence::SelfApproved => {
+                    return if observed_at <= deadline {
+                        Some(EvaluatedMr {
+                            bucket: MrBucket::InsufficientEmergencyPending,
+                            detail: format!(
+                                "MR !{} (emergency label '{emergency_label}', merged {}) only has self retrospective approval by author '{}' and awaits independent retrospective approval until {}",
+                                mr.mr_iid,
+                                mr.merged_at.to_rfc3339(),
+                                mr.author.username,
+                                deadline.to_rfc3339(),
+                            ),
+                            approvers: all_approver_names,
+                            approved_commit_sha: latest_approved_sha,
+                        })
+                    } else {
+                        Some(EvaluatedMr {
+                            bucket: MrBucket::FailedEmergencyPastDeadline,
+                            detail: format!(
+                                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} with only self retrospective approval by author '{}'",
+                                mr.mr_iid,
+                                mr.merged_at.to_rfc3339(),
+                                deadline.to_rfc3339(),
+                                mr.author.username,
+                            ),
+                            approvers: all_approver_names,
+                            approved_commit_sha: latest_approved_sha,
+                        })
+                    };
+                }
+            }
         }
         return if observed_at <= deadline {
-            Some(MrVerdict::Insufficient(format!(
-                "MR !{} (emergency label '{emergency_label}', merged {}) awaits independent retrospective approval until {}",
-                mr.mr_iid,
-                mr.merged_at.to_rfc3339(),
-                deadline.to_rfc3339(),
-            )))
+            Some(EvaluatedMr {
+                bucket: MrBucket::InsufficientEmergencyPending,
+                detail: format!(
+                    "MR !{} (emergency label '{emergency_label}', merged {}) awaits independent retrospective approval until {}",
+                    mr.mr_iid,
+                    mr.merged_at.to_rfc3339(),
+                    deadline.to_rfc3339(),
+                ),
+                approvers: all_approver_names,
+                approved_commit_sha: latest_approved_sha,
+            })
         } else {
-            Some(MrVerdict::Failed(format!(
-                "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} without independent retrospective approval",
-                mr.mr_iid,
-                mr.merged_at.to_rfc3339(),
-                deadline.to_rfc3339(),
-            )))
+            Some(EvaluatedMr {
+                bucket: MrBucket::FailedEmergencyPastDeadline,
+                detail: format!(
+                    "MR !{} (emergency label '{emergency_label}', merged {}) passed retrospective approval deadline {} without independent retrospective approval",
+                    mr.mr_iid,
+                    mr.merged_at.to_rfc3339(),
+                    deadline.to_rfc3339(),
+                ),
+                approvers: all_approver_names,
+                approved_commit_sha: latest_approved_sha,
+            })
         };
     }
 
@@ -613,115 +1224,105 @@ fn evaluate_single_mr(
     if params.emergency_label.is_none()
         && (mr.retrospective_approval.is_some() || params.retrospective_approval_days.is_some())
     {
-        return Some(MrVerdict::Insufficient(format!(
-            "MR !{} lacks pre-merge approval and emergency_label setting is not set",
-            mr.mr_iid
-        )));
+        return Some(EvaluatedMr {
+            bucket: MrBucket::InsufficientEmergencySettingUnset,
+            detail: format!(
+                "MR !{} lacks pre-merge approval and emergency_label setting is not set",
+                mr.mr_iid
+            ),
+            approvers: all_approver_names,
+            approved_commit_sha: latest_approved_sha,
+        });
     }
 
-    let failure_reason = if bypassed_left || mr.approval_rules_overwritten == Some(true) {
-        format!(
-            "MR !{} (head {}, author {}, merged by {}) bypassed required approvals",
-            mr.mr_iid,
-            mr.head_sha,
-            mr.author.username,
-            mr.merge_user
-                .as_ref()
-                .map_or("unknown", |user| user.username.as_str()),
+    let (bucket, failure_reason) = if rules_overwritten {
+        (
+            MrBucket::FailedBypassed,
+            format!(
+                "MR !{} (head {head_sha}, author {}, merged by {}) overwrote project approval rules (approval_rules_overwritten=true)",
+                mr.mr_iid,
+                mr.author.username,
+                mr.merge_user
+                    .as_ref()
+                    .map_or("unknown", |user| user.username.as_str()),
+            ),
+        )
+    } else if bypassed_left {
+        (
+            MrBucket::FailedBypassed,
+            format!(
+                "MR !{} (head {head_sha}, author {}, merged by {}) bypassed required approvals",
+                mr.mr_iid,
+                mr.author.username,
+                mr.merge_user
+                    .as_ref()
+                    .map_or("unknown", |user| user.username.as_str()),
+            ),
         )
     } else if saw_stale {
-        format!(
-            "MR !{} (head {}, author {}) only has approval given before a later push or to an older commit",
-            mr.mr_iid, mr.head_sha, mr.author.username,
+        (
+            MrBucket::FailedStaleApproval,
+            format!(
+                "MR !{} (head {head_sha}, author {}) only has approval given before a later push or to an older commit",
+                mr.mr_iid, mr.author.username,
+            ),
         )
-    } else if saw_dismissed {
-        format!(
-            "MR !{} (head {}, author {}) had its approval dismissed or reset before merge",
-            mr.mr_iid, mr.head_sha, mr.author.username,
+    } else if saw_post_merge {
+        (
+            MrBucket::FailedPostMergeApproval,
+            format!(
+                "MR !{} (head {head_sha}, author {}) only has approval recorded after merge (approved_at > merged_at)",
+                mr.mr_iid, mr.author.username,
+            ),
+        )
+    } else if mr.saw_dismissed_or_reset_note {
+        (
+            MrBucket::FailedDismissedOrReset,
+            format!(
+                "MR !{} (head {head_sha}, author {}) had its approval dismissed or reset before merge",
+                mr.mr_iid, mr.author.username,
+            ),
         )
     } else if saw_self {
-        format!(
-            "MR !{} (head {}, author {}) only has self-approval by its author",
-            mr.mr_iid, mr.head_sha, mr.author.username,
+        (
+            MrBucket::FailedSelfApproval,
+            format!(
+                "MR !{} (head {head_sha}, author {}) only has self-approval by its author",
+                mr.mr_iid, mr.author.username,
+            ),
         )
     } else {
-        format!(
-            "MR !{} (head {}, author {}, merged by {}) was merged without independent approval (approvals bypassed)",
-            mr.mr_iid,
-            mr.head_sha,
-            mr.author.username,
-            mr.merge_user
-                .as_ref()
-                .map_or("unknown", |user| user.username.as_str()),
+        (
+            MrBucket::FailedBypassed,
+            format!(
+                "MR !{} (head {head_sha}, author {}, merged by {}) was merged without independent approval (approvals bypassed)",
+                mr.mr_iid,
+                mr.author.username,
+                mr.merge_user
+                    .as_ref()
+                    .map_or("unknown", |user| user.username.as_str()),
+            ),
         )
     };
-    Some(MrVerdict::Failed(failure_reason))
+    Some(EvaluatedMr {
+        bucket,
+        detail: failure_reason,
+        approvers: all_approver_names,
+        approved_commit_sha: latest_approved_sha,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HeadCheck {
     Valid,
     Stale,
+    PostMerge,
     Unverifiable,
 }
 
-impl MergedMrJudged {
-    fn consistent(&self) -> bool {
-        if self.project_id <= 0
-            || self.production_branch.trim().is_empty()
-            || self.window_from >= self.window_until
-        {
-            return false;
-        }
-        let Ok(len) = u32::try_from(self.merge_requests.len()) else {
-            return false;
-        };
-        if self.total_merge_requests != len {
-            return false;
-        }
-        self.merge_requests.iter().all(|mr| {
-            mr.project_id == self.project_id
-                && mr.mr_iid > 0
-                && !mr.head_sha.trim().is_empty()
-                && !mr.author.username.trim().is_empty()
-                && mr.merged_at >= self.window_from
-                && mr.merged_at < self.window_until
-        })
-    }
-
-    fn outcome(&self, params: &EmergencyParams, observed_at: DateTime<Utc>) -> Option<Outcome> {
-        let mut passed: u32 = 0;
-        let mut failed: u32 = 0;
-        let mut insufficient: u32 = 0;
-        for mr in &self.merge_requests {
-            match evaluate_single_mr(
-                mr,
-                self.project_reset_approvals_on_push,
-                params,
-                observed_at,
-            )? {
-                MrVerdict::Passed(_) => passed = passed.checked_add(1)?,
-                MrVerdict::Failed(_) => failed = failed.checked_add(1)?,
-                MrVerdict::Insufficient(_) => insufficient = insufficient.checked_add(1)?,
-            }
-        }
-        let total = passed.checked_add(failed)?.checked_add(insufficient)?;
-        if total != self.total_merge_requests {
-            return None;
-        }
-        if failed > 0 {
-            Some(Outcome::Failed)
-        } else if self.project_error.is_some() || self.listing_error.is_some() || insufficient > 0 {
-            Some(Outcome::InsufficientEvidence)
-        } else {
-            Some(Outcome::Passed)
-        }
-    }
-}
-
 /// Evaluates `gitlab-merged-mr-approved` for one project window and returns a replayable
-/// [`CheckResult`] carrying its normalized settings and full receipt inputs.
-pub fn evaluate_merged_mr_approved(
+/// [`CheckResult`] guaranteed to fit within `portable::MAX_BYTES` (64 KiB).
+pub(crate) fn evaluate_merged_mr_approved(
     reading: &MergedMrWindowReading,
     settings: Settings,
 ) -> CheckResult {
@@ -732,6 +1333,14 @@ pub fn evaluate_merged_mr_approved(
         mr.labels = normalize_labels(&mr.labels);
     }
 
+    let production_branch = reading
+        .production_branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let production_branch_unset = production_branch.is_none();
+
     let mut coverage = Coverage::complete();
     let observed_any = !mrs.is_empty();
     if let Some(error) = reading.project_error {
@@ -741,36 +1350,50 @@ pub fn evaluate_merged_mr_approved(
         coverage = coverage.and(observed_any, coverage_reason(error));
     }
     for mr in &mrs {
-        if let Some(error) = mr.approvals_error {
-            coverage = coverage.and(true, coverage_reason(error));
-        }
-        if let Some(error) = mr.commits_error {
-            coverage = coverage.and(true, coverage_reason(error));
+        for err in [
+            mr.approvals_error,
+            mr.versions_error,
+            mr.notes_error,
+            mr.approval_state_error,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            coverage = coverage.and(true, coverage_reason(err));
         }
     }
 
     let params = EmergencyParams::from_settings(&settings);
     let total_merge_requests = u32::try_from(mrs.len()).unwrap_or(u32::MAX);
-    let judged = MergedMrJudged {
+    let mut judged = MergedMrJudged {
         project_id: reading.project_id,
-        production_branch: reading.production_branch.clone(),
+        production_branch_unset,
+        production_branch: production_branch.clone(),
         window_from: reading.window_from,
         window_until: reading.window_until,
         project_error: reading.project_error,
         listing_error: reading.listing_error,
-        project_reset_approvals_on_push: reading.project_reset_approvals_on_push,
-        project_disable_committers_approval: reading.project_disable_committers_approval,
         total_merge_requests,
-        merge_requests: mrs.clone(),
+        passed_pre_merge: 0,
+        passed_emergency_retro: 0,
+        failed_self_approval: 0,
+        failed_stale_approval: 0,
+        failed_post_merge_approval: 0,
+        failed_dismissed_or_reset: 0,
+        failed_bypassed: 0,
+        failed_emergency_past_deadline: 0,
+        insufficient_sub_error: 0,
+        insufficient_unverifiable_head: 0,
+        insufficient_emergency_pending: 0,
+        insufficient_emergency_unverified_approver: 0,
+        insufficient_emergency_setting_unset: 0,
+        merge_requests: Vec::new(),
+        omitted_merge_requests: 0,
     };
 
-    let evaluated = judged
-        .outcome(&params, reading.finished_at)
-        .unwrap_or(Outcome::InsufficientEvidence);
-
-    let mut observations = Vec::new();
+    let mut fixed_observations = Vec::new();
     if let Some(error) = reading.project_error {
-        observations.push(Observation {
+        fixed_observations.push(Observation {
             key: "project-error".to_owned(),
             label: "Project unreadable".to_owned(),
             detail: format!(
@@ -780,9 +1403,20 @@ pub fn evaluate_merged_mr_approved(
             source: MR_SOURCE.to_owned(),
             observed_at: reading.finished_at,
         });
+    } else if production_branch_unset {
+        fixed_observations.push(Observation {
+            key: "production-branch-unset".to_owned(),
+            label: "Production branch unset".to_owned(),
+            detail: format!(
+                "Project {} (ID {}) has no production_branch override and GitLab default_branch is null; configure production_branch or initialize the repository.",
+                reading.project_path, reading.project_id
+            ),
+            source: MR_SOURCE.to_owned(),
+            observed_at: reading.finished_at,
+        });
     }
     if let Some(error) = reading.listing_error {
-        observations.push(Observation {
+        fixed_observations.push(Observation {
             key: "listing-error".to_owned(),
             label: "Merge request listing incomplete".to_owned(),
             detail: format!(
@@ -793,52 +1427,53 @@ pub fn evaluate_merged_mr_approved(
             observed_at: reading.finished_at,
         });
     }
+
+    // Evaluate each MR and order keep-first: failed -> insufficient -> passed, then by mr_iid.
+    let mut mr_entries: Vec<(u8, i64, CompactMrReceipt, Observation)> = Vec::with_capacity(mrs.len());
     for mr in &mrs {
-        let detail = match evaluate_single_mr(
-            mr,
-            reading.project_reset_approvals_on_push,
-            &params,
-            reading.finished_at,
-        ) {
-            Some(MrVerdict::Passed(text))
-            | Some(MrVerdict::Failed(text))
-            | Some(MrVerdict::Insufficient(text)) => text,
-            None => format!("MR !{}: arithmetic or timestamp overflow", mr.mr_iid),
+        let evaluated_mr = evaluate_single_mr(mr, &params, reading.finished_at).unwrap_or_else(
+            || EvaluatedMr {
+                bucket: MrBucket::InsufficientSubError,
+                detail: format!("MR !{}: arithmetic or timestamp overflow", mr.mr_iid),
+                approvers: Vec::new(),
+                approved_commit_sha: None,
+            },
+        );
+        let _ = judged.increment(evaluated_mr.bucket);
+        let compact = CompactMrReceipt {
+            mr_iid: mr.mr_iid,
+            author: mr.author.username.clone(),
+            approvers: evaluated_mr.approvers,
+            approved_commit_sha: evaluated_mr.approved_commit_sha,
+            head_sha: mr.head_sha.clone(),
+            merge_commit_sha: mr.merge_commit_sha.clone(),
+            merged_at: mr.merged_at,
+            observed_at: mr.observed_at.min(reading.finished_at),
+            bucket: evaluated_mr.bucket,
         };
-        observations.push(Observation {
+        let observation = Observation {
             key: format!("mr-{}", mr.mr_iid),
             label: format!("Merge request !{}", mr.mr_iid),
-            detail,
+            detail: evaluated_mr.detail,
             source: format!(
                 "{MR_SOURCE}, project {} MR !{}",
                 reading.project_id, mr.mr_iid
             ),
             observed_at: mr.observed_at.min(reading.finished_at),
-        });
+        };
+        mr_entries.push((evaluated_mr.bucket.priority(), mr.mr_iid, compact, observation));
     }
-    if observations.is_empty() {
-        observations.push(Observation {
-            key: "window-summary".to_owned(),
-            label: "Merged merge requests in window".to_owned(),
-            detail: format!(
-                "No merge requests merged to '{}' between {} and {}.",
-                reading.production_branch,
-                reading.window_from.to_rfc3339(),
-                reading.window_until.to_rfc3339(),
-            ),
-            source: MR_SOURCE.to_owned(),
-            observed_at: reading.finished_at,
-        });
-    }
+    mr_entries.sort_by_key(|(priority, iid, _, _)| (*priority, *iid));
 
+    let evaluated = judged.outcome().unwrap_or(Outcome::InsufficientEvidence);
+    let branch_display = production_branch.as_deref().unwrap_or("(unset)");
     let description = format!(
         "GitLab merged merge request approval check for {} (project {}, branch {}, {} MR(s) in window).",
         reading.project_path,
         reading.project_id,
-        reading.production_branch,
+        branch_display,
         mrs.len(),
     );
-
     let collection = Collection {
         rule: MERGED_MR_APPROVED,
         target: Target {
@@ -856,9 +1491,80 @@ pub fn evaluate_merged_mr_approved(
         coverage,
     };
 
-    CheckResult::new(collection, evaluated, observations, description)
-        .with_settings(settings)
-        .with_judged(serde_json::to_value(&judged).expect("MergedMrJudged serializes"))
+    let build_with_kept = |kept: usize| -> CheckResult {
+        let mut candidate_judged = judged.clone();
+        let omitted = mr_entries.len().saturating_sub(kept);
+        candidate_judged.merge_requests = mr_entries
+            .iter()
+            .take(kept)
+            .map(|(_, _, compact, _)| compact.clone())
+            .collect();
+        candidate_judged.omitted_merge_requests = u32::try_from(omitted).unwrap_or(u32::MAX);
+
+        let mut observations = fixed_observations.clone();
+        observations.extend(
+            mr_entries
+                .iter()
+                .take(kept)
+                .map(|(_, _, _, obs)| obs.clone()),
+        );
+        if omitted > 0 {
+            observations.push(Observation {
+                key: "mrs-not-listed".to_owned(),
+                label: "Additional merge requests omitted".to_owned(),
+                detail: format!(
+                    "{omitted} additional merge request(s) omitted from this record so the export fits within 64 KiB; all {} MR(s) remain accounted for in the judged summary counts.",
+                    mr_entries.len()
+                ),
+                source: MR_SOURCE.to_owned(),
+                observed_at: reading.finished_at,
+            });
+        }
+        if observations.is_empty() {
+            observations.push(Observation {
+                key: "window-summary".to_owned(),
+                label: "Merged merge requests in window".to_owned(),
+                detail: format!(
+                    "No merge requests merged to '{branch_display}' between {} and {}.",
+                    reading.window_from.to_rfc3339(),
+                    reading.window_until.to_rfc3339(),
+                ),
+                source: MR_SOURCE.to_owned(),
+                observed_at: reading.finished_at,
+            });
+        }
+        CheckResult::new(
+            collection.clone(),
+            evaluated,
+            observations,
+            description.clone(),
+        )
+        .with_settings(settings.clone())
+        .with_judged(serde_json::to_value(&candidate_judged).expect("MergedMrJudged serializes"))
+    };
+
+    fit_by_binary_search(mr_entries.len(), build_with_kept)
+}
+
+/// Binary-searches the largest `kept` count in `0..=total` whose exported portable bundle stays
+/// within `portable::MAX_BYTES` (64 KiB) for any valid workspace ID.
+fn fit_by_binary_search(total: usize, build: impl Fn(usize) -> CheckResult) -> CheckResult {
+    let full = build(total);
+    if portable::fits(WORST_CASE_WORKSPACE_ID, &full) {
+        return full;
+    }
+    let mut low = 0usize;
+    let mut high = total;
+    while low < high {
+        let mid = low + (high - low).div_ceil(2);
+        let candidate = build(mid);
+        if portable::fits(WORST_CASE_WORKSPACE_ID, &candidate) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    build(low)
 }
 
 fn judge_merged_mr_approved(judged: &Judged<'_>) -> Option<Outcome> {
@@ -866,11 +1572,11 @@ fn judge_merged_mr_approved(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let inputs: MergedMrJudged = serde_json::from_value(judged.judged.clone()).ok()?;
-    if !inputs.consistent() {
+    let params = EmergencyParams::from_settings(&judged.settings);
+    if !inputs.consistent(&params) {
         return None;
     }
-    let params = EmergencyParams::from_settings(&judged.settings);
-    inputs.outcome(&params, judged.finished_at)
+    inputs.outcome()
 }
 
 fn normalize_labels(labels: &[String]) -> Vec<String> {
@@ -886,66 +1592,91 @@ fn normalize_labels(labels: &[String]) -> Vec<String> {
 
 /// Input reading for `gitlab-approval-rule-on-production-branch`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ApprovalRuleReading {
-    pub project_id: i64,
-    pub project_path: String,
-    pub production_branch: String,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub project_error: Option<SourceError>,
-    pub protected_branches: Listing<GitLabProtectedBranch>,
-    pub approval_rules: Listing<GitLabApprovalRule>,
+pub(crate) struct ApprovalRuleReading {
+    pub(crate) project_id: i64,
+    pub(crate) project_path: String,
+    /// `None` when no production branch override is set and GitLab returned `default_branch: null`.
+    pub(crate) production_branch: Option<String>,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) project_error: Option<SourceError>,
+    pub(crate) protected_branches: Listing<GitLabProtectedBranch>,
+    pub(crate) approval_rules: Listing<GitLabApprovalRule>,
     /// Optional corroborating error from `GET /projects/:id/approvals`: if `PlanUnavailable`,
     /// confirms the project is on GitLab Free and approval rules are not available on this plan.
-    pub project_approvals_error: Option<SourceError>,
+    pub(crate) project_approvals_error: Option<SourceError>,
 }
 
+/// Compact O(1) judged inputs for `gitlab-approval-rule-on-production-branch`.
+/// Storing the sorted, deduplicated `approvals_required` values across qualifying rules (bounded
+/// by GitLab's 0..=100 limit) keeps `judged` under ~400 bytes regardless of project rule count.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ApprovalRuleJudged {
     project_id: i64,
-    production_branch: String,
+    #[serde(default)]
+    production_branch_unset: bool,
+    #[serde(default)]
+    production_branch: Option<String>,
     plan_unavailable: bool,
     source_incomplete: bool,
     production_is_protected: bool,
     qualifying_rule_count: u32,
-    qualifying_rules: Vec<QualifyingRuleSummary>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct QualifyingRuleSummary {
-    id: i64,
-    name: String,
-    rule_type: String,
-    approvals_required: u32,
-    applies_to_all_protected_branches: bool,
-    protected_branches: Vec<String>,
-    eligible_approver_ids: Vec<u64>,
+    qualifying_approvals_required: Vec<u32>,
 }
 
 impl ApprovalRuleJudged {
     fn consistent(&self) -> bool {
-        if self.project_id <= 0 || self.production_branch.trim().is_empty() {
+        if self.project_id <= 0 {
             return false;
         }
-        u32::try_from(self.qualifying_rules.len())
-            .is_ok_and(|len| len == self.qualifying_rule_count)
+        if self.production_branch_unset {
+            if self.production_branch.is_some()
+                || self.qualifying_rule_count != 0
+                || !self.qualifying_approvals_required.is_empty()
+            {
+                return false;
+            }
+        } else if self
+            .production_branch
+            .as_deref()
+            .is_none_or(|b| b.trim().is_empty())
+        {
+            return false;
+        }
+        let strictly_sorted = self
+            .qualifying_approvals_required
+            .windows(2)
+            .all(|pair| pair[0] < pair[1]);
+        if !strictly_sorted {
+            return false;
+        }
+        let Ok(distinct_len) = u32::try_from(self.qualifying_approvals_required.len()) else {
+            return false;
+        };
+        (self.qualifying_rule_count == 0) == (distinct_len == 0)
+            && distinct_len <= self.qualifying_rule_count
     }
 
     fn outcome(&self, settings: &Settings) -> Outcome {
-        if self.plan_unavailable || self.source_incomplete {
+        if self.plan_unavailable || self.source_incomplete || self.production_branch_unset {
             return Outcome::InsufficientEvidence;
         }
-        let range = settings.range(REQUIRED_APPROVALS_RANGE.key);
-        let satisfies = self.qualifying_rules.iter().any(|rule| match range {
-            None => rule.approvals_required >= 1,
-            Some((min, max)) => {
-                let min_required = u32::from(min).max(1);
-                let max_allowed = u32::from(max);
-                rule.approvals_required >= min_required && rule.approvals_required <= max_allowed
-            }
-        });
+        // Unset `required_approvals` MUST return InsufficientEvidence naming the parameter (no
+        // invented >= 1 fallback default, per 325-22). Reject max == 0 or out-of-vendor-bound
+        // ranges (1..=100, per 325-22 & 325-44).
+        let Some((min, max)) = settings.range(REQUIRED_APPROVALS_RANGE.key) else {
+            return Outcome::InsufficientEvidence;
+        };
+        if min == 0 || max == 0 || min > max || max > MAX_APPROVALS_REQUIRED {
+            return Outcome::InsufficientEvidence;
+        }
+        let min_required = u32::from(min);
+        let max_allowed = u32::from(max);
+        let satisfies = self
+            .qualifying_approvals_required
+            .iter()
+            .any(|&required| required >= min_required && required <= max_allowed);
         if satisfies {
             Outcome::Passed
         } else {
@@ -975,12 +1706,24 @@ fn rule_applies_to_branch(
 }
 
 /// Evaluates `gitlab-approval-rule-on-production-branch` for one selected project.
-/// On GitLab Free, always records `InsufficientEvidence` with `CoverageReason::OutOfLicence` and
-/// `"approval rules not available on this plan"` — never passes based on approval rules.
-pub fn evaluate_approval_rule_on_production_branch(
+/// - On GitLab Free, records `InsufficientEvidence` with `CoverageReason::OutOfLicence` and
+///   `"approval rules not available on this plan"`.
+/// - When `required_approvals` is unset, records `InsufficientEvidence` naming `required_approvals`.
+/// - When `production_branch` is unset and `default_branch` is `null`, records
+///   `InsufficientEvidence` naming the unset production/default branch.
+/// - Bounded to `portable::MAX_BYTES` (64 KiB) via binary-search observation trimming.
+pub(crate) fn evaluate_approval_rule_on_production_branch(
     reading: &ApprovalRuleReading,
     settings: Settings,
 ) -> CheckResult {
+    let production_branch = reading
+        .production_branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let production_branch_unset = production_branch.is_none();
+
     let plan_unavailable = reading.approval_rules.error == Some(SourceError::PlanUnavailable)
         || reading.project_approvals_error == Some(SourceError::PlanUnavailable);
     let mut coverage = Coverage::complete();
@@ -1005,55 +1748,53 @@ pub fn evaluate_approval_rule_on_production_branch(
         || reading.protected_branches.error.is_some()
         || reading.approval_rules.error.is_some();
 
-    let production_is_protected = reading
-        .protected_branches
-        .items
-        .iter()
-        .any(|pb| branch_pattern_matches(&pb.name, &reading.production_branch));
-
-    let qualifying_rules: Vec<QualifyingRuleSummary> = if plan_unavailable || source_incomplete {
-        Vec::new()
-    } else {
-        let mut matched: Vec<QualifyingRuleSummary> = reading
-            .approval_rules
+    let production_is_protected = production_branch.as_deref().is_some_and(|branch| {
+        reading
+            .protected_branches
             .items
             .iter()
-            .filter(|rule| {
-                rule_applies_to_branch(rule, &reading.production_branch, production_is_protected)
-            })
-            .map(|rule| QualifyingRuleSummary {
-                id: rule.id,
-                name: rule.name.clone(),
-                rule_type: rule.rule_type.clone(),
-                approvals_required: rule.approvals_required,
-                applies_to_all_protected_branches: rule.applies_to_all_protected_branches,
-                protected_branches: rule
-                    .protected_branches
-                    .iter()
-                    .map(|pb| pb.name.clone())
-                    .collect(),
-                eligible_approver_ids: rule.eligible_approver_ids.clone(),
-            })
-            .collect();
-        matched.sort_by_key(|rule| rule.id);
-        matched.dedup_by_key(|rule| rule.id);
-        matched
-    };
+            .any(|pb| branch_pattern_matches(&pb.name, branch))
+    });
+
+    let mut matched_rules: Vec<&GitLabApprovalRule> =
+        if plan_unavailable || source_incomplete || production_branch_unset {
+            Vec::new()
+        } else {
+            let branch = production_branch.as_deref().unwrap_or_default();
+            let mut matched: Vec<&GitLabApprovalRule> = reading
+                .approval_rules
+                .items
+                .iter()
+                .filter(|rule| rule_applies_to_branch(rule, branch, production_is_protected))
+                .collect();
+            matched.sort_by_key(|rule| rule.id);
+            matched.dedup_by_key(|rule| rule.id);
+            matched
+        };
+
+    let qualifying_approvals_required: Vec<u32> = matched_rules
+        .iter()
+        .map(|rule| rule.approvals_required)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
 
     let judged = ApprovalRuleJudged {
         project_id: reading.project_id,
-        production_branch: reading.production_branch.clone(),
+        production_branch_unset,
+        production_branch: production_branch.clone(),
         plan_unavailable,
         source_incomplete,
         production_is_protected,
-        qualifying_rule_count: u32::try_from(qualifying_rules.len()).unwrap_or(u32::MAX),
-        qualifying_rules: qualifying_rules.clone(),
+        qualifying_rule_count: u32::try_from(matched_rules.len()).unwrap_or(u32::MAX),
+        qualifying_approvals_required,
     };
     let evaluated = judged.outcome(&settings);
+    let range = settings.range(REQUIRED_APPROVALS_RANGE.key);
 
-    let mut observations = Vec::new();
+    let mut fixed_observations = Vec::new();
     if plan_unavailable {
-        observations.push(Observation {
+        fixed_observations.push(Observation {
             key: "plan-limit".to_owned(),
             label: "GitLab plan limit".to_owned(),
             detail: format!(
@@ -1063,12 +1804,46 @@ pub fn evaluate_approval_rule_on_production_branch(
             source: APPROVAL_RULES_SOURCE.to_owned(),
             observed_at: reading.finished_at,
         });
-    } else if let Some(error) = reading
-        .project_error
-        .or(reading.protected_branches.error)
-        .or(reading.approval_rules.error)
-    {
-        observations.push(Observation {
+    } else if let Some(error) = reading.project_error {
+        fixed_observations.push(Observation {
+            key: "source-error".to_owned(),
+            label: "Project unreadable".to_owned(),
+            detail: format!(
+                "Project {} (ID {}): {error}",
+                reading.project_path, reading.project_id
+            ),
+            source: APPROVAL_RULES_SOURCE.to_owned(),
+            observed_at: reading.finished_at,
+        });
+    } else if production_branch_unset {
+        fixed_observations.push(Observation {
+            key: "production-branch-unset".to_owned(),
+            label: "Production branch unset".to_owned(),
+            detail: format!(
+                "Project {} (ID {}) has no production_branch override and GitLab default_branch is null; configure production_branch or initialize the repository.",
+                reading.project_path, reading.project_id
+            ),
+            source: APPROVAL_RULES_SOURCE.to_owned(),
+            observed_at: reading.finished_at,
+        });
+    } else if let Some(error) = reading.protected_branches.error {
+        let extra = if error == SourceError::ScopeDenied {
+            " (GET /projects/:id/protected_branches requires at least the Maintainer role on GitLab)"
+        } else {
+            ""
+        };
+        fixed_observations.push(Observation {
+            key: "source-error".to_owned(),
+            label: "Protected branches unreadable".to_owned(),
+            detail: format!(
+                "Project {} (ID {}): {error}{extra}",
+                reading.project_path, reading.project_id
+            ),
+            source: APPROVAL_RULES_SOURCE.to_owned(),
+            observed_at: reading.finished_at,
+        });
+    } else if let Some(error) = reading.approval_rules.error {
+        fixed_observations.push(Observation {
             key: "source-error".to_owned(),
             label: "Approval rules unreadable".to_owned(),
             detail: format!(
@@ -1078,48 +1853,62 @@ pub fn evaluate_approval_rule_on_production_branch(
             source: APPROVAL_RULES_SOURCE.to_owned(),
             observed_at: reading.finished_at,
         });
-    } else if qualifying_rules.is_empty() {
-        observations.push(Observation {
+    } else if range.is_none() {
+        fixed_observations.push(Observation {
+            key: "setting-missing".to_owned(),
+            label: "Setting not set".to_owned(),
+            detail: "required_approvals is not set; set a range (1 to 100) on this test's page before this check can pass.".to_owned(),
+            source: "Open Compliance test settings".to_owned(),
+            observed_at: reading.finished_at,
+        });
+    } else if matched_rules.is_empty() {
+        fixed_observations.push(Observation {
             key: "no-matching-rule".to_owned(),
             label: "Production branch approval rules".to_owned(),
             detail: format!(
                 "No any_approver or regular approval rule applies to production branch '{}' (protected: {}).",
-                reading.production_branch, production_is_protected
+                production_branch.as_deref().unwrap_or("(unset)"),
+                production_is_protected
             ),
             source: APPROVAL_RULES_SOURCE.to_owned(),
             observed_at: reading.finished_at,
         });
-    } else {
-        for rule in &qualifying_rules {
-            let approvers = if rule.eligible_approver_ids.is_empty() {
-                "any eligible user".to_owned()
-            } else {
-                rule.eligible_approver_ids
-                    .iter()
-                    .map(u64::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            observations.push(Observation {
-                key: format!("approval-rule-{}", rule.id),
-                label: format!("Approval rule '{}'", rule.name),
-                detail: format!(
-                    "type={}, approvals_required={}, all_protected_branches={}, branches=[{}], eligible_approver_ids=[{}]",
-                    rule.rule_type,
-                    rule.approvals_required,
-                    rule.applies_to_all_protected_branches,
-                    rule.protected_branches.join(", "),
-                    approvers,
-                ),
-                source: APPROVAL_RULES_SOURCE.to_owned(),
-                observed_at: reading.finished_at,
-            });
-        }
     }
 
+    // Build trimmable per-rule observations only when not already short-circuited by error/plan/unset.
+    let rule_observations: Vec<Observation> = if fixed_observations.is_empty() {
+        matched_rules
+            .drain(..)
+            .map(|rule| {
+                let branches: Vec<&str> = rule
+                    .protected_branches
+                    .iter()
+                    .map(|pb| pb.name.as_str())
+                    .collect();
+                Observation {
+                    key: format!("approval-rule-{}", rule.id),
+                    label: format!("Approval rule '{}'", rule.name),
+                    detail: format!(
+                        "type={}, approvals_required={}, all_protected_branches={}, branches=[{}], eligible_approver_count={}",
+                        rule.rule_type,
+                        rule.approvals_required,
+                        rule.applies_to_all_protected_branches,
+                        branches.join(", "),
+                        rule.eligible_approver_ids.len(),
+                    ),
+                    source: APPROVAL_RULES_SOURCE.to_owned(),
+                    observed_at: reading.finished_at,
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    let branch_display = production_branch.as_deref().unwrap_or("(unset)");
     let description = format!(
         "GitLab production branch approval rule check for {} (project {}, branch {}).",
-        reading.project_path, reading.project_id, reading.production_branch,
+        reading.project_path, reading.project_id, branch_display,
     );
     let collection = Collection {
         rule: APPROVAL_RULE_ON_PRODUCTION_BRANCH,
@@ -1137,10 +1926,33 @@ pub fn evaluate_approval_rule_on_production_branch(
         },
         coverage,
     };
+    let judged_json = serde_json::to_value(&judged).expect("ApprovalRuleJudged serializes");
 
-    CheckResult::new(collection, evaluated, observations, description)
-        .with_settings(settings)
-        .with_judged(serde_json::to_value(&judged).expect("ApprovalRuleJudged serializes"))
+    fit_by_binary_search(rule_observations.len(), |kept| {
+        let mut observations = fixed_observations.clone();
+        observations.extend(rule_observations.iter().take(kept).cloned());
+        let omitted = rule_observations.len().saturating_sub(kept);
+        if omitted > 0 {
+            observations.push(Observation {
+                key: "rules-not-listed".to_owned(),
+                label: "Additional approval rules omitted".to_owned(),
+                detail: format!(
+                    "{omitted} additional qualifying approval rule(s) omitted so the export fits within 64 KiB; all {} qualifying rule(s) remain evaluated.",
+                    rule_observations.len()
+                ),
+                source: APPROVAL_RULES_SOURCE.to_owned(),
+                observed_at: reading.finished_at,
+            });
+        }
+        CheckResult::new(
+            collection.clone(),
+            evaluated,
+            observations,
+            description.clone(),
+        )
+        .with_settings(settings.clone())
+        .with_judged(judged_json.clone())
+    })
 }
 
 fn judge_approval_rule_on_production_branch(judged: &Judged<'_>) -> Option<Outcome> {
@@ -1157,13 +1969,13 @@ fn judge_approval_rule_on_production_branch(judged: &Judged<'_>) -> Option<Outco
 /// Input reading for `gitlab-author-and-committers-cannot-approve` and
 /// `gitlab-approvals-reset-on-push`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProjectApprovalsReading {
-    pub project_id: i64,
-    pub project_path: String,
-    pub started_at: DateTime<Utc>,
-    pub finished_at: DateTime<Utc>,
-    pub project_error: Option<SourceError>,
-    pub approvals: Result<GitLabProjectApprovals, SourceError>,
+pub(crate) struct ProjectApprovalsReading {
+    pub(crate) project_id: i64,
+    pub(crate) project_path: String,
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) finished_at: DateTime<Utc>,
+    pub(crate) project_error: Option<SourceError>,
+    pub(crate) approvals: Result<GitLabProjectApprovals, SourceError>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1208,7 +2020,7 @@ impl AuthorCommitterJudged {
 }
 
 /// Evaluates `gitlab-author-and-committers-cannot-approve` for one selected project.
-pub fn evaluate_author_and_committers_cannot_approve(
+pub(crate) fn evaluate_author_and_committers_cannot_approve(
     reading: &ProjectApprovalsReading,
 ) -> CheckResult {
     let (plan_unavailable, source_error, config) = classify_project_approvals(reading);
@@ -1340,7 +2152,7 @@ impl ResetOnPushJudged {
 }
 
 /// Evaluates `gitlab-approvals-reset-on-push` for one selected project.
-pub fn evaluate_approvals_reset_on_push(reading: &ProjectApprovalsReading) -> CheckResult {
+pub(crate) fn evaluate_approvals_reset_on_push(reading: &ProjectApprovalsReading) -> CheckResult {
     let (plan_unavailable, source_error, config) = classify_project_approvals(reading);
     let coverage = match (plan_unavailable, source_error) {
         (true, _) => Coverage::interrupted(false, CoverageReason::OutOfLicence),

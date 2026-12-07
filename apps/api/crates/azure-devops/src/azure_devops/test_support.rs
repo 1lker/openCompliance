@@ -1,10 +1,12 @@
 //! Synthetic Azure DevOps Services mock HTTP server (`FakeAdo`) for offline unit and
-//! integration tests. Never calls real Microsoft endpoints, and serves via a single axum
-//! state handler so route-guard source checks remain satisfied.
+//! integration tests. Never calls real Microsoft endpoints, enforces HTTP methods and required
+//! Microsoft Learn query parameters, and serves via a single axum state handler so route-guard
+//! source checks remain satisfied.
 
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use axum::{
@@ -15,14 +17,18 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, time::Instant};
 use url::Url;
 
 use super::{
     auth::{AuthKind, Credentials, SecretMaterial},
-    client::{AdoClient, Hosts},
+    client::{AdoClient, Hosts, RetryBudget},
     constants::{ADO_ENTRA_RESOURCE_ID, ADO_ENTRA_SCOPE, CONTINUATION_TOKEN_HEADER},
 };
+
+pub const TEST_TENANT_ID: &str = "11111111-1111-1111-1111-111111111111";
+pub const TEST_CLIENT_ID: &str = "22222222-2222-2222-2222-222222222222";
+const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
 /// One scripted HTTP response returned by [`FakeAdo`].
 #[derive(Clone)]
@@ -38,6 +44,15 @@ impl ScriptedResponse {
         Self {
             status: StatusCode::OK,
             body: serde_json::to_vec(&body).expect("json body serializes"),
+            content_type: "application/json".to_owned(),
+            headers: Vec::new(),
+        }
+    }
+
+    pub fn raw_json(bytes: Vec<u8>) -> Self {
+        Self {
+            status: StatusCode::OK,
+            body: bytes,
             content_type: "application/json".to_owned(),
             headers: Vec::new(),
         }
@@ -76,6 +91,8 @@ struct Inner {
     expected_auth: Option<String>,
     token_status: Option<StatusCode>,
     issued_token: String,
+    /// Last form payload received at `/oauth2/v2.0/token`.
+    last_token_form: Option<HashMap<String, String>>,
     /// Ordered response queue per exact `path?query` (popped first if non-empty).
     queued_exact: HashMap<String, VecDeque<ScriptedResponse>>,
     /// Ordered response queue per path-only (popped next if non-empty).
@@ -185,19 +202,89 @@ impl FakeAdo {
         self.inner.lock().unwrap().requests.clone()
     }
 
+    pub fn last_token_form(&self) -> Option<HashMap<String, String>> {
+        self.inner.lock().unwrap().last_token_form.clone()
+    }
+
     /// Creates a connected [`AdoClient`] pointing at this mock server using `EntraClientSecret`.
     pub async fn client(&self, organization: &str) -> AdoClient {
+        self.client_with_budget(
+            organization,
+            RetryBudget {
+                max_retries: 3,
+                max_retry_after: Duration::from_secs(30),
+                min_backoff: Duration::from_millis(1),
+            },
+        )
+        .await
+    }
+
+    pub async fn client_with_budget(&self, organization: &str, budget: RetryBudget) -> AdoClient {
         let creds = Credentials {
             auth_kind: AuthKind::EntraClientSecret,
-            tenant_id: Some("tenant-northwind".to_owned()),
-            client_id: Some("client-northwind".to_owned()),
+            tenant_id: Some(TEST_TENANT_ID.to_owned()),
+            client_id: Some(TEST_CLIENT_ID.to_owned()),
             secret: SecretMaterial::parse("synthetic-client-secret-value"),
             token_endpoint_url: Some(self.entra_token_url()),
         };
-        AdoClient::connect(self.hosts(), organization.to_owned(), &creds)
+        let deadline = Instant::now() + Duration::from_secs(30);
+        AdoClient::connect(self.hosts(), organization.to_owned(), &creds, deadline)
             .await
             .expect("FakeAdo connect succeeds")
+            .with_retry_budget(budget)
     }
+}
+
+fn validate_ado_query(path: &str, query: &HashMap<String, String>) -> Result<(), &'static str> {
+    if query
+        .get("api-version")
+        .is_none_or(|v| v.trim().is_empty())
+    {
+        return Err("missing required api-version query parameter");
+    }
+    if path.ends_with("/pullrequests") {
+        for required in [
+            "searchCriteria.status",
+            "searchCriteria.targetRefName",
+            "searchCriteria.queryTimeRangeType",
+            "searchCriteria.minTime",
+            "searchCriteria.maxTime",
+            "$top",
+        ] {
+            if !query.contains_key(required) {
+                return Err("missing required pullrequests searchCriteria parameter");
+            }
+        }
+        if query.get("searchCriteria.status").map(String::as_str) != Some("completed") {
+            return Err("pullrequests must filter searchCriteria.status=completed");
+        }
+        if query
+            .get("searchCriteria.queryTimeRangeType")
+            .map(String::as_str)
+            != Some("closed")
+        {
+            return Err("pullrequests must filter searchCriteria.queryTimeRangeType=closed");
+        }
+    } else if path.ends_with("/_apis/git/policy/configurations") {
+        for required in ["repositoryId", "refName", "policyType"] {
+            if !query.contains_key(required) {
+                return Err("missing required policy configuration query parameter");
+            }
+        }
+    } else if path.contains("/_apis/graph/memberships/") {
+        if query.get("direction").map(String::as_str) != Some("down")
+            || query.get("depth").map(String::as_str) != Some("1")
+        {
+            return Err("graph memberships must request direction=down&depth=1");
+        }
+    } else if path.ends_with("/alerts")
+        && path.contains("/_apis/alert/repositories/")
+        && (query.get("criteria.states").map(String::as_str) != Some("active")
+            || !query.contains_key("criteria.alertType"))
+    {
+        return Err("advsec alerts must specify criteria.alertType and criteria.states=active");
+    }
+    Ok(())
 }
 
 async fn handle(
@@ -213,22 +300,36 @@ async fn handle(
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_else(|| path.clone());
 
+    let query: HashMap<String, String> = uri
+        .query()
+        .map(|q| {
+            url::form_urlencoded::parse(q.as_bytes())
+                .into_owned()
+                .collect()
+        })
+        .unwrap_or_default();
+
     let mut inner = state.lock().unwrap();
     inner.requests.push(path_and_query.clone());
     *inner.hits_by_path.entry(path.clone()).or_default() += 1;
 
-    // Microsoft Entra v2.0 client_credentials token endpoint
-    if method == Method::POST && path == "/oauth2/v2.0/token" {
+    // Microsoft Entra v2.0 client_credentials token endpoint (POST only)
+    if path == "/oauth2/v2.0/token" {
+        if method != Method::POST {
+            return StatusCode::METHOD_NOT_ALLOWED.into_response();
+        }
         if let Some(status) = inner.token_status {
             return (status, axum::Json(json!({"error": "invalid_client"}))).into_response();
         }
         let form: HashMap<String, String> =
             url::form_urlencoded::parse(&body).into_owned().collect();
+        inner.last_token_form = Some(form.clone());
         let grant_ok = form.get("grant_type").map(String::as_str) == Some("client_credentials");
         let scope_ok = form.get("scope").map(String::as_str) == Some(ADO_ENTRA_SCOPE);
-        let cred_ok = form.get("client_secret").is_some_and(|s| !s.is_empty())
-            || form.get("client_assertion").is_some_and(|s| !s.is_empty());
-        if !(grant_ok && scope_ok && cred_ok) {
+        let secret_ok = form.get("client_secret").is_some_and(|s| !s.is_empty());
+        let assertion_ok = form.get("client_assertion").is_some_and(|s| !s.is_empty())
+            && form.get("client_assertion_type").map(String::as_str) == Some(ASSERTION_TYPE);
+        if !(grant_ok && scope_ok && (secret_ok || assertion_ok)) {
             return (
                 StatusCode::UNAUTHORIZED,
                 axum::Json(json!({"error": "invalid_client"})),
@@ -243,8 +344,11 @@ async fn handle(
         .into_response();
     }
 
-    // Azure IMDS managed identity token endpoint
-    if method == Method::GET && path == "/metadata/identity/oauth2/token" {
+    // Azure IMDS managed identity token endpoint (GET only + Metadata: true)
+    if path == "/metadata/identity/oauth2/token" {
+        if method != Method::GET {
+            return StatusCode::METHOD_NOT_ALLOWED.into_response();
+        }
         if let Some(status) = inner.token_status {
             return (status, axum::Json(json!({"error": "invalid_client"}))).into_response();
         }
@@ -252,16 +356,9 @@ async fn handle(
             .get("metadata")
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.eq_ignore_ascii_case("true"));
-        let query: HashMap<String, String> = uri
-            .query()
-            .map(|q| {
-                url::form_urlencoded::parse(q.as_bytes())
-                    .into_owned()
-                    .collect()
-            })
-            .unwrap_or_default();
         let resource_ok = query.get("resource").map(String::as_str) == Some(ADO_ENTRA_RESOURCE_ID);
-        if !(has_metadata && resource_ok) {
+        let api_version_ok = query.get("api-version").map(String::as_str) == Some("2018-02-01");
+        if !(has_metadata && resource_ok && api_version_ok) {
             return (
                 StatusCode::BAD_REQUEST,
                 axum::Json(json!({"error": "invalid_request"})),
@@ -275,7 +372,17 @@ async fn handle(
         .into_response();
     }
 
-    // Verify Authorization header when configured
+    // Every Azure DevOps REST API endpoint called by this connector is strictly read-only GET.
+    if method != Method::GET {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+
+    // Verify required Microsoft Learn query parameters on every ADO endpoint.
+    if let Err(reason) = validate_ado_query(&path, &query) {
+        return (StatusCode::BAD_REQUEST, axum::Json(json!({"message": reason}))).into_response();
+    }
+
+    // Verify Authorization header when configured.
     if let Some(ref expected) = inner.expected_auth {
         let actual = headers
             .get(header::AUTHORIZATION)

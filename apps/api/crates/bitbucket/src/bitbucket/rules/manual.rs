@@ -5,13 +5,14 @@
 //!
 //! Each rule evaluates an operator-recorded manual evidence record (such as a settings-page
 //! screenshot uploaded to Open Compliance private evidence documents, with title, evidence date,
-//! custodian reference, digest, uploader, and timestamp) within the operator's validity period.
+//! custodian reference, pinned document version, verified SHA-256 digest, uploader, and timestamp)
+//! within the operator's validity period.
 
 use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::merged_pr::COLLECTOR_VERSION;
+use super::{merged_pr::COLLECTOR_VERSION, workspace::build_bounded_result};
 use crate::{
     bitbucket::constants::{
         LATEST_UTC_OFFSET_SECONDS, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
@@ -171,6 +172,9 @@ pub struct ManualEvidenceRecord {
     pub production_branch: Option<String>,
     #[schema(required = true)]
     pub evidence_document_id: Option<i64>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub evidence_document_version: Option<i32>,
     pub title: String,
     pub evidence_date: NaiveDate,
     pub custodian_ref: String,
@@ -357,7 +361,8 @@ fn judge_workspace_2fa(judged: &Judged<'_>) -> Option<Outcome> {
 
 /// Evaluates one of the three manual evidence rules for a single target (repository or workspace).
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_manual_rule(
+pub(crate) fn evaluate_manual_rule(
+    workspace: &str,
     rule: RuleIdentity,
     requires_branch: bool,
     target: Target,
@@ -375,18 +380,24 @@ pub fn evaluate_manual_rule(
     };
     let (outcome, description, setting_missing) =
         evaluate_manual_judged(&payload, settings, finished_at);
-    let mut observations = vec![Observation {
+    let summary = vec![Observation {
         key: "manual-evidence-verdict".to_owned(),
         label: "Manual evidence assessment".to_owned(),
         detail: description.clone(),
         source: SOURCE_MANUAL.to_owned(),
         observed_at: finished_at,
     }];
+    let mut items = Vec::new();
     if let Some(record) = record {
-        let doc_note = record
-            .evidence_document_id
-            .map_or_else(|| "none linked".to_owned(), |id| format!("document #{id}"));
-        observations.push(Observation {
+        let doc_note = match (
+            record.evidence_document_id,
+            record.evidence_document_version,
+        ) {
+            (Some(id), Some(version)) => format!("document #{id} v{version}"),
+            (Some(id), None) => format!("document #{id}"),
+            (None, _) => "none linked".to_owned(),
+        };
+        items.push(Observation {
             key: "manual-evidence-record".to_owned(),
             label: "Latest manual evidence record".to_owned(),
             detail: format!(
@@ -407,7 +418,18 @@ pub fn evaluate_manual_rule(
         Some(branch) => format!("{}@{branch}", target.name),
         None => target.name.clone(),
     };
-    let mut result = CheckResult::new(
+    let undecided = setting_missing.then(|| Observation {
+        key: "setting-missing".to_owned(),
+        label: "Setting not set".to_owned(),
+        detail: format!(
+            "{} is not set on this test's page. Set it to decide whether uploaded Bitbucket manual evidence is current.",
+            MANUAL_EVIDENCE_PERIOD_DAYS.label
+        ),
+        source: SOURCE_SETTINGS.to_owned(),
+        observed_at: finished_at,
+    });
+    build_bounded_result(
+        workspace,
         Collection {
             rule,
             target,
@@ -422,22 +444,11 @@ pub fn evaluate_manual_rule(
             coverage: Coverage::complete(),
         },
         outcome,
-        observations,
+        summary,
+        items,
         description,
-    );
-    if setting_missing {
-        result = result.undecided(vec![Observation {
-            key: "setting-missing".to_owned(),
-            label: "Setting not set".to_owned(),
-            detail: format!(
-                "{} is not set on this test's page. Set it to decide whether uploaded Bitbucket manual evidence is current.",
-                MANUAL_EVIDENCE_PERIOD_DAYS.label
-            ),
-            source: SOURCE_SETTINGS.to_owned(),
-            observed_at: finished_at,
-        }]);
-    }
-    result
-        .with_judged(serde_json::to_value(&payload).unwrap_or_default())
-        .with_settings(settings.clone())
+        serde_json::to_value(&payload).unwrap_or_default(),
+        Some(settings),
+        undecided,
+    )
 }

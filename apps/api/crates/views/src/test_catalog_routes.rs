@@ -13,14 +13,14 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    aws_connector, azure,
+    aws_connector, azure, azure_devops, bitbucket,
     connector_contract::{
         Provider,
         health::{self, HealthState},
     },
     connector_inventory::{self, CollectionState},
     control_register::{not_found, starter_controls::library},
-    github_inventory as github, google_cloud, okta_connector,
+    github_inventory as github, gitlab, google_cloud, okta_connector,
     page_cursor::{AfterQuery, after_cursor},
     rippling,
     test_catalog::{SHIPPED, direct},
@@ -43,6 +43,9 @@ pub(crate) type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 pub(crate) type EntraConfig = Option<Extension<Arc<crate::entra::Config>>>;
 pub(crate) type OktaConfig = Option<Extension<Arc<okta_connector::Config>>>;
 pub(crate) type RipplingConfig = Option<Extension<Arc<rippling::Config>>>;
+pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
+pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
+pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 
 /// Each source's connection health for the workspace, as the connector inventory gates it. A
 /// source the deployment does not configure, one an operator disconnected, or GitHub with its
@@ -59,6 +62,9 @@ pub(crate) async fn sources(
     entra: EntraConfig,
     okta: &OktaConfig,
     rippling: &RipplingConfig,
+    azure_devops: &AzureDevopsConfig,
+    bitbucket: &BitbucketConfig,
+    gitlab: &GitlabConfig,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
@@ -308,14 +314,19 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    let azure_devops_row = sqlx::query_as::<_, (Option<i32>, bool)>(
-        "SELECT interval_hours, schedule_enabled FROM azure_devops_connections
-         WHERE workspace_id = $1 AND disconnected_at IS NULL",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(access::unavailable)?;
+    let azure_devops_row =
+        if azure_devops::routes::configured_for(azure_devops, workspace).is_some() {
+            sqlx::query_as::<_, (Option<i32>, bool)>(
+                "SELECT interval_hours, schedule_enabled FROM azure_devops_connections
+                 WHERE workspace_id = $1 AND disconnected_at IS NULL",
+            )
+            .bind(workspace)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(access::unavailable)?
+        } else {
+            None
+        };
     let (azure_devops, azure_devops_interval_hours) = match azure_devops_row {
         Some((interval, enabled)) => {
             match connector_inventory::collection_state(tx, workspace, Provider::AzureDevops, true)
@@ -339,14 +350,18 @@ pub(crate) async fn sources(
         }
         None => (HealthState::NotConfigured, None),
     };
-    let bitbucket_row = sqlx::query_as::<_, (Option<i32>, bool)>(
-        "SELECT interval_hours, schedule_enabled FROM bitbucket_connections
-         WHERE workspace_id = $1 AND disconnected_at IS NULL",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(access::unavailable)?;
+    let bitbucket_row = if bitbucket::routes::configured_for(bitbucket, workspace).is_some() {
+        sqlx::query_as::<_, (Option<i32>, bool)>(
+            "SELECT interval_hours, schedule_enabled FROM bitbucket_connections
+             WHERE workspace_id = $1 AND disconnected_at IS NULL",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     let (bitbucket, bitbucket_interval_hours) = match bitbucket_row {
         Some((interval, enabled)) => {
             match connector_inventory::collection_state(tx, workspace, Provider::Bitbucket, true)
@@ -370,14 +385,18 @@ pub(crate) async fn sources(
         }
         None => (HealthState::NotConfigured, None),
     };
-    let gitlab_row = sqlx::query_as::<_, (Option<i32>, bool)>(
-        "SELECT interval_hours, schedule_enabled FROM gitlab_connections
-         WHERE workspace_id = $1 AND disconnected_at IS NULL",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(access::unavailable)?;
+    let gitlab_row = if gitlab::routes::configured_for(gitlab, workspace).is_some() {
+        sqlx::query_as::<_, (Option<i32>, bool)>(
+            "SELECT interval_hours, schedule_enabled FROM gitlab_connections
+             WHERE workspace_id = $1 AND disconnected_at IS NULL",
+        )
+        .bind(workspace)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(access::unavailable)?
+    } else {
+        None
+    };
     let (gitlab, gitlab_interval_hours) = match gitlab_row {
         Some((interval, enabled)) => {
             match connector_inventory::collection_state(tx, workspace, Provider::Gitlab, true)
@@ -454,6 +473,9 @@ pub async fn list(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, ApiFailure> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -466,6 +488,9 @@ pub async fn list(
         entra,
         &okta,
         &rippling,
+        &azure_devops,
+        &bitbucket,
+        &gitlab,
         &mut tx,
         &member.workspace_id,
     )
@@ -505,6 +530,9 @@ pub async fn read(
     entra: EntraConfig,
     okta: OktaConfig,
     rippling: RipplingConfig,
+    azure_devops: AzureDevopsConfig,
+    bitbucket: BitbucketConfig,
+    gitlab: GitlabConfig,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
@@ -522,6 +550,9 @@ pub async fn read(
         entra,
         &okta,
         &rippling,
+        &azure_devops,
+        &bitbucket,
+        &gitlab,
         &mut tx,
         &member.workspace_id,
     )

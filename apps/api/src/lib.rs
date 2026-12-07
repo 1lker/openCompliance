@@ -1329,18 +1329,18 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     let rippling_schedule = rippling
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
-    let azure_devops_seal = azure_devops::TokenSeal::load()?;
-    let azure_devops_schedule = azure_devops_seal
+    let azure_devops = azure_devops::Config::load(&state.access, state.oidc.is_some())?;
+    let azure_devops_schedule = azure_devops
         .clone()
-        .map(|seal| tokio::spawn(azure_devops::schedule(state.pool.clone(), seal)));
-    let bitbucket_seal = bitbucket::TokenSeal::load()?;
-    let bitbucket_schedule = bitbucket_seal
+        .map(|config| tokio::spawn(azure_devops::schedule(state.pool.clone(), config)));
+    let bitbucket = bitbucket::Config::load(&state.access, state.oidc.is_some())?;
+    let bitbucket_schedule = bitbucket
         .clone()
-        .map(|seal| tokio::spawn(bitbucket::schedule(state.pool.clone(), seal)));
-    let gitlab_seal = gitlab::TokenSeal::load()?;
-    let gitlab_schedule = gitlab_seal
+        .map(|config| tokio::spawn(bitbucket::schedule(state.pool.clone(), config)));
+    let gitlab = gitlab::Config::load(&state.access, state.oidc.is_some())?;
+    let gitlab_schedule = gitlab
         .clone()
-        .map(|seal| tokio::spawn(gitlab::schedule(state.pool.clone(), seal)));
+        .map(|config| tokio::spawn(gitlab::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -1414,14 +1414,14 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     if let Some(config) = rippling {
         router = router.layer(Extension(config));
     }
-    if let Some(seal) = azure_devops_seal {
-        router = router.layer(Extension(seal));
+    if let Some(config) = azure_devops {
+        router = router.layer(Extension(config));
     }
-    if let Some(seal) = bitbucket_seal {
-        router = router.layer(Extension(seal));
+    if let Some(config) = bitbucket {
+        router = router.layer(Extension(config));
     }
-    if let Some(seal) = gitlab_seal {
-        router = router.layer(Extension(seal));
+    if let Some(config) = gitlab {
+        router = router.layer(Extension(config));
     }
     let result = axum::serve(
         listener,

@@ -165,6 +165,18 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         status_of(&own, "rippling_connection"),
         ("skipped", "not_enabled")
     );
+    assert_eq!(
+        status_of(&own, "azure_devops_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "bitbucket_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "gitlab_connection"),
+        ("skipped", "not_enabled")
+    );
     assert_eq!(status_of(&own, "tls_certificate").0, "skipped");
     assert_eq!(status_of(&own, "clock_skew").0, "ok");
     assert_eq!(own["ready"], true);
@@ -299,6 +311,9 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -376,9 +391,23 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     let entra_file = directory.path().join("entra-secret");
     let okta_file = directory.path().join("okta-key.pem");
     let rippling_file = directory.path().join("rippling-token");
+    let ado_file = directory.path().join("ado-pat");
+    let bb_file = directory.path().join("bb-token");
+    let gl_file = directory.path().join("gl-token");
+    let ado_pat = "setup-check-ado-pat-sentinel";
+    let bb_token = "setup-check-bb-token-sentinel";
+    let gl_token = "setup-check-gl-token-sentinel";
     std::fs::write(&entra_file, entra_secret).unwrap();
     std::fs::write(&okta_file, &okta_key_pem).unwrap();
     std::fs::write(&rippling_file, rippling_token).unwrap();
+    std::fs::write(&ado_file, ado_pat).unwrap();
+    std::fs::write(&bb_file, bb_token).unwrap();
+    std::fs::write(&gl_file, gl_token).unwrap();
+    let enc = || {
+        Ok(Some(
+            open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
+        ))
+    };
 
     let configured_target = |owner: &str| {
         let entra_entries = [
@@ -416,6 +445,27 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
                 rippling_file.to_str().unwrap(),
             ),
         ];
+        let ado_entries = [
+            ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                ado_file.to_str().unwrap(),
+            ),
+        ];
+        let bb_entries = [
+            ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+                bb_file.to_str().unwrap(),
+            ),
+        ];
+        let gl_entries = [
+            ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", owner),
+            (
+                "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+                gl_file.to_str().unwrap(),
+            ),
+        ];
         let find = |entries: &[(&str, &str)]| {
             let owned: Vec<(String, String)> = entries
                 .iter()
@@ -440,6 +490,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
+            azure_devops: live::azure_devops::load_with(&policy, true, find(&ado_entries), enc),
+            bitbucket: live::bitbucket::load_with(&policy, true, find(&bb_entries), enc),
+            gitlab: live::gitlab::load_with(&policy, true, find(&gl_entries), enc),
             evidence_directory: None,
             thresholds: Thresholds::from_environment(),
         }
@@ -457,6 +510,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
+        azure_devops: ConnectorSetup::Disabled,
+        bitbucket: ConnectorSetup::Disabled,
+        gitlab: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -479,6 +535,9 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         ProbeId::EntraConnection,
         ProbeId::OktaConnection,
         ProbeId::RipplingConnection,
+        ProbeId::AzureDevopsConnection,
+        ProbeId::BitbucketConnection,
+        ProbeId::GitlabConnection,
     ] {
         let find = |report: &SetupCheck| {
             serde_json::to_value(report.probes.iter().find(|probe| probe.id == id).unwrap())
@@ -488,7 +547,12 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
     }
     assert!(!with_other.probes.iter().any(|probe| matches!(
         probe.id,
-        ProbeId::EntraWorkspace | ProbeId::OktaWorkspace | ProbeId::RipplingWorkspace
+        ProbeId::EntraWorkspace
+            | ProbeId::OktaWorkspace
+            | ProbeId::RipplingWorkspace
+            | ProbeId::AzureDevopsWorkspace
+            | ProbeId::BitbucketWorkspace
+            | ProbeId::GitlabWorkspace
     )));
 
     let own_target = configured_target(&workspace);
@@ -520,9 +584,36 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         status_of(&own_json, "rippling_workspace"),
         ("ok", "workspace_exists")
     );
+    assert_eq!(
+        status_of(&own_json, "azure_devops_connection"),
+        ("ok", "pat_configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "azure_devops_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "bitbucket_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "bitbucket_workspace"),
+        ("ok", "workspace_exists")
+    );
+    assert_eq!(
+        status_of(&own_json, "gitlab_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "gitlab_workspace"),
+        ("ok", "workspace_exists")
+    );
     let serialized = own_json.to_string();
     assert!(!serialized.contains(entra_secret));
     assert!(!serialized.contains(rippling_token));
+    assert!(!serialized.contains(ado_pat));
+    assert!(!serialized.contains(bb_token));
+    assert!(!serialized.contains(gl_token));
     for line in okta_key_pem
         .lines()
         .filter(|line| !line.starts_with("-----") && !line.is_empty())

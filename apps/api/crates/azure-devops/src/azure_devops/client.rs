@@ -1,17 +1,19 @@
 //! Read-only Azure DevOps Services REST client covering all five service hosts (`dev.azure.com`,
 //! `vssps.dev.azure.com`, `vsaex.dev.azure.com`, `auditservice.dev.azure.com`, and
-//! `advsec.dev.azure.com`), with accurate 401/403/429 error classification, `Retry-After` handling
-//! up to 30 seconds, continuation-token and `$top`/`$skip` pagination with truncation detection,
-//! and strict avoidance of secret fields.
+//! `advsec.dev.azure.com`), with accurate 401/403/429 error classification, RFC 9110 `Retry-After`
+//! handling under a bounded deadline and retry budget, stream-capped response reads,
+//! continuation-token and `$top`/`$skip` pagination with truncation detection, and strict
+//! avoidance of secret fields.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use reqwest::{Client, Response, StatusCode, header};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use tokio::time::Instant;
 use url::Url;
 
 use super::{
@@ -20,37 +22,51 @@ use super::{
         ADVSEC_HOST, API_VERSION_7_1, API_VERSION_7_1_PREVIEW_1, API_VERSION_7_2_PREVIEW_1,
         API_VERSION_7_2_PREVIEW_3, AUDIT_HOST, AUDIT_LOG_NAMESPACE_ID, AUDIT_LOG_READ_ACTION,
         AUDIT_LOG_TOKEN, CONTINUATION_TOKEN_HEADER, DEFAULT_TOP_PAGE_SIZE, DEV_AZURE_HOST,
-        MAX_RATE_LIMIT_RETRIES, MAX_RETRY_AFTER_SECONDS, MIN_APPROVAL_COUNT_POLICY_TYPE_ID,
-        PCA_PRINCIPAL_NAME_SUFFIX, PERM_ADVSEC_VIEW_ALERTS, PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC,
-        SCOPE_AUDIT_LOG, SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROFILE,
-        SCOPE_PROJECT, VSAEX_HOST, VSSPS_HOST,
+        GRAPH_SERVICE_PRINCIPAL_PREFIX, MAX_ORGANIZATION_LEN, MAX_RATE_LIMIT_RETRIES,
+        MAX_RETRY_AFTER_SECONDS, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, MIN_RETRY_AFTER_SECONDS,
+        PCA_PRINCIPAL_NAME_SUFFIX, SCOPE_ADVSEC, SCOPE_ADVSEC_ALERTS_READ, SCOPE_AUDIT_LOG_READ,
+        SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECTS_READ, VSAEX_HOST,
+        VSSPS_HOST,
     },
+};
+use crate::{
+    evidence_store::MAX_OBJECT_BYTES as MAX_RESPONSE_BYTES,
+    oidc_provider::{CONNECT_TIMEOUT, REQUEST_TIMEOUT},
+    test_settings::BODY_LIMIT as MAX_ERROR_SNIFF_BYTES,
 };
 
 /// Upper bound on pages followed in one paginated listing so a broken server cannot loop forever.
 const MAX_PAGES: usize = 200;
 /// Upper bound on nested group expansion depth for Project Collection Administrators.
 const MAX_GROUP_DEPTH: usize = 16;
-/// Request timeout matching `open_compliance_core::oidc_provider::REQUEST_TIMEOUT`.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Validates an Azure DevOps organisation name: single URL path segment, ASCII letters/digits
-/// plus `-`, `_`, `.`, 1..=64 bytes, no traversal.
+/// Validates an Azure DevOps organisation name per Microsoft Learn (`VS850015`): under 50
+/// characters (`1..=49`), ASCII letters, digits, and hyphens only, starting and ending with an
+/// ASCII letter or digit.
+/// https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/create-organization?view=azure-devops
 pub fn valid_organization(value: &str) -> bool {
     let trimmed = value.trim();
-    (1..=64).contains(&trimmed.len())
-        && trimmed != "."
-        && trimmed != ".."
-        && trimmed
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    if trimmed.is_empty() || trimmed.len() > MAX_ORGANIZATION_LEN {
+        return false;
+    }
+    let bytes = trimmed.as_bytes();
+    bytes[0].is_ascii_alphanumeric()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
 }
 
-/// Validates an optional custom base URL (`https://`, or loopback `http://` for test fixtures).
+/// Validates a custom base URL in test / `test-support` builds (`https://`, or loopback `http://`
+/// when `allow_loopback_http` is set). Rejects userinfo, query strings, and fragments.
+#[cfg(any(test, feature = "test-support"))]
 pub fn parse_base_url(raw: &str, allow_loopback_http: bool) -> Option<Url> {
     let url = Url::parse(raw.trim()).ok()?;
-    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
         return None;
     }
     match url.scheme() {
@@ -84,6 +100,7 @@ impl Hosts {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn from_single_base(base: Url) -> Self {
         Self {
             dev: base.clone(),
@@ -107,6 +124,37 @@ impl Hosts {
     }
 }
 
+/// Bound on HTTP 429 retries for a single Azure DevOps request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RetryBudget {
+    pub max_retries: u8,
+    pub max_retry_after: Duration,
+    pub min_backoff: Duration,
+}
+
+impl RetryBudget {
+    /// Collection-run retry budget: up to 3 retries respecting `Retry-After` up to Microsoft's
+    /// documented 30-second rate-limit delay with a 1-second backoff floor.
+    /// https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rate-limits?view=azure-devops
+    pub const fn run() -> Self {
+        Self {
+            max_retries: MAX_RATE_LIMIT_RETRIES,
+            max_retry_after: Duration::from_secs(MAX_RETRY_AFTER_SECONDS),
+            min_backoff: Duration::from_secs(MIN_RETRY_AFTER_SECONDS),
+        }
+    }
+
+    /// Synchronous `/connect` retry budget: at most 1 retry up to `CONNECT_TIMEOUT` so interactive
+    /// connect requests cannot stall behind repeated rate-limit waits.
+    pub const fn connect() -> Self {
+        Self {
+            max_retries: 1,
+            max_retry_after: CONNECT_TIMEOUT,
+            min_backoff: Duration::from_secs(MIN_RETRY_AFTER_SECONDS),
+        }
+    }
+}
+
 /// Why an Azure DevOps REST call failed. Keeps expired credentials (401/203), missing permissions
 /// (403 naming the scope/permission), rate limits (429), and feature/licence gaps distinct.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,7 +163,7 @@ pub enum SourceError {
     Authentication,
     /// Authenticated, but lacking a required scope or fine-grained permission (HTTP 403).
     MissingPermission { scope: &'static str, detail: String },
-    /// Rate limit (HTTP 429) remained after retry budget or `Retry-After` exceeded 30 seconds.
+    /// Rate limit (HTTP 429) remained after retry budget or `Retry-After` exceeded the limit.
     RateLimited { retry_after: Option<u64> },
     /// Advanced Security is not enabled or licensed for the repository/project.
     AdvSecNotEnabled,
@@ -125,27 +173,19 @@ pub enum SourceError {
     NotFound,
     /// Listing stopped short of `totalCount`, repeated a continuation token, or hit page cap.
     PaginationGap { detail: String },
-    /// Response could not be decoded as expected JSON.
+    /// Response could not be decoded as expected JSON or exceeded the body size cap.
     InvalidResponse { detail: String },
     /// Network, timeout, or upstream 5xx error.
     Unavailable { detail: String },
 }
 
 impl SourceError {
-    pub fn missing_permission(scope: &'static str, detail: impl Into<String>) -> Self {
+    pub(crate) fn missing_permission(scope: &'static str, detail: impl Into<String>) -> Self {
         Self::MissingPermission {
             scope,
             detail: detail.into(),
         }
     }
-}
-
-/// Rate-limit headers observed on a response (diagnostic metadata only, never secrets).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RateLimitInfo {
-    pub retry_after_seconds: Option<u64>,
-    pub remaining: Option<i64>,
-    pub delay_seconds: Option<String>,
 }
 
 /// Builds a `reqwest::Client` that never follows redirects (so sign-in HTML redirects are caught).
@@ -169,7 +209,8 @@ pub struct AdoClient {
     hosts: Hosts,
     organization: String,
     auth: AuthHeader,
-    max_retry_after_seconds: u64,
+    retry_budget: RetryBudget,
+    max_response_bytes: usize,
 }
 
 impl std::fmt::Debug for AdoClient {
@@ -188,21 +229,27 @@ impl AdoClient {
         hosts: Hosts,
         organization: String,
         credentials: &Credentials,
+        deadline: Instant,
     ) -> Result<Self, AuthError> {
+        if !valid_organization(&organization) {
+            return Err(AuthError::InvalidConfig);
+        }
+        let organization = organization.trim().to_owned();
         let token_https_only = credentials.auth_kind != super::auth::AuthKind::EntraManagedIdentity
             && credentials
                 .token_endpoint_url
                 .as_ref()
                 .is_none_or(|url| url.scheme() == "https");
         let token_http = build_http_client(token_https_only).map_err(|_| AuthError::Unavailable)?;
-        let auth = resolve_auth_header(&token_http, credentials).await?;
+        let auth = resolve_auth_header(&token_http, credentials, deadline).await?;
         let http = build_http_client(hosts.is_https()).map_err(|_| AuthError::Unavailable)?;
         Ok(Self {
             http,
             hosts,
             organization,
             auth,
-            max_retry_after_seconds: MAX_RETRY_AFTER_SECONDS,
+            retry_budget: RetryBudget::run(),
+            max_response_bytes: MAX_RESPONSE_BYTES,
         })
     }
 
@@ -211,10 +258,25 @@ impl AdoClient {
         Self {
             http,
             hosts,
-            organization,
+            organization: organization.trim().to_owned(),
             auth,
-            max_retry_after_seconds: MAX_RETRY_AFTER_SECONDS,
+            retry_budget: RetryBudget::run(),
+            max_response_bytes: MAX_RESPONSE_BYTES,
         }
+    }
+
+    /// Overrides the HTTP 429 retry budget (e.g. [`RetryBudget::connect()`] on interactive
+    /// connect).
+    pub fn with_retry_budget(mut self, retry_budget: RetryBudget) -> Self {
+        self.retry_budget = retry_budget;
+        self
+    }
+
+    /// Overrides the maximum response body size in tests.
+    #[cfg(test)]
+    pub(crate) fn with_max_response_bytes(mut self, max_response_bytes: usize) -> Self {
+        self.max_response_bytes = max_response_bytes;
+        self
     }
 
     pub fn organization(&self) -> &str {
@@ -241,46 +303,64 @@ impl AdoClient {
         url
     }
 
-    /// Sends one read-only GET request, handling HTTP 429 `Retry-After` up to 30 seconds and
-    /// classifying 401/203 vs 403 (with missing scope name) vs 404 vs 5xx.
+    /// Sends one read-only GET request bounded by `deadline`, handling HTTP 429 `Retry-After`
+    /// (delay-seconds or RFC 9110 HTTP-date) under `self.retry_budget` and classifying
+    /// 401/203/redirect vs 403 (with missing scope name) vs 404 vs 5xx.
+    /// https://learn.microsoft.com/en-us/azure/devops/integrate/concepts/rate-limits?view=azure-devops
     async fn get_raw(
         &self,
         url: Url,
         required_scope: &'static str,
         not_found_mode: NotFoundMode,
-    ) -> Result<(Response, RateLimitInfo), SourceError> {
+        deadline: Instant,
+    ) -> Result<Response, SourceError> {
         let mut attempt: u8 = 0;
+        let mut saw_rate_limit = false;
+        let mut last_retry_after_secs: Option<u64> = None;
         loop {
-            let response = self
+            let request = self
                 .http
                 .get(url.clone())
                 .header(header::AUTHORIZATION, self.auth.header_value())
-                .header(header::ACCEPT, "application/json")
-                .send()
-                .await
-                .map_err(|err| SourceError::Unavailable {
-                    detail: format!("Azure DevOps request failed: {}", sanitize_error(&err)),
-                })?;
+                .header(header::ACCEPT, "application/json");
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(err)) => {
+                    return Err(SourceError::Unavailable {
+                        detail: format!("Azure DevOps request failed: {}", sanitize_error(&err)),
+                    });
+                }
+                Err(_) if saw_rate_limit => {
+                    return Err(SourceError::RateLimited {
+                        retry_after: last_retry_after_secs,
+                    });
+                }
+                Err(_) => {
+                    return Err(SourceError::Unavailable {
+                        detail: "Azure DevOps request timed out".to_owned(),
+                    });
+                }
+            };
 
             let status = response.status();
-            let rate = parse_rate_limit(response.headers());
 
             if status == StatusCode::TOO_MANY_REQUESTS {
-                if attempt < MAX_RATE_LIMIT_RETRIES {
-                    if let Some(delay) = rate.retry_after_seconds {
-                        if delay <= self.max_retry_after_seconds {
-                            attempt = attempt.saturating_add(1);
-                            tokio::time::sleep(Duration::from_secs(delay)).await;
-                            continue;
-                        }
-                    } else {
-                        attempt = attempt.saturating_add(1);
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                        continue;
-                    }
+                saw_rate_limit = true;
+                let retry_after = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|value| parse_retry_after(value, Utc::now()));
+                last_retry_after_secs = retry_after.map(|d| d.as_secs());
+                if let Some(wait) = effective_retry_delay(retry_after, attempt, self.retry_budget)
+                    && wait < deadline.saturating_duration_since(Instant::now())
+                {
+                    attempt = attempt.saturating_add(1);
+                    tokio::time::sleep(wait).await;
+                    continue;
                 }
                 return Err(SourceError::RateLimited {
-                    retry_after: rate.retry_after_seconds,
+                    retry_after: last_retry_after_secs,
                 });
             }
 
@@ -307,8 +387,8 @@ impl AdoClient {
             }
 
             if status == StatusCode::BAD_REQUEST && matches!(not_found_mode, NotFoundMode::AdvSec) {
-                let body = response.text().await.unwrap_or_default();
-                let lower = body.to_ascii_lowercase();
+                let bytes = read_body_prefix(response, MAX_ERROR_SNIFF_BYTES, deadline).await;
+                let lower = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
                 if lower.contains("advanced security")
                     || lower.contains("not enabled")
                     || lower.contains("license")
@@ -337,7 +417,7 @@ impl AdoClient {
                 return Err(SourceError::Authentication);
             }
 
-            return Ok((response, rate));
+            return Ok(response);
         }
     }
 
@@ -346,8 +426,11 @@ impl AdoClient {
         url: Url,
         required_scope: &'static str,
         not_found_mode: NotFoundMode,
+        deadline: Instant,
     ) -> Result<(T, Option<String>), SourceError> {
-        let (response, _) = self.get_raw(url, required_scope, not_found_mode).await?;
+        let response = self
+            .get_raw(url, required_scope, not_found_mode, deadline)
+            .await?;
         let continuation = response
             .headers()
             .get(CONTINUATION_TOKEN_HEADER)
@@ -355,12 +438,10 @@ impl AdoClient {
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_owned);
-        let parsed = response
-            .json::<T>()
-            .await
-            .map_err(|_| SourceError::InvalidResponse {
-                detail: "Azure DevOps response body was not valid JSON".to_owned(),
-            })?;
+        let bytes = read_body_capped(response, self.max_response_bytes, deadline).await?;
+        let parsed = serde_json::from_slice::<T>(&bytes).map_err(|_| SourceError::InvalidResponse {
+            detail: "Azure DevOps response body was not valid JSON".to_owned(),
+        })?;
         Ok((parsed, continuation))
     }
 
@@ -369,8 +450,11 @@ impl AdoClient {
     // -------------------------------------------------------------------------
 
     /// Lists all `wellFormed` projects in the organisation (`Projects - List`).
-    pub async fn projects(&self) -> Result<Vec<Project>, SourceError> {
-        let scope = "vso.project (and vso.profile)";
+    /// Follows `x-ms-continuationtoken` when provided (terminating as soon as a continuation-token
+    /// page returns no next token, even when it has exactly `$top` items) and falls back to
+    /// `$skip` when no continuation token is used.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/core/projects/list?view=azure-devops-rest-7.1
+    pub async fn projects(&self, deadline: Instant) -> Result<Vec<Project>, SourceError> {
         let mut projects = Vec::new();
         let mut seen_ids = BTreeSet::new();
         let mut skip: usize = 0;
@@ -389,12 +473,15 @@ impl AdoClient {
                 query.push(("$skip", skip.to_string()));
             }
             let url = self.build_url(&self.hosts.dev, &["_apis", "projects"], &query);
-            let (envelope, next_token): (ValueList<RawProject>, Option<String>) =
-                self.get_json(url, scope, NotFoundMode::Standard).await?;
+            let (envelope, next_token): (ValueList<RawProject>, Option<String>) = self
+                .get_json(url, SCOPE_PROJECTS_READ, NotFoundMode::Standard, deadline)
+                .await?;
 
             let count = envelope.value.len();
+            let mut new_in_page: usize = 0;
             for item in envelope.value {
                 if seen_ids.insert(item.id.clone()) {
+                    new_in_page = new_in_page.saturating_add(1);
                     projects.push(Project {
                         id: item.id,
                         name: item.name,
@@ -411,9 +498,26 @@ impl AdoClient {
                     });
                 }
                 continuation = Some(token);
-            } else if count < DEFAULT_TOP_PAGE_SIZE {
+                if page + 1 == MAX_PAGES {
+                    return Err(SourceError::PaginationGap {
+                        detail: "projects listing reached maximum page limit".to_owned(),
+                    });
+                }
+            } else if continuation.is_some() || count < DEFAULT_TOP_PAGE_SIZE {
+                // When paginating with continuation tokens, absence of `x-ms-continuationtoken`
+                // ends the listing even if the final page contained exactly `$top` items.
                 return Ok(projects);
             } else {
+                if count > DEFAULT_TOP_PAGE_SIZE {
+                    return Err(SourceError::PaginationGap {
+                        detail: "projects page exceeded requested $top size".to_owned(),
+                    });
+                }
+                if new_in_page == 0 {
+                    return Err(SourceError::PaginationGap {
+                        detail: "projects pagination stopped making progress".to_owned(),
+                    });
+                }
                 skip = skip
                     .checked_add(count)
                     .ok_or_else(|| SourceError::PaginationGap {
@@ -432,10 +536,12 @@ impl AdoClient {
     }
 
     /// Lists all Git repositories in `project_name` including hidden repositories.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/list?view=azure-devops-rest-7.1
     pub async fn repositories(
         &self,
         project_id: &str,
         project_name: &str,
+        deadline: Instant,
     ) -> Result<Vec<Repository>, SourceError> {
         let query = vec![
             ("includeHidden", "true".to_owned()),
@@ -447,7 +553,7 @@ impl AdoClient {
             &query,
         );
         let (envelope, _): (ValueList<RawRepository>, Option<String>) = self
-            .get_json(url, SCOPE_CODE, NotFoundMode::Standard)
+            .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
             .await?;
         Ok(envelope
             .value
@@ -478,7 +584,8 @@ impl AdoClient {
     // -------------------------------------------------------------------------
 
     /// Lists completed pull requests targeting `target_ref` whose `closedDate` falls in
-    /// `[min_time, max_time]`. Uses `$top`/`$skip` and NEVER stops early on a full page.
+    /// `[min_time, max_time]`. Uses `$top`/`$skip` and never stops early on a full page.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1
     pub async fn completed_pull_requests(
         &self,
         project: &str,
@@ -486,6 +593,7 @@ impl AdoClient {
         target_ref: &str,
         min_time: DateTime<Utc>,
         max_time: DateTime<Utc>,
+        deadline: Instant,
     ) -> Result<Vec<PullRequest>, SourceError> {
         let mut items = Vec::new();
         let mut seen_ids = BTreeSet::new();
@@ -515,7 +623,7 @@ impl AdoClient {
                 &query,
             );
             let (envelope, _): (ValueList<RawPullRequest>, Option<String>) = self
-                .get_json(url, SCOPE_CODE, NotFoundMode::Standard)
+                .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
                 .await?;
             let count = envelope.value.len();
             if count > DEFAULT_TOP_PAGE_SIZE {
@@ -556,11 +664,13 @@ impl AdoClient {
 
     /// Reads one pull request in full to capture `completionOptions.bypassPolicy` and
     /// `bypassReason` when the list endpoint omitted `completionOptions`.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-request?view=azure-devops-rest-7.1
     pub async fn pull_request_detail(
         &self,
         project: &str,
         repository_id: &str,
         pull_request_id: i64,
+        deadline: Instant,
     ) -> Result<PullRequest, SourceError> {
         let pr_id = pull_request_id.to_string();
         let query = vec![("api-version", API_VERSION_7_1.to_owned())];
@@ -578,17 +688,19 @@ impl AdoClient {
             &query,
         );
         let (raw, _): (RawPullRequest, Option<String>) = self
-            .get_json(url, SCOPE_CODE, NotFoundMode::Standard)
+            .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
             .await?;
         Ok(raw.into_model())
     }
 
     /// Reads active labels on a single pull request (`Pull Request Labels - List`).
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/list?view=azure-devops-rest-7.1
     pub async fn pull_request_labels(
         &self,
         project: &str,
         repository_id: &str,
         pull_request_id: i64,
+        deadline: Instant,
     ) -> Result<Vec<String>, SourceError> {
         let pr_id = pull_request_id.to_string();
         let query = vec![("api-version", API_VERSION_7_1.to_owned())];
@@ -607,7 +719,7 @@ impl AdoClient {
             &query,
         );
         let (envelope, _): (ValueList<RawLabel>, Option<String>) = self
-            .get_json(url, SCOPE_CODE, NotFoundMode::Standard)
+            .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
             .await?;
         Ok(envelope
             .value
@@ -623,34 +735,15 @@ impl AdoClient {
     // Branch Policies (dev.azure.com)
     // -------------------------------------------------------------------------
 
-    /// Lists policy types for `project` to verify the "Minimum approval count" GUID.
-    pub async fn policy_types(&self, project: &str) -> Result<Vec<PolicyType>, SourceError> {
-        let query = vec![("api-version", API_VERSION_7_1.to_owned())];
-        let url = self.build_url(
-            &self.hosts.dev,
-            &[project, "_apis", "policy", "types"],
-            &query,
-        );
-        let (envelope, _): (ValueList<RawPolicyType>, Option<String>) = self
-            .get_json(url, SCOPE_CODE, NotFoundMode::Standard)
-            .await?;
-        Ok(envelope
-            .value
-            .into_iter()
-            .map(|pt| PolicyType {
-                id: pt.id,
-                display_name: pt.display_name,
-            })
-            .collect())
-    }
-
     /// Lists "Minimum approval count" branch policy configurations applying to `(repository_id,
     /// ref_name)` via `x-ms-continuationtoken` pagination.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/policy-configurations/get?view=azure-devops-rest-7.1
     pub async fn min_reviewer_policies(
         &self,
         project: &str,
         repository_id: &str,
         ref_name: &str,
+        deadline: Instant,
     ) -> Result<Vec<PolicyConfiguration>, SourceError> {
         let mut policies = Vec::new();
         let mut continuation: Option<String> = None;
@@ -672,7 +765,7 @@ impl AdoClient {
                 &query,
             );
             let (envelope, next_token): (ValueList<RawPolicyConfiguration>, Option<String>) = self
-                .get_json(url, SCOPE_CODE, NotFoundMode::Standard)
+                .get_json(url, SCOPE_CODE, NotFoundMode::Standard, deadline)
                 .await?;
             for raw in envelope.value {
                 policies.push(raw.into_model());
@@ -705,12 +798,13 @@ impl AdoClient {
     // -------------------------------------------------------------------------
 
     /// Queries the organisation audit log over `[start_time, end_time]`.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
     pub async fn audit_log_sample(
         &self,
         start_time: DateTime<Utc>,
         end_time: DateTime<Utc>,
+        deadline: Instant,
     ) -> Result<AuditLogSample, SourceError> {
-        let scope = "vso.auditlog and View audit log permission";
         let query = vec![
             ("startTime", start_time.to_rfc3339()),
             ("endTime", end_time.to_rfc3339()),
@@ -718,8 +812,9 @@ impl AdoClient {
             ("api-version", API_VERSION_7_1_PREVIEW_1.to_owned()),
         ];
         let url = self.build_url(&self.hosts.audit, &["_apis", "audit", "auditlog"], &query);
-        let (raw, _): (RawAuditLogResponse, Option<String>) =
-            self.get_json(url, scope, NotFoundMode::Auditing).await?;
+        let (raw, _): (RawAuditLogResponse, Option<String>) = self
+            .get_json(url, SCOPE_AUDIT_LOG_READ, NotFoundMode::Auditing, deadline)
+            .await?;
         let timestamps: Vec<DateTime<Utc>> = raw
             .decorated_audit_log_entries
             .iter()
@@ -737,15 +832,19 @@ impl AdoClient {
 
     /// Optional check: asks whether the caller holds `Read` in the `AuditLog` security namespace
     /// (`a6cc6381-a1ca-4b36-b3c1-4e65211e82b6` on `/AllPermissions`).
-    pub async fn audit_log_read_permission(&self) -> Result<Option<bool>, SourceError> {
-        let scope = "vso.auditlog and View audit log permission";
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/security/security-namespaces/query?view=azure-devops-rest-7.1
+    pub async fn audit_log_read_permission(
+        &self,
+        deadline: Instant,
+    ) -> Result<Option<bool>, SourceError> {
         let ns_url = self.build_url(
             &self.hosts.dev,
             &["_apis", "securitynamespaces", AUDIT_LOG_NAMESPACE_ID],
             &[("api-version", API_VERSION_7_1.to_owned())],
         );
-        let (ns_list, _): (ValueList<RawSecurityNamespace>, Option<String>) =
-            self.get_json(ns_url, scope, NotFoundMode::Standard).await?;
+        let (ns_list, _): (ValueList<RawSecurityNamespace>, Option<String>) = self
+            .get_json(ns_url, SCOPE_AUDIT_LOG_READ, NotFoundMode::Standard, deadline)
+            .await?;
         let Some(bit) = ns_list
             .value
             .into_iter()
@@ -765,7 +864,12 @@ impl AdoClient {
             ],
         );
         let (perm_list, _): (ValueList<bool>, Option<String>) = self
-            .get_json(perm_url, scope, NotFoundMode::Standard)
+            .get_json(
+                perm_url,
+                SCOPE_AUDIT_LOG_READ,
+                NotFoundMode::Standard,
+                deadline,
+            )
             .await?;
         Ok(perm_list.value.into_iter().next())
     }
@@ -775,7 +879,8 @@ impl AdoClient {
     // -------------------------------------------------------------------------
 
     /// Lists all Graph groups in the organisation following `X-MS-ContinuationToken`.
-    pub async fn graph_groups(&self) -> Result<Vec<GraphGroup>, SourceError> {
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/groups/list?view=azure-devops-rest-7.1
+    pub async fn graph_groups(&self, deadline: Instant) -> Result<Vec<GraphGroup>, SourceError> {
         let mut groups = Vec::new();
         let mut continuation: Option<String> = None;
         let mut seen_tokens = BTreeSet::new();
@@ -787,7 +892,7 @@ impl AdoClient {
             }
             let url = self.build_url(&self.hosts.vssps, &["_apis", "graph", "groups"], &query);
             let (envelope, next_token): (ValueList<RawGraphGroup>, Option<String>) = self
-                .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard)
+                .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard, deadline)
                 .await?;
             for raw in envelope.value {
                 groups.push(GraphGroup {
@@ -821,9 +926,11 @@ impl AdoClient {
     }
 
     /// Lists direct (`direction=down`, `depth=1`) members of a Graph group descriptor.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/memberships/list?view=azure-devops-rest-7.1
     pub async fn graph_memberships(
         &self,
         descriptor: &str,
+        deadline: Instant,
     ) -> Result<Vec<GraphMembership>, SourceError> {
         let query = vec![
             ("direction", "down".to_owned()),
@@ -836,7 +943,7 @@ impl AdoClient {
             &query,
         );
         let (envelope, _): (ValueList<RawGraphMembership>, Option<String>) = self
-            .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard)
+            .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard, deadline)
             .await?;
         Ok(envelope
             .value
@@ -849,7 +956,12 @@ impl AdoClient {
     }
 
     /// Resolves one Graph user descriptor to its identity details.
-    pub async fn graph_user(&self, descriptor: &str) -> Result<GraphUser, SourceError> {
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/users/get?view=azure-devops-rest-7.1
+    pub async fn graph_user(
+        &self,
+        descriptor: &str,
+        deadline: Instant,
+    ) -> Result<GraphUser, SourceError> {
         let query = vec![("api-version", API_VERSION_7_1_PREVIEW_1.to_owned())];
         let url = self.build_url(
             &self.hosts.vssps,
@@ -857,7 +969,7 @@ impl AdoClient {
             &query,
         );
         let (raw, _): (RawGraphUser, Option<String>) = self
-            .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard)
+            .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard, deadline)
             .await?;
         Ok(GraphUser {
             descriptor: raw.descriptor,
@@ -870,38 +982,95 @@ impl AdoClient {
         })
     }
 
-    /// Locates the organisation's `Project Collection Administrators` group and recursively
-    /// expands all direct and nested Azure DevOps groups (cycle-safe). Nested external groups
-    /// (such as Microsoft Entra `aad` groups whose members Graph cannot expand) or failed lookups
-    /// are recorded in `unexpanded_groups` / `unresolved_members`.
-    pub async fn expand_collection_admins(&self) -> Result<CollectionAdminExpansion, SourceError> {
-        let groups = self.graph_groups().await?;
+    /// Resolves one Graph service principal descriptor (`aadsp.`) to its identity details.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/service-principals/get?view=azure-devops-rest-7.1
+    pub async fn graph_service_principal(
+        &self,
+        descriptor: &str,
+        deadline: Instant,
+    ) -> Result<GraphServicePrincipal, SourceError> {
+        let query = vec![("api-version", API_VERSION_7_1_PREVIEW_1.to_owned())];
+        let url = self.build_url(
+            &self.hosts.vssps,
+            &["_apis", "graph", "serviceprincipals", descriptor],
+            &query,
+        );
+        let (raw, _): (RawGraphServicePrincipal, Option<String>) = self
+            .get_json(url, SCOPE_GRAPH, NotFoundMode::Standard, deadline)
+            .await?;
+        Ok(GraphServicePrincipal {
+            descriptor: raw.descriptor,
+            application_id: raw.application_id,
+            principal_name: raw.principal_name,
+            mail_address: raw.mail_address,
+            display_name: raw.display_name,
+            origin: raw.origin,
+            origin_id: raw.origin_id,
+            subject_kind: raw.subject_kind,
+        })
+    }
+
+    /// Locates the organisation-scoped `Project Collection Administrators` group
+    /// (`origin == "vsts"` and `principalName == "[{organization}]\Project Collection Administrators"`)
+    /// and recursively expands direct and nested Azure DevOps groups (cycle-safe).
+    ///
+    /// - If multiple groups match the PCA selector, returns `pca_ambiguous = true` so the rule
+    ///   fails closed to `InsufficientEvidence`.
+    /// - Resolves `aadsp.` descriptors via `graph_service_principal` and user descriptors via
+    ///   `graph_user`.
+    /// - Propagates HTTP/auth/permission/rate-limit/transport errors from `graph_memberships`,
+    ///   `graph_user`, and `graph_service_principal` rather than swallowing them.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/groups/list?view=azure-devops-rest-7.1
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/graph/service-principals/get?view=azure-devops-rest-7.1
+    pub async fn expand_collection_admins(
+        &self,
+        deadline: Instant,
+    ) -> Result<CollectionAdminExpansion, SourceError> {
+        let groups = self.graph_groups(deadline).await?;
         let groups_by_desc: BTreeMap<String, GraphGroup> = groups
             .iter()
             .cloned()
             .map(|g| (g.descriptor.clone(), g))
             .collect();
-        let Some(pca) = groups.iter().find(|group| {
-            group
-                .principal_name
-                .as_deref()
-                .is_some_and(|name| name.ends_with(PCA_PRINCIPAL_NAME_SUFFIX))
-                || group
-                    .display_name
+        let expected_pca_principal =
+            format!("[{}]{PCA_PRINCIPAL_NAME_SUFFIX}", self.organization);
+        let pca_matches: Vec<&GraphGroup> = groups
+            .iter()
+            .filter(|group| {
+                group
+                    .origin
                     .as_deref()
-                    .is_some_and(|name| name == "Project Collection Administrators")
-        }) else {
+                    .is_some_and(|origin| origin.eq_ignore_ascii_case("vsts"))
+                    && group
+                        .principal_name
+                        .as_deref()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(&expected_pca_principal))
+            })
+            .collect();
+        if pca_matches.is_empty() {
             return Ok(CollectionAdminExpansion {
                 pca_group_descriptor: None,
                 pca_group_name: None,
+                pca_ambiguous: false,
                 members: Vec::new(),
                 unexpanded_groups: Vec::new(),
                 unresolved_members: Vec::new(),
             });
-        };
+        }
+        if pca_matches.len() > 1 {
+            return Ok(CollectionAdminExpansion {
+                pca_group_descriptor: None,
+                pca_group_name: None,
+                pca_ambiguous: true,
+                members: Vec::new(),
+                unexpanded_groups: Vec::new(),
+                unresolved_members: Vec::new(),
+            });
+        }
+        let pca = pca_matches[0];
 
         let mut visited_groups = BTreeSet::new();
-        let mut seen_users = BTreeSet::new();
+        let mut seen_subjects = BTreeSet::new();
         let mut members = Vec::new();
         let mut unexpanded_groups = Vec::new();
         let mut unresolved_members = Vec::new();
@@ -928,9 +1097,9 @@ impl AdoClient {
                 });
                 continue;
             }
-            let memberships = match self.graph_memberships(&group_desc).await {
+            let memberships = match self.graph_memberships(&group_desc, deadline).await {
                 Ok(list) => list,
-                Err(_) => {
+                Err(SourceError::NotFound) if depth > 0 => {
                     let origin = groups_by_desc
                         .get(&group_desc)
                         .and_then(|g| g.origin.clone());
@@ -938,14 +1107,16 @@ impl AdoClient {
                         descriptor: group_desc,
                         display_name: group_name,
                         origin,
-                        reason: "group memberships could not be expanded".to_owned(),
+                        reason: "nested group descriptor was not found in Azure DevOps Graph"
+                            .to_owned(),
                     });
                     continue;
                 }
+                Err(err) => return Err(err),
             };
 
             // If this is a nested external (Entra `aad`) group and Graph returned 0 members,
-            // Azure DevOps Graph cannot expand Entra groups — record it as unexpanded!
+            // Azure DevOps Graph cannot expand Entra groups — record it as unexpanded.
             if depth > 0
                 && memberships.is_empty()
                 && let Some(nested) = groups_by_desc.get(&group_desc)
@@ -1011,23 +1182,50 @@ impl AdoClient {
                     continue;
                 }
 
-                if !seen_users.insert(member_desc.clone()) {
+                if !seen_subjects.insert(member_desc.clone()) {
                     continue;
                 }
-                match self.graph_user(&member_desc).await {
-                    Ok(user) => {
-                        members.push(ExpandedAdminMember {
-                            descriptor: user.descriptor,
-                            principal_name: user.principal_name,
-                            mail_address: user.mail_address,
-                            display_name: user.display_name,
-                            origin: user.origin,
-                            origin_id: user.origin_id,
-                            via_group: via_group.clone(),
-                        });
+                if member_desc.starts_with(GRAPH_SERVICE_PRINCIPAL_PREFIX) {
+                    match self.graph_service_principal(&member_desc, deadline).await {
+                        Ok(sp) => {
+                            members.push(ExpandedAdminMember {
+                                descriptor: sp.descriptor,
+                                application_id: sp.application_id,
+                                principal_name: sp.principal_name,
+                                mail_address: sp.mail_address,
+                                display_name: sp.display_name,
+                                origin: sp.origin,
+                                origin_id: sp.origin_id,
+                                subject_kind: sp
+                                    .subject_kind
+                                    .or_else(|| Some("servicePrincipal".to_owned())),
+                                via_group: via_group.clone(),
+                            });
+                        }
+                        Err(SourceError::NotFound) => {
+                            unresolved_members.push(member_desc);
+                        }
+                        Err(err) => return Err(err),
                     }
-                    Err(_) => {
-                        unresolved_members.push(member_desc);
+                } else {
+                    match self.graph_user(&member_desc, deadline).await {
+                        Ok(user) => {
+                            members.push(ExpandedAdminMember {
+                                descriptor: user.descriptor,
+                                application_id: None,
+                                principal_name: user.principal_name,
+                                mail_address: user.mail_address,
+                                display_name: user.display_name,
+                                origin: user.origin,
+                                origin_id: user.origin_id,
+                                subject_kind: user.subject_kind,
+                                via_group: via_group.clone(),
+                            });
+                        }
+                        Err(SourceError::NotFound) => {
+                            unresolved_members.push(member_desc);
+                        }
+                        Err(err) => return Err(err),
                     }
                 }
             }
@@ -1043,6 +1241,7 @@ impl AdoClient {
                 .principal_name
                 .clone()
                 .or_else(|| pca.display_name.clone()),
+            pca_ambiguous: false,
             members,
             unexpanded_groups,
             unresolved_members,
@@ -1055,7 +1254,11 @@ impl AdoClient {
 
     /// Lists all user entitlements via `continuationToken`, verifying collected count against
     /// `totalCount` using checked arithmetic.
-    pub async fn user_entitlements(&self) -> Result<UserEntitlementsListing, SourceError> {
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/memberentitlementmanagement/user-entitlements/search-user-entitlements?view=azure-devops-rest-7.1
+    pub async fn user_entitlements(
+        &self,
+        deadline: Instant,
+    ) -> Result<UserEntitlementsListing, SourceError> {
         let mut users = Vec::new();
         let mut seen_ids = BTreeSet::new();
         let mut continuation: Option<String> = None;
@@ -1069,7 +1272,12 @@ impl AdoClient {
             }
             let url = self.build_url(&self.hosts.vsaex, &["_apis", "userentitlements"], &query);
             let (raw, header_token): (RawUserEntitlementsResponse, Option<String>) = self
-                .get_json(url, SCOPE_MEMBER_ENTITLEMENT, NotFoundMode::Standard)
+                .get_json(
+                    url,
+                    SCOPE_MEMBER_ENTITLEMENT,
+                    NotFoundMode::Standard,
+                    deadline,
+                )
                 .await?;
             if let Some(total) = raw.total_count {
                 let parsed_total =
@@ -1134,11 +1342,12 @@ impl AdoClient {
     // -------------------------------------------------------------------------
 
     /// Reads AdvSec enablement for all repositories in `project` (`Project Enablement - Get`).
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/project-enablement/get?view=azure-devops-rest-7.2
     pub async fn project_advsec_enablement(
         &self,
         project: &str,
+        deadline: Instant,
     ) -> Result<Vec<AdvSecEnablement>, SourceError> {
-        let scope = "vso.advsec";
         let query = vec![
             ("includeAllProperties", "true".to_owned()),
             ("api-version", API_VERSION_7_2_PREVIEW_3.to_owned()),
@@ -1148,8 +1357,9 @@ impl AdoClient {
             &[project, "_apis", "management", "enablement"],
             &query,
         );
-        let (raw, _): (RawProjectEnablement, Option<String>) =
-            self.get_json(url, scope, NotFoundMode::AdvSec).await?;
+        let (raw, _): (RawProjectEnablement, Option<String>) = self
+            .get_json(url, SCOPE_ADVSEC, NotFoundMode::AdvSec, deadline)
+            .await?;
         Ok(raw
             .repos_enablement_status
             .into_iter()
@@ -1158,12 +1368,13 @@ impl AdoClient {
     }
 
     /// Fallback: reads AdvSec enablement for one repository (`Repo Enablement - Get`).
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/repo-enablement/get?view=azure-devops-rest-7.2
     pub async fn repo_advsec_enablement(
         &self,
         project: &str,
         repository_id: &str,
+        deadline: Instant,
     ) -> Result<AdvSecEnablement, SourceError> {
-        let scope = "vso.advsec";
         let query = vec![
             ("includeAllProperties", "true".to_owned()),
             ("api-version", API_VERSION_7_2_PREVIEW_3.to_owned()),
@@ -1180,8 +1391,9 @@ impl AdoClient {
             ],
             &query,
         );
-        let (raw, _): (RawRepoEnablement, Option<String>) =
-            self.get_json(url, scope, NotFoundMode::AdvSec).await?;
+        let (raw, _): (RawRepoEnablement, Option<String>) = self
+            .get_json(url, SCOPE_ADVSEC, NotFoundMode::AdvSec, deadline)
+            .await?;
         Ok(raw.into_model())
     }
 
@@ -1189,13 +1401,14 @@ impl AdoClient {
     /// - `dependency` and `code`: requests `criteria.onlyDefaultBranch=true`.
     /// - `secret`: requests `criteria.confidenceLevels=high` AND `criteria.confidenceLevels=other`
     ///   (NO `onlyDefaultBranch=true`), and NEVER deserializes or keeps secret content.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2
     pub async fn advsec_alerts(
         &self,
         project: &str,
         repository_id: &str,
         alert_type: AdvSecAlertType,
+        deadline: Instant,
     ) -> Result<Vec<AdvSecAlert>, SourceError> {
-        let scope = "vso.advsec and Advanced Security: view alerts permission";
         let mut alerts = Vec::new();
         let mut seen_ids = BTreeSet::new();
         let mut continuation: Option<String> = None;
@@ -1232,8 +1445,9 @@ impl AdoClient {
                 ],
                 &query,
             );
-            let (envelope, next_token): (ValueList<RawAdvSecAlert>, Option<String>) =
-                self.get_json(url, scope, NotFoundMode::AdvSec).await?;
+            let (envelope, next_token): (ValueList<RawAdvSecAlert>, Option<String>) = self
+                .get_json(url, SCOPE_ADVSEC_ALERTS_READ, NotFoundMode::AdvSec, deadline)
+                .await?;
             for raw in envelope.value {
                 if seen_ids.insert(raw.alert_id) {
                     alerts.push(raw.into_model(alert_type));
@@ -1263,23 +1477,6 @@ impl AdoClient {
             detail: "AdvSec alerts reached maximum page limit".to_owned(),
         })
     }
-
-    /// Reference to the unused constants so scope names stay aligned with [`SCOPE_PROJECT`] /
-    /// [`SCOPE_PROFILE`] / [`SCOPE_AUDIT_LOG`] / [`PERM_VIEW_AUDIT_LOG`] / [`SCOPE_ADVSEC`] /
-    /// [`PERM_ADVSEC_VIEW_ALERTS`].
-    pub const fn documented_scopes() -> [&'static str; 9] {
-        [
-            SCOPE_CODE,
-            SCOPE_PROJECT,
-            SCOPE_PROFILE,
-            SCOPE_GRAPH,
-            SCOPE_MEMBER_ENTITLEMENT,
-            SCOPE_AUDIT_LOG,
-            PERM_VIEW_AUDIT_LOG,
-            SCOPE_ADVSEC,
-            PERM_ADVSEC_VIEW_ALERTS,
-        ]
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -1289,24 +1486,112 @@ enum NotFoundMode {
     Auditing,
 }
 
-fn parse_rate_limit(headers: &header::HeaderMap) -> RateLimitInfo {
-    let retry_after_seconds = headers
-        .get(header::RETRY_AFTER)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.trim().parse::<u64>().ok());
-    let remaining = headers
-        .get("x-ratelimit-remaining")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.trim().parse::<i64>().ok());
-    let delay_seconds = headers
-        .get("x-ratelimit-delay")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    RateLimitInfo {
-        retry_after_seconds,
-        remaining,
-        delay_seconds,
+async fn read_body_capped(
+    mut response: Response,
+    max_bytes: usize,
+    deadline: Instant,
+) -> Result<Vec<u8>, SourceError> {
+    if response
+        .content_length()
+        .is_some_and(|len| len > max_bytes as u64)
+    {
+        return Err(SourceError::InvalidResponse {
+            detail: format!("Azure DevOps response exceeded {max_bytes}-byte limit"),
+        });
+    }
+    let mut body = Vec::new();
+    loop {
+        let chunk = match tokio::time::timeout_at(deadline, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => chunk,
+            Ok(Ok(None)) => return Ok(body),
+            Ok(Err(err)) => {
+                return Err(SourceError::Unavailable {
+                    detail: format!("Azure DevOps response read failed: {}", sanitize_error(&err)),
+                });
+            }
+            Err(_) => {
+                return Err(SourceError::Unavailable {
+                    detail: "Azure DevOps response timed out".to_owned(),
+                });
+            }
+        };
+        if body.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(SourceError::InvalidResponse {
+                detail: format!("Azure DevOps response exceeded {max_bytes}-byte limit"),
+            });
+        }
+        body.extend_from_slice(&chunk);
+    }
+}
+
+async fn read_body_prefix(mut response: Response, max_bytes: usize, deadline: Instant) -> Vec<u8> {
+    let mut body = Vec::new();
+    while body.len() < max_bytes {
+        match tokio::time::timeout_at(deadline, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => {
+                let remaining = max_bytes - body.len();
+                let take = chunk.len().min(remaining);
+                body.extend_from_slice(&chunk[..take]);
+                if take < chunk.len() {
+                    break;
+                }
+            }
+            _ => break,
+        }
+    }
+    body
+}
+
+/// Parses an RFC 9110 `Retry-After` header: delay-seconds or an HTTP-date (IMF-fixdate, obsolete
+/// RFC 850, or asctime). A date already in the past returns `Duration::ZERO`.
+pub(crate) fn parse_retry_after(value: &str, now: DateTime<Utc>) -> Option<Duration> {
+    let value = value.trim();
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return value.parse::<u64>().ok().map(Duration::from_secs);
+    }
+    let at = parse_http_date(value, now)?;
+    Some((at - now).to_std().unwrap_or(Duration::ZERO))
+}
+
+fn parse_http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
+        return Some(at.and_utc());
+    }
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
+        return Some(at.and_utc());
+    }
+    // RFC 850 two-digit year: values more than 50 years in the future map to the previous century.
+    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
+    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
+    if year > now.year() + 50 {
+        year -= 100;
+    }
+    at.with_year(year).map(|at| at.and_utc())
+}
+
+/// Computes the backoff sleep duration for HTTP 429 retry `attempt`, enforcing both the
+/// `budget.min_backoff` floor (so `Retry-After: 0` or a past date never tight-loops) and
+/// `budget.max_retry_after` ceiling.
+pub(crate) fn effective_retry_delay(
+    parsed: Option<Duration>,
+    attempt: u8,
+    budget: RetryBudget,
+) -> Option<Duration> {
+    if attempt >= budget.max_retries {
+        return None;
+    }
+    if let Some(named) = parsed {
+        if named > budget.max_retry_after {
+            return None;
+        }
+        return Some(named.max(budget.min_backoff));
+    }
+    let factor = 1u32.checked_shl(u32::from(attempt))?;
+    let wait = budget.min_backoff.saturating_mul(factor);
+    if wait > budget.max_retry_after {
+        None
+    } else {
+        Some(wait)
     }
 }
 
@@ -1323,7 +1608,7 @@ fn sanitize_error(err: &reqwest::Error) -> &'static str {
 }
 
 // =============================================================================
-// Public normalized domain models (no secret fields)
+// Normalized domain models (no secret fields)
 // =============================================================================
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1401,13 +1686,6 @@ pub struct PullRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PolicyType {
-    pub id: String,
-    pub display_name: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PolicyConfiguration {
     pub id: i64,
     pub is_enabled: Option<bool>,
@@ -1460,13 +1738,30 @@ pub struct GraphUser {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ExpandedAdminMember {
+pub struct GraphServicePrincipal {
     pub descriptor: String,
+    pub application_id: Option<String>,
     pub principal_name: Option<String>,
     pub mail_address: Option<String>,
     pub display_name: Option<String>,
     pub origin: Option<String>,
     pub origin_id: Option<String>,
+    pub subject_kind: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpandedAdminMember {
+    pub descriptor: String,
+    #[serde(default)]
+    pub application_id: Option<String>,
+    pub principal_name: Option<String>,
+    pub mail_address: Option<String>,
+    pub display_name: Option<String>,
+    pub origin: Option<String>,
+    pub origin_id: Option<String>,
+    #[serde(default)]
+    pub subject_kind: Option<String>,
     pub via_group: Option<String>,
 }
 
@@ -1484,6 +1779,8 @@ pub struct UnexpandedGroup {
 pub struct CollectionAdminExpansion {
     pub pca_group_descriptor: Option<String>,
     pub pca_group_name: Option<String>,
+    #[serde(default)]
+    pub pca_ambiguous: bool,
     pub members: Vec<ExpandedAdminMember>,
     pub unexpanded_groups: Vec<UnexpandedGroup>,
     pub unresolved_members: Vec<String>,
@@ -1562,10 +1859,22 @@ pub struct AdvSecAlert {
 // Private raw Azure DevOps JSON deserializers
 // =============================================================================
 
+/// Deserializes vendor-nullable JSON array fields (`null` or absent -> empty `Vec`).
+/// Never used on required list envelopes (`ValueList<T>.value`), which stay required so malformed
+/// or stripped responses fail closed with `SourceError::InvalidResponse`.
+fn null_as_empty_vec<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// Required list envelope returned by Azure DevOps REST endpoints (`{ "count": ..., "value": [...] }`).
+/// `value` is intentionally required so `{}` or `{"value": null}` is rejected as `InvalidResponse`.
 #[derive(Deserialize)]
 #[serde(bound(deserialize = "T: Deserialize<'de>"))]
 struct ValueList<T> {
-    #[serde(default = "Vec::new")]
     value: Vec<T>,
 }
 
@@ -1645,7 +1954,10 @@ struct RawReviewerVote {
     is_container: Option<bool>,
     #[serde(default)]
     has_declined: Option<bool>,
-    #[serde(default)]
+    /// `IdentityRefWithVote.votedFor` may be omitted or `null` when a reviewer did not vote for a
+    /// group.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests?view=azure-devops-rest-7.1
+    #[serde(default, deserialize_with = "null_as_empty_vec")]
     voted_for: Vec<RawVotedFor>,
 }
 
@@ -1753,14 +2065,6 @@ struct RawLabel {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RawPolicyType {
-    id: String,
-    #[serde(default)]
-    display_name: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct RawPolicyTypeRef {
     #[serde(default)]
     id: Option<String>,
@@ -1822,7 +2126,9 @@ struct RawAuditEntry {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawAuditLogResponse {
-    #[serde(default)]
+    /// `AuditLogQueryResult.decoratedAuditLogEntries` may be `null` when no entries match.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1
+    #[serde(default, deserialize_with = "null_as_empty_vec")]
     decorated_audit_log_entries: Vec<RawAuditEntry>,
     #[serde(default)]
     has_more: Option<bool>,
@@ -1838,7 +2144,9 @@ struct RawSecurityAction {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawSecurityNamespace {
-    #[serde(default)]
+    /// `SecurityNamespaceDescription.actions` is nullable in the REST contract.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/security/security-namespaces/query?view=azure-devops-rest-7.1
+    #[serde(default, deserialize_with = "null_as_empty_vec")]
     actions: Vec<RawSecurityAction>,
 }
 
@@ -1867,6 +2175,26 @@ struct RawGraphMembership {
 #[serde(rename_all = "camelCase")]
 struct RawGraphUser {
     descriptor: String,
+    #[serde(default)]
+    principal_name: Option<String>,
+    #[serde(default)]
+    mail_address: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    origin: Option<String>,
+    #[serde(default)]
+    origin_id: Option<String>,
+    #[serde(default)]
+    subject_kind: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawGraphServicePrincipal {
+    descriptor: String,
+    #[serde(default)]
+    application_id: Option<String>,
     #[serde(default)]
     principal_name: Option<String>,
     #[serde(default)]
@@ -1942,7 +2270,9 @@ impl RawUserEntitlement {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawUserEntitlementsResponse {
-    #[serde(default)]
+    /// `PagedGraphMemberList.items` may be `null` on empty pages (with `totalCount: 0`).
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/memberentitlementmanagement/user-entitlements/search-user-entitlements?view=azure-devops-rest-7.1
+    #[serde(default, deserialize_with = "null_as_empty_vec")]
     items: Vec<RawUserEntitlement>,
     #[serde(default)]
     continuation_token: Option<String>,
@@ -2025,7 +2355,9 @@ impl RawRepoEnablement {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawProjectEnablement {
-    #[serde(default)]
+    /// `ProjectEnablement.reposEnablementStatus` may be `null` when a project has no enabled repos.
+    /// https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/project-enablement/get?view=azure-devops-rest-7.2
+    #[serde(default, deserialize_with = "null_as_empty_vec")]
     repos_enablement_status: Vec<RawRepoEnablement>,
 }
 

@@ -31,7 +31,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
-                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"
+                "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled",
+                "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled"
             })
         )
     );
@@ -54,7 +55,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
-            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked"
+            "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked",
+            "encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked"
         })
     );
     assert_eq!(
@@ -104,7 +106,8 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
-            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"
+            "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled",
+            "encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled"
         })
     );
     assert_eq!(
@@ -498,8 +501,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
@@ -1001,4 +1004,165 @@ fn rippling_entra_and_okta_deployment_checks_report_states_without_leaking_secre
     assert_eq!(probe(&configured, "rippling_connection")["status"], "ok");
     assert_eq!(probe(&configured, "entra_connection")["status"], "ok");
     assert_eq!(probe(&configured, "okta_connection")["status"], "ok");
+}
+
+#[test]
+fn check_deployment_validates_encryption_secret_and_code_host_connectors() {
+    let dir = tempfile::tempdir().unwrap();
+    let short_enc = dir.path().join("short-enc");
+    let valid_enc = dir.path().join("valid-enc");
+    let missing_enc = dir.path().join("missing-enc");
+    fs::write(&short_enc, "too-short\n").unwrap();
+    fs::write(&valid_enc, format!("{}\n", "e".repeat(48))).unwrap();
+
+    // Offline encryption secret validation: missing or < 32 bytes is invalid, >= 32 bytes is configured.
+    assert_eq!(
+        check(
+            None,
+            &[(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                missing_enc.to_str().unwrap()
+            )]
+        )
+        .1["encryptionSecret"],
+        "invalid"
+    );
+    assert_eq!(
+        check(
+            None,
+            &[(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                short_enc.to_str().unwrap()
+            )]
+        )
+        .1["encryptionSecret"],
+        "invalid"
+    );
+    assert_eq!(
+        check(
+            None,
+            &[(
+                "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+                valid_enc.to_str().unwrap()
+            )]
+        )
+        .1["encryptionSecret"],
+        "configured"
+    );
+
+    let oidc = [
+        ("OPEN_COMPLIANCE_AUTH_MODE", "oidc"),
+        ("OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP", "true"),
+        ("OPEN_COMPLIANCE_OIDC_ISSUER", "http://127.0.0.1:9/issuer"),
+        ("OPEN_COMPLIANCE_OIDC_CLIENT_ID", "fixture-client"),
+        ("OPEN_COMPLIANCE_OIDC_CLIENT_SECRET", "fixture-secret"),
+        ("OPEN_COMPLIANCE_OIDC_REQUIRED_ACR", "fixture-acr"),
+    ];
+    let ado_pat = "cli-ado-pat-sentinel-must-not-leak";
+    let bb_tok = "cli-bb-token-sentinel-must-not-leak";
+    let gl_tok = "cli-gl-token-sentinel-must-not-leak";
+    let ado_file = dir.path().join("ado-pat");
+    let bb_file = dir.path().join("bb-token");
+    let gl_file = dir.path().join("gl-token");
+    let sub_dir = dir.path().join("not-a-regular-file");
+    fs::create_dir(&sub_dir).unwrap();
+
+    let run_live = |extra: &[(&str, &str)]| -> (i32, Value) {
+        let mut settings = oidc.to_vec();
+        settings.extend_from_slice(extra);
+        let (exit, stdout, stderr) = run(&["check-deployment", "--live"], None, &settings);
+        assert!(stderr.is_empty(), "{stderr}");
+        for secret in [ado_pat, bb_tok, gl_tok] {
+            assert!(!stdout.contains(secret));
+            assert!(!stderr.contains(secret));
+        }
+        (exit, serde_json::from_str(stdout.trim()).unwrap())
+    };
+
+    // Secretless Azure DevOps managed identity is valid without OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE.
+    let (_, mi_report) = run_live(&[
+        ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY", "true"),
+    ]);
+    assert_eq!(mi_report["encryptionSecret"], "disabled");
+    assert_eq!(mi_report["azureDevops"], "configured");
+    assert_eq!(
+        probe(&mi_report, "azure_devops_connection")["status"],
+        "ok"
+    );
+    assert_eq!(
+        probe(&mi_report, "azure_devops_connection")["code"],
+        "managed_identity_configured"
+    );
+
+    // Non-regular directory or missing secret files are refused offline and in live probes.
+    let (_, bad_files) = run_live(&[
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            valid_enc.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+            sub_dir.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+            bb_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+            gl_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(bad_files["azureDevops"], "invalid");
+    assert_eq!(bad_files["bitbucket"], "invalid");
+    assert_eq!(bad_files["gitlab"], "invalid");
+    assert_eq!(
+        probe(&bad_files, "azure_devops_connection")["code"],
+        "credential_unreadable"
+    );
+    assert_eq!(
+        probe(&bad_files, "bitbucket_connection")["code"],
+        "token_unreadable"
+    );
+    assert_eq!(
+        probe(&bad_files, "gitlab_connection")["code"],
+        "token_unreadable"
+    );
+
+    // Valid regular secret files + valid encryption secret pass offline and live probes.
+    fs::write(&ado_file, format!("{ado_pat}\n")).unwrap();
+    fs::write(&bb_file, format!("{bb_tok}\n")).unwrap();
+    fs::write(&gl_file, format!("{gl_tok}\n")).unwrap();
+    let (_, ready) = run_live(&[
+        (
+            "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE",
+            valid_enc.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+            ado_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_BITBUCKET_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+            bb_file.to_str().unwrap(),
+        ),
+        ("OPEN_COMPLIANCE_GITLAB_WORKSPACE", "northwind"),
+        (
+            "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+            gl_file.to_str().unwrap(),
+        ),
+    ]);
+    assert_eq!(ready["encryptionSecret"], "configured");
+    assert_eq!(ready["azureDevops"], "configured");
+    assert_eq!(ready["bitbucket"], "configured");
+    assert_eq!(ready["gitlab"], "configured");
+    assert_eq!(probe(&ready, "azure_devops_connection")["status"], "ok");
+    assert_eq!(probe(&ready, "bitbucket_connection")["status"], "ok");
+    assert_eq!(probe(&ready, "gitlab_connection")["status"], "ok");
 }

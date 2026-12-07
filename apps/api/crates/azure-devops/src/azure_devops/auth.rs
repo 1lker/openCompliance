@@ -4,7 +4,8 @@
 //!
 //! Azure DevOps OAuth is deprecated (no new app registrations since April 2025; full deprecation
 //! scheduled for 2026) and is NOT implemented here. Secrets, private keys, assertions, and tokens
-//! never print via `Debug` or `Display`, and `Authorization` headers are marked sensitive.
+//! never print via `Debug` or `Display`, secret buffers are wiped with volatile writes on `Drop`,
+//! and `Authorization` headers are marked sensitive.
 
 use std::fmt;
 
@@ -14,21 +15,27 @@ use base64::{
 };
 use chrono::{Duration, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use reqwest::{Client, StatusCode, header};
+use reqwest::{Client, Response, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::time::Instant;
 use url::Url;
 use utoipa::ToSchema;
 
 use super::constants::{
     ADO_ENTRA_RESOURCE_ID, ADO_ENTRA_SCOPE, ASSERTION_LIFETIME_MINUTES, ENTRA_LOGIN_HOST,
-    IMDS_API_VERSION, IMDS_TOKEN_URL,
+    IMDS_API_VERSION, IMDS_TOKEN_URL, MAX_ENTRA_DOMAIN_LABEL_LEN, MAX_ENTRA_DOMAIN_LEN,
+};
+use crate::{
+    oidc_provider::MAX_RESPONSE_BYTES as MAX_TOKEN_RESPONSE_BYTES,
+    secret_file::{MAX_CREDENTIAL_FILE_BYTES, wipe_bytes, wipe_string},
 };
 
 const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
-const MAX_SECRET_BYTES: usize = 64 * 1024;
+const MAX_SECRET_BYTES: usize = MAX_CREDENTIAL_FILE_BYTES as usize;
 
 /// Supported non-OAuth authentication kinds for Azure DevOps Services.
+/// Chosen exclusively by the deployment administrator via server environment settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = AzureDevopsAuthKind)]
@@ -37,7 +44,7 @@ pub enum AuthKind {
     EntraClientSecret,
     /// Microsoft Entra service principal with a certificate (`PS256` JWT client assertion).
     EntraClientCertificate,
-    /// Microsoft Entra managed identity (IMDS or configured managed identity token endpoint).
+    /// Microsoft Entra managed identity (IMDS token endpoint; deployment-configured only).
     EntraManagedIdentity,
     /// Read-only Personal Access Token (HTTP Basic `:<pat>`).
     Pat,
@@ -76,13 +83,64 @@ impl AuthKind {
     }
 }
 
-/// Sealed-at-rest credential material kept only in memory while authenticating. Never prints.
+/// Validates a GUID (`8-4-4-4-12` ASCII hex characters), as Microsoft Entra prints tenant,
+/// application (client), and object IDs.
+/// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
+pub fn valid_guid(value: &str) -> bool {
+    let trimmed = value.trim();
+    let mut parts = trimmed.split('-');
+    let expected = [8usize, 4, 4, 4, 12];
+    for len in expected {
+        let Some(part) = parts.next() else {
+            return false;
+        };
+        if part.len() != len || !part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return false;
+        }
+    }
+    parts.next().is_none()
+}
+
+/// Validates a Microsoft Entra `{tenant}` path segment for
+/// `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token`: either a tenant GUID or a
+/// verified Entra domain name (e.g. `contoso.onmicrosoft.com` or `contoso.com`), forbidding
+/// path separators, query/fragment delimiters, traversal (`..`), and control characters.
+/// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
+pub fn valid_tenant_id(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_ENTRA_DOMAIN_LEN {
+        return false;
+    }
+    if valid_guid(trimmed) {
+        return true;
+    }
+    // Verified Entra domain: at least two dot-separated DNS labels, each 1..=63 ASCII
+    // alphanumeric/hyphen chars starting and ending with ASCII alphanumeric.
+    if !trimmed.contains('.') {
+        return false;
+    }
+    trimmed.split('.').all(|label| {
+        (1..=MAX_ENTRA_DOMAIN_LABEL_LEN).contains(&label.len())
+            && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && label.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+            && label.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric)
+    })
+}
+
+/// Sealed-at-rest credential material kept only in memory while authenticating. Never prints
+/// and wipes its bytes with volatile writes on `Drop`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SecretMaterial(String);
 
 impl fmt::Debug for SecretMaterial {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("SecretMaterial(..)")
+    }
+}
+
+impl Drop for SecretMaterial {
+    fn drop(&mut self) {
+        wipe_string(&mut self.0);
     }
 }
 
@@ -124,21 +182,29 @@ impl AuthHeader {
         if trimmed.is_empty() || trimmed.bytes().any(|b| b.is_ascii_control()) {
             return Err(AuthError::Unreadable);
         }
-        let mut value = header::HeaderValue::from_str(&format!("Bearer {trimmed}"))
-            .map_err(|_| AuthError::Unreadable)?;
+        let mut formatted = format!("Bearer {trimmed}");
+        let header_result = header::HeaderValue::from_str(&formatted);
+        wipe_string(&mut formatted);
+        let mut value = header_result.map_err(|_| AuthError::Unreadable)?;
         value.set_sensitive(true);
         Ok(Self(value))
     }
 
     /// HTTP Basic authorization for a Personal Access Token (`:<pat>`, base64-encoded).
+    /// https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops
     pub fn basic_pat(pat: &str) -> Result<Self, AuthError> {
         let trimmed = pat.trim();
         if trimmed.is_empty() || trimmed.bytes().any(|b| b.is_ascii_control()) {
             return Err(AuthError::Unreadable);
         }
-        let encoded = STANDARD.encode(format!(":{trimmed}"));
-        let mut value = header::HeaderValue::from_str(&format!("Basic {encoded}"))
-            .map_err(|_| AuthError::Unreadable)?;
+        let mut pair = format!(":{trimmed}");
+        let mut encoded = STANDARD.encode(&pair);
+        wipe_string(&mut pair);
+        let mut formatted = format!("Basic {encoded}");
+        wipe_string(&mut encoded);
+        let header_result = header::HeaderValue::from_str(&formatted);
+        wipe_string(&mut formatted);
+        let mut value = header_result.map_err(|_| AuthError::Unreadable)?;
         value.set_sensitive(true);
         Ok(Self(value))
     }
@@ -153,6 +219,8 @@ impl AuthHeader {
 pub enum AuthError {
     /// Sealed credential could not be opened, was empty, or certificate PEM was invalid.
     Unreadable,
+    /// Organisation name, tenant ID, client ID, or endpoint configuration failed validation.
+    InvalidConfig,
     /// Microsoft Entra ID refused the service principal secret/certificate or managed identity.
     Refused,
     /// Token endpoint could not be reached, timed out, or returned a transient error.
@@ -185,6 +253,12 @@ struct TokenResponse {
     access_token: String,
 }
 
+impl Drop for TokenResponse {
+    fn drop(&mut self) {
+        wipe_string(&mut self.access_token);
+    }
+}
+
 #[derive(Serialize)]
 struct AssertionClaims<'a> {
     aud: &'a str,
@@ -195,9 +269,24 @@ struct AssertionClaims<'a> {
     exp: i64,
 }
 
-/// Default Entra v2.0 token endpoint for a tenant.
-pub fn entra_token_endpoint(tenant_id: &str) -> String {
-    format!("{ENTRA_LOGIN_HOST}/{tenant_id}/oauth2/v2.0/token")
+/// Default Entra v2.0 token endpoint for a validated tenant GUID or verified domain name.
+/// Builds the URL with percent-encoded path segments after rejecting invalid tenant identifiers.
+/// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
+pub fn entra_token_endpoint(tenant_id: &str) -> Option<Url> {
+    let trimmed = tenant_id.trim();
+    if !valid_tenant_id(trimmed) {
+        return None;
+    }
+    let mut url = Url::parse(ENTRA_LOGIN_HOST).ok()?;
+    {
+        let mut segments = url.path_segments_mut().ok()?;
+        segments.pop_if_empty();
+        segments.push(trimmed);
+        segments.push("oauth2");
+        segments.push("v2.0");
+        segments.push("token");
+    }
+    Some(url)
 }
 
 /// Extracts the first PEM block whose label ends with `suffix` (e.g. `CERTIFICATE`, `PRIVATE KEY`).
@@ -219,6 +308,7 @@ fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
 }
 
 /// Base64url SHA-256 thumbprint (`x5t#S256`) of the certificate's DER encoding.
+/// https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials
 pub fn thumbprint(pem: &str) -> Option<String> {
     let block = pem_block(pem, "CERTIFICATE")?;
     let body: String = block
@@ -227,10 +317,23 @@ pub fn thumbprint(pem: &str) -> Option<String> {
         .flat_map(|line| line.trim().chars())
         .collect();
     let der = STANDARD.decode(body).ok()?;
+    if der.is_empty() {
+        return None;
+    }
     Some(URL_SAFE_NO_PAD.encode(Sha256::digest(der)))
 }
 
+/// Validates at startup or connect time that `pem` carries both a parseable RSA private key and
+/// an X.509 certificate block for `PS256` client assertions.
+pub fn validate_certificate_pem(pem: &str) -> Result<(), AuthError> {
+    let key_block = pem_block(pem, "PRIVATE KEY").ok_or(AuthError::Unreadable)?;
+    let _ = EncodingKey::from_rsa_pem(key_block.as_bytes()).map_err(|_| AuthError::Unreadable)?;
+    let _ = thumbprint(pem).ok_or(AuthError::Unreadable)?;
+    Ok(())
+}
+
 /// Builds a `PS256` Entra client assertion JWT signed with the certificate's RSA private key.
+/// https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials
 pub fn client_assertion(pem: &str, client_id: &str, audience: &str) -> Result<String, AuthError> {
     let key_block = pem_block(pem, "PRIVATE KEY").ok_or(AuthError::Unreadable)?;
     let key = EncodingKey::from_rsa_pem(key_block.as_bytes()).map_err(|_| AuthError::Unreadable)?;
@@ -283,31 +386,60 @@ pub(crate) fn classify_token_error(
     }
 }
 
+/// Reads an HTTP token response body up to [`MAX_TOKEN_RESPONSE_BYTES`] under `deadline`.
+async fn read_token_body(mut response: Response, deadline: Instant) -> Result<Vec<u8>, AuthError> {
+    if response
+        .content_length()
+        .is_some_and(|len| len > MAX_TOKEN_RESPONSE_BYTES as u64)
+    {
+        return Err(AuthError::Unavailable);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = tokio::time::timeout_at(deadline, response.chunk())
+        .await
+        .map_err(|_| AuthError::Unavailable)?
+        .map_err(|_| AuthError::Unavailable)?
+    {
+        if chunk.len() > MAX_TOKEN_RESPONSE_BYTES.saturating_sub(body.len()) {
+            wipe_bytes(&mut body);
+            return Err(AuthError::Unavailable);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 async fn exchange_client_credentials(
     client: &Client,
-    endpoint: &str,
+    endpoint: &Url,
     form: &[(&str, &str)],
+    deadline: Instant,
 ) -> Result<AuthHeader, AuthError> {
     let body = url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs(form)
         .finish();
-    let response = client
-        .post(endpoint)
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .header(header::ACCEPT, "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|_| AuthError::Unavailable)?;
+    let response = tokio::time::timeout_at(
+        deadline,
+        client
+            .post(endpoint.clone())
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::ACCEPT, "application/json")
+            .body(body)
+            .send(),
+    )
+    .await
+    .map_err(|_| AuthError::Unavailable)?
+    .map_err(|_| AuthError::Unavailable)?;
     let status = response.status();
+    let mut bytes = read_token_body(response, deadline).await?;
     if !status.is_success() {
-        let error_body = response.json::<serde_json::Value>().await.ok();
+        let error_body = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+        wipe_bytes(&mut bytes);
         return Err(classify_token_error(status, error_body.as_ref()));
     }
-    let token = response
-        .json::<TokenResponse>()
-        .await
-        .map_err(|_| AuthError::Unavailable)?;
+    let token = serde_json::from_slice::<TokenResponse>(&bytes);
+    wipe_bytes(&mut bytes);
+    let token = token.map_err(|_| AuthError::Unavailable)?;
     AuthHeader::bearer(&token.access_token)
 }
 
@@ -315,39 +447,50 @@ async fn acquire_managed_identity_token(
     client: &Client,
     endpoint: &Url,
     client_id: Option<&str>,
+    deadline: Instant,
 ) -> Result<AuthHeader, AuthError> {
     let mut url = endpoint.clone();
     {
         let mut pairs = url.query_pairs_mut();
         pairs.append_pair("api-version", IMDS_API_VERSION);
         pairs.append_pair("resource", ADO_ENTRA_RESOURCE_ID);
-        if let Some(id) = client_id.filter(|id| !id.trim().is_empty()) {
-            pairs.append_pair("client_id", id.trim());
+        if let Some(id) = client_id.map(str::trim).filter(|id| !id.is_empty()) {
+            if !valid_guid(id) {
+                return Err(AuthError::Unreadable);
+            }
+            pairs.append_pair("client_id", id);
         }
     }
-    let response = client
-        .get(url)
-        .header("Metadata", "true")
-        .header(header::ACCEPT, "application/json")
-        .send()
-        .await
-        .map_err(|_| AuthError::Unavailable)?;
+    let response = tokio::time::timeout_at(
+        deadline,
+        client
+            .get(url)
+            .header("Metadata", "true")
+            .header(header::ACCEPT, "application/json")
+            .send(),
+    )
+    .await
+    .map_err(|_| AuthError::Unavailable)?
+    .map_err(|_| AuthError::Unavailable)?;
     let status = response.status();
+    let mut bytes = read_token_body(response, deadline).await?;
     if !status.is_success() {
-        let error_body = response.json::<serde_json::Value>().await.ok();
+        let error_body = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+        wipe_bytes(&mut bytes);
         return Err(classify_token_error(status, error_body.as_ref()));
     }
-    let token = response
-        .json::<TokenResponse>()
-        .await
-        .map_err(|_| AuthError::Unavailable)?;
+    let token = serde_json::from_slice::<TokenResponse>(&bytes);
+    wipe_bytes(&mut bytes);
+    let token = token.map_err(|_| AuthError::Unavailable)?;
     AuthHeader::bearer(&token.access_token)
 }
 
-/// Resolves an [`AuthHeader`] for one collection run from the configured credentials.
-pub async fn resolve_auth_header(
+/// Resolves an [`AuthHeader`] for one collection run from the configured credentials under
+/// `deadline`.
+pub(crate) async fn resolve_auth_header(
     client: &Client,
     credentials: &Credentials,
+    deadline: Instant,
 ) -> Result<AuthHeader, AuthError> {
     match credentials.auth_kind {
         AuthKind::Pat => {
@@ -362,19 +505,20 @@ pub async fn resolve_auth_header(
             let tenant = credentials
                 .tenant_id
                 .as_deref()
-                .filter(|v| !v.trim().is_empty())
+                .map(str::trim)
+                .filter(|v| valid_tenant_id(v))
                 .ok_or(AuthError::Unreadable)?;
             let client_id = credentials
                 .client_id
                 .as_deref()
-                .filter(|v| !v.trim().is_empty())
+                .map(str::trim)
+                .filter(|v| valid_guid(v))
                 .ok_or(AuthError::Unreadable)?;
             let secret = credentials.secret.as_ref().ok_or(AuthError::Unreadable)?;
-            let endpoint = credentials
-                .token_endpoint_url
-                .as_ref()
-                .map(|url| url.as_str().to_owned())
-                .unwrap_or_else(|| entra_token_endpoint(tenant));
+            let endpoint = match &credentials.token_endpoint_url {
+                Some(url) => url.clone(),
+                None => entra_token_endpoint(tenant).ok_or(AuthError::Unreadable)?,
+            };
             exchange_client_credentials(
                 client,
                 &endpoint,
@@ -384,6 +528,7 @@ pub async fn resolve_auth_header(
                     ("client_secret", secret.expose()),
                     ("scope", ADO_ENTRA_SCOPE),
                 ],
+                deadline,
             )
             .await
         }
@@ -391,21 +536,22 @@ pub async fn resolve_auth_header(
             let tenant = credentials
                 .tenant_id
                 .as_deref()
-                .filter(|v| !v.trim().is_empty())
+                .map(str::trim)
+                .filter(|v| valid_tenant_id(v))
                 .ok_or(AuthError::Unreadable)?;
             let client_id = credentials
                 .client_id
                 .as_deref()
-                .filter(|v| !v.trim().is_empty())
+                .map(str::trim)
+                .filter(|v| valid_guid(v))
                 .ok_or(AuthError::Unreadable)?;
             let pem = credentials.secret.as_ref().ok_or(AuthError::Unreadable)?;
-            let endpoint = credentials
-                .token_endpoint_url
-                .as_ref()
-                .map(|url| url.as_str().to_owned())
-                .unwrap_or_else(|| entra_token_endpoint(tenant));
-            let assertion = client_assertion(pem.expose(), client_id, &endpoint)?;
-            exchange_client_credentials(
+            let endpoint = match &credentials.token_endpoint_url {
+                Some(url) => url.clone(),
+                None => entra_token_endpoint(tenant).ok_or(AuthError::Unreadable)?,
+            };
+            let mut assertion = client_assertion(pem.expose(), client_id, endpoint.as_str())?;
+            let result = exchange_client_credentials(
                 client,
                 &endpoint,
                 &[
@@ -415,16 +561,24 @@ pub async fn resolve_auth_header(
                     ("client_assertion", &assertion),
                     ("scope", ADO_ENTRA_SCOPE),
                 ],
+                deadline,
             )
-            .await
+            .await;
+            wipe_string(&mut assertion);
+            result
         }
         AuthKind::EntraManagedIdentity => {
             let endpoint = match &credentials.token_endpoint_url {
                 Some(url) => url.clone(),
                 None => Url::parse(IMDS_TOKEN_URL).map_err(|_| AuthError::Unreadable)?,
             };
-            acquire_managed_identity_token(client, &endpoint, credentials.client_id.as_deref())
-                .await
+            acquire_managed_identity_token(
+                client,
+                &endpoint,
+                credentials.client_id.as_deref(),
+                deadline,
+            )
+            .await
         }
     }
 }

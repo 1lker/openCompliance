@@ -11,27 +11,31 @@ use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use tokio::time::Instant;
 use utoipa::ToSchema;
 
+pub use super::store::{RepositoryView, RunSummary, TestResult};
 use super::{
-    TokenSeal,
+    Config,
     client::{ApiToken, BitbucketClient, SourceError, validate_api_base_url},
     constants::{
         EVENT_CONNECTED, EVENT_DISCONNECTED, EVENT_MANUAL_EVIDENCE_RECORDED,
         EVENT_REPOSITORY_DECIDED, EVENT_RETROSPECTIVE_APPROVED, EVENT_SCHEDULE_CONFIGURED,
         LATEST_UTC_OFFSET_SECONDS, MANUAL_CUSTODIAN_REF_MAX, MANUAL_TITLE_MAX, MAX_REASON_CHARS,
-        SCOPE_PURPOSES, normalize_id, valid_branch_name, valid_email, valid_slug, valid_uuid,
+        SCOPE_PURPOSES, normalize_id, valid_branch_name, valid_email, valid_uuid,
+        valid_workspace_slug,
     },
     rules::{
         MANUAL_RULE_IDS, ManualEvidenceRecord, NotCoveredEntry, RepositoryDecision,
         RetrospectiveApprovalRecord, WORKSPACE_2FA_REQUIRED, compute_not_covered,
     },
     schedule::{self, RunError, TriggerContext},
-    store::{self, NewConnection, NewManualEvidence, RepositoryView, RunSummary, StoredConnection},
+    store::{self, NewConnection, NewManualEvidence, StoredConnection},
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error,
@@ -40,8 +44,22 @@ use crate::{
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
+    connector_inventory, evidence_store,
     people::PersonRef,
+    secret_file,
 };
+
+/// Axum router extension carrying this deployment's Bitbucket Cloud configuration when enabled.
+pub type BitbucketConfig = Option<Extension<Arc<Config>>>;
+
+/// The Bitbucket Cloud configuration for the member's own workspace; any other workspace sees
+/// none.
+pub fn configured_for(bitbucket: &BitbucketConfig, workspace: &str) -> Option<Arc<Config>> {
+    bitbucket
+        .as_ref()
+        .map(|Extension(config)| config.clone())
+        .filter(|config| config.workspace() == workspace)
+}
 
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -51,9 +69,9 @@ fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_bitbucket_request")
 }
 
-fn require_seal(seal: Option<Extension<Arc<TokenSeal>>>) -> Result<Arc<TokenSeal>, ApiFailure> {
-    seal.map(|Extension(seal)| seal)
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "encryption_secret_required"))
+fn require_config(bitbucket: &BitbucketConfig, workspace: &str) -> Result<Arc<Config>, ApiFailure> {
+    configured_for(bitbucket, workspace)
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "bitbucket_not_configured"))
 }
 
 fn clean_text(raw: &str, max_chars: usize) -> Option<String> {
@@ -62,6 +80,107 @@ fn clean_text(raw: &str, max_chars: usize) -> Option<String> {
         && trimmed.chars().count() <= max_chars
         && !trimmed.chars().any(char::is_control))
     .then(|| trimmed.to_owned())
+}
+
+fn parse_sha256_digest(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let hex = trimmed.strip_prefix("sha256:")?;
+    evidence_store::validate_digest(hex).ok()?;
+    Some(trimmed.to_owned())
+}
+
+/// Finishes disconnecting Bitbucket Cloud in the caller's transaction after
+/// `connector_inventory::store::lock` has locked the inventory row.
+///
+/// Called by both `POST /api/connectors/inventory/bitbucket/disconnect` and
+/// `POST /api/connectors/bitbucket/disconnect` so both paths atomically mark
+/// `connector_inventory.disconnected_at`, wipe `bitbucket_connections.sealed_token`, stop
+/// scheduling, bump `claim_fence`, reset health to `NotConfigured`, and record
+/// `bitbucket_disconnected` once while preserving all historical runs, checks, and receipts.
+pub async fn finish_disconnect(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    was_inventory_connected: bool,
+) -> Result<bool, sqlx::Error> {
+    if was_inventory_connected {
+        connector_inventory::store::set_connected(
+            &mut *connection,
+            workspace,
+            Provider::Bitbucket,
+            false,
+            member_id,
+        )
+        .await?;
+    }
+    let disconnected_row = store::disconnect(&mut *connection, workspace, member_id).await?;
+    let changed = disconnected_row || was_inventory_connected;
+    if changed {
+        health::record(
+            &mut *connection,
+            workspace,
+            Provider::Bitbucket,
+            HealthChange {
+                state: HealthState::NotConfigured,
+                reason: None,
+            },
+        )
+        .await?;
+        access::event(
+            &mut *connection,
+            workspace,
+            member_id,
+            EVENT_DISCONNECTED,
+            None,
+        )
+        .await?;
+    }
+    Ok(changed)
+}
+
+/// Conflict response returned when an operator attempts to connect a different Bitbucket Cloud
+/// workspace while another workspace is still actively connected.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = BitbucketWorkspaceConflict)]
+pub struct WorkspaceConflictError {
+    pub error: &'static str,
+    pub current_workspace: String,
+    pub requested_workspace: String,
+    pub message: String,
+}
+
+/// Failure type for `POST /api/connectors/bitbucket/connect`, allowing a structured 409 naming
+/// both workspaces when switching targets without disconnecting first.
+pub enum ConnectFailure {
+    Api(ApiFailure),
+    WorkspaceConflict(WorkspaceConflictError),
+}
+
+impl From<ApiFailure> for ConnectFailure {
+    fn from(failure: ApiFailure) -> Self {
+        Self::Api(failure)
+    }
+}
+
+impl IntoResponse for ConnectFailure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Api(failure) => failure.into_response(),
+            Self::WorkspaceConflict(body) => (StatusCode::CONFLICT, Json(body)).into_response(),
+        }
+    }
+}
+
+fn workspace_conflict(current: &str, requested: &str) -> ConnectFailure {
+    ConnectFailure::WorkspaceConflict(WorkspaceConflictError {
+        error: "bitbucket_workspace_already_connected",
+        current_workspace: current.to_owned(),
+        requested_workspace: requested.to_owned(),
+        message: format!(
+            "Bitbucket Cloud is currently connected to workspace `{current}`; disconnect before connecting to workspace `{requested}`."
+        ),
+    })
 }
 
 /// One required read-only Bitbucket Cloud API scope and why the connector needs it.
@@ -96,16 +215,18 @@ pub struct ConnectionDetails {
     pub disconnected_by: Option<PersonRef>,
 }
 
-impl From<StoredConnection> for ConnectionDetails {
-    fn from(stored: StoredConnection) -> Self {
+impl ConnectionDetails {
+    fn from_stored(stored: StoredConnection, inventory_disconnected: bool) -> Self {
         Self {
             bb_workspace: stored.bb_workspace,
             account_email: stored.account_email,
             api_base_url: stored.api_base_url,
             interval_hours: stored.interval_hours,
-            schedule_enabled: stored.schedule_enabled,
-            next_due_at: stored.next_due_at,
-            connected: stored.disconnected_at.is_none(),
+            schedule_enabled: stored.schedule_enabled && !inventory_disconnected,
+            next_due_at: (!inventory_disconnected)
+                .then_some(stored.next_due_at)
+                .flatten(),
+            connected: stored.disconnected_at.is_none() && !inventory_disconnected,
             connected_at: stored.connected_at,
             connected_by: stored.connected_by,
             disconnected_at: stored.disconnected_at,
@@ -115,10 +236,12 @@ impl From<StoredConnection> for ConnectionDetails {
 }
 
 /// Full Bitbucket Cloud connector state returned to operators.
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = BitbucketConnectionView)]
 pub struct BitbucketConnectionView {
+    pub access: access::Member,
+    pub configured: bool,
     pub encryption_configured: bool,
     pub required_scopes: Vec<ScopePurpose>,
     #[schema(required = true)]
@@ -133,13 +256,23 @@ pub struct BitbucketConnectionView {
 }
 
 async fn build_view(
-    conn: &mut sqlx::PgConnection,
-    workspace: &str,
-    encryption_configured: bool,
+    conn: &mut PgConnection,
+    member: access::Member,
+    configured: bool,
 ) -> Result<BitbucketConnectionView, ApiFailure> {
+    let workspace = member.workspace_id.as_str();
     let stored = store::connection(conn, workspace, false)
         .await
         .map_err(access::unavailable)?;
+    let inventory_disconnected = connector_inventory::collection_state(
+        conn,
+        workspace,
+        Provider::Bitbucket,
+        configured,
+    )
+    .await
+    .map_err(access::unavailable)?
+        == connector_inventory::CollectionState::Disconnected;
     let repositories = store::list_repositories(conn, workspace)
         .await
         .map_err(access::unavailable)?;
@@ -166,7 +299,7 @@ async fn build_view(
             slug: repo.slug.clone(),
             full_name: repo.full_name.clone(),
             main_branch: repo.main_branch.clone(),
-            is_private: Some(repo.is_private),
+            is_private: repo.is_private,
             updated_on: Some(repo.last_seen_at),
         })
         .collect();
@@ -184,12 +317,14 @@ async fn build_view(
         .await
         .map_err(access::unavailable)?;
     Ok(BitbucketConnectionView {
-        encryption_configured,
+        access: member,
+        configured,
+        encryption_configured: configured,
         required_scopes: SCOPE_PURPOSES
             .iter()
             .map(|(scope, reason)| ScopePurpose { scope, reason })
             .collect(),
-        connection: stored.map(ConnectionDetails::from),
+        connection: stored.map(|row| ConnectionDetails::from_stored(row, inventory_disconnected)),
         repositories,
         not_covered,
         retrospective_approvals,
@@ -199,19 +334,20 @@ async fn build_view(
     })
 }
 
-/// Request to connect a Bitbucket Cloud workspace with a scoped read-only API token.
+/// Request to connect a Bitbucket Cloud workspace. The scoped read-only API token is read
+/// exclusively from `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` on the server and is never accepted in
+/// JSON request bodies.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = BitbucketConnectRequest)]
 pub struct ConnectRequest {
-    /// Bitbucket Cloud workspace slug.
+    /// Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID).
     pub bb_workspace: String,
-    /// Scoped API token of a dedicated read-only service account (never an app password).
-    pub api_token: String,
     /// Optional Atlassian account email for Basic authentication with the scoped API token.
     #[serde(default)]
     pub account_email: Option<String>,
-    /// Optional API origin override; production only accepts `https://api.bitbucket.org`.
+    /// Test-only loopback origin override; absent from production builds.
+    #[cfg(any(test, feature = "test-support"))]
     #[serde(default)]
     pub api_base_url: Option<String>,
     /// Optional scheduled collection cadence in hours (1..=168).
@@ -257,18 +393,18 @@ pub struct DecideRepositoryRequest {
 }
 
 /// Request to record an independent retrospective approval for an emergency pull request.
+/// `approvedAt` is always stamped server-side from database time and is never accepted from
+/// clients.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = BitbucketRetrospectiveApprovalRequest)]
 pub struct RetrospectiveApprovalRequest {
     pub repository_uuid: String,
     pub pull_request_id: i64,
-    /// Optional Bitbucket user UUID of the retrospective approver (checked against PR author).
+    /// Bitbucket user UUID of the retrospective approver (checked against PR author UUID; when
+    /// omitted, evaluation fails closed to `insufficient_evidence`).
     #[serde(default)]
     pub approver_bitbucket_uuid: Option<String>,
-    /// When the retrospective approval was granted (defaults to current UTC time).
-    #[serde(default)]
-    pub approved_at: Option<DateTime<Utc>>,
     pub reason: String,
 }
 
@@ -304,13 +440,22 @@ pub struct ManualEvidenceRequest {
     /// Production branch covered (required for the two repository rules; omitted for workspace 2SV).
     #[serde(default)]
     pub production_branch: Option<String>,
-    /// Optional ID of an uploaded PNG/JPEG/PDF screenshot in Open Compliance Evidence documents.
+    /// Optional ID of an uploaded screenshot/export in Open Compliance Evidence documents. When
+    /// set, the document version is pinned and `digest` is derived from (or verified against)
+    /// `evidence_document_versions.content_digest`.
     #[serde(default)]
     pub evidence_document_id: Option<i64>,
+    /// Optional explicit version of `evidenceDocumentId` to pin; defaults to the latest uploaded
+    /// version when `evidenceDocumentId` is provided.
+    #[serde(default)]
+    pub evidence_document_version: Option<i32>,
     pub title: String,
     pub evidence_date: NaiveDate,
     pub custodian_ref: String,
-    pub digest: String,
+    /// `sha256:<64 lowercase hex>` digest. Required when `evidenceDocumentId` is omitted; when
+    /// `evidenceDocumentId` is linked, optional and verified against the pinned version's digest.
+    #[serde(default)]
+    pub digest: Option<String>,
     pub outcome: ManualEvidenceOutcome,
     #[serde(default)]
     pub notes: Option<String>,
@@ -329,12 +474,13 @@ pub struct ManualEvidenceRequest {
 )]
 pub async fn read(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: BitbucketConfig,
     headers: HeaderMap,
 ) -> Result<Json<BitbucketConnectionView>, ApiFailure> {
     state.access.require_private_mode()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let response = build_view(&mut tx, &member.workspace_id, seal.is_some()).await?;
+    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let response = build_view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
 }
@@ -346,45 +492,75 @@ pub async fn read(
     request_body = ConnectRequest,
     responses(
         (status = 200, description = "Connected Bitbucket Cloud workspace and synced initial repository listing", body = BitbucketConnectionView),
-        (status = 400, description = "Invalid Bitbucket workspace, token, email, API origin, or schedule", body = ApiError),
+        (status = 400, description = "Invalid Bitbucket workspace, email, schedule, or unknown request field (such as apiToken)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
-        (status = 409, description = "Encryption secret missing, token refused (401), scope denied (403), or workspace not found", body = ApiError),
-        (status = 502, description = "Bitbucket Cloud rate limited or unavailable", body = ApiError)
+        (status = 409, description = "Connector not configured, token file unreadable, token refused (401), scope denied (403), workspace not found, different workspace already connected, or concurrent disconnect", body = ApiError),
+        (status = 502, description = "Bitbucket Cloud rate limited, unavailable, or initial repository discovery failed or truncated", body = ApiError)
     )
 )]
 pub async fn connect(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: BitbucketConfig,
     headers: HeaderMap,
     payload: Result<Json<ConnectRequest>, JsonRejection>,
-) -> Result<Json<BitbucketConnectionView>, ApiFailure> {
+) -> Result<Json<BitbucketConnectionView>, ConnectFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let seal = require_seal(seal)?;
+    let config = require_config(&config, &member.workspace_id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
 
-    if !valid_slug(&input.bb_workspace) {
-        return Err(invalid());
+    if !valid_workspace_slug(&input.bb_workspace) {
+        return Err(invalid().into());
     }
     let bb_workspace = normalize_id(&input.bb_workspace);
-    let token = ApiToken::parse(&input.api_token).ok_or_else(invalid)?;
     let account_email = match input.account_email.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(email) if valid_email(email) => Some(email.to_owned()),
-        Some(_) => return Err(invalid()),
+        Some(_) => return Err(invalid().into()),
     };
-    let origin = validate_api_base_url(input.api_base_url.as_deref(), state.access.secure())
-        .ok_or_else(invalid)?;
+
+    #[cfg(any(test, feature = "test-support"))]
+    let requested_origin = input.api_base_url.as_deref();
+    #[cfg(not(any(test, feature = "test-support")))]
+    let requested_origin: Option<&str> = None;
+
+    let origin =
+        validate_api_base_url(requested_origin, state.access.secure()).ok_or_else(invalid)?;
     if input.schedule_enabled && input.interval_hours.is_none() {
-        return Err(invalid());
+        return Err(invalid().into());
     }
     if let Some(hours) = input.interval_hours
         && !INTERVAL_HOURS.contains(&hours)
     {
-        return Err(invalid());
+        return Err(invalid().into());
     }
+
+    // Read the operator-managed regular token file on disk (never from request JSON).
+    let buffer = secret_file::read(config.token_file())
+        .await
+        .map_err(|_| api_error(StatusCode::CONFLICT, "bitbucket_token_unreadable"))?;
+    let token = ApiToken::parse(buffer.as_str())
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "bitbucket_token_unreadable"))?;
+    drop(buffer);
+
+    // Pre-HTTP snapshot: refuse switching to a different Bitbucket workspace while connected, and
+    // record the inventory timestamp to detect any disconnect occurring while HTTP calls run.
+    let before_inventory = {
+        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        if let Some(existing) = store::connection(&mut conn, &member.workspace_id, false)
+            .await
+            .map_err(access::unavailable)?
+            && existing.disconnected_at.is_none()
+            && normalize_id(&existing.bb_workspace) != bb_workspace
+        {
+            return Err(workspace_conflict(&existing.bb_workspace, &bb_workspace));
+        }
+        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Bitbucket)
+            .await
+            .map_err(access::unavailable)?
+    };
 
     let client = BitbucketClient::new(origin.clone())
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "bitbucket_unavailable"))?;
@@ -415,26 +591,84 @@ pub async fn connect(
         .repositories(&token, account_email.as_deref(), &bb_workspace, deadline)
         .await;
     if let Some(failure) = &repos.failure {
-        match failure.error {
+        let error = match failure.error {
             SourceError::Authentication => {
-                return Err(api_error(StatusCode::CONFLICT, "bitbucket_token_refused"));
+                api_error(StatusCode::CONFLICT, "bitbucket_token_refused")
             }
-            SourceError::ScopeDenied => {
-                return Err(api_error(StatusCode::CONFLICT, "bitbucket_scope_denied"));
+            SourceError::ScopeDenied | SourceError::WorkspaceAdminRequired => {
+                api_error(StatusCode::CONFLICT, "bitbucket_scope_denied")
             }
             SourceError::RateLimited => {
-                return Err(api_error(StatusCode::BAD_GATEWAY, "bitbucket_rate_limited"));
+                api_error(StatusCode::BAD_GATEWAY, "bitbucket_rate_limited")
             }
-            _ => {}
-        }
+            SourceError::NotFound
+            | SourceError::PaginationGap
+            | SourceError::Unavailable
+            | SourceError::InvalidResponse => {
+                api_error(StatusCode::BAD_GATEWAY, "bitbucket_unavailable")
+            }
+        };
+        return Err(error.into());
     }
 
-    let sealed_token = seal
+    let sealed_token = config
+        .seal()
         .seal(&member.workspace_id, &bb_workspace, &token)
         .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "bitbucket_seal_failed"))?;
+    drop(token);
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+
+    // Detect concurrent disconnect/change in connector_inventory during the upstream HTTP calls.
+    let after_inventory =
+        connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Bitbucket)
+            .await
+            .map_err(access::unavailable)?;
+    if after_inventory != before_inventory {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into());
+    }
+
+    // Lock any existing connection row to enforce target-switch rules atomically.
+    if let Some(existing) = store::connection(&mut tx, &member.workspace_id, true)
+        .await
+        .map_err(access::unavailable)?
+        && normalize_id(&existing.bb_workspace) != bb_workspace
+    {
+        if existing.disconnected_at.is_none() {
+            return Err(workspace_conflict(&existing.bb_workspace, &bb_workspace));
+        }
+        // Reconnecting after disconnect to a different Bitbucket workspace purges target-scoped
+        // state while preserving historical runs and check records.
+        store::purge_target_data(&mut tx, &member.workspace_id)
+            .await
+            .map_err(access::unavailable)?;
+    }
+
+    let inventory_row = connector_inventory::store::lock(
+        &mut tx,
+        &member.workspace_id,
+        Provider::Bitbucket,
+        std::slice::from_ref(&bb_workspace),
+        &member.member_id,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    if before_inventory.is_none() && inventory_row.disconnected_at.is_some() {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected").into());
+    }
+    if inventory_row.disconnected_at.is_some() {
+        connector_inventory::store::set_connected(
+            &mut tx,
+            &member.workspace_id,
+            Provider::Bitbucket,
+            true,
+            &member.member_id,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
+
     store::upsert_connection(
         &mut tx,
         &member,
@@ -449,14 +683,9 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    store::sync_repositories(
-        &mut tx,
-        &member.workspace_id,
-        &repos.items,
-        repos.complete(),
-    )
-    .await
-    .map_err(access::unavailable)?;
+    store::sync_repositories(&mut tx, &member.workspace_id, &repos.items, true)
+        .await
+        .map_err(access::unavailable)?;
     health::record(
         &mut tx,
         &member.workspace_id,
@@ -477,7 +706,7 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    let response = build_view(&mut tx, &member.workspace_id, true).await?;
+    let response = build_view(&mut tx, member, true).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
 }
@@ -487,7 +716,7 @@ pub async fn connect(
     path = "/api/connectors/bitbucket/disconnect",
     operation_id = "disconnectBitbucket",
     responses(
-        (status = 200, description = "Disconnected Bitbucket Cloud, wiped sealed token, and stopped scheduled collection", body = BitbucketConnectionView),
+        (status = 200, description = "Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection", body = BitbucketConnectionView),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No active Bitbucket Cloud connection in this workspace", body = ApiError)
@@ -495,39 +724,43 @@ pub async fn connect(
 )]
 pub async fn disconnect(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: BitbucketConfig,
     headers: HeaderMap,
 ) -> Result<Json<BitbucketConnectionView>, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let disconnected = store::disconnect(&mut tx, &member)
+    let Some(stored) = store::connection(&mut tx, &member.workspace_id, true)
         .await
-        .map_err(access::unavailable)?;
-    if !disconnected {
+        .map_err(access::unavailable)?
+    else {
+        return Err(hidden());
+    };
+    if stored.disconnected_at.is_some() {
         return Err(hidden());
     }
-    health::record(
+    let inventory_row = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Bitbucket,
-        HealthChange {
-            state: HealthState::NotConfigured,
-            reason: None,
-        },
+        std::slice::from_ref(&stored.bb_workspace),
+        &member.member_id,
     )
     .await
     .map_err(access::unavailable)?;
-    access::event(
+    let changed = finish_disconnect(
         &mut tx,
         &member.workspace_id,
         &member.member_id,
-        EVENT_DISCONNECTED,
-        None,
+        inventory_row.disconnected_at.is_none(),
     )
     .await
     .map_err(access::unavailable)?;
-    let response = build_view(&mut tx, &member.workspace_id, seal.is_some()).await?;
+    if !changed {
+        return Err(hidden());
+    }
+    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let response = build_view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
 }
@@ -541,23 +774,23 @@ pub async fn disconnect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No active Bitbucket Cloud connection in this workspace", body = ApiError),
-        (status = 409, description = "Encryption secret missing", body = ApiError),
+        (status = 409, description = "Connector not configured or another Bitbucket Cloud run is already in progress", body = ApiError),
         (status = 500, description = "Run could not be recorded", body = ApiError)
     )
 )]
 pub async fn run_now(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: BitbucketConfig,
     headers: HeaderMap,
 ) -> Result<Json<BitbucketConnectionView>, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let seal = require_seal(seal)?;
+    let config = require_config(&config, &member.workspace_id)?;
 
     schedule::run_for_workspace(
         &state.pool,
-        &seal,
+        config.seal(),
         &member.workspace_id,
         state.access.secure(),
         TriggerContext::Manual {
@@ -569,6 +802,7 @@ pub async fn run_now(
     .await
     .map_err(|error| match error {
         RunError::NotConnected => hidden(),
+        RunError::Busy => api_error(StatusCode::CONFLICT, "bitbucket_run_in_progress"),
         RunError::Refused(status, code) => api_error(status, code),
         RunError::Database => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -578,7 +812,7 @@ pub async fn run_now(
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    let response = build_view(&mut tx, &member.workspace_id, true).await?;
+    let response = build_view(&mut tx, member, true).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
 }
@@ -598,7 +832,7 @@ pub async fn run_now(
 )]
 pub async fn configure_schedule(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: BitbucketConfig,
     headers: HeaderMap,
     payload: Result<Json<ScheduleRequest>, JsonRejection>,
 ) -> Result<Json<BitbucketConnectionView>, ApiFailure> {
@@ -634,7 +868,8 @@ pub async fn configure_schedule(
     )
     .await
     .map_err(access::unavailable)?;
-    let response = build_view(&mut tx, &member.workspace_id, seal.is_some()).await?;
+    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let response = build_view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
 }
@@ -655,7 +890,7 @@ pub async fn configure_schedule(
 )]
 pub async fn decide_repository(
     State(state): State<AppState>,
-    seal: Option<Extension<Arc<TokenSeal>>>,
+    config: BitbucketConfig,
     headers: HeaderMap,
     Path(repository_uuid): Path<String>,
     payload: Result<Json<DecideRepositoryRequest>, JsonRejection>,
@@ -709,7 +944,8 @@ pub async fn decide_repository(
     )
     .await
     .map_err(access::unavailable)?;
-    let response = build_view(&mut tx, &member.workspace_id, seal.is_some()).await?;
+    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let response = build_view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))
 }
@@ -720,11 +956,12 @@ pub async fn decide_repository(
     operation_id = "recordBitbucketRetrospectiveApproval",
     request_body = RetrospectiveApprovalRequest,
     responses(
-        (status = 200, description = "Recorded retrospective approval for an emergency pull request", body = RetrospectiveApprovalRecord),
-        (status = 400, description = "Invalid repository UUID, pull request ID, approver UUID, or reason", body = ApiError),
+        (status = 200, description = "Recorded immutable retrospective approval stamped with server time", body = RetrospectiveApprovalRecord),
+        (status = 400, description = "Invalid repository UUID, pull request ID, approver UUID, reason, or unknown field (such as approvedAt)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
-        (status = 404, description = "Repository not found in this workspace", body = ApiError)
+        (status = 404, description = "No active Bitbucket Cloud connection or repository not found in this workspace", body = ApiError),
+        (status = 409, description = "A retrospective approval was already recorded for this pull request", body = ApiError)
     )
 )]
 pub async fn record_retrospective_approval(
@@ -747,7 +984,13 @@ pub async fn record_retrospective_approval(
         Some(_) => return Err(invalid()),
     };
     let reason = clean_text(&input.reason, MAX_REASON_CHARS).ok_or_else(invalid)?;
-    let approved_at = input.approved_at.unwrap_or_else(Utc::now);
+
+    if !store::is_actively_connected(&mut tx, &member.workspace_id)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(hidden());
+    }
 
     if store::repository_exists(&mut tx, &member.workspace_id, repository_uuid)
         .await
@@ -757,17 +1000,22 @@ pub async fn record_retrospective_approval(
         return Err(hidden());
     }
 
-    let record = store::upsert_retrospective_approval(
+    let Some(record) = store::insert_retrospective_approval(
         &mut tx,
         &member,
         repository_uuid,
         input.pull_request_id,
         approver_bb_uuid.as_deref(),
-        approved_at,
         &reason,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(access::unavailable)?
+    else {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "retrospective_approval_already_recorded",
+        ));
+    };
 
     let event_ref = format!("{repository_uuid}#{}", input.pull_request_id);
     access::event(
@@ -790,10 +1038,10 @@ pub async fn record_retrospective_approval(
     request_body = ManualEvidenceRequest,
     responses(
         (status = 200, description = "Recorded manual evidence for an admin-only Bitbucket Cloud rule", body = ManualEvidenceRecord),
-        (status = 400, description = "Invalid rule ID, branch, date, title, custodian reference, digest, or notes", body = ApiError),
+        (status = 400, description = "Invalid rule ID, branch, date, title, custodian reference, digest, document version, or notes", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
-        (status = 404, description = "Target repository, Bitbucket workspace, or evidence document not found in this workspace", body = ApiError)
+        (status = 404, description = "Target repository, Bitbucket workspace, or evidence document/version not found in this workspace", body = ApiError)
     )
 )]
 pub async fn record_manual_evidence(
@@ -814,13 +1062,6 @@ pub async fn record_manual_evidence(
     let title = clean_text(&input.title, MANUAL_TITLE_MAX).ok_or_else(invalid)?;
     let custodian_ref =
         clean_text(&input.custodian_ref, MANUAL_CUSTODIAN_REF_MAX).ok_or_else(invalid)?;
-    let digest = input.digest.trim();
-    if digest.is_empty()
-        || digest.len() > 128
-        || !digest.bytes().all(|byte| byte.is_ascii_graphic())
-    {
-        return Err(invalid());
-    }
     let notes = match input.notes.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(value) => Some(clean_text(value, MAX_REASON_CHARS).ok_or_else(invalid)?),
@@ -831,17 +1072,47 @@ pub async fn record_manual_evidence(
         return Err(invalid());
     }
 
-    if let Some(doc_id) = input.evidence_document_id {
-        if doc_id <= 0 {
-            return Err(invalid());
-        }
-        if !store::evidence_document_exists(&mut tx, &member.workspace_id, doc_id)
+    let (evidence_document_id, evidence_document_version, digest) = match input.evidence_document_id
+    {
+        Some(doc_id) => {
+            if doc_id <= 0 || input.evidence_document_version.is_some_and(|ver| ver <= 0) {
+                return Err(invalid());
+            }
+            let Some((version, content_digest)) = store::evidence_document_version(
+                &mut tx,
+                &member.workspace_id,
+                doc_id,
+                input.evidence_document_version,
+            )
             .await
             .map_err(access::unavailable)?
-        {
-            return Err(hidden());
+            else {
+                return Err(hidden());
+            };
+            let expected = format!("sha256:{content_digest}");
+            if let Some(raw_digest) = input.digest.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            {
+                let Some(parsed) = parse_sha256_digest(raw_digest) else {
+                    return Err(invalid());
+                };
+                if parsed != expected {
+                    return Err(invalid());
+                }
+            }
+            (Some(doc_id), Some(version), expected)
         }
-    }
+        None => {
+            if input.evidence_document_version.is_some() {
+                return Err(invalid());
+            }
+            let digest = input
+                .digest
+                .as_deref()
+                .and_then(parse_sha256_digest)
+                .ok_or_else(invalid)?;
+            (None, None, digest)
+        }
+    };
 
     let (target_id, target_name, production_branch) = if is_workspace_rule {
         if input
@@ -851,7 +1122,7 @@ pub async fn record_manual_evidence(
         {
             return Err(invalid());
         }
-        if !valid_slug(&input.target_id) {
+        if !valid_workspace_slug(&input.target_id) {
             return Err(invalid());
         }
         let requested_slug = normalize_id(&input.target_id);
@@ -889,11 +1160,12 @@ pub async fn record_manual_evidence(
             target_id: &target_id,
             target_name: &target_name,
             production_branch: production_branch.as_deref(),
-            evidence_document_id: input.evidence_document_id,
+            evidence_document_id,
+            evidence_document_version,
             title: &title,
             evidence_date: input.evidence_date,
             custodian_ref: &custodian_ref,
-            digest,
+            digest: &digest,
             outcome: input.outcome.into_outcome(),
             notes: notes.as_deref(),
         },

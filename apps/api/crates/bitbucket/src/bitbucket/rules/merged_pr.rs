@@ -3,9 +3,14 @@
 //! change, or is an emergency change with independent retrospective approval recorded in Open
 //! Compliance within the operator's retrospective approval window.
 //!
-//! Bitbucket Cloud pull requests have no labels (Atlassian BCLOUD-11976 unresolved, read
-//! 2026-12-04), so emergency changes are matched by an operator-configured title marker and the
-//! title as read at run time is stored in the receipt.
+//! Emits one aggregated [`CheckResult`] per selected repository (matching `ado-merged-pr-approved`
+//! and `gitlab-merged-mr-approved`) with a compact fixed-size `judged` summary and `portable::fits`
+//! bounded observations so exports always stay within `portable::MAX_BYTES` (64 KiB) and sibling
+//! PRs never collide on `(rule_id, target_id, checked_at)`.
+//!
+//! Bitbucket Cloud pull requests have no labels (Atlassian BCLOUD-11976 unresolved), so emergency
+//! changes are matched by an operator-configured title marker and the title as read at run time is
+//! stored in the receipt.
 
 use std::collections::BTreeMap;
 
@@ -13,6 +18,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::workspace::build_bounded_result;
 use crate::{
     bitbucket::{
         client::{
@@ -32,7 +38,6 @@ use crate::{
 pub const COLLECTOR_VERSION: &str = "bitbucket-collector@1";
 const SOURCE_PULLREQUESTS: &str = "Bitbucket Cloud REST 2.0 pullrequests";
 const SOURCE_ACTIVITY: &str = "Bitbucket Cloud REST 2.0 pullrequests/activity";
-const SOURCE_RETROSPECTIVE: &str = "Open Compliance Bitbucket retrospective approvals";
 const SOURCE_SETTINGS: &str = "Open Compliance test settings";
 
 pub const RULE: RuleIdentity = RuleIdentity {
@@ -84,15 +89,15 @@ pub const JUDGE: Judge = Judge {
 const VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: RULE.version,
     checks: "Checks every pull request merged into each selected repository's confirmed production branch: participants, activity updates, source commit hashes, approval events, and any recorded emergency retrospective approval.",
-    passes_when: "An independent reviewer holds an active approval recorded strictly after the last source commit change and before merge with no changes requested, or the PR carries the emergency title marker and has an independent retrospective approval recorded in Open Compliance on or before its deadline.",
-    fails_when: "The pull request was merged with changes requested, only author approval, an approval made before the last source commit change, a withdrawn approval, no approval without the emergency title marker, or an emergency change past its retrospective approval deadline without timely independent approval.",
-    insufficient_when: "Participants or the activity log could not be read in full, update events are missing source commit hashes or timestamps, the production branch is unconfirmed, the emergency title marker or retrospective approval window is unset, or an emergency change is still inside its retrospective approval window.",
+    passes_when: "Every merged pull request has an independent reviewer holding an active approval recorded strictly after the last source commit change and before merge with no changes requested, or carries the emergency title marker and has an independent retrospective approval recorded in Open Compliance on or before its deadline.",
+    fails_when: "Any pull request was merged with changes requested, only author approval, an approval made before the last source commit change, a withdrawn approval, no approval without the emergency title marker, or an emergency change past its retrospective approval deadline without timely independent approval.",
+    insufficient_when: "Participants or the activity log could not be read in full, pull request listing stopped early, update events are missing source commit hashes or timestamps, the production branch is unconfirmed, the emergency title marker or retrospective approval window is unset, retrospective approver independence cannot be verified from provider IDs, or an emergency change is still inside its retrospective approval window.",
 }];
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Every pull request merged into the confirmed production branch of each selected Bitbucket Cloud repository.",
-    how_to_fix: "Require independent reviewer approval after the last commit before merging to the production branch, resolve all change requests before merge, confirm the repository production branch, set the emergency title marker and retrospective approval window, and record retrospective approvals in Open Compliance within the deadline.",
+    how_to_fix: "Require independent reviewer approval after the last commit before merging to the production branch, resolve all change requests before merge, confirm the repository production branch, set the emergency title marker and retrospective approval window, and record retrospective approvals in Open Compliance with the approver's Bitbucket UUID within the deadline.",
     versions: &VERSIONS,
 };
 
@@ -183,42 +188,37 @@ pub struct RepositoryMergedPrInputs {
     pub repository_uuid: String,
     pub repository_full_name: String,
     pub production_branch: Option<String>,
+    #[serde(default)]
+    pub window_from: Option<DateTime<Utc>>,
     pub listing_failure: Option<CallFailure>,
     pub pull_requests: Vec<PullRequestObserved>,
 }
 
-/// Replayable judged payload stored inside each `bitbucket-merged-pr-approved` check record.
+/// Compact fixed-size replayable judged payload stored inside each repository-level
+/// `bitbucket-merged-pr-approved` check record so exports stay well under 64 KiB regardless of PR
+/// count or activity history length.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum MergedPrJudged {
-    PullRequest {
-        observed: Box<PullRequestObserved>,
-    },
-    RepositoryNoMergedPrs {
-        repository_uuid: String,
-        repository_full_name: String,
-        production_branch: String,
-    },
-    RepositoryBranchUnconfirmed {
-        repository_uuid: String,
-        repository_full_name: String,
-    },
-    RepositoryListingFailed {
-        repository_uuid: String,
-        repository_full_name: String,
-        failure: CallFailure,
-    },
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MergedPrJudged {
+    repository_uuid: String,
+    repository_full_name: String,
+    production_branch: Option<String>,
+    listing_complete: bool,
+    total_prs: u64,
+    passed_count: u64,
+    failed_count: u64,
+    insufficient_count: u64,
 }
 
 struct EvaluatedPr {
     coverage: Coverage,
     outcome: Outcome,
     reason: String,
-    unset_settings: Vec<&'static str>,
+    open_emergency: bool,
     receipt: PullRequestReceipt,
 }
 
-pub fn describe_failure(failure: &CallFailure) -> String {
+pub(crate) fn describe_failure(failure: &CallFailure) -> String {
     match failure.error {
         SourceError::Authentication => {
             "Bitbucket Cloud refused the API token (HTTP 401: expired, revoked, or invalid)."
@@ -232,7 +232,9 @@ pub fn describe_failure(failure: &CallFailure) -> String {
             "Bitbucket Cloud returned HTTP 403 because the service account is not a workspace administrator."
                 .to_owned()
         }
-        SourceError::NotFound => "Bitbucket Cloud reported the resource was not found (HTTP 404).".to_owned(),
+        SourceError::NotFound => {
+            "Bitbucket Cloud reported the resource was not found (HTTP 404).".to_owned()
+        }
         SourceError::RateLimited => match failure.rate_limit.as_ref() {
             Some(info) => {
                 let mut parts = Vec::new();
@@ -350,6 +352,21 @@ fn find_merge_and_last_change(updates: &[UpdateEvent]) -> MergeTimeline {
     }
 }
 
+fn unset_setting_labels(settings: &Settings) -> Vec<&'static str> {
+    let mut unset = Vec::new();
+    let marker = settings
+        .label(EMERGENCY_TITLE_MARKER.key)
+        .map(str::trim)
+        .filter(|label| !label.is_empty());
+    if marker.is_none() {
+        unset.push(EMERGENCY_TITLE_MARKER.label);
+    }
+    if settings.days(RETROSPECTIVE_WINDOW_DAYS.key).is_none() {
+        unset.push(RETROSPECTIVE_WINDOW_DAYS.label);
+    }
+    unset
+}
+
 fn evaluate_pull_request(
     pr: &PullRequestObserved,
     settings: &Settings,
@@ -404,13 +421,7 @@ fn evaluate_pull_request(
         _ => None,
     };
 
-    let mut unset_settings = Vec::new();
-    if emergency_marker.is_none() {
-        unset_settings.push(EMERGENCY_TITLE_MARKER.label);
-    }
-    if retro_days.is_none() {
-        unset_settings.push(RETROSPECTIVE_WINDOW_DAYS.label);
-    }
+    let unset_settings = unset_setting_labels(settings);
 
     let (outcome, reason) = if coverage.state() != CoverageState::Complete {
         let detail = if let Some(failure) = &pr.detail_failure {
@@ -459,6 +470,9 @@ fn evaluate_pull_request(
     };
 
     let settled = crate::connector_contract::settle(&coverage, outcome);
+    let open_emergency = emergency_marker_found.is_some()
+        && settled == Outcome::InsufficientEvidence
+        && retrospective_deadline.is_some_and(|deadline| evaluated_at <= deadline);
     let receipt = PullRequestReceipt {
         repository_uuid: pr.repository_uuid.clone(),
         repository_full_name: pr.repository_full_name.clone(),
@@ -488,7 +502,7 @@ fn evaluate_pull_request(
         coverage,
         outcome: settled,
         reason,
-        unset_settings,
+        open_emergency,
         receipt,
     }
 }
@@ -653,12 +667,73 @@ fn evaluate_complete_pull_request(
             );
         };
         if let Some(retro) = &pr.retrospective_approval {
-            let is_author_self = retro
+            // Fail closed whenever the retrospective approver's Bitbucket provider UUID is
+            // absent, because independence from the pull request author cannot be verified.
+            let Some(approver_uuid) = retro
                 .approver_bitbucket_uuid
                 .as_deref()
                 .map(normalize_id)
-                .is_some_and(|uuid| uuid == author_uuid);
-            if !is_author_self && retro.approved_at >= merged_at && retro.approved_at <= deadline {
+                .filter(|uuid| !uuid.is_empty())
+            else {
+                return (
+                    Outcome::InsufficientEvidence,
+                    format!(
+                        "Emergency pull request #{} (title marker `{marker}`) retrospective approval omits approverBitbucketUuid, so approver independence from the pull request author cannot be verified.",
+                        pr.pull_request_id
+                    ),
+                );
+            };
+            let matches_author_account = pr
+                .author
+                .as_ref()
+                .and_then(|author| author.account_id.as_deref())
+                .map(normalize_id)
+                .is_some_and(|acct| acct == approver_uuid);
+            let is_author_self = approver_uuid == author_uuid || matches_author_account;
+            if is_author_self {
+                return if evaluated_at <= deadline {
+                    (
+                        Outcome::InsufficientEvidence,
+                        format!(
+                            "Emergency pull request #{} (title marker `{marker}`) retrospective approval was recorded by the pull request author and cannot satisfy independent approval before deadline {}.",
+                            pr.pull_request_id,
+                            deadline.to_rfc3339()
+                        ),
+                    )
+                } else {
+                    (
+                        Outcome::Failed,
+                        format!(
+                            "Emergency pull request #{} (title marker `{marker}`) passed its retrospective approval deadline {} without independent retrospective approval (recorded approval was by the pull request author).",
+                            pr.pull_request_id,
+                            deadline.to_rfc3339()
+                        ),
+                    )
+                };
+            }
+            if retro.approved_at < merged_at {
+                return if evaluated_at <= deadline {
+                    (
+                        Outcome::InsufficientEvidence,
+                        format!(
+                            "Emergency pull request #{} (title marker `{marker}`) has a retrospective approval timestamp earlier than merge time {}, which cannot satisfy post-merge retrospective approval before deadline {}.",
+                            pr.pull_request_id,
+                            merged_at.to_rfc3339(),
+                            deadline.to_rfc3339()
+                        ),
+                    )
+                } else {
+                    (
+                        Outcome::Failed,
+                        format!(
+                            "Emergency pull request #{} (title marker `{marker}`) passed its retrospective approval deadline {} without a valid post-merge independent retrospective approval.",
+                            pr.pull_request_id,
+                            deadline.to_rfc3339()
+                        ),
+                    )
+                };
+            }
+            if retro.approved_at <= deadline {
                 return (
                     Outcome::Passed,
                     format!(
@@ -669,16 +744,14 @@ fn evaluate_complete_pull_request(
                     ),
                 );
             }
-            if !is_author_self && retro.approved_at > deadline {
-                return (
-                    Outcome::Failed,
-                    format!(
-                        "Emergency pull request #{} (title marker `{marker}`) received retrospective approval after deadline {}.",
-                        pr.pull_request_id,
-                        deadline.to_rfc3339()
-                    ),
-                );
-            }
+            return (
+                Outcome::Failed,
+                format!(
+                    "Emergency pull request #{} (title marker `{marker}`) received retrospective approval after deadline {}.",
+                    pr.pull_request_id,
+                    deadline.to_rfc3339()
+                ),
+            );
         }
         return if evaluated_at <= deadline {
             (
@@ -730,51 +803,86 @@ fn evaluate_complete_pull_request(
     (Outcome::Failed, failure_reason)
 }
 
+fn evaluate_repo_judged(payload: &MergedPrJudged, settings: &Settings) -> Option<Outcome> {
+    let accounted = payload
+        .passed_count
+        .checked_add(payload.failed_count)?
+        .checked_add(payload.insufficient_count)?;
+    if accounted != payload.total_prs {
+        return None;
+    }
+    if payload
+        .production_branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|branch| !branch.is_empty())
+        .is_none()
+    {
+        return Some(Outcome::InsufficientEvidence);
+    }
+    if !unset_setting_labels(settings).is_empty() {
+        return Some(Outcome::InsufficientEvidence);
+    }
+    if payload.failed_count > 0 {
+        return Some(Outcome::Failed);
+    }
+    if !payload.listing_complete || payload.insufficient_count > 0 {
+        return Some(Outcome::InsufficientEvidence);
+    }
+    Some(Outcome::Passed)
+}
+
 fn judge(judged: &Judged<'_>) -> Option<Outcome> {
     if !judged.settings.conforms(PARAMETERS.parameters) {
         return None;
     }
     let payload: MergedPrJudged = serde_json::from_value(judged.judged.clone()).ok()?;
-    match payload {
-        MergedPrJudged::PullRequest { observed } => {
-            Some(evaluate_pull_request(&observed, &judged.settings, judged.finished_at).outcome)
-        }
-        MergedPrJudged::RepositoryNoMergedPrs { .. } => Some(Outcome::Passed),
-        MergedPrJudged::RepositoryBranchUnconfirmed { .. }
-        | MergedPrJudged::RepositoryListingFailed { .. } => Some(Outcome::InsufficientEvidence),
-    }
+    evaluate_repo_judged(&payload, &judged.settings)
 }
 
-/// Evaluates all merged pull requests for one selected repository, returning contract
-/// [`CheckResult`]s (one per merged PR into the production branch, or one repository result when
-/// none merged, the branch is unconfirmed, or listing failed) plus the per-PR receipts.
-pub fn evaluate_repository(
+/// Evaluates all merged pull requests for one selected repository, returning ONE aggregated
+/// repository-level [`CheckResult`] (fitting within `portable::MAX_BYTES`), all per-PR receipts,
+/// and any open emergency PRs that must be retained for re-evaluation on subsequent runs.
+pub(crate) fn evaluate_repository(
+    workspace: &str,
     repo: &RepositoryMergedPrInputs,
     settings: &Settings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
-) -> (Vec<CheckResult>, Vec<PullRequestReceipt>) {
+) -> (CheckResult, Vec<PullRequestReceipt>, Vec<PullRequestObserved>) {
     let target = Target {
         id: repo.repository_uuid.clone(),
         name: repo.repository_full_name.clone(),
     };
-    let Some(production_branch) = repo
+    let production_branch = repo
         .production_branch
         .as_deref()
         .map(str::trim)
-        .filter(|branch| !branch.is_empty())
-    else {
+        .filter(|branch| !branch.is_empty());
+
+    let Some(production_branch) = production_branch else {
         let description = format!(
             "Production branch is not confirmed for repository {}; confirm it before checking merged pull requests.",
             repo.repository_full_name
         );
-        let result = CheckResult::new(
+        let payload = MergedPrJudged {
+            repository_uuid: repo.repository_uuid.clone(),
+            repository_full_name: repo.repository_full_name.clone(),
+            production_branch: None,
+            listing_complete: repo.listing_failure.is_none(),
+            total_prs: 0,
+            passed_count: 0,
+            failed_count: 0,
+            insufficient_count: 0,
+        };
+        let result = build_bounded_result(
+            workspace,
             Collection {
                 rule: RULE,
                 target,
                 run: CollectionRun {
                     requested_scope: vec![repo.repository_full_name.clone()],
-                    window_from: None,
+                    window_from: repo.window_from,
                     as_of: finished_at,
                     collector_version: COLLECTOR_VERSION,
                     started_at,
@@ -790,234 +898,217 @@ pub fn evaluate_repository(
                 source: SOURCE_SETTINGS.to_owned(),
                 observed_at: finished_at,
             }],
+            Vec::new(),
             description,
-        )
-        .with_judged(
-            serde_json::to_value(MergedPrJudged::RepositoryBranchUnconfirmed {
-                repository_uuid: repo.repository_uuid.clone(),
-                repository_full_name: repo.repository_full_name.clone(),
-            })
-            .unwrap_or_default(),
-        )
-        .with_settings(settings.clone());
-        return (vec![result], Vec::new());
+            serde_json::to_value(&payload).unwrap_or_default(),
+            Some(settings),
+            None,
+        );
+        return (result, Vec::new(), Vec::new());
     };
 
+    let mut coverage = Coverage::complete();
     if let Some(failure) = &repo.listing_failure {
-        let detail = describe_failure(failure);
-        let coverage = Coverage::interrupted(
+        coverage = coverage.and(
             !repo.pull_requests.is_empty(),
             failure.error.coverage_reason(),
         );
-        let mut results = Vec::new();
-        let mut receipts = Vec::new();
-        // Still evaluate any pull requests read before the listing failed so failures observed in
-        // partial data are never hidden.
-        for pr in &repo.pull_requests {
-            let (result, receipt) =
-                build_pr_check(pr, settings, started_at, finished_at, Some(failure));
-            results.push(result);
-            receipts.push(receipt);
-        }
-        let description = format!(
-            "Merged pull requests for {} could not be read in full: {detail}",
-            repo.repository_full_name
-        );
-        let listing_result = CheckResult::new(
-            Collection {
-                rule: RULE,
-                target,
-                run: CollectionRun {
-                    requested_scope: vec![format!(
-                        "{}@{production_branch}",
-                        repo.repository_full_name
-                    )],
-                    window_from: None,
-                    as_of: finished_at,
-                    collector_version: COLLECTOR_VERSION,
-                    started_at,
-                    finished_at,
-                },
-                coverage,
-            },
-            Outcome::InsufficientEvidence,
-            vec![Observation {
-                key: "listing-error".to_owned(),
-                label: "Pull request listing".to_owned(),
-                detail,
-                source: SOURCE_PULLREQUESTS.to_owned(),
-                observed_at: finished_at,
-            }],
-            description,
-        )
-        .with_judged(
-            serde_json::to_value(MergedPrJudged::RepositoryListingFailed {
-                repository_uuid: repo.repository_uuid.clone(),
-                repository_full_name: repo.repository_full_name.clone(),
-                failure: failure.clone(),
-            })
-            .unwrap_or_default(),
-        )
-        .with_settings(settings.clone());
-        results.push(listing_result);
-        return (results, receipts);
     }
 
-    if repo.pull_requests.is_empty() {
-        let description = format!(
-            "No pull requests were merged into production branch `{production_branch}` of {}.",
-            repo.repository_full_name
-        );
-        let result = CheckResult::new(
-            Collection {
-                rule: RULE,
-                target,
-                run: CollectionRun {
-                    requested_scope: vec![format!(
-                        "{}@{production_branch}",
-                        repo.repository_full_name
-                    )],
-                    window_from: None,
-                    as_of: finished_at,
-                    collector_version: COLLECTOR_VERSION,
-                    started_at,
-                    finished_at,
-                },
-                coverage: Coverage::complete(),
-            },
-            Outcome::Passed,
-            vec![Observation {
-                key: "merged-prs".to_owned(),
-                label: "Merged pull requests".to_owned(),
-                detail: description.clone(),
-                source: SOURCE_PULLREQUESTS.to_owned(),
-                observed_at: finished_at,
-            }],
-            description,
-        )
-        .with_judged(
-            serde_json::to_value(MergedPrJudged::RepositoryNoMergedPrs {
-                repository_uuid: repo.repository_uuid.clone(),
-                repository_full_name: repo.repository_full_name.clone(),
-                production_branch: production_branch.to_owned(),
-            })
-            .unwrap_or_default(),
-        )
-        .with_settings(settings.clone());
-        return (vec![result], Vec::new());
-    }
-
-    let mut results = Vec::with_capacity(repo.pull_requests.len());
+    let mut evaluated_prs = Vec::with_capacity(repo.pull_requests.len());
     let mut receipts = Vec::with_capacity(repo.pull_requests.len());
-    for pr in &repo.pull_requests {
-        let (result, receipt) = build_pr_check(pr, settings, started_at, finished_at, None);
-        results.push(result);
-        receipts.push(receipt);
-    }
-    (results, receipts)
-}
+    let mut open_emergencies = Vec::new();
+    let mut passed_count: u64 = 0;
+    let mut failed_count: u64 = 0;
+    let mut insufficient_count: u64 = 0;
 
-fn build_pr_check(
-    pr: &PullRequestObserved,
-    settings: &Settings,
-    started_at: DateTime<Utc>,
-    finished_at: DateTime<Utc>,
-    listing_failure: Option<&CallFailure>,
-) -> (CheckResult, PullRequestReceipt) {
-    let evaluated = evaluate_pull_request(pr, settings, finished_at);
-    let mut coverage = evaluated.coverage;
-    if let Some(failure) = listing_failure {
-        coverage = coverage.and(true, failure.error.coverage_reason());
+    for pr in &repo.pull_requests {
+        let eval = evaluate_pull_request(pr, settings, finished_at);
+        if eval.coverage.state() != CoverageState::Complete {
+            for reason in eval.coverage.reasons() {
+                coverage = coverage.and(true, *reason);
+            }
+        }
+        match eval.outcome {
+            Outcome::Passed => passed_count = passed_count.saturating_add(1),
+            Outcome::Failed => failed_count = failed_count.saturating_add(1),
+            Outcome::InsufficientEvidence | Outcome::NotApplicable => {
+                insufficient_count = insufficient_count.saturating_add(1);
+            }
+        }
+        if eval.open_emergency {
+            open_emergencies.push(pr.clone());
+        }
+        receipts.push(eval.receipt.clone());
+        evaluated_prs.push((pr, eval));
     }
-    let mut observations = vec![
-        Observation {
-            key: "pull-request".to_owned(),
-            label: "Pull request".to_owned(),
-            detail: format!(
-                "#{} \"{}\" -> branch `{}` (merge commit: {}, merge time: {})",
-                pr.pull_request_id,
-                pr.title_as_read,
-                pr.production_branch,
-                pr.merge_commit.as_deref().unwrap_or("unknown"),
-                evaluated
-                    .receipt
-                    .merge_time
-                    .map_or_else(|| "unknown".to_owned(), |at| at.to_rfc3339())
-            ),
+
+    let payload = MergedPrJudged {
+        repository_uuid: repo.repository_uuid.clone(),
+        repository_full_name: repo.repository_full_name.clone(),
+        production_branch: Some(production_branch.to_owned()),
+        listing_complete: repo.listing_failure.is_none(),
+        total_prs: repo.pull_requests.len() as u64,
+        passed_count,
+        failed_count,
+        insufficient_count,
+    };
+
+    let unset_settings = unset_setting_labels(settings);
+    let evaluated =
+        evaluate_repo_judged(&payload, settings).unwrap_or(Outcome::InsufficientEvidence);
+
+    // Prioritize Failed, then InsufficientEvidence, then Passed so truncation never hides
+    // failures or gaps.
+    evaluated_prs.sort_by_key(|(pr, eval)| {
+        let rank = match eval.outcome {
+            Outcome::Failed => 0u8,
+            Outcome::InsufficientEvidence | Outcome::NotApplicable => 1u8,
+            Outcome::Passed => 2u8,
+        };
+        (rank, pr.pull_request_id)
+    });
+
+    let mut summary = Vec::new();
+    if let Some(failure) = &repo.listing_failure {
+        summary.push(Observation {
+            key: "listing-error".to_owned(),
+            label: "Pull request listing".to_owned(),
+            detail: describe_failure(failure),
             source: SOURCE_PULLREQUESTS.to_owned(),
-            observed_at: finished_at,
-        },
-        Observation {
-            key: "author".to_owned(),
-            label: "Author".to_owned(),
-            detail: pr
-                .author
-                .as_ref()
-                .and_then(|author| author.display_name.as_deref().or(author.uuid.as_deref()))
-                .unwrap_or("unknown")
-                .to_owned(),
-            source: SOURCE_PULLREQUESTS.to_owned(),
-            observed_at: finished_at,
-        },
-        Observation {
-            key: "review-activity".to_owned(),
-            label: "Participants and activity".to_owned(),
-            detail: format!(
-                "{} participant(s) (complete: {}), {} approval event(s), {} update event(s) (activity complete: {}), last source change: {}.",
-                pr.participants.len(),
-                pr.participants_complete,
-                pr.approvals.len(),
-                pr.updates.len(),
-                pr.activity_complete,
-                evaluated
-                    .receipt
-                    .last_source_change_at
-                    .map_or_else(|| "unknown".to_owned(), |at| at.to_rfc3339())
-            ),
-            source: SOURCE_ACTIVITY.to_owned(),
-            observed_at: finished_at,
-        },
-        Observation {
-            key: "verdict".to_owned(),
-            label: "Change approval verdict".to_owned(),
-            detail: evaluated.reason.clone(),
-            source: SOURCE_ACTIVITY.to_owned(),
-            observed_at: finished_at,
-        },
-    ];
-    if let Some(marker) = &evaluated.receipt.emergency_marker_found {
-        observations.push(Observation {
-            key: "emergency-change".to_owned(),
-            label: "Emergency change".to_owned(),
-            detail: format!(
-                "Title marker `{marker}` found; retrospective approval deadline: {}, recorded approver: {}.",
-                evaluated
-                    .receipt
-                    .retrospective_deadline
-                    .map_or_else(|| "unknown".to_owned(), |at| at.to_rfc3339()),
-                evaluated
-                    .receipt
-                    .retrospective_approval
-                    .as_ref()
-                    .map_or_else(|| "none".to_owned(), |retro| retro.approver_member_id.clone())
-            ),
-            source: SOURCE_RETROSPECTIVE.to_owned(),
             observed_at: finished_at,
         });
     }
-    let mut result = CheckResult::new(
+    summary.push(Observation {
+        key: "merged-prs-summary".to_owned(),
+        label: "Merged pull requests".to_owned(),
+        detail: format!(
+            "Checked {} pull request(s) merged into `{}@{production_branch}`: {passed_count} passed, {failed_count} failed, {insufficient_count} insufficient evidence.",
+            payload.total_prs, repo.repository_full_name
+        ),
+        source: SOURCE_PULLREQUESTS.to_owned(),
+        observed_at: finished_at,
+    });
+
+    let item_observations: Vec<Observation> = evaluated_prs
+        .iter()
+        .map(|(pr, eval)| {
+            let mut detail = format!(
+                "#{} \"{}\" (merge commit: {}, merge time: {}): {}",
+                pr.pull_request_id,
+                pr.title_as_read,
+                pr.merge_commit.as_deref().unwrap_or("unknown"),
+                eval.receipt
+                    .merge_time
+                    .map_or_else(|| "unknown".to_owned(), |at| at.to_rfc3339()),
+                eval.reason
+            );
+            if let Some(marker) = &eval.receipt.emergency_marker_found {
+                detail.push_str(&format!(
+                    " [emergency marker `{marker}`, deadline: {}, retro approver: {}]",
+                    eval.receipt
+                        .retrospective_deadline
+                        .map_or_else(|| "unknown".to_owned(), |at| at.to_rfc3339()),
+                    eval.receipt
+                        .retrospective_approval
+                        .as_ref()
+                        .map_or_else(|| "none".to_owned(), |r| r.approver_member_id.clone())
+                ));
+            }
+            Observation {
+                key: format!("pr-{}", pr.pull_request_id),
+                label: format!("Pull request #{}", pr.pull_request_id),
+                detail,
+                source: SOURCE_ACTIVITY.to_owned(),
+                observed_at: finished_at,
+            }
+        })
+        .collect();
+
+    let description = if evaluated == Outcome::Failed {
+        if let Some((_, first_fail)) = evaluated_prs
+            .iter()
+            .find(|(_, eval)| eval.outcome == Outcome::Failed)
+        {
+            if failed_count == 1 {
+                first_fail.reason.clone()
+            } else {
+                format!(
+                    "{failed_count} of {} merged pull request(s) on `{}@{production_branch}` failed change-approval checks (first: {}).",
+                    payload.total_prs, repo.repository_full_name, first_fail.reason
+                )
+            }
+        } else {
+            format!(
+                "{failed_count} merged pull request(s) on `{}@{production_branch}` failed change-approval checks.",
+                repo.repository_full_name
+            )
+        }
+    } else if !unset_settings.is_empty() {
+        format!(
+            "Operator setting(s) not set: {}. Configure them on this test's page before evaluating merged pull requests for {}.",
+            unset_settings.join(", "),
+            repo.repository_full_name
+        )
+    } else if let Some(failure) = &repo.listing_failure {
+        format!(
+            "Merged pull requests for {} could not be read in full: {}",
+            repo.repository_full_name,
+            describe_failure(failure)
+        )
+    } else if evaluated == Outcome::InsufficientEvidence {
+        if let Some((_, first_ins)) = evaluated_prs
+            .iter()
+            .find(|(_, eval)| eval.outcome == Outcome::InsufficientEvidence)
+        {
+            if insufficient_count == 1 {
+                first_ins.reason.clone()
+            } else {
+                format!(
+                    "{insufficient_count} of {} merged pull request(s) on `{}@{production_branch}` have insufficient evidence (first: {}).",
+                    payload.total_prs, repo.repository_full_name, first_ins.reason
+                )
+            }
+        } else {
+            format!(
+                "Merged pull requests on `{}@{production_branch}` have insufficient evidence.",
+                repo.repository_full_name
+            )
+        }
+    } else if payload.total_prs == 0 {
+        format!(
+            "No pull requests were merged into production branch `{production_branch}` of {}.",
+            repo.repository_full_name
+        )
+    } else {
+        format!(
+            "All {} pull request(s) merged into production branch `{production_branch}` of {} were independently approved after their last change.",
+            payload.total_prs, repo.repository_full_name
+        )
+    };
+
+    let undecided = (!unset_settings.is_empty()).then(|| Observation {
+        key: "setting-missing".to_owned(),
+        label: "Setting not set".to_owned(),
+        detail: format!(
+            "{} must be set on this test's page before Bitbucket pull request approvals can be decided.",
+            unset_settings.join(" and ")
+        ),
+        source: SOURCE_SETTINGS.to_owned(),
+        observed_at: finished_at,
+    });
+
+    let result = build_bounded_result(
+        workspace,
         Collection {
             rule: RULE,
-            target: Target {
-                id: pr.repository_uuid.clone(),
-                name: pr.repository_full_name.clone(),
-            },
+            target,
             run: CollectionRun {
                 requested_scope: vec![format!(
-                    "{}#{}",
-                    pr.repository_full_name, pr.pull_request_id
+                    "{}@{production_branch}",
+                    repo.repository_full_name
                 )],
-                window_from: None,
+                window_from: repo.window_from,
                 as_of: finished_at,
                 collector_version: COLLECTOR_VERSION,
                 started_at,
@@ -1025,31 +1116,14 @@ fn build_pr_check(
             },
             coverage,
         },
-        evaluated.outcome,
-        observations,
-        evaluated.reason.clone(),
+        evaluated,
+        summary,
+        item_observations,
+        description,
+        serde_json::to_value(&payload).unwrap_or_default(),
+        Some(settings),
+        undecided,
     );
-    if !evaluated.unset_settings.is_empty() {
-        result = result.undecided(vec![Observation {
-            key: "setting-missing".to_owned(),
-            label: "Setting not set".to_owned(),
-            detail: format!(
-                "{} must be set on this test's page before Bitbucket pull request approvals can be decided.",
-                evaluated.unset_settings.join(" and ")
-            ),
-            source: SOURCE_SETTINGS.to_owned(),
-            observed_at: finished_at,
-        }]);
-    }
-    let result = result
-        .with_judged(
-            serde_json::to_value(MergedPrJudged::PullRequest {
-                observed: Box::new(pr.clone()),
-            })
-            .unwrap_or_default(),
-        )
-        .with_settings(settings.clone());
-    let mut receipt = evaluated.receipt;
-    receipt.outcome = result.outcome();
-    (result, receipt)
+
+    (result, receipts, open_emergencies)
 }

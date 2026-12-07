@@ -19,8 +19,8 @@ use crate::{
             WorkspacePermission,
         },
         constants::{
-            SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, normalize_id, valid_principal_name,
-            valid_repo_name_or_uuid,
+            SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, normalize_id,
+            valid_immutable_principal_id, valid_repo_name_or_uuid,
         },
     },
     connector_contract::{
@@ -40,10 +40,6 @@ const SOURCE_REPO_PERMISSIONS: &str =
 const SOURCE_REPOSITORIES: &str = "Bitbucket Cloud REST 2.0 repositories";
 const SOURCE_HR_ROSTER: &str = "Open Compliance HR people roster";
 const SOURCE_SETTINGS: &str = "Open Compliance test settings";
-
-/// Maximum per-item detail observations before collapsing into a truncated summary, then verified
-/// against `portable::fits` so exports always stay under the portable bundle byte ceiling.
-const MAX_ITEM_OBSERVATIONS: usize = 50;
 
 pub const MEMBERS_2FA: RuleIdentity = RuleIdentity {
     id: "bitbucket-members-2fa",
@@ -103,22 +99,22 @@ pub const IN_SCOPE_REPOSITORIES_COVERED: RuleIdentity = RuleIdentity {
 pub const APPROVED_WORKSPACE_ADMINS: Parameter = Parameter {
     key: "approved_workspace_admins",
     label: "Approved workspace administrators",
-    description: "Bitbucket user UUIDs or display names approved to hold workspace administrator (owner) permission.",
+    description: "Immutable Bitbucket user UUIDs ({...}), Atlassian account IDs, or verified work email addresses approved to hold workspace administrator (owner) permission. Display names are never matched.",
     kind: Kind::Names,
     default: None,
-    valid_name: valid_principal_name,
-    name_hint: "Bitbucket user UUID or display name",
+    valid_name: valid_immutable_principal_id,
+    name_hint: "Bitbucket user UUID ({...}), Atlassian account ID, or work email",
     ignore_case: true,
 };
 
 pub const APPROVED_SERVICE_ACCOUNTS: Parameter = Parameter {
     key: "approved_service_accounts",
     label: "Approved Bitbucket service accounts",
-    description: "Bitbucket user UUIDs, emails, account IDs, or display names approved as non-human service accounts.",
+    description: "Immutable Bitbucket user UUIDs ({...}), Atlassian account IDs, or verified work email addresses approved as non-human service accounts. Display names are never matched.",
     kind: Kind::Names,
     default: None,
-    valid_name: valid_principal_name,
-    name_hint: "Bitbucket user UUID, email, or display name",
+    valid_name: valid_immutable_principal_id,
+    name_hint: "Bitbucket user UUID ({...}), Atlassian account ID, or work email",
     ignore_case: true,
 };
 
@@ -190,18 +186,18 @@ const MEMBERS_2FA_VERSIONS: [RuleVersion; 1] = [RuleVersion {
 
 const WORKSPACE_ADMINS_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: WORKSPACE_ADMINS_APPROVED.version,
-    checks: "Lists workspace permissions and compares every user with permission = owner against the operator's approved workspace administrators list.",
-    passes_when: "The listing completed in full, every entry carried a permission value, and every owner is on the approved workspace administrators list.",
-    fails_when: "Any user holding owner permission is not on the approved workspace administrators list.",
+    checks: "Lists workspace permissions and compares every user with permission = owner against the operator's approved workspace administrators list using immutable identifiers (UUID, Atlassian account ID, or verified work email).",
+    passes_when: "The listing completed in full, every entry carried a permission value, and every owner matches an immutable identifier on the approved workspace administrators list.",
+    fails_when: "Any user holding owner permission does not match an immutable identifier on the approved workspace administrators list.",
     insufficient_when: "The approved workspace administrators list is unset, the service account lacks workspace administrator privileges or read:workspace:bitbucket, any entry omitted the permission field, or the listing stopped early.",
 }];
 
 const ACCOUNTS_LINKED_VERSIONS: [RuleVersion; 1] = [RuleVersion {
     version: ACCOUNTS_LINKED_TO_PEOPLE.version,
-    checks: "Matches every Bitbucket workspace member by work email against the latest complete HR roster recorded in Open Compliance, plus the operator's approved service accounts list.",
-    passes_when: "Both listings completed in full and every workspace member matches a current active person in the HR roster or an approved service account.",
+    checks: "Matches every Bitbucket workspace member by verified work email (via batched q=user.email IN (...) queries) against the latest complete HR roster recorded in Open Compliance, plus the operator's approved service accounts list (immutable identifiers only).",
+    passes_when: "Both listings and HR email correlation completed in full and every workspace member matches a current active person in the HR roster or an approved service account.",
     fails_when: "Any workspace member matches a leaver or non-started person in the HR roster, or matches no person and is not on the operator's approved service accounts list.",
-    insufficient_when: "No HR connector has recorded a complete non-empty people roster, any non-service-account member has no email returned by Bitbucket, an email match is ambiguous, an unmatched member exists while approved service accounts is unset, or the members listing stopped early.",
+    insufficient_when: "No HR connector has recorded a complete non-empty people roster, Bitbucket email correlation could not complete (for example non-admin 403), an email match is ambiguous, an unmatched member exists while approved service accounts is unset, or the members listing stopped early.",
 }];
 
 const VISIBILITY_VERSIONS: [RuleVersion; 1] = [RuleVersion {
@@ -230,13 +226,13 @@ pub const CATALOG: [CatalogRule; 5] = [
     CatalogRule {
         rule: WORKSPACE_ADMINS_APPROVED,
         resource_scope: "The connected Bitbucket Cloud workspace.",
-        how_to_fix: "Remove unnecessary workspace administrator (owner) permissions in Bitbucket Cloud Workspace settings -> User groups, and maintain the approved workspace administrators list on this test's page.",
+        how_to_fix: "Remove unnecessary workspace administrator (owner) permissions in Bitbucket Cloud Workspace settings -> User groups, and maintain the approved workspace administrators list (by UUID, Atlassian account ID, or verified work email) on this test's page.",
         versions: &WORKSPACE_ADMINS_VERSIONS,
     },
     CatalogRule {
         rule: ACCOUNTS_LINKED_TO_PEOPLE,
         resource_scope: "Every member of the connected Bitbucket Cloud workspace.",
-        how_to_fix: "Connect an HR connector so Open Compliance has a current people roster, remove leavers and unknown accounts from the Bitbucket workspace, and list approved non-human service accounts on this test's page.",
+        how_to_fix: "Connect an HR connector so Open Compliance has a current people roster, remove leavers and unknown accounts from the Bitbucket workspace, and list approved non-human service accounts (by UUID, Atlassian account ID, or verified work email) on this test's page.",
         versions: &ACCOUNTS_LINKED_VERSIONS,
     },
     CatalogRule {
@@ -263,14 +259,14 @@ pub enum RepositoryDecision {
 }
 
 impl RepositoryDecision {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Selected => "selected",
             Self::OutOfScope => "out_of_scope",
         }
     }
 
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value {
             "selected" => Some(Self::Selected),
             "out_of_scope" => Some(Self::OutOfScope),
@@ -288,7 +284,7 @@ pub struct StoredRepositoryDecision {
     pub full_name: String,
     pub main_branch: Option<String>,
     pub production_branch: Option<String>,
-    pub is_private: bool,
+    pub is_private: Option<bool>,
     pub accessible: bool,
     pub decision: Option<RepositoryDecision>,
     pub decided_name: Option<String>,
@@ -322,11 +318,139 @@ pub struct NotCoveredEntry {
 }
 
 // ============================================================================
-// Helper: fit org-level observations within portable bundle limits
+// Helper: binary-search observations to fit portable::MAX_BYTES (64 KiB)
 // ============================================================================
 
+/// Minimal replayable judged payload that evaluates to `InsufficientEvidence` if even the
+/// smallest trimmed form of a check result cannot fit in one portable export.
+fn empty_judged(collection: &Collection) -> serde_json::Value {
+    let rule_id = collection.rule.id;
+    if rule_id == super::MERGED_PR_APPROVED.id {
+        serde_json::json!({
+            "repositoryUuid": collection.target.id,
+            "repositoryFullName": collection.target.name,
+            "productionBranch": null,
+            "listingComplete": false,
+            "totalPrs": 0,
+            "passedCount": 0,
+            "failedCount": 0,
+            "insufficientCount": 0
+        })
+    } else if super::MANUAL_RULE_IDS.contains(&rule_id) {
+        serde_json::json!({
+            "ruleId": rule_id,
+            "requiresBranch": rule_id != super::WORKSPACE_2FA_REQUIRED.id,
+            "expectedProductionBranch": null,
+            "record": null
+        })
+    } else if rule_id == MEMBERS_2FA.id {
+        serde_json::to_value(Members2faJudged {
+            total_members: 0,
+            enabled_count: 0,
+            disabled_count: 0,
+            unknown_count: 0,
+            extra_disabled_count: 0,
+            members_complete: false,
+            permissions_complete: false,
+        })
+        .unwrap_or_default()
+    } else if rule_id == WORKSPACE_ADMINS_APPROVED.id {
+        serde_json::to_value(WorkspaceAdminsJudged {
+            total_entries: 0,
+            owner_count: 0,
+            approved_owner_count: 0,
+            unapproved_owner_count: 0,
+            unknown_permission_count: 0,
+            listing_complete: false,
+        })
+        .unwrap_or_default()
+    } else if rule_id == ACCOUNTS_LINKED_TO_PEOPLE.id {
+        serde_json::to_value(AccountsLinkedJudged {
+            hr_roster_state: HrRosterState::Missing,
+            hr_provider: None,
+            members_complete: false,
+            email_lookup_complete: false,
+            total_members: 0,
+            active_count: 0,
+            service_account_count: 0,
+            leaver_count: 0,
+            not_started_count: 0,
+            unmatched_count: 0,
+            unmatched_pending_setting_count: 0,
+            no_email_count: 0,
+            ambiguous_count: 0,
+            other_status_count: 0,
+        })
+        .unwrap_or_default()
+    } else if rule_id == REPOSITORY_VISIBILITY_APPROVED.id {
+        serde_json::to_value(VisibilityJudged {
+            repository_uuid: collection.target.id.clone(),
+            full_name: collection.target.name.clone(),
+            is_private: None,
+            accessible: false,
+        })
+        .unwrap_or_default()
+    } else {
+        serde_json::to_value(CoverageJudged {
+            listing_complete: false,
+            listed_count: 0,
+            selected_count: 0,
+            out_of_scope_count: 0,
+            undecided_count: 0,
+            not_listed_for_token_count: 0,
+            renamed_count: 0,
+        })
+        .unwrap_or_default()
+    }
+}
+
+/// Insufficient-evidence fallback when even the smallest trimmed form cannot fit in one portable
+/// export, matching `connector_contract/google_directory.rs`.
+fn export_too_large(
+    workspace: &str,
+    collection: &Collection,
+    settings: Option<&Settings>,
+) -> CheckResult {
+    let mut base = CheckResult::new(
+        collection.clone(),
+        Outcome::InsufficientEvidence,
+        vec![Observation {
+            key: "evidence-gap-export-size".to_owned(),
+            label: "Evidence gap".to_owned(),
+            detail: "The check record could not fit in one portable export even after omitting every optional list, so the check could not be judged for offline replay.".to_owned(),
+            source: SOURCE_SETTINGS.to_owned(),
+            observed_at: collection.run.finished_at,
+        }],
+        format!(
+            "{} for {} could not fit in one portable export.",
+            collection.rule.title, collection.target.name
+        ),
+    )
+    .with_judged(empty_judged(collection));
+    if let Some(params) = super::PARAMETERS
+        .iter()
+        .find(|group| group.rule_id == collection.rule.id)
+        .map(|group| group.parameters)
+    {
+        if let Some(recorded) = settings
+            && recorded.conforms(params)
+        {
+            let with_recorded = base.clone().with_settings(recorded.clone());
+            if portable::fits(workspace, &with_recorded) {
+                return with_recorded;
+            }
+        }
+        base = base.with_settings(Settings::defaults(params));
+    }
+    base
+}
+
+/// Builds a [`CheckResult`] whose portable export is guaranteed to satisfy [`portable::fits`]
+/// (matching `connector_contract/google_directory.rs`), binary-searching `0..=item_observations.len()`
+/// directly against `portable::fits` with an `InsufficientEvidence` fallback if even the smallest
+/// form cannot fit in one portable export.
 #[allow(clippy::too_many_arguments)]
-fn build_bounded_result(
+pub(super) fn build_bounded_result(
     workspace: &str,
     collection: Collection,
     evaluated: Outcome,
@@ -364,14 +488,63 @@ fn build_bounded_result(
         res
     };
 
-    let mut limit = item_observations.len().min(MAX_ITEM_OBSERVATIONS);
-    loop {
-        let truncated = limit < item_observations.len();
-        let candidate = make(&item_observations[..limit], truncated);
-        if limit == 0 || portable::fits(workspace, &candidate) {
-            return candidate;
+    let fullest = make(&item_observations, false);
+    if portable::fits(workspace, &fullest) {
+        return fullest;
+    }
+
+    let smallest = make(&[], !item_observations.is_empty());
+    if !portable::fits(workspace, &smallest) {
+        // First try trimming the summary observations while keeping the same judged payload and
+        // outcome; if that still cannot fit in 64 KiB, fall back unconditionally to
+        // InsufficientEvidence matching `google_directory.rs`.
+        let minimal_desc: String = description.chars().take(256).collect();
+        let mut res = CheckResult::new(
+            collection.clone(),
+            evaluated,
+            vec![Observation {
+                key: "export-summary".to_owned(),
+                label: "Summary".to_owned(),
+                detail: if minimal_desc.is_empty() {
+                    "Summary truncated to fit portable export size limit.".to_owned()
+                } else {
+                    minimal_desc.clone()
+                },
+                source: SOURCE_SETTINGS.to_owned(),
+                observed_at: collection.run.finished_at,
+            }],
+            minimal_desc,
+        );
+        if let Some(note) = &undecided {
+            res = res.undecided(vec![note.clone()]);
         }
-        limit /= 2;
+        res = res.with_judged(judged);
+        if let Some(settings) = settings {
+            res = res.with_settings(settings.clone());
+        }
+        if portable::fits(workspace, &res) {
+            return res;
+        }
+        return export_too_large(workspace, &collection, settings);
+    }
+
+    // Binary search 0..=item_observations.len() directly against `portable::fits`.
+    let (mut lo, mut hi) = (0usize, item_observations.len());
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if portable::fits(
+            workspace,
+            &make(&item_observations[..mid], mid < item_observations.len()),
+        ) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == 0 {
+        smallest
+    } else {
+        make(&item_observations[..lo], lo < item_observations.len())
     }
 }
 
@@ -427,7 +600,7 @@ fn judge_members_2fa(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_members_2fa(
+pub(crate) fn evaluate_members_2fa(
     workspace: &str,
     bb_workspace: &str,
     bb_workspace_name: &str,
@@ -520,8 +693,6 @@ pub fn evaluate_members_2fa(
         }
     }
 
-    // Even when the members listing failed partway, surface any explicit 2FA=false seen in
-    // repository permissions so partial failures never conceal a real failure.
     let mut extra_disabled_count: u64 = 0;
     for (norm_uuid, (display_name, state)) in &perm_2fa {
         if *state == Member2faState::Disabled && !unique_members.contains_key(norm_uuid) {
@@ -656,19 +827,16 @@ pub fn evaluate_members_2fa(
 // Rule 6: bitbucket-workspace-admins-approved
 // ============================================================================
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct WorkspaceOwnerEntry {
-    user_uuid: String,
-    display_name: Option<String>,
-}
-
+/// Compact fixed-size judged payload for `bitbucket-workspace-admins-approved` (stays well under
+/// `portable::MAX_BYTES` regardless of workspace owner count).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WorkspaceAdminsJudged {
-    owners: Vec<WorkspaceOwnerEntry>,
-    unknown_permission_count: u64,
     total_entries: u64,
+    owner_count: u64,
+    approved_owner_count: u64,
+    unapproved_owner_count: u64,
+    unknown_permission_count: u64,
     listing_complete: bool,
 }
 
@@ -682,34 +850,33 @@ fn principal_in_list(list: &[String], candidates: &[Option<&str>]) -> bool {
 fn evaluate_workspace_admins_judged(
     payload: &WorkspaceAdminsJudged,
     settings: &Settings,
-) -> Option<(Outcome, Vec<WorkspaceOwnerEntry>)> {
-    if (payload.owners.len() as u64).checked_add(payload.unknown_permission_count)?
+) -> Option<Outcome> {
+    if payload
+        .owner_count
+        .checked_add(payload.unknown_permission_count)?
         > payload.total_entries
     {
         return None;
     }
-    let Some(approved) = settings.names(APPROVED_WORKSPACE_ADMINS.key) else {
-        return Some((Outcome::InsufficientEvidence, Vec::new()));
-    };
-    let mut unapproved = Vec::new();
-    for owner in &payload.owners {
-        if !principal_in_list(
-            &approved,
-            &[
-                Some(owner.user_uuid.as_str()),
-                owner.display_name.as_deref(),
-            ],
-        ) {
-            unapproved.push(owner.clone());
+    if settings.names(APPROVED_WORKSPACE_ADMINS.key).is_none() {
+        if payload.approved_owner_count != 0 || payload.unapproved_owner_count != 0 {
+            return None;
         }
+        return Some(Outcome::InsufficientEvidence);
     }
-    if !unapproved.is_empty() {
-        return Some((Outcome::Failed, unapproved));
+    let accounted_owners = payload
+        .approved_owner_count
+        .checked_add(payload.unapproved_owner_count)?;
+    if accounted_owners != payload.owner_count {
+        return None;
+    }
+    if payload.unapproved_owner_count > 0 {
+        return Some(Outcome::Failed);
     }
     if !payload.listing_complete || payload.unknown_permission_count > 0 {
-        return Some((Outcome::InsufficientEvidence, Vec::new()));
+        return Some(Outcome::InsufficientEvidence);
     }
-    Some((Outcome::Passed, Vec::new()))
+    Some(Outcome::Passed)
 }
 
 fn judge_workspace_admins(judged: &Judged<'_>) -> Option<Outcome> {
@@ -720,11 +887,11 @@ fn judge_workspace_admins(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let payload: WorkspaceAdminsJudged = serde_json::from_value(judged.judged.clone()).ok()?;
-    evaluate_workspace_admins_judged(&payload, &judged.settings).map(|(outcome, _)| outcome)
+    evaluate_workspace_admins_judged(&payload, &judged.settings)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_workspace_admins(
+pub(crate) fn evaluate_workspace_admins(
     workspace: &str,
     bb_workspace: &str,
     bb_workspace_name: &str,
@@ -741,7 +908,7 @@ pub fn evaluate_workspace_admins(
         None => Coverage::complete(),
     };
 
-    let mut owners = Vec::new();
+    let mut owners: Vec<&WorkspacePermission> = Vec::new();
     let mut seen_owners: BTreeSet<String> = BTreeSet::new();
     let mut unknown_permission_count: u64 = 0;
 
@@ -750,10 +917,7 @@ pub fn evaluate_workspace_admins(
             Some(perm) if perm.eq_ignore_ascii_case("owner") => {
                 let norm = normalize_id(&entry.user_uuid);
                 if seen_owners.insert(norm) {
-                    owners.push(WorkspaceOwnerEntry {
-                        user_uuid: entry.user_uuid.clone(),
-                        display_name: entry.display_name.clone(),
-                    });
+                    owners.push(entry);
                 }
             }
             Some(perm) if !perm.is_empty() => {}
@@ -764,16 +928,40 @@ pub fn evaluate_workspace_admins(
     }
     owners.sort_by(|a, b| a.user_uuid.cmp(&b.user_uuid));
 
+    let approved_setting = settings.names(APPROVED_WORKSPACE_ADMINS.key);
+    let mut approved_owner_count: u64 = 0;
+    let mut unapproved: Vec<&WorkspacePermission> = Vec::new();
+    if let Some(approved) = &approved_setting {
+        for owner in &owners {
+            // Strictly match immutable identifiers only (UUID, Atlassian account_id, verified work
+            // email) — NEVER user-mutable display_name.
+            if principal_in_list(
+                approved,
+                &[
+                    Some(owner.user_uuid.as_str()),
+                    owner.account_id.as_deref(),
+                    owner.email.as_deref(),
+                ],
+            ) {
+                approved_owner_count = approved_owner_count.saturating_add(1);
+            } else {
+                unapproved.push(*owner);
+            }
+        }
+    }
+
+    let unapproved_owner_count = unapproved.len() as u64;
     let payload = WorkspaceAdminsJudged {
-        owners,
-        unknown_permission_count,
         total_entries: permissions.len() as u64,
+        owner_count: owners.len() as u64,
+        approved_owner_count,
+        unapproved_owner_count,
+        unknown_permission_count,
         listing_complete: permissions_failure.is_none(),
     };
 
-    let approved_setting = settings.names(APPROVED_WORKSPACE_ADMINS.key);
-    let (evaluated, unapproved) = evaluate_workspace_admins_judged(&payload, settings)
-        .unwrap_or_else(|| (Outcome::InsufficientEvidence, Vec::new()));
+    let evaluated = evaluate_workspace_admins_judged(&payload, settings)
+        .unwrap_or(Outcome::InsufficientEvidence);
 
     let mut summary = Vec::new();
     if let Some(failure) = permissions_failure {
@@ -795,9 +983,11 @@ pub fn evaluate_workspace_admins(
         key: "workspace-admins-summary".to_owned(),
         label: "Workspace administrators".to_owned(),
         detail: format!(
-            "Observed {} owner(s) across {} permission entry/entries ({} missing permission field).",
-            payload.owners.len(),
+            "Observed {} owner(s) across {} permission entry/entries ({} approved, {} unapproved, {} missing permission field).",
+            payload.owner_count,
             payload.total_entries,
+            payload.approved_owner_count,
+            payload.unapproved_owner_count,
             payload.unknown_permission_count
         ),
         source: SOURCE_WS_PERMISSIONS.to_owned(),
@@ -825,13 +1015,11 @@ pub fn evaluate_workspace_admins(
     let description = match evaluated {
         Outcome::Passed => format!(
             "All {} workspace administrator(s) in {} are on the approved list.",
-            payload.owners.len(),
-            bb_workspace
+            payload.owner_count, bb_workspace
         ),
         Outcome::Failed => format!(
             "{} unapproved workspace administrator(s) found in Bitbucket workspace {}.",
-            unapproved.len(),
-            bb_workspace
+            payload.unapproved_owner_count, bb_workspace
         ),
         Outcome::InsufficientEvidence | Outcome::NotApplicable => {
             if approved_setting.is_none() {
@@ -913,8 +1101,7 @@ enum HrRosterState {
     Ready,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MemberHrMatch {
     NoEmail,
     Active,
@@ -925,221 +1112,69 @@ enum MemberHrMatch {
     Unmatched,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LinkedMemberInput {
-    uuid: String,
-    account_id: Option<String>,
-    display_name: Option<String>,
-    email: Option<String>,
-    hr_match: MemberHrMatch,
-    matched_person_id: Option<String>,
-}
-
+/// Compact fixed-size judged payload for `bitbucket-accounts-linked-to-current-people`, guaranteed
+/// well below `portable::MAX_BYTES` regardless of workspace member count.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AccountsLinkedJudged {
     hr_roster_state: HrRosterState,
     hr_provider: Option<String>,
     members_complete: bool,
-    members: Vec<LinkedMemberInput>,
-}
-
-struct LinkedTally {
-    outcome: Outcome,
+    email_lookup_complete: bool,
+    total_members: u64,
     active_count: u64,
     service_account_count: u64,
     leaver_count: u64,
     not_started_count: u64,
     unmatched_count: u64,
-    unidentified_count: u64,
+    unmatched_pending_setting_count: u64,
+    no_email_count: u64,
     ambiguous_count: u64,
     other_status_count: u64,
-    needs_service_account_setting: bool,
-    flagged: Vec<(String, String, String)>,
 }
 
 fn evaluate_accounts_linked_judged(
     payload: &AccountsLinkedJudged,
     settings: &Settings,
-) -> Option<LinkedTally> {
+) -> Option<Outcome> {
     if payload.hr_roster_state != HrRosterState::Ready {
-        return Some(LinkedTally {
-            outcome: Outcome::InsufficientEvidence,
-            active_count: 0,
-            service_account_count: 0,
-            leaver_count: 0,
-            not_started_count: 0,
-            unmatched_count: 0,
-            unidentified_count: 0,
-            ambiguous_count: 0,
-            other_status_count: 0,
-            needs_service_account_setting: false,
-            flagged: Vec::new(),
-        });
+        return Some(Outcome::InsufficientEvidence);
     }
-
-    let service_accounts = settings.names(APPROVED_SERVICE_ACCOUNTS.key);
-    let mut active_count: u64 = 0;
-    let mut service_account_count: u64 = 0;
-    let mut leaver_count: u64 = 0;
-    let mut not_started_count: u64 = 0;
-    let mut unmatched_count: u64 = 0;
-    let mut unidentified_count: u64 = 0;
-    let mut ambiguous_count: u64 = 0;
-    let mut other_status_count: u64 = 0;
-    let mut needs_service_account_setting = false;
-    let mut flagged = Vec::new();
-
-    for member in &payload.members {
-        let norm_uuid = normalize_id(&member.uuid);
-        let label_name = member
-            .display_name
-            .as_deref()
-            .or(member.email.as_deref())
-            .unwrap_or(member.uuid.as_str());
-        let is_approved_service = service_accounts.as_deref().is_some_and(|list| {
-            principal_in_list(
-                list,
-                &[
-                    Some(member.uuid.as_str()),
-                    member.account_id.as_deref(),
-                    member.email.as_deref(),
-                    member.display_name.as_deref(),
-                ],
-            )
-        });
-        if is_approved_service {
-            service_account_count = service_account_count.checked_add(1)?;
-            continue;
-        }
-        match member.hr_match {
-            MemberHrMatch::Active => {
-                active_count = active_count.checked_add(1)?;
-            }
-            MemberHrMatch::Leaver => {
-                leaver_count = leaver_count.checked_add(1)?;
-                flagged.push((
-                    format!("leaver-{norm_uuid}"),
-                    format!("Leaver account: {label_name}"),
-                    format!(
-                        "Bitbucket member {label_name} ({}) matches HR leaver {}.",
-                        member.uuid,
-                        member.matched_person_id.as_deref().unwrap_or("unknown")
-                    ),
-                ));
-            }
-            MemberHrMatch::NotStarted => {
-                not_started_count = not_started_count.checked_add(1)?;
-                flagged.push((
-                    format!("not-started-{norm_uuid}"),
-                    format!("Not-started person account: {label_name}"),
-                    format!(
-                        "Bitbucket member {label_name} ({}) matches HR person {} who has not started.",
-                        member.uuid,
-                        member.matched_person_id.as_deref().unwrap_or("unknown")
-                    ),
-                ));
-            }
-            MemberHrMatch::Unmatched => {
-                if service_accounts.is_none() {
-                    needs_service_account_setting = true;
-                    unidentified_count = unidentified_count.checked_add(1)?;
-                    flagged.push((
-                        format!("unmatched-pending-{norm_uuid}"),
-                        format!("Unmatched account (service account list unset): {label_name}"),
-                        format!(
-                            "Bitbucket member {label_name} ({}) does not match the HR roster; set approved_service_accounts to classify it.",
-                            member.uuid
-                        ),
-                    ));
-                } else {
-                    unmatched_count = unmatched_count.checked_add(1)?;
-                    flagged.push((
-                        format!("unmatched-{norm_uuid}"),
-                        format!("Unmatched account: {label_name}"),
-                        format!(
-                            "Bitbucket member {label_name} ({}) matches no current person in the HR roster and is not an approved service account.",
-                            member.uuid
-                        ),
-                    ));
-                }
-            }
-            MemberHrMatch::NoEmail => {
-                unidentified_count = unidentified_count.checked_add(1)?;
-                flagged.push((
-                    format!("no-email-{norm_uuid}"),
-                    format!("No email returned: {label_name}"),
-                    format!(
-                        "Bitbucket Cloud did not expose an email address for member {label_name} ({}) and it is not listed as an approved service account.",
-                        member.uuid
-                    ),
-                ));
-            }
-            MemberHrMatch::Ambiguous => {
-                ambiguous_count = ambiguous_count.checked_add(1)?;
-                flagged.push((
-                    format!("ambiguous-{norm_uuid}"),
-                    format!("Ambiguous HR match: {label_name}"),
-                    format!(
-                        "Multiple HR roster records share the work email of Bitbucket member {label_name} ({}).",
-                        member.uuid
-                    ),
-                ));
-            }
-            MemberHrMatch::Other => {
-                other_status_count = other_status_count.checked_add(1)?;
-                flagged.push((
-                    format!("other-status-{norm_uuid}"),
-                    format!("Unmapped HR status: {label_name}"),
-                    format!(
-                        "Bitbucket member {label_name} ({}) matched HR person {} with an unmapped status.",
-                        member.uuid,
-                        member.matched_person_id.as_deref().unwrap_or("unknown")
-                    ),
-                ));
-            }
-        }
-    }
-
-    let accounted = active_count
-        .checked_add(service_account_count)?
-        .checked_add(leaver_count)?
-        .checked_add(not_started_count)?
-        .checked_add(unmatched_count)?
-        .checked_add(unidentified_count)?
-        .checked_add(ambiguous_count)?
-        .checked_add(other_status_count)?;
-    if accounted != payload.members.len() as u64 {
+    let accounted = payload
+        .active_count
+        .checked_add(payload.service_account_count)?
+        .checked_add(payload.leaver_count)?
+        .checked_add(payload.not_started_count)?
+        .checked_add(payload.unmatched_count)?
+        .checked_add(payload.unmatched_pending_setting_count)?
+        .checked_add(payload.no_email_count)?
+        .checked_add(payload.ambiguous_count)?
+        .checked_add(payload.other_status_count)?;
+    if accounted != payload.total_members {
         return None;
     }
-
-    let outcome = if leaver_count > 0 || not_started_count > 0 || unmatched_count > 0 {
-        Outcome::Failed
-    } else if !payload.members_complete
-        || unidentified_count > 0
-        || ambiguous_count > 0
-        || other_status_count > 0
-        || needs_service_account_setting
+    let service_accounts = settings.names(APPROVED_SERVICE_ACCOUNTS.key);
+    if service_accounts.is_none()
+        && (payload.service_account_count > 0 || payload.unmatched_count > 0)
     {
-        Outcome::InsufficientEvidence
-    } else {
-        Outcome::Passed
-    };
-
-    Some(LinkedTally {
-        outcome,
-        active_count,
-        service_account_count,
-        leaver_count,
-        not_started_count,
-        unmatched_count,
-        unidentified_count,
-        ambiguous_count,
-        other_status_count,
-        needs_service_account_setting,
-        flagged,
-    })
+        return None;
+    }
+    if service_accounts.is_some() && payload.unmatched_pending_setting_count > 0 {
+        return None;
+    }
+    if payload.leaver_count > 0 || payload.not_started_count > 0 || payload.unmatched_count > 0 {
+        return Some(Outcome::Failed);
+    }
+    if !payload.members_complete
+        || !payload.email_lookup_complete
+        || payload.unmatched_pending_setting_count > 0
+        || payload.no_email_count > 0
+        || payload.ambiguous_count > 0
+        || payload.other_status_count > 0
+    {
+        return Some(Outcome::InsufficientEvidence);
+    }
+    Some(Outcome::Passed)
 }
 
 fn judge_accounts_linked(judged: &Judged<'_>) -> Option<Outcome> {
@@ -1150,27 +1185,29 @@ fn judge_accounts_linked(judged: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let payload: AccountsLinkedJudged = serde_json::from_value(judged.judged.clone()).ok()?;
-    evaluate_accounts_linked_judged(&payload, &judged.settings).map(|tally| tally.outcome)
+    evaluate_accounts_linked_judged(&payload, &judged.settings)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_accounts_linked(
+pub(crate) fn evaluate_accounts_linked(
     workspace: &str,
     bb_workspace: &str,
     bb_workspace_name: &str,
     members: &[WorkspaceMember],
     members_failure: Option<&CallFailure>,
+    member_emails_failure: Option<&CallFailure>,
     hr_roster: Option<&hr_roster::Recorded>,
     settings: &Settings,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let coverage = match members_failure {
-        Some(failure) => {
-            Coverage::interrupted(!members.is_empty(), failure.error.coverage_reason())
-        }
-        None => Coverage::complete(),
-    };
+    let mut coverage = Coverage::complete();
+    if let Some(failure) = members_failure {
+        coverage = coverage.and(!members.is_empty(), failure.error.coverage_reason());
+    }
+    if let Some(failure) = member_emails_failure {
+        coverage = coverage.and(!members.is_empty(), failure.error.coverage_reason());
+    }
 
     let (hr_roster_state, hr_provider) = match hr_roster {
         None => (HrRosterState::Missing, None),
@@ -1193,11 +1230,38 @@ pub fn evaluate_accounts_linked(
         unique_members.insert(normalize_id(&member.uuid), member);
     }
 
-    let linked_inputs: Vec<LinkedMemberInput> = unique_members
-        .values()
-        .map(|member| {
+    let hr_has_any_email = hr_roster.is_some_and(|recorded| {
+        recorded
+            .roster
+            .people
+            .iter()
+            .any(|person| person.key(MatchKey::WorkEmail).is_some())
+    });
+    let email_lookup_complete =
+        member_emails_failure.is_none() && (hr_roster_state != HrRosterState::Ready || hr_has_any_email);
+
+    let service_accounts = settings.names(APPROVED_SERVICE_ACCOUNTS.key);
+    let mut active_count: u64 = 0;
+    let mut service_account_count: u64 = 0;
+    let mut leaver_count: u64 = 0;
+    let mut not_started_count: u64 = 0;
+    let mut unmatched_count: u64 = 0;
+    let mut unmatched_pending_setting_count: u64 = 0;
+    let mut no_email_count: u64 = 0;
+    let mut ambiguous_count: u64 = 0;
+    let mut other_status_count: u64 = 0;
+    let mut flagged: Vec<(String, String, String)> = Vec::new();
+
+    if hr_roster_state == HrRosterState::Ready {
+        for (norm_uuid, member) in &unique_members {
+            let label_name = member
+                .display_name
+                .as_deref()
+                .or(member.email.as_deref())
+                .unwrap_or(member.uuid.as_str());
+
             let (hr_match, matched_person_id) = match (hr_roster, member.email.as_deref()) {
-                (Some(recorded), Some(email)) if hr_roster_state == HrRosterState::Ready => {
+                (Some(recorded), Some(email)) => {
                     let norm_email = normalize_id(email);
                     let matches: Vec<&hr_roster::Person> = recorded
                         .roster
@@ -1221,40 +1285,148 @@ pub fn evaluate_accounts_linked(
                         _ => (MemberHrMatch::Ambiguous, None),
                     }
                 }
+                // When batched `q=user.email IN (<HR roster emails>)` completed cleanly, any
+                // member returned without an email does not match any email in the HR roster.
+                (_, None) if email_lookup_complete => (MemberHrMatch::Unmatched, None),
                 (_, None) => (MemberHrMatch::NoEmail, None),
-                _ => (MemberHrMatch::Unmatched, None),
             };
-            LinkedMemberInput {
-                uuid: member.uuid.clone(),
-                account_id: member.account_id.clone(),
-                display_name: member.display_name.clone(),
-                email: member.email.clone(),
-                hr_match,
-                matched_person_id,
+
+            // HR Leaver / NotStarted checks run BEFORE approved_service_accounts so a terminated
+            // employee can never be bypassed through the service-account list.
+            if matches!(hr_match, MemberHrMatch::Leaver | MemberHrMatch::NotStarted) {
+                match hr_match {
+                    MemberHrMatch::Leaver => {
+                        leaver_count = leaver_count.saturating_add(1);
+                        flagged.push((
+                            format!("leaver-{norm_uuid}"),
+                            format!("Leaver account: {label_name}"),
+                            format!(
+                                "Bitbucket member {label_name} ({}) matches HR leaver {}.",
+                                member.uuid,
+                                matched_person_id.as_deref().unwrap_or("unknown")
+                            ),
+                        ));
+                    }
+                    MemberHrMatch::NotStarted => {
+                        not_started_count = not_started_count.saturating_add(1);
+                        flagged.push((
+                            format!("not-started-{norm_uuid}"),
+                            format!("Not-started person account: {label_name}"),
+                            format!(
+                                "Bitbucket member {label_name} ({}) matches HR person {} who has not started.",
+                                member.uuid,
+                                matched_person_id.as_deref().unwrap_or("unknown")
+                            ),
+                        ));
+                    }
+                    _ => {}
+                }
+                continue;
             }
-        })
-        .collect();
+
+            // Approved service accounts match strictly on immutable identifiers (UUID, Atlassian
+            // account_id, or verified work email) — NEVER user-mutable display_name.
+            let is_approved_service = service_accounts.as_deref().is_some_and(|list| {
+                principal_in_list(
+                    list,
+                    &[
+                        Some(member.uuid.as_str()),
+                        member.account_id.as_deref(),
+                        member.email.as_deref(),
+                    ],
+                )
+            });
+            if is_approved_service {
+                service_account_count = service_account_count.saturating_add(1);
+                continue;
+            }
+
+            match hr_match {
+                MemberHrMatch::Active => {
+                    active_count = active_count.saturating_add(1);
+                }
+                MemberHrMatch::Unmatched => {
+                    if service_accounts.is_none() {
+                        unmatched_pending_setting_count =
+                            unmatched_pending_setting_count.saturating_add(1);
+                        flagged.push((
+                            format!("unmatched-pending-{norm_uuid}"),
+                            format!("Unmatched account (service account list unset): {label_name}"),
+                            format!(
+                                "Bitbucket member {label_name} ({}) does not match the HR roster; set approved_service_accounts to classify it.",
+                                member.uuid
+                            ),
+                        ));
+                    } else {
+                        unmatched_count = unmatched_count.saturating_add(1);
+                        flagged.push((
+                            format!("unmatched-{norm_uuid}"),
+                            format!("Unmatched account: {label_name}"),
+                            format!(
+                                "Bitbucket member {label_name} ({}) matches no current person in the HR roster and is not an approved service account.",
+                                member.uuid
+                            ),
+                        ));
+                    }
+                }
+                MemberHrMatch::NoEmail => {
+                    no_email_count = no_email_count.saturating_add(1);
+                    flagged.push((
+                        format!("no-email-{norm_uuid}"),
+                        format!("No email returned: {label_name}"),
+                        format!(
+                            "Bitbucket Cloud did not expose an email address for member {label_name} ({}) and it is not listed as an approved service account.",
+                            member.uuid
+                        ),
+                    ));
+                }
+                MemberHrMatch::Ambiguous => {
+                    ambiguous_count = ambiguous_count.saturating_add(1);
+                    flagged.push((
+                        format!("ambiguous-{norm_uuid}"),
+                        format!("Ambiguous HR match: {label_name}"),
+                        format!(
+                            "Multiple HR roster records share the work email of Bitbucket member {label_name} ({}).",
+                            member.uuid
+                        ),
+                    ));
+                }
+                MemberHrMatch::Other => {
+                    other_status_count = other_status_count.saturating_add(1);
+                    flagged.push((
+                        format!("other-status-{norm_uuid}"),
+                        format!("Unmapped HR status: {label_name}"),
+                        format!(
+                            "Bitbucket member {label_name} ({}) matched HR person {} with an unmapped status.",
+                            member.uuid,
+                            matched_person_id.as_deref().unwrap_or("unknown")
+                        ),
+                    ));
+                }
+                MemberHrMatch::Leaver | MemberHrMatch::NotStarted => {}
+            }
+        }
+    }
 
     let payload = AccountsLinkedJudged {
         hr_roster_state,
         hr_provider: hr_provider.clone(),
         members_complete: members_failure.is_none(),
-        members: linked_inputs,
+        email_lookup_complete,
+        total_members: unique_members.len() as u64,
+        active_count,
+        service_account_count,
+        leaver_count,
+        not_started_count,
+        unmatched_count,
+        unmatched_pending_setting_count,
+        no_email_count,
+        ambiguous_count,
+        other_status_count,
     };
 
-    let tally = evaluate_accounts_linked_judged(&payload, settings).unwrap_or(LinkedTally {
-        outcome: Outcome::InsufficientEvidence,
-        active_count: 0,
-        service_account_count: 0,
-        leaver_count: 0,
-        not_started_count: 0,
-        unmatched_count: 0,
-        unidentified_count: 0,
-        ambiguous_count: 0,
-        other_status_count: 0,
-        needs_service_account_setting: false,
-        flagged: Vec::new(),
-    });
+    let outcome = evaluate_accounts_linked_judged(&payload, settings)
+        .unwrap_or(Outcome::InsufficientEvidence);
 
     let mut summary = Vec::new();
     if let Some(failure) = members_failure {
@@ -1262,6 +1434,21 @@ pub fn evaluate_accounts_linked(
             key: "members-error".to_owned(),
             label: "Workspace members listing".to_owned(),
             detail: describe_failure(failure),
+            source: SOURCE_MEMBERS.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+    if let Some(failure) = member_emails_failure {
+        let detail = if failure.error == SourceError::WorkspaceAdminRequired {
+            "Bitbucket Cloud requires the service account to be a workspace administrator (or workspace access token) to correlate member emails via q=user.email IN (...)."
+                .to_owned()
+        } else {
+            describe_failure(failure)
+        };
+        summary.push(Observation {
+            key: "member-emails-error".to_owned(),
+            label: "Workspace member email correlation".to_owned(),
+            detail,
             source: SOURCE_MEMBERS.to_owned(),
             observed_at: finished_at,
         });
@@ -1278,18 +1465,19 @@ pub fn evaluate_accounts_linked(
             hr_provider.as_deref().unwrap_or("HR connector")
         ),
         HrRosterState::Ready => format!(
-            "Matched {} workspace member(s) against complete HR roster from {} ({} active, {} approved service account(s), {} leaver(s), {} not started, {} unmatched, {} unidentified/ambiguous/other).",
-            payload.members.len(),
+            "Matched {} workspace member(s) against complete HR roster from {} ({} active, {} approved service account(s), {} leaver(s), {} not started, {} unmatched, {} pending/unidentified/ambiguous/other).",
+            payload.total_members,
             hr_provider.as_deref().unwrap_or("HR connector"),
-            tally.active_count,
-            tally.service_account_count,
-            tally.leaver_count,
-            tally.not_started_count,
-            tally.unmatched_count,
-            tally
-                .unidentified_count
-                .saturating_add(tally.ambiguous_count)
-                .saturating_add(tally.other_status_count)
+            payload.active_count,
+            payload.service_account_count,
+            payload.leaver_count,
+            payload.not_started_count,
+            payload.unmatched_count,
+            payload
+                .unmatched_pending_setting_count
+                .saturating_add(payload.no_email_count)
+                .saturating_add(payload.ambiguous_count)
+                .saturating_add(payload.other_status_count)
         ),
     };
     summary.push(Observation {
@@ -1300,8 +1488,7 @@ pub fn evaluate_accounts_linked(
         observed_at: finished_at,
     });
 
-    let items: Vec<Observation> = tally
-        .flagged
+    let items: Vec<Observation> = flagged
         .into_iter()
         .map(|(key, label, detail)| Observation {
             key,
@@ -1312,21 +1499,31 @@ pub fn evaluate_accounts_linked(
         })
         .collect();
 
-    let description = match tally.outcome {
+    let description = match outcome {
         Outcome::Passed => format!(
             "All {} Bitbucket workspace member(s) in {} belong to current active people or approved service accounts.",
-            payload.members.len(),
-            bb_workspace
+            payload.total_members, bb_workspace
         ),
         Outcome::Failed => format!(
             "Bitbucket workspace {} has accounts not belonging to current active people ({} leaver(s), {} not started, {} unmatched).",
-            bb_workspace, tally.leaver_count, tally.not_started_count, tally.unmatched_count
+            bb_workspace, payload.leaver_count, payload.not_started_count, payload.unmatched_count
         ),
-        Outcome::InsufficientEvidence | Outcome::NotApplicable => hr_detail,
+        Outcome::InsufficientEvidence | Outcome::NotApplicable => {
+            if member_emails_failure
+                .is_some_and(|failure| failure.error == SourceError::WorkspaceAdminRequired)
+            {
+                format!(
+                    "Cannot verify Bitbucket workspace member emails for {}: the service account must be a workspace administrator to query /members with q=user.email IN (...).",
+                    bb_workspace
+                )
+            } else {
+                hr_detail
+            }
+        }
     };
 
-    let undecided = (tally.outcome == Outcome::InsufficientEvidence
-        && tally.needs_service_account_setting)
+    let undecided = (outcome == Outcome::InsufficientEvidence
+        && payload.unmatched_pending_setting_count > 0)
         .then(|| Observation {
             key: "setting-missing".to_owned(),
             label: "Setting not set".to_owned(),
@@ -1356,7 +1553,7 @@ pub fn evaluate_accounts_linked(
             },
             coverage,
         },
-        tally.outcome,
+        outcome,
         summary,
         items,
         description,
@@ -1419,7 +1616,8 @@ fn judge_repository_visibility(judged: &Judged<'_>) -> Option<Outcome> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_repository_visibility(
+pub(crate) fn evaluate_repository_visibility(
+    workspace: &str,
     repository_uuid: &str,
     full_name: &str,
     observed: Option<&RepositoryInfo>,
@@ -1478,18 +1676,19 @@ pub fn evaluate_repository_visibility(
     };
     let evaluated = evaluate_visibility_judged(&payload, settings);
     let approved_list = settings.names(APPROVED_PUBLIC_REPOSITORIES.key);
-    let mut observations = vec![Observation {
+    let summary = vec![Observation {
         key: "visibility".to_owned(),
         label: "Repository visibility".to_owned(),
         detail: visibility_detail.clone(),
         source: SOURCE_REPOSITORIES.to_owned(),
         observed_at: finished_at,
     }];
+    let mut items = Vec::new();
     if is_private == Some(false)
         && let Some(names) = &approved_list
     {
         let on_list = principal_in_list(names, &[Some(current_name), Some(repository_uuid)]);
-        observations.push(Observation {
+        items.push(Observation {
             key: "approved-public".to_owned(),
             label: "Approved to be public".to_owned(),
             detail: if on_list {
@@ -1526,7 +1725,19 @@ pub fn evaluate_repository_visibility(
         }
     };
 
-    let mut result = CheckResult::new(
+    let undecided = (is_private == Some(false) && approved_list.is_none()).then(|| Observation {
+        key: "setting-missing".to_owned(),
+        label: "Setting not set".to_owned(),
+        detail: format!(
+            "{} is not set, and the verdict depends on it: {current_name} is public. Set it on this test's page, or confirm none.",
+            APPROVED_PUBLIC_REPOSITORIES.label
+        ),
+        source: SOURCE_SETTINGS.to_owned(),
+        observed_at: finished_at,
+    });
+
+    build_bounded_result(
+        workspace,
         Collection {
             rule: REPOSITORY_VISIBILITY_APPROVED,
             target: Target {
@@ -1544,24 +1755,13 @@ pub fn evaluate_repository_visibility(
             coverage,
         },
         evaluated,
-        observations,
+        summary,
+        items,
         description,
-    );
-    if is_private == Some(false) && approved_list.is_none() {
-        result = result.undecided(vec![Observation {
-            key: "setting-missing".to_owned(),
-            label: "Setting not set".to_owned(),
-            detail: format!(
-                "{} is not set, and the verdict depends on it: {current_name} is public. Set it on this test's page, or confirm none.",
-                APPROVED_PUBLIC_REPOSITORIES.label
-            ),
-            source: SOURCE_SETTINGS.to_owned(),
-            observed_at: finished_at,
-        }]);
-    }
-    result
-        .with_judged(serde_json::to_value(&payload).unwrap_or_default())
-        .with_settings(settings.clone())
+        serde_json::to_value(&payload).unwrap_or_default(),
+        Some(settings),
+        undecided,
+    )
 }
 
 // ============================================================================
@@ -1584,7 +1784,6 @@ fn evaluate_coverage_judged(payload: &CoverageJudged) -> Option<Outcome> {
     if !payload.listing_complete {
         return Some(Outcome::InsufficientEvidence);
     }
-    // Sanity-check arithmetic bounds on counts so tampered receipts fail replay.
     let _total_attention = payload
         .undecided_count
         .checked_add(payload.not_listed_for_token_count)?
@@ -1611,7 +1810,7 @@ fn judge_in_scope_covered(judged: &Judged<'_>) -> Option<Outcome> {
 
 /// Computes the Bitbucket "not covered" list from the live repository listing and stored
 /// decisions (following GitHub IAN-89).
-pub fn compute_not_covered(
+pub(crate) fn compute_not_covered(
     listed: &[RepositoryInfo],
     stored: &[StoredRepositoryDecision],
     listing_complete: bool,
@@ -1702,7 +1901,7 @@ pub fn compute_not_covered(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_in_scope_covered(
+pub(crate) fn evaluate_in_scope_covered(
     workspace: &str,
     bb_workspace: &str,
     bb_workspace_name: &str,

@@ -1,7 +1,10 @@
 //! All 11 critical Azure DevOps Services compliance rules (IAN-216), their catalog entries,
-//! operator parameters, deterministic offline replay judges, and run-level receipt replay.
+//! operator parameters, deterministic offline replay judges, 64 KiB portable export trimming, and
+//! run-level receipt replay.
 
 pub mod pr_approval;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -14,9 +17,9 @@ use super::{
         UnexpandedGroup, UserEntitlement,
     },
     constants::{
-        MIN_APPROVAL_COUNT_POLICY_TYPE_ID, PERM_ADVSEC_VIEW_ALERTS, PERM_VIEW_AUDIT_LOG,
-        SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE, SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT,
-        SCOPE_PROFILE, SCOPE_PROJECT,
+        MAX_REF_NAME_LEN, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, PERM_ADVSEC_VIEW_ALERTS,
+        PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE, SCOPE_GRAPH,
+        SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROFILE, SCOPE_PROJECT,
     },
 };
 use crate::{
@@ -51,17 +54,41 @@ pub(crate) fn valid_product_name(value: &str) -> bool {
     )
 }
 
-/// Normalizes a branch name into an Azure DevOps `refs/heads/...` ref name.
+pub(crate) fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// Normalizes a branch name into a bounded Azure DevOps `refs/heads/...` ref name.
+/// Rejects empty values, bare `refs/` or `refs/heads/`, trailing `/`, `//`, `..`, whitespace,
+/// control characters, and refs exceeding [`MAX_REF_NAME_LEN`] bytes.
 pub fn normalize_ref_name(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+    if trimmed.is_empty()
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+        || trimmed.contains("..")
+        || trimmed.contains("//")
+        || trimmed.ends_with('/')
+    {
         return None;
     }
-    if trimmed.starts_with("refs/") {
-        Some(trimmed.to_owned())
+    let normalized = if let Some(rest) = trimmed.strip_prefix("refs/") {
+        let suffix = rest.strip_prefix("heads/").unwrap_or(rest);
+        if rest.is_empty() || suffix.is_empty() || rest == "heads" {
+            return None;
+        }
+        trimmed.to_owned()
     } else {
-        Some(format!("refs/heads/{trimmed}"))
+        if trimmed.starts_with('/') {
+            return None;
+        }
+        format!("refs/heads/{trimmed}")
+    };
+    if normalized.len() > MAX_REF_NAME_LEN {
+        return None;
     }
+    Some(normalized)
 }
 
 /// Binary-searches the largest count of named observations whose export fits `portable::fits`.
@@ -127,6 +154,11 @@ pub fn coverage_from_source_error(err: &SourceError) -> (CoverageReason, String)
 }
 
 /// Maps a run-level connection failure or partial/complete collection outcome to [`HealthChange`].
+///
+/// Refused or unreadable credentials record `HealthState::Revoked` with `reason: None`, matching
+/// `connector_inventory.rs` ("for a credential the provider refused, which records no category").
+/// Scope/permission denials, rate limits, pagination gaps, and upstream outages degrade health
+/// with their specific [`CoverageReason`].
 pub fn run_health(
     failure: Option<super::Failure>,
     complete: bool,
@@ -141,7 +173,7 @@ pub fn run_health(
                 }
             }
             super::Failure::MissingPermission => HealthChange {
-                state: HealthState::Revoked,
+                state: HealthState::Degraded,
                 reason: Some(CoverageReason::MissingPermission),
             },
             super::Failure::RateLimited => HealthChange {
@@ -169,12 +201,7 @@ pub fn run_health(
     let reason = priority
         .into_iter()
         .find(|candidate| issues.contains(candidate));
-    if reason == Some(CoverageReason::MissingPermission) {
-        HealthChange {
-            state: HealthState::Revoked,
-            reason,
-        }
-    } else if reason.is_some() {
+    if reason.is_some() {
         HealthChange {
             state: HealthState::Degraded,
             reason,
@@ -351,7 +378,7 @@ const fn names_param(
 pub const PARAM_MIN_REVIEWERS_RANGE: Parameter = Parameter {
     key: "minimum_approver_count",
     label: "Minimum required reviewers",
-    description: "Optional operator minimum (and upper bound) for required approving reviewers on the production branch; at least 1 is always required when unset.",
+    description: "Required inclusive range (minimum at least 1, and maximum) for the blocking Minimum approval count branch policy on the production branch.",
     kind: Kind::Range,
     default: None,
     valid_name: test_settings::any_name,
@@ -362,9 +389,9 @@ pub const PARAM_MIN_REVIEWERS_RANGE: Parameter = Parameter {
 pub const PARAM_APPROVED_COLLECTION_ADMINS: Parameter = names_param(
     "approved_collection_admins",
     "Approved Project Collection Administrators",
-    "Graph descriptors, principal names, emails, or Entra origin IDs approved to hold Project Collection Administrators membership.",
+    "Graph descriptors, principal names, emails, service principal application IDs, or Entra origin IDs approved to hold Project Collection Administrators membership.",
     valid_short_text,
-    "User principal name, email, or Graph descriptor",
+    "User principal name, email, application ID, or Graph descriptor",
 );
 
 pub const PARAM_APPROVED_SERVICE_IDENTITIES: Parameter = names_param(
@@ -386,7 +413,7 @@ pub const PARAM_APPROVED_PUBLIC_PROJECTS: Parameter = names_param(
 pub const PARAM_ADVSEC_REQUIRED_PRODUCTS: Parameter = names_param(
     "required_products",
     "Required Advanced Security products",
-    "Optional list of Advanced Security products required (code_security, secret_protection, push_protection). When unset, both code_security and secret_protection are required.",
+    "Required list of Advanced Security products that must be enabled (code_security, secret_protection, push_protection).",
     valid_product_name,
     "code_security, secret_protection, or push_protection",
 );
@@ -514,13 +541,13 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: MIN_REVIEWERS_POLICY,
         resource_scope: "The configured production branch of every selected Azure DevOps repository.",
-        how_to_fix: "Add an enabled, blocking 'Minimum approval count' branch policy on the production branch with minimumApproverCount set to at least 1 (or the operator's higher minimum).",
+        how_to_fix: "Set minimum_approver_count on this test and add an enabled, blocking 'Minimum approval count' branch policy on the production branch whose minimumApproverCount falls within your configured range.",
         versions: &[RuleVersion {
             version: MIN_REVIEWERS_POLICY.version,
             checks: "Git branch policy configurations of type 'Minimum approval count' (fa4e907d-c16b-4a4c-9dfa-4906e5d171dd) applying to the repository's production branch.",
-            passes_when: "An enabled, blocking, non-deleted 'Minimum approval count' policy applies to the production branch with minimumApproverCount >= 1 and >= the operator's minimum.",
-            fails_when: "No enabled blocking policy applies to the production branch, or minimumApproverCount is below the required minimum.",
-            insufficient_when: "The production branch is not configured, policies could not be read in full, or the policy omits minimumApproverCount.",
+            passes_when: "The operator configured minimum_approver_count and an enabled, blocking, non-deleted 'Minimum approval count' policy applies to the production branch with minimumApproverCount within the configured inclusive range.",
+            fails_when: "No enabled blocking policy applies to the production branch, or the effective minimumApproverCount is outside the operator's configured minimum_approver_count range.",
+            insufficient_when: "The production branch is not configured, minimum_approver_count is unset or invalid, policies could not be read in full, or a blocking policy omits minimumApproverCount.",
         }],
     },
     CatalogRule {
@@ -550,37 +577,37 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: COLLECTION_ADMINS_APPROVED,
         resource_scope: "Project Collection Administrators in the connected Azure DevOps organisation.",
-        how_to_fix: "Remove unapproved users or groups from Project Collection Administrators, or add approved identities to the operator's approved list. Expand or replace nested Microsoft Entra groups if visibility is required.",
+        how_to_fix: "Remove unapproved users, service principals, or groups from Project Collection Administrators, or add approved identities to approved_collection_admins. Expand or replace nested Microsoft Entra groups if visibility is required.",
         versions: &[RuleVersion {
             version: COLLECTION_ADMINS_APPROVED.version,
-            checks: "Direct and recursively expanded Azure DevOps Graph group members of Project Collection Administrators.",
-            passes_when: "Every direct and nested group expanded completely and every resolved member is on the operator's approved list.",
-            fails_when: "Any resolved member of Project Collection Administrators is not on the operator's approved list.",
-            insufficient_when: "The approved administrators list is unset, Graph groups or memberships could not be read in full, a member descriptor could not be resolved, or a nested Microsoft Entra group could not be expanded via Graph.",
+            checks: "Direct and recursively expanded Azure DevOps Graph group members (users and aadsp. service principals) of the organisation's vsts Project Collection Administrators group.",
+            passes_when: "The canonical organisation PCA group expanded completely and every resolved member is on approved_collection_admins.",
+            fails_when: "Any resolved member of Project Collection Administrators is not on approved_collection_admins.",
+            insufficient_when: "approved_collection_admins is unset, Graph groups or memberships could not be read in full, the PCA group was missing or ambiguous, a member descriptor could not be resolved, or a nested Microsoft Entra group could not be expanded via Graph.",
         }],
     },
     CatalogRule {
         rule: USERS_LINKED_TO_CURRENT_PEOPLE,
         resource_scope: "Every active user entitlement in the connected Azure DevOps organisation.",
-        how_to_fix: "Remove Azure DevOps entitlements for leavers and unknown accounts, add legitimate non-human accounts to the approved service identities list, or connect an HR connector to supply the current people roster.",
+        how_to_fix: "Remove Azure DevOps entitlements for leavers and unknown accounts, add legitimate non-human accounts to approved_service_identities, or connect an HR connector to supply the current people roster.",
         versions: &[RuleVersion {
             version: USERS_LINKED_TO_CURRENT_PEOPLE.version,
-            checks: "All active Azure DevOps user entitlements matched against the workspace's latest complete HR people roster and the operator's approved service identities list.",
-            passes_when: "The entitlements list and HR roster are complete and every active user matches an active/not-started HR person or an approved service identity.",
-            fails_when: "An active Azure DevOps user matches a leaver on the HR roster, or matches no HR person and is not on the operator's approved service identities list.",
-            insufficient_when: "No HR people roster is connected or the roster is incomplete/empty, user entitlements could not be read in full or stopped short of totalCount, a match is ambiguous, or an unmatched user exists while approved service identities is unset.",
+            checks: "All active Azure DevOps user entitlements (active, pending, expired, or unknown status; excluding disabled, deleted, pendingDisabled, and none) matched against the workspace's latest complete HR people roster and approved_service_identities.",
+            passes_when: "The entitlements list and HR roster are complete and every active user matches an active/not-started HR person or (when unmatched on HR) an approved service identity.",
+            fails_when: "An active Azure DevOps user matches a leaver on the HR roster, or matches no HR person and is not on approved_service_identities.",
+            insufficient_when: "No HR people roster is connected or the roster is incomplete/empty, user entitlements could not be read in full or stopped short of totalCount, a match is ambiguous, or an unmatched user exists while approved_service_identities is unset.",
         }],
     },
     CatalogRule {
         rule: PUBLIC_PROJECTS_APPROVED,
         resource_scope: "Every well-formed project in the connected Azure DevOps organisation.",
-        how_to_fix: "Change unapproved public projects to private visibility in Project Settings, or add intentionally public projects to the operator's approved public projects list.",
+        how_to_fix: "Change unapproved public projects to private visibility in Project Settings, or add intentionally public projects to approved_public_projects.",
         versions: &[RuleVersion {
             version: PUBLIC_PROJECTS_APPROVED.version,
             checks: "The visibility field of each well-formed project from Projects - List.",
-            passes_when: "The project is private, or it is public and listed on the operator's approved public projects list.",
-            fails_when: "The project is public and not on the operator's approved public projects list.",
-            insufficient_when: "Projects could not be read in full, project visibility is missing or unknown, or a public project was found while the approved public projects list is unset.",
+            passes_when: "The project is private, or it is public and listed on approved_public_projects.",
+            fails_when: "The project is public and not on approved_public_projects.",
+            insufficient_when: "Projects could not be read in full, project visibility is missing or unknown, or a public project was found while approved_public_projects is unset.",
         }],
     },
     CatalogRule {
@@ -598,37 +625,37 @@ pub const CATALOG: [CatalogRule; 11] = [
     CatalogRule {
         rule: ADVSEC_SCANNING_ENABLED,
         resource_scope: "Every selected Azure DevOps Git repository.",
-        how_to_fix: "Enable GitHub Advanced Security for Azure DevOps (Code Security and Secret Protection, plus push protection if required) on the repository or project.",
+        how_to_fix: "Configure required_products on this test and enable those GitHub Advanced Security for Azure DevOps products on the repository or project.",
         versions: &[RuleVersion {
             version: ADVSEC_SCANNING_ENABLED.version,
             checks: "Project and repository Advanced Security enablement settings (includeAllProperties=true): codeSecurityEnabled, secretProtectionEnabled, and blockPushes.",
-            passes_when: "Every required Advanced Security product flag is explicitly true.",
-            fails_when: "Any required Advanced Security product flag is explicitly false.",
-            insufficient_when: "Advanced Security is not licensed or unavailable, enablement could not be read, or a required flag is null (never explicitly set).",
+            passes_when: "required_products is configured and every required Advanced Security product flag is explicitly true.",
+            fails_when: "required_products is configured and any required Advanced Security product flag is explicitly false.",
+            insufficient_when: "required_products is unset or empty, Advanced Security is not licensed or unavailable, enablement could not be read, or a required flag is null (never explicitly set).",
         }],
     },
     CatalogRule {
         rule: ADVSEC_CRITICAL_HIGH_WITHIN_SLA,
         resource_scope: "Every selected Azure DevOps Git repository with Code Security enabled.",
-        how_to_fix: "Remediate overdue critical and high dependency or code scanning alerts on the default branch, enable Code Security where off, and set critical/high remediation days.",
+        how_to_fix: "Remediate overdue critical and high dependency or code scanning alerts on the default branch, enable Code Security where off, and set critical_days and high_days.",
         versions: &[RuleVersion {
             version: ADVSEC_CRITICAL_HIGH_WITHIN_SLA.version,
             checks: "Code Security enablement plus active dependency and code alerts on the default branch filtered to critical and high severities.",
             passes_when: "Code Security is explicitly enabled, listings are complete, and no active critical or high alert exceeds the operator's remediation days.",
             fails_when: "Code Security is enabled and an active critical or high alert has been open longer than the operator's remediation days.",
-            insufficient_when: "Code Security is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open critical/high alerts exist while their remediation days are unset.",
+            insufficient_when: "Code Security is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open critical/high alerts exist while critical_days or high_days is unset.",
         }],
     },
     CatalogRule {
         rule: ADVSEC_SECRET_ALERTS_RESOLVED,
         resource_scope: "Every selected Azure DevOps Git repository with Secret Protection enabled.",
-        how_to_fix: "Revoke and rotate exposed secrets, close overdue secret alerts, enable Secret Protection where off, and set the secret resolution days.",
+        how_to_fix: "Revoke and rotate exposed secrets, close overdue secret alerts, enable Secret Protection where off, and set secret_resolution_days.",
         versions: &[RuleVersion {
             version: ADVSEC_SECRET_ALERTS_RESOLVED.version,
             checks: "Secret Protection enablement plus active secret alerts across all branches requesting both high and other confidence levels (secret values are never read or stored).",
-            passes_when: "Secret Protection is explicitly enabled, alerts were read in full, and no active secret alert exceeds the operator's resolution days.",
-            fails_when: "Secret Protection is enabled and an active secret alert has been open longer than the operator's resolution days.",
-            insufficient_when: "Secret Protection is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open secret alerts exist while secret resolution days are unset.",
+            passes_when: "Secret Protection is explicitly enabled, alerts were read in full, and no active secret alert exceeds secret_resolution_days.",
+            fails_when: "Secret Protection is enabled and an active secret alert has been open longer than secret_resolution_days.",
+            insufficient_when: "Secret Protection is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open secret alerts exist while secret_resolution_days is unset.",
         }],
     },
 ];
@@ -637,15 +664,21 @@ pub const CATALOG: [CatalogRule; 11] = [
 // Rule 2: ado-min-reviewers-policy
 // =============================================================================
 
+/// Compact, constant-size judged input for `ado-min-reviewers-policy`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgedMinReviewers {
     pub production_branch: Option<String>,
-    pub policy_type_verified: Option<bool>,
     pub policies_complete: bool,
-    pub policies: Vec<PolicyConfiguration>,
+    pub active_policy_count: usize,
+    pub best_approver_count: Option<i64>,
+    pub any_missing_count: bool,
 }
 
+/// Filters to active, enabled, blocking, non-deleted policies whose `type.id` explicitly matches
+/// the Microsoft "Minimum approval count" GUID (`fa4e907d-c16b-4a4c-9dfa-4906e5d171dd`).
+/// Policies with a missing or mismatched `type.id` never qualify.
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/configurations/create?view=azure-devops-rest-7.1
 fn active_min_reviewer_policies(policies: &[PolicyConfiguration]) -> Vec<&PolicyConfiguration> {
     policies
         .iter()
@@ -655,11 +688,42 @@ fn active_min_reviewer_policies(policies: &[PolicyConfiguration]) -> Vec<&Policy
                 && p.is_deleted != Some(true)
                 && p.policy_type_id
                     .as_deref()
-                    .is_none_or(|id| id.eq_ignore_ascii_case(MIN_APPROVAL_COUNT_POLICY_TYPE_ID))
+                    .is_some_and(|id| id.eq_ignore_ascii_case(MIN_APPROVAL_COUNT_POLICY_TYPE_ID))
         })
         .collect()
 }
 
+impl JudgedMinReviewers {
+    pub fn from_policies(
+        production_branch: Option<String>,
+        policies_complete: bool,
+        policies: &[PolicyConfiguration],
+    ) -> Self {
+        let active = active_min_reviewer_policies(policies);
+        let mut best_approver_count: Option<i64> = None;
+        let mut any_missing_count = false;
+        for policy in &active {
+            match policy.minimum_approver_count {
+                Some(count) => {
+                    best_approver_count =
+                        Some(best_approver_count.map_or(count, |prev| prev.max(count)));
+                }
+                None => any_missing_count = true,
+            }
+        }
+        Self {
+            production_branch,
+            policies_complete,
+            active_policy_count: active.len(),
+            best_approver_count,
+            any_missing_count,
+        }
+    }
+}
+
+/// Evaluates `ado-min-reviewers-policy` against `minimum_approver_count` (both `min` and `max`).
+/// Microsoft documents a minimum of 1 reviewer on the Minimum approval count branch policy.
+/// https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops
 pub fn evaluate_min_reviewers(
     judged: &JudgedMinReviewers,
     settings: &Settings,
@@ -676,36 +740,42 @@ pub fn evaluate_min_reviewers(
             format!("branch policy configurations for {branch} could not be read in full"),
         );
     }
-    let required_min: i64 = match settings.range(PARAM_MIN_REVIEWERS_RANGE.key) {
-        Some((min, _)) => i64::from(min).max(1),
-        None => 1,
+    let Some((min, max)) = settings.range(PARAM_MIN_REVIEWERS_RANGE.key) else {
+        return (
+            Outcome::InsufficientEvidence,
+            "minimum_approver_count setting is not configured".to_owned(),
+        );
     };
-    let active = active_min_reviewer_policies(&judged.policies);
-    if active.is_empty() {
+    if min < 1 || min > max {
+        return (
+            Outcome::InsufficientEvidence,
+            format!(
+                "minimum_approver_count setting ({min}..={max}) is invalid; minimum must be at least 1 and no greater than maximum"
+            ),
+        );
+    }
+    let required_min = i64::from(min);
+    let required_max = i64::from(max);
+
+    if judged.active_policy_count == 0 {
         return (
             Outcome::Failed,
             format!("no enabled blocking Minimum approval count policy applies to {branch}"),
         );
     }
-    let mut best_count: Option<i64> = None;
-    let mut any_missing_count = false;
-    for policy in &active {
-        match policy.minimum_approver_count {
-            Some(count) => best_count = Some(best_count.map_or(count, |prev| prev.max(count))),
-            None => any_missing_count = true,
-        }
-    }
-    if let Some(count) = best_count
-        && count >= required_min
+    // Even if another blocking policy omitted `minimumApproverCount`, an observed count strictly
+    // above `required_max` already violates the configured upper bound.
+    if let Some(count) = judged.best_approver_count
+        && count > required_max
     {
         return (
-            Outcome::Passed,
+            Outcome::Failed,
             format!(
-                "enabled blocking Minimum approval count policy requires {count} reviewer(s) on {branch} (minimum required: {required_min})"
+                "blocking Minimum approval count policy on {branch} requires {count} reviewer(s), above maximum {required_max}"
             ),
         );
     }
-    if any_missing_count {
+    if judged.any_missing_count {
         return (
             Outcome::InsufficientEvidence,
             format!(
@@ -713,11 +783,26 @@ pub fn evaluate_min_reviewers(
             ),
         );
     }
+    let Some(count) = judged.best_approver_count else {
+        return (
+            Outcome::InsufficientEvidence,
+            format!(
+                "blocking Minimum approval count policy on {branch} did not report minimumApproverCount"
+            ),
+        );
+    };
+    if count < required_min {
+        return (
+            Outcome::Failed,
+            format!(
+                "blocking Minimum approval count policy on {branch} requires {count} reviewer(s), below minimum {required_min}"
+            ),
+        );
+    }
     (
-        Outcome::Failed,
+        Outcome::Passed,
         format!(
-            "blocking Minimum approval count policy on {branch} requires {} reviewer(s), below minimum {required_min}",
-            best_count.unwrap_or(0)
+            "enabled blocking Minimum approval count policy requires {count} reviewer(s) on {branch} (within configured range {required_min}..={required_max})"
         ),
     )
 }
@@ -776,12 +861,32 @@ fn judge_min_reviewers(input: &Judged<'_>) -> Option<Outcome> {
 // Rule 3: ado-creator-vote-not-counted
 // =============================================================================
 
+/// Compact, constant-size judged input for `ado-creator-vote-not-counted`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgedCreatorVote {
     pub production_branch: Option<String>,
     pub policies_complete: bool,
-    pub policies: Vec<PolicyConfiguration>,
+    pub active_policy_count: usize,
+    pub any_creator_vote_counts_true: bool,
+    pub any_missing_creator_vote_counts: bool,
+}
+
+impl JudgedCreatorVote {
+    pub fn from_policies(
+        production_branch: Option<String>,
+        policies_complete: bool,
+        policies: &[PolicyConfiguration],
+    ) -> Self {
+        let active = active_min_reviewer_policies(policies);
+        Self {
+            production_branch,
+            policies_complete,
+            active_policy_count: active.len(),
+            any_creator_vote_counts_true: active.iter().any(|p| p.creator_vote_counts == Some(true)),
+            any_missing_creator_vote_counts: active.iter().any(|p| p.creator_vote_counts.is_none()),
+        }
+    }
 }
 
 pub fn evaluate_creator_vote(judged: &JudgedCreatorVote) -> (Outcome, String) {
@@ -797,14 +902,13 @@ pub fn evaluate_creator_vote(judged: &JudgedCreatorVote) -> (Outcome, String) {
             format!("branch policy configurations for {branch} could not be read in full"),
         );
     }
-    let active = active_min_reviewer_policies(&judged.policies);
-    if active.is_empty() {
+    if judged.active_policy_count == 0 {
         return (
             Outcome::InsufficientEvidence,
             format!("no enabled blocking Minimum approval count policy applies to {branch}"),
         );
     }
-    if active.iter().any(|p| p.creator_vote_counts == Some(true)) {
+    if judged.any_creator_vote_counts_true {
         return (
             Outcome::Failed,
             format!(
@@ -812,7 +916,7 @@ pub fn evaluate_creator_vote(judged: &JudgedCreatorVote) -> (Outcome, String) {
             ),
         );
     }
-    if active.iter().any(|p| p.creator_vote_counts.is_none()) {
+    if judged.any_missing_creator_vote_counts {
         return (
             Outcome::InsufficientEvidence,
             format!(
@@ -824,7 +928,7 @@ pub fn evaluate_creator_vote(judged: &JudgedCreatorVote) -> (Outcome, String) {
         Outcome::Passed,
         format!(
             "all {} active blocking Minimum approval count policies on {branch} set creatorVoteCounts=false",
-            active.len()
+            judged.active_policy_count
         ),
     )
 }
@@ -909,8 +1013,8 @@ pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
             ),
         );
     }
-    if let Some(ref note) = judged.api_note {
-        return (Outcome::InsufficientEvidence, note.clone());
+    if let Some(note) = non_empty(judged.api_note.as_deref()) {
+        return (Outcome::InsufficientEvidence, note.to_owned());
     }
     if judged.read_permission == Some(false) {
         return (
@@ -978,40 +1082,73 @@ fn judge_auditing(input: &Judged<'_>) -> Option<Outcome> {
 #[serde(rename_all = "camelCase")]
 pub struct JudgedAdminMember {
     pub descriptor: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail_address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin_id: Option<String>,
-    pub via_group: Option<String>,
 }
 
+/// Compact, bounded judged input for `ado-collection-admins-approved`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgedCollectionAdmins {
     pub listing_complete: bool,
     pub pca_found: bool,
+    #[serde(default)]
+    pub pca_ambiguous: bool,
+    pub total_members: usize,
+    pub unexpanded_group_count: usize,
+    pub unresolved_member_count: usize,
+    #[serde(default)]
     pub members: Vec<JudgedAdminMember>,
-    pub unexpanded_groups: Vec<UnexpandedGroup>,
-    pub unresolved_members: Vec<String>,
+    #[serde(default)]
+    pub omitted_approved_count: usize,
+    #[serde(default)]
+    pub omitted_unapproved_count: usize,
 }
 
 impl JudgedCollectionAdmins {
-    pub fn from_expansion(expansion: CollectionAdminExpansion) -> Self {
+    pub fn from_expansion(expansion: &CollectionAdminExpansion) -> Self {
+        let members: Vec<JudgedAdminMember> = expansion
+            .members
+            .iter()
+            .map(|m| JudgedAdminMember {
+                descriptor: m.descriptor.clone(),
+                application_id: m.application_id.clone(),
+                principal_name: m.principal_name.clone(),
+                mail_address: m.mail_address.clone(),
+                origin_id: m.origin_id.clone(),
+            })
+            .collect();
+        let total_members = members.len();
         Self {
             listing_complete: true,
             pca_found: expansion.pca_group_descriptor.is_some(),
-            members: expansion
-                .members
-                .into_iter()
-                .map(|m| JudgedAdminMember {
-                    descriptor: m.descriptor,
-                    principal_name: m.principal_name,
-                    mail_address: m.mail_address,
-                    origin_id: m.origin_id,
-                    via_group: m.via_group,
-                })
-                .collect(),
-            unexpanded_groups: expansion.unexpanded_groups,
-            unresolved_members: expansion.unresolved_members,
+            pca_ambiguous: expansion.pca_ambiguous,
+            total_members,
+            unexpanded_group_count: expansion.unexpanded_groups.len(),
+            unresolved_member_count: expansion.unresolved_members.len(),
+            members,
+            omitted_approved_count: 0,
+            omitted_unapproved_count: 0,
+        }
+    }
+
+    pub fn incomplete() -> Self {
+        Self {
+            listing_complete: false,
+            pca_found: false,
+            pca_ambiguous: false,
+            total_members: 0,
+            unexpanded_group_count: 0,
+            unresolved_member_count: 0,
+            members: Vec::new(),
+            omitted_approved_count: 0,
+            omitted_unapproved_count: 0,
         }
     }
 }
@@ -1026,80 +1163,105 @@ fn normalized_match(candidates: &[Option<&str>], approved: &[String]) -> bool {
     })
 }
 
+fn admin_member_is_approved(member: &JudgedAdminMember, approved: &[String]) -> bool {
+    let candidates = [
+        Some(member.descriptor.as_str()),
+        member.application_id.as_deref(),
+        member.principal_name.as_deref(),
+        member.mail_address.as_deref(),
+        member.origin_id.as_deref(),
+    ];
+    normalized_match(&candidates, approved)
+}
+
+fn admin_member_label(member: &JudgedAdminMember) -> String {
+    non_empty(member.principal_name.as_deref())
+        .or_else(|| non_empty(member.mail_address.as_deref()))
+        .or_else(|| non_empty(member.application_id.as_deref()))
+        .or_else(|| non_empty(Some(member.descriptor.as_str())))
+        .unwrap_or("unknown-member")
+        .to_owned()
+}
+
 pub fn evaluate_collection_admins(
     judged: &JudgedCollectionAdmins,
     settings: &Settings,
-) -> (Outcome, Vec<String>, String) {
+) -> Option<(Outcome, Vec<String>, String)> {
+    let accounted = judged
+        .members
+        .len()
+        .checked_add(judged.omitted_approved_count)?
+        .checked_add(judged.omitted_unapproved_count)?;
+    if accounted != judged.total_members {
+        return None;
+    }
     if !judged.listing_complete {
-        return (
+        return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
             "Graph groups or Project Collection Administrators memberships could not be read in full"
                 .to_owned(),
-        );
+        ));
+    }
+    if judged.pca_ambiguous {
+        return Some((
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "multiple Project Collection Administrators groups matched; cannot determine canonical group unambiguously"
+                .to_owned(),
+        ));
     }
     if !judged.pca_found {
-        return (
+        return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
             "Project Collection Administrators group was not found in Graph groups listing"
                 .to_owned(),
-        );
+        ));
     }
     let Some(approved) = settings.names(PARAM_APPROVED_COLLECTION_ADMINS.key) else {
-        return (
+        return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
-            "approved Project Collection Administrators list is not configured".to_owned(),
-        );
+            "approved_collection_admins list is not configured".to_owned(),
+        ));
     };
 
     let mut unapproved = Vec::new();
+    let mut unapproved_member_count: usize = 0;
     for member in &judged.members {
-        let candidates = [
-            Some(member.descriptor.as_str()),
-            member.principal_name.as_deref(),
-            member.mail_address.as_deref(),
-            member.origin_id.as_deref(),
-        ];
-        if !normalized_match(&candidates, &approved) {
-            let label = member
-                .principal_name
-                .clone()
-                .or_else(|| member.mail_address.clone())
-                .unwrap_or_else(|| member.descriptor.clone());
-            unapproved.push(label);
+        if !admin_member_is_approved(member, &approved) {
+            unapproved_member_count = unapproved_member_count.checked_add(1)?;
+            unapproved.push(admin_member_label(member));
         }
     }
     unapproved.sort();
     unapproved.dedup();
 
-    if !unapproved.is_empty() {
-        let detail = format!(
-            "{} unapproved Project Collection Administrator(s) found",
-            unapproved.len()
-        );
-        return (Outcome::Failed, unapproved, detail);
+    let total_unapproved = unapproved_member_count.checked_add(judged.omitted_unapproved_count)?;
+    if total_unapproved > 0 {
+        let detail =
+            format!("{total_unapproved} unapproved Project Collection Administrator(s) found");
+        return Some((Outcome::Failed, unapproved, detail));
     }
-    if !judged.unexpanded_groups.is_empty() || !judged.unresolved_members.is_empty() {
-        return (
+    if judged.unexpanded_group_count > 0 || judged.unresolved_member_count > 0 {
+        return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
             format!(
                 "{} nested group(s) could not be expanded (for example Entra groups) and {} member(s) could not be resolved",
-                judged.unexpanded_groups.len(),
-                judged.unresolved_members.len()
+                judged.unexpanded_group_count, judged.unresolved_member_count
             ),
-        );
+        ));
     }
-    (
+    Some((
         Outcome::Passed,
         Vec::new(),
         format!(
             "all {} Project Collection Administrator(s) are on the operator's approved list",
-            judged.members.len()
+            judged.total_members
         ),
-    )
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1107,18 +1269,20 @@ pub fn collection_admins_check(
     workspace: &str,
     target: Target,
     judged: &JudgedCollectionAdmins,
+    unexpanded_groups: &[UnexpandedGroup],
     settings: &Settings,
     coverage: Coverage,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
-) -> CheckResult {
-    let (outcome, unapproved, detail) = evaluate_collection_admins(judged, settings);
-    let judged_value = serde_json::to_value(judged).expect("JudgedCollectionAdmins serializes");
-    let named_total = unapproved
-        .len()
-        .saturating_add(judged.unexpanded_groups.len());
+) -> (CheckResult, JudgedCollectionAdmins) {
+    let (outcome, unapproved, detail) = evaluate_collection_admins(judged, settings).unwrap_or((
+        Outcome::InsufficientEvidence,
+        Vec::new(),
+        "administrator count arithmetic overflowed".to_owned(),
+    ));
+    let named_total = unapproved.len().saturating_add(unexpanded_groups.len());
 
-    fitting(workspace, named_total, |kept| {
+    let build_with = |kept_obs: usize, current_judged: &JudgedCollectionAdmins| {
         let mut observations = vec![Observation {
             key: "collection-admins-summary".to_owned(),
             label: "Project Collection Administrators".to_owned(),
@@ -1126,7 +1290,7 @@ pub fn collection_admins_check(
             source: format!("{SOURCE_NAME}, {}", target.name),
             observed_at: finished_at,
         }];
-        let mut remaining = kept;
+        let mut remaining = kept_obs;
         for (idx, who) in unapproved.iter().enumerate() {
             if remaining == 0 {
                 break;
@@ -1140,31 +1304,37 @@ pub fn collection_admins_check(
                 observed_at: finished_at,
             });
         }
-        for (idx, group) in judged.unexpanded_groups.iter().enumerate() {
+        for (idx, group) in unexpanded_groups.iter().enumerate() {
             if remaining == 0 {
                 break;
             }
             remaining -= 1;
+            let group_label = non_empty(Some(&group.display_name))
+                .or_else(|| non_empty(Some(&group.descriptor)))
+                .unwrap_or("unknown-group");
+            let reason = non_empty(Some(&group.reason)).unwrap_or("unexpanded nested group");
             observations.push(Observation {
                 key: format!("unexpanded-group-{idx}"),
                 label: "Unexpanded nested group".to_owned(),
-                detail: format!("{} ({})", group.display_name, group.reason),
+                detail: format!("{group_label} ({reason})"),
                 source: format!("{SOURCE_NAME}, {}", target.name),
                 observed_at: finished_at,
             });
         }
-        if kept < named_total {
+        if kept_obs < named_total {
             observations.push(Observation {
                 key: "collection-admins-omitted".to_owned(),
                 label: "Additional entries".to_owned(),
                 detail: format!(
                     "{} additional item(s) omitted to fit export size",
-                    named_total.saturating_sub(kept)
+                    named_total.saturating_sub(kept_obs)
                 ),
                 source: format!("{SOURCE_NAME}, {}", target.name),
                 observed_at: finished_at,
             });
         }
+        let judged_value =
+            serde_json::to_value(current_judged).expect("JudgedCollectionAdmins serializes");
         CheckResult::new(
             Collection {
                 rule: COLLECTION_ADMINS_APPROVED,
@@ -1184,8 +1354,68 @@ pub fn collection_admins_check(
             format!("{} on {}.", COLLECTION_ADMINS_APPROVED.title, target.name),
         )
         .with_settings(settings.clone())
-        .with_judged(judged_value.clone())
-    })
+        .with_judged(judged_value)
+    };
+
+    // Phase 1: keep all `members` in `judged` and binary-search observations to fit 64 KiB.
+    let first_pass = fitting(workspace, named_total, |kept| build_with(kept, judged));
+    if portable::fits(workspace, &first_pass) {
+        return (first_pass, judged.clone());
+    }
+
+    // Phase 2: trim `members` (dropping approved members first, then unapproved) into exact
+    // `omitted_*` counters so replay produces the identical outcome within 64 KiB.
+    let approved = settings.names(PARAM_APPROVED_COLLECTION_ADMINS.key);
+    let mut ordered_members: Vec<(JudgedAdminMember, bool)> = judged
+        .members
+        .iter()
+        .map(|m| {
+            let is_approved = approved
+                .as_deref()
+                .is_some_and(|list| admin_member_is_approved(m, list));
+            (m.clone(), is_approved)
+        })
+        .collect();
+    // Keep unapproved members first so approved members drop into `omitted_approved_count` first.
+    ordered_members.sort_by_key(|(_, is_approved)| *is_approved);
+
+    let trim_judged = |kept_members: usize| -> JudgedCollectionAdmins {
+        let mut omitted_approved = judged.omitted_approved_count;
+        let mut omitted_unapproved = judged.omitted_unapproved_count;
+        for (_, is_approved) in &ordered_members[kept_members..] {
+            if *is_approved {
+                omitted_approved = omitted_approved.saturating_add(1);
+            } else {
+                omitted_unapproved = omitted_unapproved.saturating_add(1);
+            }
+        }
+        JudgedCollectionAdmins {
+            members: ordered_members[..kept_members]
+                .iter()
+                .map(|(m, _)| m.clone())
+                .collect(),
+            omitted_approved_count: omitted_approved,
+            omitted_unapproved_count: omitted_unapproved,
+            ..judged.clone()
+        }
+    };
+
+    let mut low = 0usize;
+    let mut high = ordered_members.len();
+    while high > low {
+        let mid = low + (high - low).div_ceil(2);
+        let candidate = trim_judged(mid);
+        if portable::fits(workspace, &build_with(0, &candidate)) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    let fitted_judged = trim_judged(low);
+    let fitted_result = fitting(workspace, named_total, |kept| {
+        build_with(kept, &fitted_judged)
+    });
+    (fitted_result, fitted_judged)
 }
 
 fn judge_collection_admins(input: &Judged<'_>) -> Option<Outcome> {
@@ -1193,7 +1423,7 @@ fn judge_collection_admins(input: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let judged: JudgedCollectionAdmins = serde_json::from_value(input.judged.clone()).ok()?;
-    Some(evaluate_collection_admins(&judged, &input.settings).0)
+    evaluate_collection_admins(&judged, &input.settings).map(|(outcome, _, _)| outcome)
 }
 
 // =============================================================================
@@ -1212,33 +1442,53 @@ pub enum HrUserMatch {
     NoIdentifier,
 }
 
+/// Compact representation of an unmatched active Azure DevOps user whose verdict depends on
+/// `approved_service_identities`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct JudgedAdoUser {
+pub struct CompactUnmatchedUser {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub descriptor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail_address: Option<String>,
-    pub access_level_status: Option<String>,
-    pub is_active: bool,
-    pub hr_match: HrUserMatch,
 }
 
+/// Compact, bounded judged input for `ado-users-linked-to-current-people`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgedUsersLinked {
     pub entitlements_complete: bool,
     pub reported_total: Option<usize>,
+    pub listed_count: usize,
+    pub active_count: usize,
+    pub matched_current_count: usize,
     pub hr_source: Option<String>,
     pub hr_roster_complete: bool,
     pub hr_roster_empty: bool,
-    pub users: Vec<JudgedAdoUser>,
+    pub leaver_count: usize,
+    pub ambiguous_count: usize,
+    pub other_status_count: usize,
+    #[serde(default)]
+    pub unmatched_users: Vec<CompactUnmatchedUser>,
+    #[serde(default)]
+    pub omitted_approved_service_count: usize,
+    #[serde(default)]
+    pub omitted_unmatched_failed_count: usize,
+    #[serde(default)]
+    pub omitted_unmatched_insufficient_count: usize,
 }
 
-fn user_is_active(status: Option<&str>) -> bool {
+/// Classifies Azure DevOps `AccountUserStatus` (case-insensitive) per Microsoft Learn:
+/// `active`, `pending`, `expired`, and missing/unknown values are treated as active (fail-closed);
+/// only `disabled`, `deleted`, `pendingDisabled`, and `none` are excluded.
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/memberentitlementmanagement/user-entitlements/search-user-entitlements?view=azure-devops-rest-7.1
+pub fn user_is_active(status: Option<&str>) -> bool {
     !matches!(
         status.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
-        Some("disabled" | "expired" | "none")
+        Some("disabled" | "deleted" | "pendingdisabled" | "none")
     )
 }
 
@@ -1290,13 +1540,27 @@ fn match_user_to_roster(user: &UserEntitlement, roster: &Roster) -> HrUserMatch 
     HrUserMatch::Unmatched
 }
 
-/// Joins Azure DevOps user entitlements with the workspace's latest HR people roster (if any).
+fn user_label(
+    principal_name: Option<&str>,
+    mail_address: Option<&str>,
+    id: &str,
+) -> String {
+    non_empty(principal_name)
+        .or_else(|| non_empty(mail_address))
+        .or_else(|| non_empty(Some(id)))
+        .unwrap_or("unknown-user")
+        .to_owned()
+}
+
+/// Joins Azure DevOps user entitlements with the workspace's latest HR people roster (if any),
+/// returning compact [`JudgedUsersLinked`] plus per-user observation findings (leavers, ambiguous,
+/// unmapped status).
 pub fn build_judged_users_linked(
     entitlements_complete: bool,
     reported_total: Option<usize>,
     users: &[UserEntitlement],
     hr: Option<&hr_roster::Recorded>,
-) -> JudgedUsersLinked {
+) -> (JudgedUsersLinked, Vec<(String, String)>) {
     let (hr_source, hr_roster_complete, hr_roster_empty) = match hr {
         Some(recorded) => (
             Some(recorded.provider.as_str().to_owned()),
@@ -1306,36 +1570,96 @@ pub fn build_judged_users_linked(
         None => (None, false, true),
     };
 
-    let judged_users = users
-        .iter()
-        .map(|user| {
-            let is_active = user_is_active(user.access_level_status.as_deref());
-            let hr_match = match hr {
-                Some(recorded) if recorded.roster.complete => {
-                    match_user_to_roster(user, &recorded.roster)
-                }
-                _ => HrUserMatch::Unmatched,
-            };
-            JudgedAdoUser {
-                id: user.id.clone(),
-                descriptor: user.descriptor.clone(),
-                principal_name: user.principal_name.clone(),
-                mail_address: user.mail_address.clone(),
-                access_level_status: user.access_level_status.clone(),
-                is_active,
-                hr_match,
-            }
-        })
-        .collect();
+    let mut active_count: usize = 0;
+    let mut matched_current_count: usize = 0;
+    let mut leaver_count: usize = 0;
+    let mut ambiguous_count: usize = 0;
+    let mut other_status_count: usize = 0;
+    let mut unmatched_users = Vec::new();
+    let mut hr_findings = Vec::new();
 
-    JudgedUsersLinked {
-        entitlements_complete,
-        reported_total,
-        hr_source,
-        hr_roster_complete,
-        hr_roster_empty,
-        users: judged_users,
+    for user in users {
+        if !user_is_active(user.access_level_status.as_deref()) {
+            continue;
+        }
+        active_count = active_count.saturating_add(1);
+        let hr_match = match hr {
+            Some(recorded) if recorded.roster.complete => {
+                match_user_to_roster(user, &recorded.roster)
+            }
+            _ => HrUserMatch::Unmatched,
+        };
+        let label = user_label(
+            user.principal_name.as_deref(),
+            user.mail_address.as_deref(),
+            &user.id,
+        );
+        match hr_match {
+            HrUserMatch::ActivePerson { .. } | HrUserMatch::NotStartedPerson { .. } => {
+                matched_current_count = matched_current_count.saturating_add(1);
+            }
+            HrUserMatch::Leaver { person_id } => {
+                leaver_count = leaver_count.saturating_add(1);
+                hr_findings.push((
+                    label,
+                    format!("active Azure DevOps user matches HR leaver ({person_id})"),
+                ));
+            }
+            HrUserMatch::Ambiguous => {
+                ambiguous_count = ambiguous_count.saturating_add(1);
+                hr_findings.push((
+                    label,
+                    "matches more than one person on the HR roster".to_owned(),
+                ));
+            }
+            HrUserMatch::OtherStatus { person_id } => {
+                other_status_count = other_status_count.saturating_add(1);
+                hr_findings.push((
+                    label,
+                    format!("HR person ({person_id}) has an unmapped employment status"),
+                ));
+            }
+            HrUserMatch::Unmatched | HrUserMatch::NoIdentifier => {
+                unmatched_users.push(CompactUnmatchedUser {
+                    id: user.id.clone(),
+                    descriptor: user.descriptor.clone(),
+                    principal_name: user.principal_name.clone(),
+                    mail_address: user.mail_address.clone(),
+                });
+            }
+        }
     }
+
+    (
+        JudgedUsersLinked {
+            entitlements_complete,
+            reported_total,
+            listed_count: users.len(),
+            active_count,
+            matched_current_count,
+            hr_source,
+            hr_roster_complete,
+            hr_roster_empty,
+            leaver_count,
+            ambiguous_count,
+            other_status_count,
+            unmatched_users,
+            omitted_approved_service_count: 0,
+            omitted_unmatched_failed_count: 0,
+            omitted_unmatched_insufficient_count: 0,
+        },
+        hr_findings,
+    )
+}
+
+fn unmatched_is_approved_service(user: &CompactUnmatchedUser, approved: &[String]) -> bool {
+    let candidates = [
+        Some(user.id.as_str()),
+        user.descriptor.as_deref(),
+        user.principal_name.as_deref(),
+        user.mail_address.as_deref(),
+    ];
+    normalized_match(&candidates, approved)
 }
 
 pub type UsersLinkedEvaluation = (Outcome, Vec<(String, String)>, String);
@@ -1344,6 +1668,22 @@ pub fn evaluate_users_linked(
     judged: &JudgedUsersLinked,
     settings: &Settings,
 ) -> Option<UsersLinkedEvaluation> {
+    if judged.active_count > judged.listed_count {
+        return None;
+    }
+    let accounted_active = judged
+        .matched_current_count
+        .checked_add(judged.leaver_count)?
+        .checked_add(judged.ambiguous_count)?
+        .checked_add(judged.other_status_count)?
+        .checked_add(judged.unmatched_users.len())?
+        .checked_add(judged.omitted_approved_service_count)?
+        .checked_add(judged.omitted_unmatched_failed_count)?
+        .checked_add(judged.omitted_unmatched_insufficient_count)?;
+    if accounted_active != judged.active_count {
+        return None;
+    }
+
     if !judged.entitlements_complete {
         return Some((
             Outcome::InsufficientEvidence,
@@ -1352,15 +1692,14 @@ pub fn evaluate_users_linked(
         ));
     }
     if let Some(total) = judged.reported_total
-        && judged.users.len() < total
+        && judged.listed_count < total
     {
         return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
             format!(
                 "user entitlements listing was truncated ({} of {} reported users received)",
-                judged.users.len(),
-                total
+                judged.listed_count, total
             ),
         ));
     }
@@ -1381,75 +1720,41 @@ pub fn evaluate_users_linked(
     }
 
     let approved_services = settings.names(PARAM_APPROVED_SERVICE_IDENTITIES.key);
-    let mut findings: Vec<(String, String)> = Vec::new();
-    let mut active_count: usize = 0;
-    let mut failed_count: usize = 0;
-    let mut insufficient_count: usize = 0;
+    let mut unmatched_findings: Vec<(String, String)> = Vec::new();
+    let mut failed_count = judged
+        .leaver_count
+        .checked_add(judged.omitted_unmatched_failed_count)?;
+    let mut insufficient_count = judged
+        .ambiguous_count
+        .checked_add(judged.other_status_count)?
+        .checked_add(judged.omitted_unmatched_insufficient_count)?;
 
-    for user in &judged.users {
-        if !user.is_active {
+    for user in &judged.unmatched_users {
+        if approved_services
+            .as_deref()
+            .is_some_and(|list| unmatched_is_approved_service(user, list))
+        {
             continue;
         }
-        active_count = active_count.checked_add(1)?;
-        let label = user
-            .principal_name
-            .clone()
-            .or_else(|| user.mail_address.clone())
-            .unwrap_or_else(|| user.id.clone());
-        let service_candidates = [
-            Some(user.id.as_str()),
-            user.descriptor.as_deref(),
+        let label = user_label(
             user.principal_name.as_deref(),
             user.mail_address.as_deref(),
-        ];
-        let is_approved_service = approved_services
-            .as_deref()
-            .is_some_and(|list| normalized_match(&service_candidates, list));
-
-        if is_approved_service {
-            continue;
-        }
-
-        match &user.hr_match {
-            HrUserMatch::ActivePerson { .. } | HrUserMatch::NotStartedPerson { .. } => {}
-            HrUserMatch::Leaver { person_id } => {
-                failed_count = failed_count.checked_add(1)?;
-                findings.push((
-                    label,
-                    format!("active Azure DevOps user matches HR leaver ({person_id})"),
-                ));
-            }
-            HrUserMatch::Ambiguous => {
-                insufficient_count = insufficient_count.checked_add(1)?;
-                findings.push((
-                    label,
-                    "matches more than one person on the HR roster".to_owned(),
-                ));
-            }
-            HrUserMatch::OtherStatus { person_id } => {
-                insufficient_count = insufficient_count.checked_add(1)?;
-                findings.push((
-                    label,
-                    format!("HR person ({person_id}) has an unmapped employment status"),
-                ));
-            }
-            HrUserMatch::Unmatched | HrUserMatch::NoIdentifier => {
-                if approved_services.is_some() {
-                    failed_count = failed_count.checked_add(1)?;
-                    findings.push((
-                        label,
-                        "active user is not on the HR roster and not an approved service identity"
-                            .to_owned(),
-                    ));
-                } else {
-                    insufficient_count = insufficient_count.checked_add(1)?;
-                    findings.push((
-                        label,
-                        "unmatched active user; approved service identities list is not configured"
-                            .to_owned(),
-                    ));
-                }
-            }
+            &user.id,
+        );
+        if approved_services.is_some() {
+            failed_count = failed_count.checked_add(1)?;
+            unmatched_findings.push((
+                label,
+                "active user is not on the HR roster and not an approved service identity"
+                    .to_owned(),
+            ));
+        } else {
+            insufficient_count = insufficient_count.checked_add(1)?;
+            unmatched_findings.push((
+                label,
+                "unmatched active user; approved_service_identities list is not configured"
+                    .to_owned(),
+            ));
         }
     }
 
@@ -1461,9 +1766,10 @@ pub fn evaluate_users_linked(
         Outcome::Passed
     };
     let detail = format!(
-        "{active_count} active Azure DevOps user(s) checked against HR roster: {failed_count} failed, {insufficient_count} undecided"
+        "{} active Azure DevOps user(s) checked against HR roster: {failed_count} failed, {insufficient_count} undecided",
+        judged.active_count
     );
-    Some((outcome, findings, detail))
+    Some((outcome, unmatched_findings, detail))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1471,20 +1777,28 @@ pub fn users_linked_check(
     workspace: &str,
     target: Target,
     judged: &JudgedUsersLinked,
+    hr_findings: &[(String, String)],
     settings: &Settings,
     coverage: Coverage,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
-) -> CheckResult {
-    let (outcome, findings, detail) = evaluate_users_linked(judged, settings).unwrap_or((
-        Outcome::InsufficientEvidence,
-        Vec::new(),
-        "user count arithmetic overflowed".to_owned(),
-    ));
-    let judged_value = serde_json::to_value(judged).expect("JudgedUsersLinked serializes");
+) -> (CheckResult, JudgedUsersLinked) {
+    let (outcome, unmatched_findings, detail) =
+        evaluate_users_linked(judged, settings).unwrap_or((
+            Outcome::InsufficientEvidence,
+            Vec::new(),
+            "user count arithmetic overflowed".to_owned(),
+        ));
+    let mut findings: Vec<(String, String)> = Vec::with_capacity(
+        hr_findings
+            .len()
+            .saturating_add(unmatched_findings.len()),
+    );
+    findings.extend(hr_findings.iter().cloned());
+    findings.extend(unmatched_findings);
     let total_named = findings.len();
 
-    fitting(workspace, total_named, |kept| {
+    let build_with = |kept_obs: usize, current_judged: &JudgedUsersLinked| {
         let mut observations = vec![Observation {
             key: "users-linked-summary".to_owned(),
             label: "Users linked to current people".to_owned(),
@@ -1492,27 +1806,31 @@ pub fn users_linked_check(
             source: format!("{SOURCE_NAME}, {}", target.name),
             observed_at: finished_at,
         }];
-        for (idx, (who, why)) in findings.iter().take(kept).enumerate() {
+        for (idx, (who, why)) in findings.iter().take(kept_obs).enumerate() {
+            let label = non_empty(Some(who.as_str())).unwrap_or("unknown-user");
+            let reason = non_empty(Some(why.as_str())).unwrap_or("user finding");
             observations.push(Observation {
                 key: format!("user-finding-{idx}"),
-                label: who.clone(),
-                detail: why.clone(),
+                label: label.to_owned(),
+                detail: reason.to_owned(),
                 source: format!("{SOURCE_NAME}, {}", target.name),
                 observed_at: finished_at,
             });
         }
-        if kept < total_named {
+        if kept_obs < total_named {
             observations.push(Observation {
                 key: "users-omitted".to_owned(),
                 label: "Additional users".to_owned(),
                 detail: format!(
                     "{} additional user finding(s) omitted to fit export size",
-                    total_named.saturating_sub(kept)
+                    total_named.saturating_sub(kept_obs)
                 ),
                 source: format!("{SOURCE_NAME}, {}", target.name),
                 observed_at: finished_at,
             });
         }
+        let judged_value =
+            serde_json::to_value(current_judged).expect("JudgedUsersLinked serializes");
         CheckResult::new(
             Collection {
                 rule: USERS_LINKED_TO_CURRENT_PEOPLE,
@@ -1535,8 +1853,78 @@ pub fn users_linked_check(
             ),
         )
         .with_settings(settings.clone())
-        .with_judged(judged_value.clone())
-    })
+        .with_judged(judged_value)
+    };
+
+    // Phase 1: keep all `unmatched_users` in `judged` and trim observations to fit 64 KiB.
+    let first_pass = fitting(workspace, total_named, |kept| build_with(kept, judged));
+    if portable::fits(workspace, &first_pass) {
+        return (first_pass, judged.clone());
+    }
+
+    // Phase 2: trim `unmatched_users` into exact `omitted_*` counters so replay produces the
+    // identical outcome within 64 KiB.
+    let approved_services = settings.names(PARAM_APPROVED_SERVICE_IDENTITIES.key);
+    let classified: Vec<(CompactUnmatchedUser, u8)> = judged
+        .unmatched_users
+        .iter()
+        .map(|user| {
+            // 0 = failed (keep first), 1 = insufficient, 2 = approved service (drop first)
+            let bucket = if approved_services
+                .as_deref()
+                .is_some_and(|list| unmatched_is_approved_service(user, list))
+            {
+                2u8
+            } else if approved_services.is_some() {
+                0u8
+            } else {
+                1u8
+            };
+            (user.clone(), bucket)
+        })
+        .collect();
+    let mut ordered = classified;
+    ordered.sort_by_key(|(_, bucket)| *bucket);
+
+    let trim_judged = |kept_users: usize| -> JudgedUsersLinked {
+        let mut omitted_approved = judged.omitted_approved_service_count;
+        let mut omitted_failed = judged.omitted_unmatched_failed_count;
+        let mut omitted_insufficient = judged.omitted_unmatched_insufficient_count;
+        for (_, bucket) in &ordered[kept_users..] {
+            match bucket {
+                2 => omitted_approved = omitted_approved.saturating_add(1),
+                0 => omitted_failed = omitted_failed.saturating_add(1),
+                _ => omitted_insufficient = omitted_insufficient.saturating_add(1),
+            }
+        }
+        JudgedUsersLinked {
+            unmatched_users: ordered[..kept_users]
+                .iter()
+                .map(|(u, _)| u.clone())
+                .collect(),
+            omitted_approved_service_count: omitted_approved,
+            omitted_unmatched_failed_count: omitted_failed,
+            omitted_unmatched_insufficient_count: omitted_insufficient,
+            ..judged.clone()
+        }
+    };
+
+    let mut low = 0usize;
+    let mut high = ordered.len();
+    while high > low {
+        let mid = low + (high - low).div_ceil(2);
+        let candidate = trim_judged(mid);
+        if portable::fits(workspace, &build_with(0, &candidate)) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    let fitted_judged = trim_judged(low);
+    let fitted_result = fitting(workspace, total_named, |kept| {
+        build_with(kept, &fitted_judged)
+    });
+    (fitted_result, fitted_judged)
 }
 
 fn judge_users_linked(input: &Judged<'_>) -> Option<Outcome> {
@@ -1563,6 +1951,9 @@ pub fn evaluate_project_visibility(
     judged: &JudgedProjectVisibility,
     settings: &Settings,
 ) -> (Outcome, String) {
+    let project_label = non_empty(Some(&judged.project_name))
+        .or_else(|| non_empty(Some(&judged.project_id)))
+        .unwrap_or("unknown-project");
     let visibility = judged
         .visibility
         .as_deref()
@@ -1570,15 +1961,14 @@ pub fn evaluate_project_visibility(
     match visibility.as_deref() {
         Some("private") => (
             Outcome::Passed,
-            format!("project {} has private visibility", judged.project_name),
+            format!("project {project_label} has private visibility"),
         ),
         Some("public") => {
             let Some(approved) = settings.names(PARAM_APPROVED_PUBLIC_PROJECTS.key) else {
                 return (
                     Outcome::InsufficientEvidence,
                     format!(
-                        "project {} is public and approved public projects list is not configured",
-                        judged.project_name
+                        "project {project_label} is public and approved_public_projects list is not configured"
                     ),
                 );
             };
@@ -1590,26 +1980,21 @@ pub fn evaluate_project_visibility(
                 (
                     Outcome::Passed,
                     format!(
-                        "project {} is public and listed on approved public projects",
-                        judged.project_name
+                        "project {project_label} is public and listed on approved_public_projects"
                     ),
                 )
             } else {
                 (
                     Outcome::Failed,
                     format!(
-                        "project {} is public and not on approved public projects",
-                        judged.project_name
+                        "project {project_label} is public and not on approved_public_projects"
                     ),
                 )
             }
         }
         _ => (
             Outcome::InsufficientEvidence,
-            format!(
-                "project {} reported missing or unknown visibility",
-                judged.project_name
-            ),
+            format!("project {project_label} reported missing or unknown visibility"),
         ),
     }
 }
@@ -1665,6 +2050,7 @@ fn judge_public_project(input: &Judged<'_>) -> Option<Outcome> {
 // Rule 8: ado-in-scope-repositories-covered
 // =============================================================================
 
+/// Compact, constant-size judged input for `ado-in-scope-repositories-covered`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgedRepoCoverage {
@@ -1672,6 +2058,16 @@ pub struct JudgedRepoCoverage {
     pub total_listed: usize,
     pub selected_count: usize,
     pub out_of_scope_count: usize,
+    pub missing_selected_count: usize,
+    pub undecided_count: usize,
+    pub disabled_selected_count: usize,
+    pub in_maintenance_selected_count: usize,
+    pub no_production_branch_count: usize,
+}
+
+/// Named repository issues attached as observations (trimmed via `fitting` to <= 64 KiB).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepoCoverageDetails {
     pub missing_selected: Vec<String>,
     pub undecided: Vec<String>,
     pub disabled_selected: Vec<String>,
@@ -1684,8 +2080,8 @@ pub fn evaluate_repo_coverage(judged: &JudgedRepoCoverage) -> Option<(Outcome, S
     let classified = judged
         .selected_count
         .checked_add(judged.out_of_scope_count)?
-        .checked_add(judged.undecided.len())?;
-    let _ = classified.checked_add(judged.missing_selected.len())?;
+        .checked_add(judged.undecided_count)?;
+    let _ = classified.checked_add(judged.missing_selected_count)?;
 
     if !judged.listing_complete {
         return Some((
@@ -1700,20 +2096,19 @@ pub fn evaluate_repo_coverage(judged: &JudgedRepoCoverage) -> Option<(Outcome, S
         ));
     }
     let fail_total = judged
-        .missing_selected
-        .len()
-        .checked_add(judged.undecided.len())?
-        .checked_add(judged.disabled_selected.len())?
-        .checked_add(judged.in_maintenance_selected.len())?;
+        .missing_selected_count
+        .checked_add(judged.undecided_count)?
+        .checked_add(judged.disabled_selected_count)?
+        .checked_add(judged.in_maintenance_selected_count)?;
     if fail_total > 0 {
         return Some((
             Outcome::Failed,
             format!(
                 "{} missing selected, {} undecided, {} disabled, {} in-maintenance repository issue(s)",
-                judged.missing_selected.len(),
-                judged.undecided.len(),
-                judged.disabled_selected.len(),
-                judged.in_maintenance_selected.len()
+                judged.missing_selected_count,
+                judged.undecided_count,
+                judged.disabled_selected_count,
+                judged.in_maintenance_selected_count
             ),
         ));
     }
@@ -1723,12 +2118,12 @@ pub fn evaluate_repo_coverage(judged: &JudgedRepoCoverage) -> Option<(Outcome, S
             "no repositories are marked in scope".to_owned(),
         ));
     }
-    if !judged.no_production_branch.is_empty() {
+    if judged.no_production_branch_count > 0 {
         return Some((
             Outcome::InsufficientEvidence,
             format!(
                 "{} selected repository/repositories have no production branch configured",
-                judged.no_production_branch.len()
+                judged.no_production_branch_count
             ),
         ));
     }
@@ -1741,10 +2136,12 @@ pub fn evaluate_repo_coverage(judged: &JudgedRepoCoverage) -> Option<(Outcome, S
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn repos_covered_check(
     workspace: &str,
     target: Target,
     judged: &JudgedRepoCoverage,
+    details: &RepoCoverageDetails,
     coverage: Coverage,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
@@ -1755,30 +2152,43 @@ pub fn repos_covered_check(
     ));
     let judged_value = serde_json::to_value(judged).expect("JudgedRepoCoverage serializes");
     let mut items: Vec<(String, String)> = Vec::new();
-    for repo in &judged.missing_selected {
+    for repo in &details.missing_selected {
         items.push((
-            repo.clone(),
+            non_empty(Some(repo.as_str()))
+                .unwrap_or("unknown-repository")
+                .to_owned(),
             "selected repository is no longer reachable".to_owned(),
         ));
     }
-    for repo in &judged.disabled_selected {
-        items.push((repo.clone(), "selected repository is disabled".to_owned()));
-    }
-    for repo in &judged.in_maintenance_selected {
+    for repo in &details.disabled_selected {
         items.push((
-            repo.clone(),
+            non_empty(Some(repo.as_str()))
+                .unwrap_or("unknown-repository")
+                .to_owned(),
+            "selected repository is disabled".to_owned(),
+        ));
+    }
+    for repo in &details.in_maintenance_selected {
+        items.push((
+            non_empty(Some(repo.as_str()))
+                .unwrap_or("unknown-repository")
+                .to_owned(),
             "selected repository is in maintenance".to_owned(),
         ));
     }
-    for repo in &judged.undecided {
+    for repo in &details.undecided {
         items.push((
-            repo.clone(),
+            non_empty(Some(repo.as_str()))
+                .unwrap_or("unknown-repository")
+                .to_owned(),
             "listed repository has no scope decision yet".to_owned(),
         ));
     }
-    for repo in &judged.no_production_branch {
+    for repo in &details.no_production_branch {
         items.push((
-            repo.clone(),
+            non_empty(Some(repo.as_str()))
+                .unwrap_or("unknown-repository")
+                .to_owned(),
             "selected repository has no production branch set".to_owned(),
         ));
     }
@@ -1914,16 +2324,18 @@ pub fn evaluate_advsec_scanning(
         AdvSecReadStatus::Read => {}
     }
 
-    let required: Vec<String> = match settings.names(PARAM_ADVSEC_REQUIRED_PRODUCTS.key) {
-        None => vec!["code_security".to_owned(), "secret_protection".to_owned()],
-        Some(list) if list.is_empty() => {
-            return (
-                Outcome::InsufficientEvidence,
-                "no Advanced Security products are selected in required_products".to_owned(),
-            );
-        }
-        Some(list) => list,
+    let Some(required) = settings.names(PARAM_ADVSEC_REQUIRED_PRODUCTS.key) else {
+        return (
+            Outcome::InsufficientEvidence,
+            "required_products setting is not configured".to_owned(),
+        );
     };
+    if required.is_empty() {
+        return (
+            Outcome::InsufficientEvidence,
+            "no Advanced Security products are selected in required_products".to_owned(),
+        );
+    }
 
     let mut off = Vec::new();
     let mut null_flags = Vec::new();
@@ -2020,66 +2432,106 @@ fn judge_advsec_scanning(input: &Judged<'_>) -> Option<Outcome> {
     Some(evaluate_advsec_scanning(&judged, &input.settings).0)
 }
 
-/// Safe metadata recorded per open Advanced Security alert. NEVER stores secrets.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Constant-size aggregate for one AdvSec alert group that is mathematically sufficient to replay
+/// any SLA day threshold against `finished_at` without storing unbounded alert arrays in `judged`.
+/// NEVER stores secret values or snippets.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct JudgedAdvSecAlert {
-    pub alert_id: i64,
-    pub alert_type: String,
-    pub severity: String,
-    pub first_seen_date: Option<DateTime<Utc>>,
-    pub validity_status: Option<String>,
+pub struct AlertGroupSummary {
+    pub alert_count: usize,
+    pub missing_date_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_first_seen: Option<DateTime<Utc>>,
 }
 
-impl From<&AdvSecAlert> for JudgedAdvSecAlert {
-    fn from(alert: &AdvSecAlert) -> Self {
-        Self {
-            alert_id: alert.alert_id,
-            alert_type: alert.alert_type.clone(),
-            severity: alert.severity.clone(),
-            first_seen_date: alert.first_seen_date,
-            validity_status: alert.validity_status.clone(),
+impl AlertGroupSummary {
+    pub fn from_alerts(alerts: &[AdvSecAlert]) -> Self {
+        let mut missing_date_count = 0usize;
+        let mut oldest_first_seen: Option<DateTime<Utc>> = None;
+        for alert in alerts {
+            match alert.first_seen_date {
+                Some(ts) => {
+                    oldest_first_seen =
+                        Some(oldest_first_seen.map_or(ts, |prev| prev.min(ts)));
+                }
+                None => missing_date_count = missing_date_count.saturating_add(1),
+            }
         }
+        Self {
+            alert_count: alerts.len(),
+            missing_date_count,
+            oldest_first_seen,
+        }
+    }
+
+    fn consistent(&self) -> bool {
+        self.missing_date_count <= self.alert_count
+            && (self.alert_count > self.missing_date_count) == self.oldest_first_seen.is_some()
     }
 }
 
+/// Compact, constant-size judged input for `ado-advsec-critical-high-within-sla`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgedAdvSecVulns {
     pub read_status: AdvSecReadStatus,
     pub code_security_enabled: Option<bool>,
     pub listing_complete: bool,
-    pub critical_alerts: Vec<JudgedAdvSecAlert>,
-    pub high_alerts: Vec<JudgedAdvSecAlert>,
+    pub critical: AlertGroupSummary,
+    pub high: AlertGroupSummary,
 }
 
-fn check_alert_group_sla(
-    alerts: &[JudgedAdvSecAlert],
+fn check_alert_summary_sla(
+    summary: &AlertGroupSummary,
     days: Option<u16>,
     as_of: DateTime<Utc>,
     label: &str,
-) -> Option<(Vec<String>, Option<String>)> {
-    if alerts.is_empty() {
-        return Some((Vec::new(), None));
+    param_key: &str,
+) -> Option<(bool, Option<String>)> {
+    if !summary.consistent() {
+        return None;
     }
-    let mut missing_date = false;
-    let mut overdue = Vec::new();
+    if summary.alert_count == 0 {
+        return Some((false, None));
+    }
     let Some(sla_days) = days else {
         return Some((
-            Vec::new(),
+            false,
             Some(format!(
-                "{} open {label} alert(s) found while remediation days setting is unset",
-                alerts.len()
+                "{} open {label} alert(s) found while {param_key} setting is unset",
+                summary.alert_count
             )),
         ));
     };
     let delta = Duration::days(i64::from(sla_days));
+    if let Some(oldest) = summary.oldest_first_seen {
+        let deadline = oldest.checked_add_signed(delta)?;
+        if as_of > deadline {
+            return Some((true, None));
+        }
+    }
+    let missing_msg = (summary.missing_date_count > 0)
+        .then(|| format!("one or more {label} alerts omitted firstSeenDate"));
+    Some((false, missing_msg))
+}
+
+fn format_overdue_alerts(
+    alerts: &[AdvSecAlert],
+    days: Option<u16>,
+    as_of: DateTime<Utc>,
+) -> Vec<String> {
+    let Some(sla_days) = days else {
+        return Vec::new();
+    };
+    let delta = Duration::days(i64::from(sla_days));
+    let mut overdue = Vec::new();
     for alert in alerts {
         let Some(first_seen) = alert.first_seen_date else {
-            missing_date = true;
             continue;
         };
-        let deadline = first_seen.checked_add_signed(delta)?;
+        let Some(deadline) = first_seen.checked_add_signed(delta) else {
+            continue;
+        };
         if as_of > deadline {
             overdue.push(format!(
                 "alert #{} ({}, {}, first seen {}, due {})",
@@ -2091,20 +2543,20 @@ fn check_alert_group_sla(
             ));
         }
     }
-    let missing_msg =
-        missing_date.then(|| format!("one or more {label} alerts omitted firstSeenDate"));
-    Some((overdue, missing_msg))
+    overdue
 }
 
 pub fn evaluate_advsec_vulns(
     judged: &JudgedAdvSecVulns,
     settings: &Settings,
     as_of: DateTime<Utc>,
-) -> Option<(Outcome, Vec<String>, String)> {
+) -> Option<(Outcome, String)> {
+    if !judged.critical.consistent() || !judged.high.consistent() {
+        return None;
+    }
     if judged.read_status == AdvSecReadStatus::OutOfLicence {
         return Some((
             Outcome::InsufficientEvidence,
-            Vec::new(),
             "GitHub Advanced Security for Azure DevOps is not enabled or licensed on this repository"
                 .to_owned(),
         ));
@@ -2112,52 +2564,48 @@ pub fn evaluate_advsec_vulns(
     if judged.read_status != AdvSecReadStatus::Read || judged.code_security_enabled != Some(true) {
         return Some((
             Outcome::InsufficientEvidence,
-            Vec::new(),
             "Code Security is not explicitly enabled; an empty alert list never counts as a pass"
                 .to_owned(),
         ));
     }
-    let (crit_overdue, crit_gap) = check_alert_group_sla(
-        &judged.critical_alerts,
+    let (crit_overdue, crit_gap) = check_alert_summary_sla(
+        &judged.critical,
         settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key),
         as_of,
         "critical",
+        PARAM_ADVSEC_CRITICAL_DAYS.key,
     )?;
-    let (high_overdue, high_gap) = check_alert_group_sla(
-        &judged.high_alerts,
+    let (high_overdue, high_gap) = check_alert_summary_sla(
+        &judged.high,
         settings.days(PARAM_ADVSEC_HIGH_DAYS.key),
         as_of,
         "high",
+        PARAM_ADVSEC_HIGH_DAYS.key,
     )?;
-    let mut overdue = crit_overdue;
-    overdue.extend(high_overdue);
 
-    if !overdue.is_empty() {
-        let count = overdue.len();
+    if crit_overdue || high_overdue {
         return Some((
             Outcome::Failed,
-            overdue,
-            format!("{count} critical/high Advanced Security alert(s) exceed remediation SLA"),
+            "one or more critical/high Advanced Security alert(s) exceed remediation SLA"
+                .to_owned(),
         ));
     }
     if !judged.listing_complete {
         return Some((
             Outcome::InsufficientEvidence,
-            Vec::new(),
             "Advanced Security dependency or code alert listing could not be read in full"
                 .to_owned(),
         ));
     }
     if let Some(gap) = crit_gap.or(high_gap) {
-        return Some((Outcome::InsufficientEvidence, Vec::new(), gap));
+        return Some((Outcome::InsufficientEvidence, gap));
     }
     let checked = judged
-        .critical_alerts
-        .len()
-        .checked_add(judged.high_alerts.len())?;
+        .critical
+        .alert_count
+        .checked_add(judged.high.alert_count)?;
     Some((
         Outcome::Passed,
-        Vec::new(),
         format!(
             "Code Security is enabled; all {checked} active critical/high alert(s) on the default branch are within SLA"
         ),
@@ -2169,17 +2617,35 @@ pub fn advsec_vulns_check(
     workspace: &str,
     target: Target,
     judged: &JudgedAdvSecVulns,
+    critical_alerts: &[AdvSecAlert],
+    high_alerts: &[AdvSecAlert],
     settings: &Settings,
     coverage: Coverage,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let (outcome, overdue, detail) = evaluate_advsec_vulns(judged, settings, finished_at)
-        .unwrap_or((
-            Outcome::InsufficientEvidence,
-            Vec::new(),
-            "alert SLA arithmetic overflowed".to_owned(),
-        ));
+    let (outcome, base_detail) = evaluate_advsec_vulns(judged, settings, finished_at).unwrap_or((
+        Outcome::InsufficientEvidence,
+        "alert SLA arithmetic overflowed".to_owned(),
+    ));
+    let mut overdue = format_overdue_alerts(
+        critical_alerts,
+        settings.days(PARAM_ADVSEC_CRITICAL_DAYS.key),
+        finished_at,
+    );
+    overdue.extend(format_overdue_alerts(
+        high_alerts,
+        settings.days(PARAM_ADVSEC_HIGH_DAYS.key),
+        finished_at,
+    ));
+    let detail = if outcome == Outcome::Failed && !overdue.is_empty() {
+        format!(
+            "{} critical/high Advanced Security alert(s) exceed remediation SLA",
+            overdue.len()
+        )
+    } else {
+        base_detail
+    };
     let judged_value = serde_json::to_value(judged).expect("JudgedAdvSecVulns serializes");
     let total_named = overdue.len();
 
@@ -2243,28 +2709,30 @@ fn judge_advsec_vulns(input: &Judged<'_>) -> Option<Outcome> {
         return None;
     }
     let judged: JudgedAdvSecVulns = serde_json::from_value(input.judged.clone()).ok()?;
-    evaluate_advsec_vulns(&judged, &input.settings, input.finished_at)
-        .map(|(outcome, _, _)| outcome)
+    evaluate_advsec_vulns(&judged, &input.settings, input.finished_at).map(|(outcome, _)| outcome)
 }
 
+/// Compact, constant-size judged input for `ado-advsec-secret-alerts-resolved`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JudgedAdvSecSecrets {
     pub read_status: AdvSecReadStatus,
     pub secret_protection_enabled: Option<bool>,
     pub listing_complete: bool,
-    pub secret_alerts: Vec<JudgedAdvSecAlert>,
+    pub secrets: AlertGroupSummary,
 }
 
 pub fn evaluate_advsec_secrets(
     judged: &JudgedAdvSecSecrets,
     settings: &Settings,
     as_of: DateTime<Utc>,
-) -> Option<(Outcome, Vec<String>, String)> {
+) -> Option<(Outcome, String)> {
+    if !judged.secrets.consistent() {
+        return None;
+    }
     if judged.read_status == AdvSecReadStatus::OutOfLicence {
         return Some((
             Outcome::InsufficientEvidence,
-            Vec::new(),
             "GitHub Advanced Security for Azure DevOps is not enabled or licensed on this repository"
                 .to_owned(),
         ));
@@ -2274,41 +2742,37 @@ pub fn evaluate_advsec_secrets(
     {
         return Some((
             Outcome::InsufficientEvidence,
-            Vec::new(),
             "Secret Protection is not explicitly enabled; an empty alert list never counts as a pass"
                 .to_owned(),
         ));
     }
-    let (overdue, gap) = check_alert_group_sla(
-        &judged.secret_alerts,
+    let (overdue, gap) = check_alert_summary_sla(
+        &judged.secrets,
         settings.days(PARAM_ADVSEC_SECRET_DAYS.key),
         as_of,
         "secret",
+        PARAM_ADVSEC_SECRET_DAYS.key,
     )?;
-    if !overdue.is_empty() {
-        let count = overdue.len();
+    if overdue {
         return Some((
             Outcome::Failed,
-            overdue,
-            format!("{count} active secret alert(s) exceed remediation SLA"),
+            "one or more active secret alert(s) exceed remediation SLA".to_owned(),
         ));
     }
     if !judged.listing_complete {
         return Some((
             Outcome::InsufficientEvidence,
-            Vec::new(),
             "Advanced Security secret alerts could not be read in full".to_owned(),
         ));
     }
     if let Some(gap) = gap {
-        return Some((Outcome::InsufficientEvidence, Vec::new(), gap));
+        return Some((Outcome::InsufficientEvidence, gap));
     }
     Some((
         Outcome::Passed,
-        Vec::new(),
         format!(
             "Secret Protection is enabled; all {} active secret alert(s) are within SLA",
-            judged.secret_alerts.len()
+            judged.secrets.alert_count
         ),
     ))
 }
@@ -2318,17 +2782,30 @@ pub fn advsec_secrets_check(
     workspace: &str,
     target: Target,
     judged: &JudgedAdvSecSecrets,
+    secret_alerts: &[AdvSecAlert],
     settings: &Settings,
     coverage: Coverage,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let (outcome, overdue, detail) = evaluate_advsec_secrets(judged, settings, finished_at)
-        .unwrap_or((
+    let (outcome, base_detail) =
+        evaluate_advsec_secrets(judged, settings, finished_at).unwrap_or((
             Outcome::InsufficientEvidence,
-            Vec::new(),
             "secret alert SLA arithmetic overflowed".to_owned(),
         ));
+    let overdue = format_overdue_alerts(
+        secret_alerts,
+        settings.days(PARAM_ADVSEC_SECRET_DAYS.key),
+        finished_at,
+    );
+    let detail = if outcome == Outcome::Failed && !overdue.is_empty() {
+        format!(
+            "{} active secret alert(s) exceed remediation SLA",
+            overdue.len()
+        )
+    } else {
+        base_detail
+    };
     let judged_value = serde_json::to_value(judged).expect("JudgedAdvSecSecrets serializes");
     let total_named = overdue.len();
 
@@ -2393,7 +2870,7 @@ fn judge_advsec_secrets(input: &Judged<'_>) -> Option<Outcome> {
     }
     let judged: JudgedAdvSecSecrets = serde_json::from_value(input.judged.clone()).ok()?;
     evaluate_advsec_secrets(&judged, &input.settings, input.finished_at)
-        .map(|(outcome, _, _)| outcome)
+        .map(|(outcome, _)| outcome)
 }
 
 // =============================================================================
@@ -2517,13 +2994,18 @@ pub enum ReplayError {
         recorded: Outcome,
         replayed: Outcome,
     },
+    PrReceiptMismatch(String),
 }
 
 impl Receipt {
     /// Replays every entry in this receipt offline against [`JUDGES`], asserting that every
-    /// recorded outcome matches its deterministic re-evaluation.
+    /// recorded outcome matches its deterministic re-evaluation and that `pr_receipts` are
+    /// consistent with every `ado-merged-pr-approved` check entry.
     pub fn replay(&self) -> Result<Vec<ReplayedEntry>, ReplayError> {
         let mut out = Vec::with_capacity(self.entries.len());
+        let mut pr_entries: BTreeMap<&str, (&ReceiptCheckEntry, pr_approval::JudgedRepoPrs)> =
+            BTreeMap::new();
+
         for entry in &self.entries {
             let judge = JUDGES
                 .iter()
@@ -2545,12 +3027,142 @@ impl Receipt {
                     replayed,
                 });
             }
+            if entry.rule_id == MERGED_PR_APPROVED.id {
+                let judged: pr_approval::JudgedRepoPrs =
+                    serde_json::from_value(entry.judged.clone())
+                        .map_err(|_| ReplayError::InvalidJudgedPayload(entry.rule_id.clone()))?;
+                if pr_entries
+                    .insert(entry.target_id.as_str(), (entry, judged))
+                    .is_some()
+                {
+                    return Err(ReplayError::PrReceiptMismatch(format!(
+                        "duplicate ado-merged-pr-approved entry for repository {}",
+                        entry.target_id
+                    )));
+                }
+            }
             out.push(ReplayedEntry {
                 rule_id: entry.rule_id.clone(),
                 target_id: entry.target_id.clone(),
                 outcome: replayed,
             });
         }
+
+        // Verify every `pr_receipt` is well-formed, deduplicated, linked to a recorded
+        // `ado-merged-pr-approved` entry, and matches its repository's `JudgedRepoPrs`.
+        let mut seen_prs: BTreeSet<(&str, i64)> = BTreeSet::new();
+        let mut by_repo: BTreeMap<&str, Vec<&pr_approval::PrReceipt>> = BTreeMap::new();
+        for pr in &self.pr_receipts {
+            if pr.outcome != pr.verdict.outcome().as_str() {
+                return Err(ReplayError::PrReceiptMismatch(format!(
+                    "PR #{} outcome '{}' does not match verdict {:?}",
+                    pr.pull_request_id, pr.outcome, pr.verdict
+                )));
+            }
+            if !seen_prs.insert((pr.repository_id.as_str(), pr.pull_request_id)) {
+                return Err(ReplayError::PrReceiptMismatch(format!(
+                    "duplicate PR receipt for repository {} PR #{}",
+                    pr.repository_id, pr.pull_request_id
+                )));
+            }
+            let Some((entry, _)) = pr_entries.get(pr.repository_id.as_str()) else {
+                return Err(ReplayError::PrReceiptMismatch(format!(
+                    "PR #{} references repository {} without a recorded ado-merged-pr-approved entry",
+                    pr.pull_request_id, pr.repository_id
+                )));
+            };
+            if pr.repository_name != entry.target_name {
+                return Err(ReplayError::PrReceiptMismatch(format!(
+                    "PR #{} repository name '{}' does not match entry '{}'",
+                    pr.pull_request_id, pr.repository_name, entry.target_name
+                )));
+            }
+            by_repo
+                .entry(pr.repository_id.as_str())
+                .or_default()
+                .push(pr);
+        }
+
+        for (repo_id, (entry, judged)) in &pr_entries {
+            let repo_prs = by_repo.get(repo_id).map(Vec::as_slice).unwrap_or(&[]);
+            let mut approved = 0usize;
+            let mut rejected = 0usize;
+            let mut invalid = 0usize;
+            let mut labels_unreadable = 0usize;
+            let mut unapproved_total = 0usize;
+            let mut passed = 0usize;
+            let mut failed = 0usize;
+            let mut insufficient = 0usize;
+            let mut receipt_by_id: BTreeMap<i64, &pr_approval::PrReceipt> = BTreeMap::new();
+
+            for pr in repo_prs {
+                receipt_by_id.insert(pr.pull_request_id, *pr);
+                match pr.verdict {
+                    pr_approval::PrVerdict::Approved => approved += 1,
+                    pr_approval::PrVerdict::RejectedByReviewer => rejected += 1,
+                    pr_approval::PrVerdict::InvalidStatusOrTargetBranch
+                    | pr_approval::PrVerdict::MissingRequiredFields => invalid += 1,
+                    pr_approval::PrVerdict::LabelsUnreadable => labels_unreadable += 1,
+                    _ => unapproved_total += 1,
+                }
+                match pr.verdict.outcome() {
+                    Outcome::Passed => passed += 1,
+                    Outcome::Failed => failed += 1,
+                    Outcome::InsufficientEvidence | Outcome::NotApplicable => insufficient += 1,
+                }
+            }
+
+            let expected_unapproved = judged
+                .unapproved_prs
+                .len()
+                .saturating_add(judged.omitted_passed_emergency)
+                .saturating_add(judged.omitted_failed)
+                .saturating_add(judged.omitted_insufficient);
+
+            if approved != judged.approved_count
+                || rejected != judged.rejected_count
+                || invalid != judged.invalid_pr_count
+                || labels_unreadable != judged.labels_unreadable_count
+                || unapproved_total != expected_unapproved
+            {
+                return Err(ReplayError::PrReceiptMismatch(format!(
+                    "PR receipt counts do not match judged payload for repository {repo_id}"
+                )));
+            }
+
+            let settings = Settings::new(entry.settings.clone());
+            let Some((_, expected_passed, expected_failed, expected_insufficient, _)) =
+                pr_approval::evaluate_repo(judged, &settings, self.finished_at)
+            else {
+                return Err(ReplayError::InvalidJudgedPayload(entry.rule_id.clone()));
+            };
+            if passed != expected_passed
+                || failed != expected_failed
+                || insufficient != expected_insufficient
+            {
+                return Err(ReplayError::PrReceiptMismatch(format!(
+                    "PR receipt outcomes do not match judged evaluation for repository {repo_id}"
+                )));
+            }
+
+            for compact in &judged.unapproved_prs {
+                let Some(pr_receipt) = receipt_by_id.get(&compact.pull_request_id) else {
+                    return Err(ReplayError::PrReceiptMismatch(format!(
+                        "missing PR receipt for unapproved PR #{} in repository {repo_id}",
+                        compact.pull_request_id
+                    )));
+                };
+                let expected_verdict =
+                    pr_approval::evaluate_compact_unapproved(compact, &settings, self.finished_at);
+                if pr_receipt.verdict != expected_verdict {
+                    return Err(ReplayError::PrReceiptMismatch(format!(
+                        "PR #{} receipt verdict {:?} disagrees with replayed verdict {:?}",
+                        compact.pull_request_id, pr_receipt.verdict, expected_verdict
+                    )));
+                }
+            }
+        }
+
         Ok(out)
     }
 }

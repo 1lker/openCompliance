@@ -2,13 +2,18 @@
 //!
 //! Every request is a `GET` authenticated with a scoped API token (Bearer token, or Basic auth
 //! with the dedicated service account's email). App passwords are never supported, and no admin
-//! scope or write endpoint is ever called. The API token never prints, serializes, or enters logs.
+//! scope or write endpoint is ever called. The API token never prints, serializes, or enters logs,
+//! and its plaintext memory is wiped on drop.
 
-use std::{collections::BTreeSet, fmt, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    time::Duration,
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use chrono::{DateTime, Datelike, NaiveDateTime, SecondsFormat, Utc};
+use reqwest::{Client, Response, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::{Host, Url};
@@ -16,18 +21,27 @@ use utoipa::ToSchema;
 
 use super::constants::{
     API_ORIGIN, HEADER_ACCEPTED_OAUTH_SCOPES, HEADER_OAUTH_SCOPES, HEADER_RATELIMIT_LIMIT,
-    HEADER_RATELIMIT_NEARLIMIT, HEADER_RATELIMIT_RESOURCE, MAX_TOKEN_LENGTH, PAGELEN_MAX,
-    SCOPE_PULLREQUEST_READ, SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ,
+    HEADER_RATELIMIT_NEARLIMIT, HEADER_RATELIMIT_RESOURCE, MAX_RESPONSE_BODY_BYTES,
+    MAX_TOKEN_LENGTH, PAGELEN_MAX, PAGELEN_PULLREQUEST_MAX, SCOPE_PULLREQUEST_READ,
+    SCOPE_REPOSITORY_READ, SCOPE_WORKSPACE_READ, WORKSPACE_MEMBERS_EMAIL_BATCH_MAX, normalize_id,
+    valid_email, valid_repo_slug, valid_workspace_slug,
 };
-use crate::{connector_contract::CoverageReason, oidc_provider::REQUEST_TIMEOUT};
+use crate::{connector_contract::CoverageReason, oidc_provider::REQUEST_TIMEOUT, secret_file};
 
-/// A Bitbucket Cloud scoped API token. Its value never prints or serializes.
+/// A Bitbucket Cloud scoped API token. Its value never prints or serializes, and its bytes are
+/// wiped with volatile zeroing on drop.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ApiToken(String);
 
 impl fmt::Debug for ApiToken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("ApiToken(..)")
+    }
+}
+
+impl Drop for ApiToken {
+    fn drop(&mut self) {
+        secret_file::wipe_string(&mut self.0);
     }
 }
 
@@ -50,27 +64,36 @@ impl ApiToken {
     }
 
     /// Builds the `Authorization` header: Basic auth when an Atlassian account email is provided,
-    /// otherwise Bearer auth. Marked sensitive so HTTP libraries never log it.
+    /// otherwise Bearer auth. Marked sensitive so HTTP libraries never log it, and wipes temporary
+    /// credential buffers immediately.
     fn authorization_header(
         &self,
         account_email: Option<&str>,
     ) -> Result<header::HeaderValue, SourceError> {
-        let raw = match account_email
+        let mut raw = match account_email
             .map(str::trim)
             .filter(|email| !email.is_empty())
         {
-            Some(email) => format!("Basic {}", STANDARD.encode(format!("{email}:{}", self.0))),
+            Some(email) => {
+                let mut pair = format!("{email}:{}", self.0);
+                let mut encoded = STANDARD.encode(pair.as_bytes());
+                secret_file::wipe_string(&mut pair);
+                let header_raw = format!("Basic {encoded}");
+                secret_file::wipe_string(&mut encoded);
+                header_raw
+            }
             None => format!("Bearer {}", self.0),
         };
-        let mut value =
-            header::HeaderValue::from_str(&raw).map_err(|_| SourceError::Authentication)?;
+        let result = header::HeaderValue::from_str(&raw).map_err(|_| SourceError::Authentication);
+        secret_file::wipe_string(&mut raw);
+        let mut value = result?;
         value.set_sensitive(true);
         Ok(value)
     }
 }
 
 /// Rate-limit metadata reported by Bitbucket Cloud's `X-RateLimit-*` and `Retry-After` headers.
-/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-request-limits/> (read 2026-12-04).
+/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-request-limits/>.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = BitbucketRateLimitInfo)]
@@ -98,7 +121,8 @@ pub enum SourceError {
     Authentication,
     /// HTTP 403: token lacks the required read scope (the missing scope is recorded separately).
     ScopeDenied,
-    /// HTTP 403 on workspace/repository permissions: caller is not a workspace administrator.
+    /// HTTP 403 on workspace/repository permissions or member email filtering: caller is not a
+    /// workspace administrator.
     WorkspaceAdminRequired,
     /// HTTP 404: workspace, repository, or pull request was not found.
     NotFound,
@@ -108,7 +132,7 @@ pub enum SourceError {
     PaginationGap,
     /// Network, timeout, TLS, or 5xx error.
     Unavailable,
-    /// Malformed response JSON, cross-origin `next` link, or pagination loop.
+    /// Malformed response JSON, oversized body, cross-origin `next` link, or pagination loop.
     InvalidResponse,
 }
 
@@ -177,6 +201,14 @@ impl<T> Listing<T> {
     pub fn complete(&self) -> bool {
         self.failure.is_none()
     }
+}
+
+/// Result of batched email lookup against `GET /2.0/workspaces/{workspace}/members?q=user.email IN (...)`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EmailLookup {
+    /// Verified `normalized_uuid -> email` correlations returned by Bitbucket Cloud.
+    pub emails_by_uuid: BTreeMap<String, String>,
+    pub failure: Option<CallFailure>,
 }
 
 /// Bitbucket workspace summary (`GET /2.0/workspaces/{workspace}`).
@@ -283,6 +315,7 @@ pub struct PullRequestSummary {
     pub id: u64,
     pub title: String,
     pub destination_branch: Option<String>,
+    pub updated_on: Option<DateTime<Utc>>,
 }
 
 /// Pull request detail (`GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests/{id}`).
@@ -330,8 +363,14 @@ pub struct WorkspaceMember {
 #[schema(as = BitbucketWorkspacePermission)]
 pub struct WorkspacePermission {
     pub user_uuid: String,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub account_id: Option<String>,
     #[schema(required = true)]
     pub display_name: Option<String>,
+    #[serde(default)]
+    #[schema(required = true)]
+    pub email: Option<String>,
     /// `owner`, `collaborator`, `member`, or `None` when omitted by Bitbucket.
     #[schema(required = true)]
     pub permission: Option<String>,
@@ -461,20 +500,6 @@ struct RawRepository {
 }
 
 #[derive(Deserialize)]
-struct RawBranchingModel {
-    #[serde(default)]
-    production: Option<RawBranchingModelBranch>,
-}
-
-#[derive(Deserialize)]
-struct RawBranchingModelBranch {
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    use_mainbranch: Option<bool>,
-}
-
-#[derive(Deserialize)]
 struct RawAccount {
     #[serde(default)]
     uuid: Option<String>,
@@ -594,6 +619,11 @@ struct RawPermissionRepo {
     full_name: Option<String>,
 }
 
+/// Bitbucket Cloud error response envelope.
+/// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`#/components/schemas/error`
+/// defines `error.detail` as `"type": "string"`, while scope-denial 403s may return a structured
+/// `{required, granted}` object; accept both plus any arbitrary JSON value so `error.message` is
+/// never discarded on decode).
 #[derive(Deserialize)]
 struct BitbucketErrorBody {
     #[serde(default)]
@@ -605,7 +635,15 @@ struct BitbucketErrorDetail {
     #[serde(default)]
     message: Option<String>,
     #[serde(default)]
-    detail: Option<BitbucketScopeDetail>,
+    detail: Option<BitbucketErrorDetailValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum BitbucketErrorDetailValue {
+    Scope(BitbucketScopeDetail),
+    Text(String),
+    Other(serde_json::Value),
 }
 
 #[derive(Deserialize)]
@@ -686,6 +724,7 @@ fn parse_rate_limit_headers(
 
 /// Maps legacy Bitbucket scope names (e.g. `pullrequest`, `repository`, `account`) to current
 /// granular scoped API token names.
+/// Source: <https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/>.
 fn canonical_scope_name(raw: &str, expected_scope: &'static str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "pullrequest" | "read:pullrequest:bitbucket" => SCOPE_PULLREQUEST_READ.to_owned(),
@@ -710,18 +749,21 @@ fn classify_forbidden(
     scope_already_verified: bool,
 ) -> CallFailure {
     let parsed_body = serde_json::from_slice::<BitbucketErrorBody>(body).ok();
-    let message_lower = parsed_body
+    let error_detail = parsed_body
         .as_ref()
-        .and_then(|parsed| parsed.error.as_ref())
+        .and_then(|parsed| parsed.error.as_ref());
+    let message_lower = error_detail
         .and_then(|detail| detail.message.as_deref())
         .unwrap_or_default()
         .to_ascii_lowercase();
+    let detail_text_lower = match error_detail.and_then(|error| error.detail.as_ref()) {
+        Some(BitbucketErrorDetailValue::Text(text)) => text.to_ascii_lowercase(),
+        _ => String::new(),
+    };
 
     // Check explicit required/granted scope detail from Bitbucket 403 JSON payload.
-    if let Some(detail) = parsed_body
-        .as_ref()
-        .and_then(|parsed| parsed.error.as_ref())
-        .and_then(|error| error.detail.as_ref())
+    if let Some(BitbucketErrorDetailValue::Scope(detail)) =
+        error_detail.and_then(|error| error.detail.as_ref())
         && let Some(required) = &detail.required
     {
         let granted: BTreeSet<String> = detail
@@ -765,18 +807,27 @@ fn classify_forbidden(
         }
     }
 
-    // Check if the error message explicitly names missing token scopes.
-    if message_lower.contains("scope") {
+    // Check if the error message or string detail explicitly names missing token scopes.
+    if message_lower.contains("scope") || detail_text_lower.contains("scope") {
         return CallFailure::missing_scope(expected_scope);
     }
 
     // Admin-gated endpoints (e.g. GET /2.0/workspaces/{workspace}/permissions/repositories)
     // answer 403 when the service account is not a workspace administrator.
-    if admin_gated && (message_lower.contains("admin") || message_lower.contains("owner")) {
+    if admin_gated
+        && (message_lower.contains("admin")
+            || message_lower.contains("owner")
+            || detail_text_lower.contains("admin")
+            || detail_text_lower.contains("owner"))
+    {
         return CallFailure::of(SourceError::WorkspaceAdminRequired);
     }
 
-    if message_lower.contains("privilege") || message_lower.contains("lacks") {
+    if message_lower.contains("privilege")
+        || message_lower.contains("lacks")
+        || detail_text_lower.contains("privilege")
+        || detail_text_lower.contains("lacks")
+    {
         return CallFailure::missing_scope(expected_scope);
     }
 
@@ -785,6 +836,27 @@ fn classify_forbidden(
     }
 
     CallFailure::missing_scope(expected_scope)
+}
+
+/// Streams a response body under `deadline`, refusing payloads larger than `max_bytes`.
+async fn read_bounded_body(
+    mut response: Response,
+    deadline: Instant,
+    max_bytes: usize,
+) -> Result<Vec<u8>, CallFailure> {
+    let mut bytes = Vec::new();
+    loop {
+        match tokio::time::timeout_at(deadline, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => {
+                if chunk.len() > max_bytes.saturating_sub(bytes.len()) {
+                    return Err(CallFailure::of(SourceError::InvalidResponse));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            Ok(Ok(None)) => return Ok(bytes),
+            Ok(Err(_)) | Err(_) => return Err(CallFailure::of(SourceError::Unavailable)),
+        }
+    }
 }
 
 impl BitbucketClient {
@@ -799,6 +871,7 @@ impl BitbucketClient {
         Ok(Self { http, origin })
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn origin(&self) -> &Url {
         &self.origin
     }
@@ -831,18 +904,15 @@ impl BitbucketClient {
         let rate_limit = parse_rate_limit_headers(&headers, Utc::now());
         match status {
             StatusCode::OK => {
-                let bytes = match tokio::time::timeout_at(deadline, response.bytes()).await {
-                    Ok(Ok(bytes)) => bytes.to_vec(),
-                    Ok(Err(_)) | Err(_) => return Err(CallFailure::of(SourceError::Unavailable)),
-                };
+                let bytes = read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES).await?;
                 Ok((bytes, rate_limit))
             }
             StatusCode::UNAUTHORIZED => Err(CallFailure::of(SourceError::Authentication)),
             StatusCode::FORBIDDEN => {
-                let body = response
-                    .bytes()
+                // Bound and deadline-cap the 403 error body so a stalled response never overruns
+                // the run deadline.
+                let body = read_bounded_body(response, deadline, MAX_RESPONSE_BODY_BYTES)
                     .await
-                    .map(|bytes| bytes.to_vec())
                     .unwrap_or_default();
                 Err(classify_forbidden(
                     &headers,
@@ -963,7 +1033,24 @@ impl BitbucketClient {
         }
     }
 
-    fn endpoint(&self, segments: &[&str], query: &[(&str, &str)]) -> Result<Url, CallFailure> {
+    /// Builds a Bitbucket Cloud REST 2.0 URL, validating and percent-encoding every path segment
+    /// through `url::PathSegmentsMut::push` so traversal segments and delimiter injection are
+    /// impossible.
+    pub(crate) fn endpoint(
+        &self,
+        segments: &[&str],
+        query: &[(&str, &str)],
+    ) -> Result<Url, CallFailure> {
+        for segment in segments {
+            if segment.is_empty()
+                || matches!(*segment, "." | "..")
+                || segment
+                    .chars()
+                    .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+            {
+                return Err(CallFailure::of(SourceError::InvalidResponse));
+            }
+        }
         let mut url = self.origin.clone();
         {
             let mut path = url
@@ -986,6 +1073,7 @@ impl BitbucketClient {
 
     /// Reads workspace metadata (`GET /2.0/workspaces/{workspace}`).
     /// Scope: `read:workspace:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`/workspaces/{workspace}`).
     pub async fn workspace(
         &self,
         token: &ApiToken,
@@ -993,6 +1081,9 @@ impl BitbucketClient {
         bb_workspace: &str,
         deadline: Instant,
     ) -> Result<WorkspaceInfo, CallFailure> {
+        if !valid_workspace_slug(bb_workspace) {
+            return Err(CallFailure::of(SourceError::InvalidResponse));
+        }
         let url = self.endpoint(&["workspaces", bb_workspace], &[])?;
         let raw: RawWorkspace = self
             .get_json(
@@ -1022,6 +1113,7 @@ impl BitbucketClient {
 
     /// Lists all repositories in the workspace (`GET /2.0/repositories/{workspace}`).
     /// Scope: `read:repository:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`/repositories/{workspace}`).
     pub async fn repositories(
         &self,
         token: &ApiToken,
@@ -1029,6 +1121,12 @@ impl BitbucketClient {
         bb_workspace: &str,
         deadline: Instant,
     ) -> Listing<RepositoryInfo> {
+        if !valid_workspace_slug(bb_workspace) {
+            return Listing {
+                items: Vec::new(),
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        }
         let url = match self.endpoint(&["repositories", bb_workspace], &[("pagelen", PAGELEN_MAX)])
         {
             Ok(url) => url,
@@ -1080,64 +1178,57 @@ impl BitbucketClient {
         }
     }
 
-    /// Reads the repository's effective branching model to propose a production branch name
-    /// (`GET /2.0/repositories/{workspace}/{repo_slug}/effective-branching-model`).
-    /// Scope: `read:repository:bitbucket`.
-    pub async fn effective_production_branch(
-        &self,
-        token: &ApiToken,
-        account_email: Option<&str>,
-        bb_workspace: &str,
-        repo_slug: &str,
-        deadline: Instant,
-    ) -> Result<Option<String>, CallFailure> {
-        let url = self.endpoint(
-            &[
-                "repositories",
-                bb_workspace,
-                repo_slug,
-                "effective-branching-model",
-            ],
-            &[],
-        )?;
-        match self
-            .get_json::<RawBranchingModel>(
-                url,
-                token,
-                account_email,
-                SCOPE_REPOSITORY_READ,
-                false,
-                true,
-                deadline,
-            )
-            .await
-        {
-            Ok(model) => Ok(model.production.and_then(|prod| {
-                if prod.use_mainbranch == Some(true) {
-                    None
-                } else {
-                    prod.name.filter(|name| !name.trim().is_empty())
-                }
-            })),
-            Err(failure) if failure.error == SourceError::NotFound => Ok(None),
-            Err(failure) => Err(failure),
-        }
-    }
-
     /// Lists merged pull requests for a repository
-    /// (`GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests?state=MERGED`).
+    /// (`GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests?state=MERGED&pagelen=50`).
+    ///
+    /// Uses `pagelen=50` (maximum accepted by Bitbucket Cloud pull request endpoints; `100` returns
+    /// HTTP 400 `Invalid pagelen`). When `window_from`/`window_until` are given, filters via
+    /// Bitbucket Query Language (`q=updated_on >= ... AND updated_on <= ...`) with unquoted ISO
+    /// 8601 timestamps per <https://developer.atlassian.com/cloud/bitbucket/rest/intro/#filtering>.
     /// Scope: `read:pullrequest:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>
+    /// (`/repositories/{workspace}/{repo_slug}/pullrequests`).
+    #[allow(clippy::too_many_arguments)]
     pub async fn merged_pull_requests(
         &self,
         token: &ApiToken,
         account_email: Option<&str>,
         bb_workspace: &str,
         repo_slug: &str,
+        window_from: Option<DateTime<Utc>>,
+        window_until: Option<DateTime<Utc>>,
         deadline: Instant,
     ) -> Listing<PullRequestSummary> {
+        if !valid_workspace_slug(bb_workspace) || !valid_repo_slug(repo_slug) {
+            return Listing {
+                items: Vec::new(),
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        }
+        let mut clauses = Vec::new();
+        if let Some(from) = window_from {
+            clauses.push(format!(
+                "updated_on >= {}",
+                from.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+            ));
+        }
+        if let Some(until) = window_until {
+            clauses.push(format!(
+                "updated_on <= {}",
+                until.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+            ));
+        }
+        let filter = (!clauses.is_empty()).then(|| clauses.join(" AND "));
+        let mut query: Vec<(&str, &str)> = vec![
+            ("state", "MERGED"),
+            ("pagelen", PAGELEN_PULLREQUEST_MAX),
+        ];
+        if let Some(q) = filter.as_deref() {
+            query.push(("q", q));
+        }
         let url = match self.endpoint(
             &["repositories", bb_workspace, repo_slug, "pullrequests"],
-            &[("state", "MERGED"), ("pagelen", PAGELEN_MAX)],
+            &query,
         ) {
             Ok(url) => url,
             Err(failure) => {
@@ -1169,6 +1260,7 @@ impl BitbucketClient {
                     .and_then(|dest| dest.branch)
                     .and_then(|branch| branch.name)
                     .filter(|name| !name.trim().is_empty()),
+                updated_on: pr.updated_on,
             })
             .collect();
         Listing {
@@ -1180,6 +1272,8 @@ impl BitbucketClient {
     /// Reads pull request detail including participants
     /// (`GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests/{pull_request_id}`).
     /// Scope: `read:pullrequest:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>
+    /// (`/repositories/{workspace}/{repo_slug}/pullrequests/{pull_request_id}`).
     pub async fn pull_request_detail(
         &self,
         token: &ApiToken,
@@ -1189,6 +1283,9 @@ impl BitbucketClient {
         pull_request_id: u64,
         deadline: Instant,
     ) -> Result<PullRequestDetail, CallFailure> {
+        if !valid_workspace_slug(bb_workspace) || !valid_repo_slug(repo_slug) {
+            return Err(CallFailure::of(SourceError::InvalidResponse));
+        }
         let pr_id = pull_request_id.to_string();
         let url = self.endpoint(
             &[
@@ -1260,8 +1357,12 @@ impl BitbucketClient {
     }
 
     /// Reads the complete pull request activity log
-    /// (`GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests/{pull_request_id}/activity`).
+    /// (`GET /2.0/repositories/{workspace}/{repo_slug}/pullrequests/{pull_request_id}/activity?pagelen=50`).
+    ///
+    /// Uses `pagelen=50` (maximum accepted by Bitbucket Cloud pull request activity endpoints).
     /// Scope: `read:pullrequest:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>
+    /// (`/repositories/{workspace}/{repo_slug}/pullrequests/{pull_request_id}/activity`).
     pub async fn pull_request_activity(
         &self,
         token: &ApiToken,
@@ -1271,6 +1372,14 @@ impl BitbucketClient {
         pull_request_id: u64,
         deadline: Instant,
     ) -> PullRequestActivity {
+        if !valid_workspace_slug(bb_workspace) || !valid_repo_slug(repo_slug) {
+            return PullRequestActivity {
+                approvals: Vec::new(),
+                updates: Vec::new(),
+                complete: false,
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        }
         let pr_id = pull_request_id.to_string();
         let url = match self.endpoint(
             &[
@@ -1281,7 +1390,7 @@ impl BitbucketClient {
                 &pr_id,
                 "activity",
             ],
-            &[("pagelen", PAGELEN_MAX)],
+            &[("pagelen", PAGELEN_PULLREQUEST_MAX)],
         ) {
             Ok(url) => url,
             Err(failure) => {
@@ -1364,9 +1473,13 @@ impl BitbucketClient {
         }
     }
 
-    /// Lists workspace members (`GET /2.0/workspaces/{workspace}/members`), requesting
-    /// `fields=+values.user.email` first and falling back to default fields if email expansion is
-    /// not returned. Scope: `read:workspace:bitbucket`.
+    /// Lists all workspace members (`GET /2.0/workspaces/{workspace}/members?pagelen=100`).
+    ///
+    /// Per Atlassian's specification, Bitbucket Cloud omits `user.email` on unfiltered listings;
+    /// email correlation is performed separately via [`Self::workspace_members_by_emails`] using
+    /// `q=user.email IN (...)` in batches of at most 90 HR roster addresses.
+    /// Scope: `read:workspace:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`/workspaces/{workspace}/members`).
     pub async fn workspace_members(
         &self,
         token: &ApiToken,
@@ -1374,9 +1487,15 @@ impl BitbucketClient {
         bb_workspace: &str,
         deadline: Instant,
     ) -> Listing<WorkspaceMember> {
-        let with_email = match self.endpoint(
+        if !valid_workspace_slug(bb_workspace) {
+            return Listing {
+                items: Vec::new(),
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        }
+        let url = match self.endpoint(
             &["workspaces", bb_workspace, "members"],
-            &[("pagelen", PAGELEN_MAX), ("fields", "+values.user.email")],
+            &[("pagelen", PAGELEN_MAX)],
         ) {
             Ok(url) => url,
             Err(failure) => {
@@ -1388,7 +1507,7 @@ impl BitbucketClient {
         };
         let listing = self
             .list_paginated::<RawWorkspaceMembership>(
-                with_email,
+                url,
                 token,
                 account_email,
                 SCOPE_WORKSPACE_READ,
@@ -1397,71 +1516,97 @@ impl BitbucketClient {
                 deadline,
             )
             .await;
-        // If requesting email expansion fails on non-admin accounts (403/400/404) while members
-        // itself is readable, fall back to the default members listing.
-        let listing = if listing.failure.as_ref().is_some_and(|failure| {
-            matches!(
-                failure.error,
-                SourceError::ScopeDenied
-                    | SourceError::WorkspaceAdminRequired
-                    | SourceError::Unavailable
-                    | SourceError::NotFound
-            )
-        }) && listing.items.is_empty()
-        {
-            match self.endpoint(
-                &["workspaces", bb_workspace, "members"],
-                &[("pagelen", PAGELEN_MAX)],
-            ) {
-                Ok(plain_url) => {
-                    self.list_paginated::<RawWorkspaceMembership>(
-                        plain_url,
-                        token,
-                        account_email,
-                        SCOPE_WORKSPACE_READ,
-                        false,
-                        false,
-                        deadline,
-                    )
-                    .await
-                }
-                Err(failure) => Listing {
-                    items: Vec::new(),
-                    failure: Some(failure),
-                },
-            }
-        } else {
-            listing
-        };
-        let mut items = Vec::with_capacity(listing.items.len());
-        for entry in listing.items {
-            let Some(user) = entry.user else {
-                return Listing {
-                    items,
-                    failure: Some(CallFailure::of(SourceError::InvalidResponse)),
-                };
+        decode_workspace_members(listing)
+    }
+
+    /// Correlates workspace member UUIDs with verified email addresses by querying
+    /// `GET /2.0/workspaces/{workspace}/members` in batches of at most 90 addresses using
+    /// `q=user.email IN ("a@org.com","b@org.com")&fields=+values.user.email`.
+    ///
+    /// Requires the caller to be a workspace administrator, integration, or workspace access
+    /// token; a non-admin 403 stops lookup cleanly as `WorkspaceAdminRequired`.
+    /// Scope: `read:workspace:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`/workspaces/{workspace}/members`).
+    pub async fn workspace_members_by_emails(
+        &self,
+        token: &ApiToken,
+        account_email: Option<&str>,
+        bb_workspace: &str,
+        emails: &[String],
+        workspace_scope_verified: bool,
+        deadline: Instant,
+    ) -> EmailLookup {
+        if !valid_workspace_slug(bb_workspace) {
+            return EmailLookup {
+                emails_by_uuid: BTreeMap::new(),
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
             };
-            let Some(uuid) = user.uuid.filter(|value| !value.trim().is_empty()) else {
-                return Listing {
-                    items,
-                    failure: Some(CallFailure::of(SourceError::InvalidResponse)),
-                };
-            };
-            items.push(WorkspaceMember {
-                uuid,
-                account_id: user.account_id.filter(|value| !value.trim().is_empty()),
-                display_name: user.display_name.filter(|value| !value.trim().is_empty()),
-                email: user.email.filter(|value| !value.trim().is_empty()),
-            });
         }
-        Listing {
-            items,
-            failure: listing.failure,
+        let normalized_emails: Vec<String> = emails
+            .iter()
+            .map(|email| normalize_id(email))
+            .filter(|email| valid_email(email))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut emails_by_uuid = BTreeMap::new();
+        for chunk in normalized_emails.chunks(WORKSPACE_MEMBERS_EMAIL_BATCH_MAX) {
+            let quoted: Vec<String> = chunk.iter().map(|email| format!("\"{email}\"")).collect();
+            let q = format!("user.email IN ({})", quoted.join(","));
+            let url = match self.endpoint(
+                &["workspaces", bb_workspace, "members"],
+                &[
+                    ("pagelen", PAGELEN_MAX),
+                    ("q", &q),
+                    ("fields", "+values.user.email"),
+                ],
+            ) {
+                Ok(url) => url,
+                Err(failure) => {
+                    return EmailLookup {
+                        emails_by_uuid,
+                        failure: Some(failure),
+                    };
+                }
+            };
+            let raw_listing = self
+                .list_paginated::<RawWorkspaceMembership>(
+                    url,
+                    token,
+                    account_email,
+                    SCOPE_WORKSPACE_READ,
+                    true,
+                    workspace_scope_verified,
+                    deadline,
+                )
+                .await;
+            let listing = decode_workspace_members(raw_listing);
+            for member in listing.items {
+                if let Some(email) = member
+                    .email
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                {
+                    emails_by_uuid.insert(normalize_id(&member.uuid), email.to_owned());
+                }
+            }
+            if let Some(failure) = listing.failure {
+                return EmailLookup {
+                    emails_by_uuid,
+                    failure: Some(failure),
+                };
+            }
+        }
+        EmailLookup {
+            emails_by_uuid,
+            failure: None,
         }
     }
 
     /// Lists workspace permissions (`GET /2.0/workspaces/{workspace}/permissions`).
     /// Scope: `read:workspace:bitbucket`; workspace admin required when Bitbucket gates it.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json> (`/workspaces/{workspace}/permissions`).
     pub async fn workspace_permissions(
         &self,
         token: &ApiToken,
@@ -1470,6 +1615,12 @@ impl BitbucketClient {
         workspace_scope_verified: bool,
         deadline: Instant,
     ) -> Listing<WorkspacePermission> {
+        if !valid_workspace_slug(bb_workspace) {
+            return Listing {
+                items: Vec::new(),
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        }
         let url = match self.endpoint(
             &["workspaces", bb_workspace, "permissions"],
             &[("pagelen", PAGELEN_MAX)],
@@ -1509,7 +1660,9 @@ impl BitbucketClient {
             };
             items.push(WorkspacePermission {
                 user_uuid: uuid,
+                account_id: user.account_id.filter(|value| !value.trim().is_empty()),
                 display_name: user.display_name.filter(|value| !value.trim().is_empty()),
+                email: user.email.filter(|value| !value.trim().is_empty()),
                 permission: entry.permission.filter(|value| !value.trim().is_empty()),
             });
         }
@@ -1522,15 +1675,32 @@ impl BitbucketClient {
     /// Lists effective repository permissions across the workspace
     /// (`GET /2.0/workspaces/{workspace}/permissions/repositories`), which returns `user` objects
     /// carrying `has_2fa_enabled`.
-    /// Scope: `read:repository:bitbucket`; caller must be a workspace administrator (403 otherwise).
+    ///
+    /// In Atlassian's `swagger.v3.json`, `security` lists legacy OAuth `account`
+    /// (`read:workspace:bitbucket`) while `x-atlassian-oauth2-scopes` lists
+    /// `read:repository:bitbucket` for scoped API tokens, and the caller must be a workspace
+    /// administrator. A generic 403 therefore infers `WorkspaceAdminRequired` only when both
+    /// workspace and repository read scopes have already been verified, defaulting the missing
+    /// scope to `read:workspace:bitbucket` when workspace scope is unverified or
+    /// `read:repository:bitbucket` when repository scope is unverified (while honoring explicit
+    /// `detail.required` / OAuth scope headers first).
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>
+    /// (`/workspaces/{workspace}/permissions/repositories`).
     pub async fn repository_permissions(
         &self,
         token: &ApiToken,
         account_email: Option<&str>,
         bb_workspace: &str,
+        workspace_scope_verified: bool,
         repository_scope_verified: bool,
         deadline: Instant,
     ) -> Listing<RepositoryPermission> {
+        if !valid_workspace_slug(bb_workspace) {
+            return Listing {
+                items: Vec::new(),
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        }
         let url = match self.endpoint(
             &["workspaces", bb_workspace, "permissions", "repositories"],
             &[("pagelen", PAGELEN_MAX)],
@@ -1543,14 +1713,22 @@ impl BitbucketClient {
                 };
             }
         };
+        let expected_scope = if !workspace_scope_verified {
+            SCOPE_WORKSPACE_READ
+        } else if !repository_scope_verified {
+            SCOPE_REPOSITORY_READ
+        } else {
+            SCOPE_WORKSPACE_READ
+        };
+        let scope_already_verified = workspace_scope_verified && repository_scope_verified;
         let listing = self
             .list_paginated::<RawRepositoryPermission>(
                 url,
                 token,
                 account_email,
-                SCOPE_REPOSITORY_READ,
+                expected_scope,
                 true,
-                repository_scope_verified,
+                scope_already_verified,
                 deadline,
             )
             .await;
@@ -1583,5 +1761,33 @@ impl BitbucketClient {
             items,
             failure: listing.failure,
         }
+    }
+}
+
+fn decode_workspace_members(listing: Listing<RawWorkspaceMembership>) -> Listing<WorkspaceMember> {
+    let mut items = Vec::with_capacity(listing.items.len());
+    for entry in listing.items {
+        let Some(user) = entry.user else {
+            return Listing {
+                items,
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        };
+        let Some(uuid) = user.uuid.filter(|value| !value.trim().is_empty()) else {
+            return Listing {
+                items,
+                failure: Some(CallFailure::of(SourceError::InvalidResponse)),
+            };
+        };
+        items.push(WorkspaceMember {
+            uuid,
+            account_id: user.account_id.filter(|value| !value.trim().is_empty()),
+            display_name: user.display_name.filter(|value| !value.trim().is_empty()),
+            email: user.email.filter(|value| !value.trim().is_empty()),
+        });
+    }
+    Listing {
+        items,
+        failure: listing.failure,
     }
 }

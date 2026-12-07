@@ -34,7 +34,7 @@ CREATE TABLE azure_devops_connections (
     api_base_url text,
     token_endpoint_url text,
     auditing_policy_confirmed text CHECK (
-        auditing_policy_confirmed IS NULL OR auditing_policy_confirmed IN ('on', 'off')
+        auditing_policy_confirmed IS NULL OR auditing_policy_confirmed = 'off'
     ),
     interval_hours integer CHECK (interval_hours IS NULL OR interval_hours BETWEEN 1 AND 168),
     schedule_enabled boolean NOT NULL DEFAULT false,
@@ -52,6 +52,17 @@ CREATE TABLE azure_devops_connections (
         OR sealed_secret IS NOT NULL
     ),
     CHECK (interval_hours IS NOT NULL OR NOT schedule_enabled)
+);
+
+CREATE TABLE azure_devops_projects (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    project_id text NOT NULL CHECK (btrim(project_id) <> ''),
+    name text NOT NULL CHECK (btrim(name) <> ''),
+    visibility text,
+    state text,
+    accessible boolean NOT NULL DEFAULT true,
+    last_seen_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, project_id)
 );
 
 CREATE TABLE azure_devops_repositories (
@@ -76,13 +87,31 @@ CREATE TABLE azure_devops_repositories (
     PRIMARY KEY (workspace_id, repository_id)
 );
 
+CREATE TABLE azure_devops_pr_checkpoints (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    repository_id text NOT NULL CHECK (btrim(repository_id) <> ''),
+    production_branch text NOT NULL CHECK (btrim(production_branch) <> ''),
+    checkpoint timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, repository_id)
+);
+
+CREATE TABLE azure_devops_open_emergency_prs (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    repository_id text NOT NULL CHECK (btrim(repository_id) <> ''),
+    pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
+    observed_pr jsonb NOT NULL CHECK (jsonb_typeof(observed_pr) = 'object'),
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, repository_id, pull_request_id)
+);
+
 CREATE TABLE azure_devops_retrospective_approvals (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     repository_id text NOT NULL CHECK (btrim(repository_id) <> ''),
     pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
     approver_member_id text NOT NULL,
     approver_ado_id text,
-    approved_at timestamptz NOT NULL,
+    approved_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     reason text NOT NULL CHECK (btrim(reason) <> ''),
     PRIMARY KEY (workspace_id, repository_id, pull_request_id)
 );
@@ -135,7 +164,7 @@ CREATE TABLE bitbucket_repositories (
     full_name text NOT NULL CHECK (btrim(full_name) <> ''),
     main_branch text,
     production_branch text,
-    is_private boolean NOT NULL DEFAULT true,
+    is_private boolean,
     accessible boolean NOT NULL DEFAULT true,
     decision text CHECK (decision IS NULL OR decision IN ('selected', 'out_of_scope')),
     decided_name text,
@@ -146,13 +175,32 @@ CREATE TABLE bitbucket_repositories (
     PRIMARY KEY (workspace_id, repository_uuid)
 );
 
+CREATE TABLE bitbucket_pr_checkpoints (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    repository_uuid text NOT NULL CHECK (btrim(repository_uuid) <> ''),
+    production_branch text NOT NULL CHECK (btrim(production_branch) <> ''),
+    checkpoint timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, repository_uuid)
+);
+
+CREATE TABLE bitbucket_open_emergency_prs (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    repository_uuid text NOT NULL CHECK (btrim(repository_uuid) <> ''),
+    pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
+    production_branch text NOT NULL CHECK (btrim(production_branch) <> ''),
+    observed_pr jsonb NOT NULL CHECK (jsonb_typeof(observed_pr) = 'object'),
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (workspace_id, repository_uuid, pull_request_id)
+);
+
 CREATE TABLE bitbucket_retrospective_approvals (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     repository_uuid text NOT NULL CHECK (btrim(repository_uuid) <> ''),
     pull_request_id bigint NOT NULL CHECK (pull_request_id > 0),
     approver_member_id text NOT NULL,
     approver_bitbucket_uuid text,
-    approved_at timestamptz NOT NULL,
+    approved_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     reason text NOT NULL CHECK (btrim(reason) <> ''),
     PRIMARY KEY (workspace_id, repository_uuid, pull_request_id)
 );
@@ -169,6 +217,9 @@ CREATE TABLE bitbucket_manual_evidence (
     target_name text NOT NULL CHECK (btrim(target_name) <> ''),
     production_branch text,
     evidence_document_id bigint,
+    evidence_document_version integer CHECK (
+        evidence_document_version IS NULL OR evidence_document_version > 0
+    ),
     title text NOT NULL CHECK (btrim(title) <> ''),
     evidence_date date NOT NULL,
     custodian_ref text NOT NULL CHECK (btrim(custodian_ref) <> ''),
@@ -176,7 +227,12 @@ CREATE TABLE bitbucket_manual_evidence (
     outcome text NOT NULL CHECK (outcome IN ('passed', 'failed', 'insufficient_evidence')),
     notes text,
     recorded_by_member_id text NOT NULL,
-    recorded_at timestamptz NOT NULL DEFAULT statement_timestamp()
+    recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    CHECK ((evidence_document_id IS NULL) = (evidence_document_version IS NULL)),
+    FOREIGN KEY (workspace_id, evidence_document_id)
+        REFERENCES evidence_documents (workspace_id, id),
+    FOREIGN KEY (workspace_id, evidence_document_id, evidence_document_version)
+        REFERENCES evidence_document_versions (workspace_id, document_id, version)
 );
 CREATE INDEX bitbucket_manual_evidence_latest
     ON bitbucket_manual_evidence (workspace_id, rule_id, target_id, id DESC);
@@ -210,13 +266,13 @@ CREATE TABLE gitlab_connections (
     token_scopes text[] NOT NULL DEFAULT '{}',
     token_expires_at timestamptz,
     token_expiry_warning_days integer CHECK (
-        token_expiry_warning_days IS NULL OR token_expiry_warning_days >= 0
+        token_expiry_warning_days IS NULL OR token_expiry_warning_days BETWEEN 0 AND 400
     ),
     interval_hours integer CHECK (interval_hours IS NULL OR interval_hours BETWEEN 1 AND 168),
     schedule_enabled boolean NOT NULL DEFAULT false,
     next_due_at timestamptz,
     lease_until timestamptz,
-    claim_fence bigint NOT NULL DEFAULT 0,
+    claim_fence bigint NOT NULL DEFAULT 1,
     disconnected_at timestamptz,
     disconnected_by_member_id text,
     connected_by_member_id text NOT NULL,
@@ -272,7 +328,8 @@ CREATE TABLE gitlab_retrospective_approvals (
     merge_request_iid bigint NOT NULL CHECK (merge_request_iid > 0),
     approver_member_id text NOT NULL,
     approver_gitlab_username text,
-    approved_at timestamptz NOT NULL,
+    approver_email text,
+    approved_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     reason text NOT NULL CHECK (btrim(reason) <> ''),
     PRIMARY KEY (workspace_id, project_id, merge_request_iid)
 );

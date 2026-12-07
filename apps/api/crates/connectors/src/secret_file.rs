@@ -1,0 +1,222 @@
+//! Bounded, non-blocking reader for operator-managed connector credential files
+//! (`OPEN_COMPLIANCE_*_FILE`) and volatile zeroing helpers for in-memory secret buffers.
+//!
+//! Files are opened non-blocking without a controlling terminal, checked via `fstat` on the open
+//! descriptor to confirm they are regular files within [`MAX_CREDENTIAL_FILE_BYTES`], read with a
+//! hard byte cap, and returned in a [`SecretBuffer`] that redacts `Debug` and wipes its bytes
+//! with volatile writes on drop.
+
+use std::{
+    fmt, fs,
+    io::Read,
+    path::Path,
+    ptr,
+    sync::atomic::{Ordering, compiler_fence},
+};
+
+use rustix::fs::{FileType, Mode, OFlags};
+
+/// Maximum bytes read from an operator-managed credential file, traced to the existing 64 KiB
+/// `portable::MAX_BYTES` constant on `main` (holds tokens, client secrets, and RSA private-key +
+/// X.509 certificate PEM bundles without unbounded reads).
+pub const MAX_CREDENTIAL_FILE_BYTES: u64 =
+    crate::connector_contract::portable::MAX_BYTES as u64;
+
+/// Overwrites every byte in `bytes` with zero using volatile writes and a compiler fence so the
+/// optimizer cannot eliminate the wipe on `Drop` or error paths.
+pub fn wipe_bytes(bytes: &mut [u8]) {
+    for byte in bytes {
+        // SAFETY: `byte` is a valid, aligned, mutable reference to an initialized `u8`.
+        unsafe {
+            ptr::write_volatile(byte, 0);
+        }
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
+/// Overwrites every initialized byte in `value` with NUL using volatile writes and a compiler
+/// fence, preserving valid UTF-8 so `String` can be dropped safely afterwards.
+pub fn wipe_string(value: &mut String) {
+    // SAFETY: overwriting valid UTF-8 bytes with 0x00 (ASCII NUL) keeps `value` valid UTF-8.
+    unsafe {
+        wipe_bytes(value.as_bytes_mut());
+    }
+}
+
+/// Why an operator-managed credential file could not be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretFileError {
+    /// The path is not a regular file (for example a directory, FIFO, socket, or device) or its
+    /// contents exceed [`MAX_CREDENTIAL_FILE_BYTES`].
+    NotRegularOrTooLarge,
+    /// The path is missing, unreadable, empty, or not valid UTF-8.
+    Unreadable,
+}
+
+/// Plaintext secret read from an operator-managed file. Never prints and wipes its bytes on drop.
+#[derive(PartialEq, Eq)]
+pub struct SecretBuffer(String);
+
+impl fmt::Debug for SecretBuffer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("SecretBuffer(..)")
+    }
+}
+
+impl Drop for SecretBuffer {
+    fn drop(&mut self) {
+        wipe_string(&mut self.0);
+    }
+}
+
+impl SecretBuffer {
+    /// Exposes the trimmed secret text while the buffer stays in scope.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Exposes the trimmed secret bytes while the buffer stays in scope.
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+/// Reads an operator-managed credential file synchronously. Rejects non-regular files (including
+/// directories and FIFOs without blocking) and files larger than [`MAX_CREDENTIAL_FILE_BYTES`].
+pub fn read_blocking(path: &Path) -> Result<SecretBuffer, SecretFileError> {
+    if path.as_os_str().is_empty() {
+        return Err(SecretFileError::Unreadable);
+    }
+    let fd = rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(|_| SecretFileError::Unreadable)?;
+    let stat = rustix::fs::fstat(&fd).map_err(|_| SecretFileError::Unreadable)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(SecretFileError::NotRegularOrTooLarge);
+    }
+    match u64::try_from(stat.st_size) {
+        Ok(size) if size <= MAX_CREDENTIAL_FILE_BYTES => {}
+        _ => return Err(SecretFileError::NotRegularOrTooLarge),
+    }
+
+    let mut bytes = Vec::new();
+    if fs::File::from(fd)
+        .take(MAX_CREDENTIAL_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
+        wipe_bytes(&mut bytes);
+        return Err(SecretFileError::Unreadable);
+    }
+    match u64::try_from(bytes.len()) {
+        Ok(size) if size <= MAX_CREDENTIAL_FILE_BYTES => {}
+        _ => {
+            wipe_bytes(&mut bytes);
+            return Err(SecretFileError::NotRegularOrTooLarge);
+        }
+    }
+    let mut value = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => {
+            let mut raw = error.into_bytes();
+            wipe_bytes(&mut raw);
+            return Err(SecretFileError::Unreadable);
+        }
+    };
+    let trimmed_len = value.trim_end_matches(['\r', '\n']).len();
+    if trimmed_len < value.len() {
+        // SAFETY: overwriting trailing ASCII `\r`/`\n` with NUL before truncating keeps valid UTF-8.
+        unsafe {
+            wipe_bytes(&mut value.as_bytes_mut()[trimmed_len..]);
+        }
+        value.truncate(trimmed_len);
+    }
+    if value.trim().is_empty() {
+        wipe_string(&mut value);
+        return Err(SecretFileError::Unreadable);
+    }
+    Ok(SecretBuffer(value))
+}
+
+/// Reads an operator-managed credential file on Tokio's blocking pool.
+pub async fn read(path: &Path) -> Result<SecretBuffer, SecretFileError> {
+    let owned = path.to_path_buf();
+    tokio::task::spawn_blocking(move || read_blocking(&owned))
+        .await
+        .unwrap_or(Err(SecretFileError::Unreadable))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{os::unix::fs::PermissionsExt, process::Command, sync::mpsc, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn reads_regular_file_and_redacts_debug() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("token");
+        fs::write(&file, "super-secret-token\r\n").unwrap();
+        let secret = read_blocking(&file).unwrap();
+        assert_eq!(secret.as_str(), "super-secret-token");
+        assert!(!format!("{secret:?}").contains("super-secret-token"));
+    }
+
+    #[test]
+    fn wipe_string_zeroes_bytes_in_place() {
+        let mut s = String::from("secret-value-123");
+        wipe_string(&mut s);
+        assert!(s.as_bytes().iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn refuses_missing_unreadable_empty_directory_oversized_and_fifo() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            read_blocking(&dir.path().join("missing")),
+            Err(SecretFileError::Unreadable)
+        );
+        let empty = dir.path().join("empty");
+        fs::write(&empty, "\n\r\n").unwrap();
+        assert_eq!(read_blocking(&empty), Err(SecretFileError::Unreadable));
+
+        if !rustix::process::geteuid().is_root() {
+            let unreadable = dir.path().join("unreadable");
+            fs::write(&unreadable, "cannot-read-me").unwrap();
+            fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+            let result = read_blocking(&unreadable);
+            let _ = fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o600));
+            assert_eq!(result, Err(SecretFileError::Unreadable));
+        }
+
+        let sub = dir.path().join("folder");
+        fs::create_dir(&sub).unwrap();
+        assert_eq!(
+            read_blocking(&sub),
+            Err(SecretFileError::NotRegularOrTooLarge)
+        );
+
+        let oversized = dir.path().join("oversized");
+        fs::write(
+            &oversized,
+            "a".repeat(usize::try_from(MAX_CREDENTIAL_FILE_BYTES).unwrap() + 1),
+        )
+        .unwrap();
+        assert_eq!(
+            read_blocking(&oversized),
+            Err(SecretFileError::NotRegularOrTooLarge)
+        );
+
+        let fifo = dir.path().join("fifo");
+        assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || tx.send(read_blocking(&fifo)).unwrap());
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)),
+            Ok(Err(SecretFileError::NotRegularOrTooLarge))
+        );
+    }
+}
