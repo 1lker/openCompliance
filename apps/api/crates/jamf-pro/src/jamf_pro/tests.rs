@@ -380,6 +380,10 @@ async fn denied_privilege_names_read_computers_and_differs_from_expired_token() 
     assert_eq!(collected.failure, None);
     assert_eq!(collected.health.state, HealthState::Degraded);
     assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::MissingPermission)
+    );
+    assert_eq!(
         collected.receipt.inputs.computers_error,
         Some(SourceError::PrivilegeDenied)
     );
@@ -401,6 +405,10 @@ async fn denied_privilege_names_read_computers_and_differs_from_expired_token() 
     );
     assert_eq!(
         collected.receipt.filevault.coverage_reasons,
+        [CoverageReason::MissingPermission]
+    );
+    assert_eq!(
+        collected.receipt.antimalware.coverage_reasons,
         [CoverageReason::MissingPermission]
     );
     let check = rules::filevault_result(
@@ -499,11 +507,20 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     .await;
     assert_eq!(collected.failure, Some(Failure::CredentialsRefused));
     assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(collected.health.reason, None);
     assert_eq!(
         collected.receipt.inputs.computers_error,
         Some(SourceError::Authentication)
     );
     assert!(collected.receipt.inputs.missing_privileges.is_empty());
+    assert_eq!(
+        collected.receipt.filevault.coverage_reasons,
+        [CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        collected.receipt.antimalware.coverage_reasons,
+        [CoverageReason::SourceUnavailable]
+    );
     assert_eq!(fake_401.token_hits(), 2);
 
     // Token endpoint refuses credentials (e.g. secret not rotated after role change).
@@ -517,6 +534,15 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     .await;
     assert_eq!(collected.failure, Some(Failure::CredentialsRefused));
     assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(collected.health.reason, None);
+    assert_eq!(
+        collected.receipt.filevault.coverage_reasons,
+        [CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        collected.receipt.antimalware.coverage_reasons,
+        [CoverageReason::SourceUnavailable]
+    );
     assert_eq!(fake_refused.inventory_hits(), 0);
 
     // Missing secret file reads nothing and makes zero HTTP requests.
@@ -535,7 +561,19 @@ async fn mid_run_expired_token_refreshes_once_and_persistent_401_is_authenticati
     )
     .await;
     assert_eq!(collected.failure, Some(Failure::SecretUnreadable));
-    assert_eq!(collected.health.state, HealthState::Revoked);
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    assert_eq!(
+        collected.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
+    assert_eq!(
+        collected.receipt.filevault.coverage_reasons,
+        [CoverageReason::SourceUnavailable]
+    );
+    assert_eq!(
+        collected.receipt.antimalware.coverage_reasons,
+        [CoverageReason::SourceUnavailable]
+    );
     assert_eq!(fake_unused.token_hits(), 0);
 }
 

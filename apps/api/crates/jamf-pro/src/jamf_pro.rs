@@ -261,25 +261,26 @@ pub struct Collected {
     pub health: HealthChange,
 }
 
-/// Connection health after a run: credentials refused before anything was read is revoked; a run
-/// that stopped part-way or lacks `Read Computers` is degraded.
+/// Connection health after a run: refused credentials revoke the connection with no permission
+/// reason (keeping credential refusal separate from missing permissions); an unreadable secret
+/// file, missing `Read Computers`, rate limit, or incomplete inventory degrades the connection.
 fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     if let Some(failure) = failure {
         return match failure {
-            Failure::Unavailable => HealthChange {
+            Failure::CredentialsRefused => HealthChange {
+                state: HealthState::Revoked,
+                reason: None,
+            },
+            Failure::SecretUnreadable | Failure::Unavailable => HealthChange {
                 state: HealthState::Degraded,
                 reason: Some(CoverageReason::SourceUnavailable),
-            },
-            Failure::SecretUnreadable | Failure::CredentialsRefused => HealthChange {
-                state: HealthState::Revoked,
-                reason: Some(CoverageReason::MissingPermission),
             },
         };
     }
     match inputs.computers_error {
         Some(SourceError::Authentication) if inputs.computers.is_empty() => HealthChange {
             state: HealthState::Revoked,
-            reason: Some(CoverageReason::MissingPermission),
+            reason: None,
         },
         Some(error) => HealthChange {
             state: HealthState::Degraded,

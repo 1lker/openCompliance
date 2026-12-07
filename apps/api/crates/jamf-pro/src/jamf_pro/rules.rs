@@ -196,12 +196,10 @@ pub enum SourceError {
 
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
-        SourceError::Authentication | SourceError::PrivilegeDenied => {
-            CoverageReason::MissingPermission
-        }
+        SourceError::PrivilegeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Unavailable | SourceError::InvalidResponse => {
+        SourceError::Authentication | SourceError::Unavailable | SourceError::InvalidResponse => {
             CoverageReason::SourceUnavailable
         }
     }

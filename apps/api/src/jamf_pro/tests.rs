@@ -563,6 +563,24 @@ async fn denied_privilege_and_refused_credentials_report_distinctly() {
     assert_eq!(denied["latestRun"]["failure"], Value::Null);
     assert_eq!(denied["latestRun"]["outcome"], "insufficient_evidence");
     assert_eq!(denied["privileges"][0]["granted"], false);
+    assert_eq!(
+        denied["latestRun"]["filevault"]["coverageReasons"],
+        json!(["missing_permission"])
+    );
+    assert_eq!(
+        denied["latestRun"]["antimalware"]["coverageReasons"],
+        json!(["missing_permission"])
+    );
+    let denied_reason: Option<String> = sqlx::query_scalar(
+        "SELECT reason FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'jamf_pro'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(denied_reason.as_deref(), Some("missing_permission"));
 
     fake.set_token_status(StatusCode::UNAUTHORIZED);
     started(&state, &jamf, &operator, &workspace, "priya")
@@ -573,6 +591,24 @@ async fn denied_privilege_and_refused_credentials_report_distinctly() {
     assert_eq!(refused["health"], "revoked");
     assert_eq!(refused["latestRun"]["failure"], "credentials_refused");
     assert!(refused["privileges"][0]["granted"].is_null());
+    assert_eq!(
+        refused["latestRun"]["filevault"]["coverageReasons"],
+        json!(["source_unavailable"])
+    );
+    assert_eq!(
+        refused["latestRun"]["antimalware"]["coverageReasons"],
+        json!(["source_unavailable"])
+    );
+    let refused_reason: Option<String> = sqlx::query_scalar(
+        "SELECT reason FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'jamf_pro'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(refused_reason, None);
 }
 
 /// Reviewers, testers, and participants receive 403 `role_not_allowed` on every Jamf Pro route.

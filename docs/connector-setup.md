@@ -1231,7 +1231,7 @@ Each test's decision parameters (`max_days_since_last_sync`, `included_owner_typ
 
 ## Jamf Pro setup
 
-The Jamf Pro connector reads one Jamf Pro server's managed Mac inventory through a read-only Jamf Pro API Client and records two checks: **FileVault disk encryption enabled** and **Endpoint anti-malware installed**. It uses only the OAuth2 client-credentials token endpoint (`POST /api/v1/oauth/token`) and read-only Jamf Pro API computers-inventory `GET` requests (`GET /api/v4/computers-inventory`), and writes nothing to Jamf Pro. Like the other enterprise connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Jamf Pro setup](jamf-pro-setup.md) for the complete API Role, API Client, test-settings, and troubleshooting guide.
+The Jamf Pro connector reads one Jamf Pro 10.49.0+ server's managed Mac inventory through a read-only Jamf Pro API Client and records two checks: **FileVault enabled on managed Macs** and **Approved anti-malware or EDR installed on managed Macs**. It uses only the OAuth2 client-credentials token endpoint (`POST /api/v1/oauth/token`) and read-only Jamf Pro API computers-inventory `GET` requests (`GET /api/v4/computers-inventory`), and writes nothing to Jamf Pro. Like the other enterprise connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and refuses to start without shared sign-in or in public demo mode. See [Jamf Pro setup](jamf-pro-setup.md) for the complete API Role, API Client, test-settings, and troubleshooting guide.
 
 ### Jamf Pro settings
 
@@ -1244,6 +1244,6 @@ The Jamf Pro connector reads one Jamf Pro server's managed Mac inventory through
 
 ### Jamf Pro privileges
 
-Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assign it to the **API Client**. No create, update, delete, or MDM command privilege is requested.
+Create a dedicated Jamf Pro **API Role** with only **`Read Computers`** and assign it to the **API Client** (requires Jamf Pro 10.49.0 or later). No create, update, delete, or MDM command privilege is requested. Adding or removing roles on an existing API Client invalidates its credentials until you rotate the client secret and update the secret file on disk.
 
 Each test's decision parameters (`max_days_since_inventory_report`, `excluded_computer_group_ids`, `approved_antimalware_applications`) are configured on that test's **Settings** page under **Tests** and start unset; while a required parameter is unset, the test records insufficient evidence naming the missing setting. Operators run checks on demand (`POST /api/connectors/jamf-pro/runs`), configure the 1–168 hour schedule (`POST /api/connectors/jamf-pro/schedule`), inspect recorded runs (`GET /api/connectors/jamf-pro`), and disconnect or reconnect via **Connectors**.
