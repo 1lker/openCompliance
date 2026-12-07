@@ -8,7 +8,6 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -16,21 +15,20 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, cadence, conflict,
-    governance_member, normalize_framework_codes, normalize_id_list, optional_text, record_event,
-    request_digest, resolve_detail_read, reviewed_by, valid_date, valid_opt_date,
+    PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, cadence,
+    governance_member, normalize_framework_codes, normalize_id_list, record_event, request_digest,
+    resolve_detail_read, reviewed_by, valid_date, valid_opt_date,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
     audit_engagement::MAX_SELECTIONS,
-    control_register::{
-        EXTERNAL_CODE_MAX, LATEST_CONTROL_REVISION, PAGE_SIZE, TEXT_MAX, TITLE_MAX, date_overdue,
-        invalid, not_found, positive_id, text,
-    },
+    control_register::{LATEST_CONTROL_REVISION, PAGE_SIZE, date_overdue},
+    errors::{self, conflict, invalid, not_found},
+    limits::{EXTERNAL_CODE_MAX, TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_json},
     valid_id,
+    validation::{optional_text, positive_id, text},
 };
 
 const PIN_TARGET: PinTarget = PinTarget {
@@ -91,28 +89,8 @@ pub struct ConflictedControl {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IndependenceConflictError {
-    pub error: &'static str,
+    pub error: ErrorCode,
     pub conflicted_controls: Vec<ConflictedControl>,
-}
-
-pub enum InternalAuditFailure {
-    Api(ApiFailure),
-    IndependenceConflict(IndependenceConflictError),
-}
-
-impl From<ApiFailure> for InternalAuditFailure {
-    fn from(failure: ApiFailure) -> Self {
-        Self::Api(failure)
-    }
-}
-
-impl IntoResponse for InternalAuditFailure {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Api(failure) => failure.into_response(),
-            Self::IndependenceConflict(body) => (StatusCode::CONFLICT, Json(body)).into_response(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -547,7 +525,7 @@ fn normalize_audit_fields(
     areas_covered: Option<&str>,
     evidence_reviewed: Option<&str>,
     summary: Option<&str>,
-) -> Result<NormalizedAuditInput, ApiFailure> {
+) -> Result<NormalizedAuditInput, AppError> {
     if !valid_date(planned_date) || !valid_opt_date(audit_date) {
         return Err(invalid());
     }
@@ -581,9 +559,8 @@ fn normalize_audit_fields(
             || normalized.areas_covered.is_none()
             || normalized.evidence_reviewed.is_none())
     {
-        return Err(api_error(
-            StatusCode::BAD_REQUEST,
-            "audit_completion_fields_required",
+        return Err(errors::invalid_code(
+            ErrorCode::AuditCompletionFieldsRequired,
         ));
     }
     Ok(normalized)
@@ -604,7 +581,7 @@ async fn validate_references_and_conflicts(
     connection: &mut PgConnection,
     workspace_id: &str,
     input: &NormalizedAuditInput,
-) -> Result<Vec<i64>, InternalAuditFailure> {
+) -> Result<Vec<i64>, AppError> {
     if let Some(auditor_id) = &input.auditor_member_id {
         let exists = sqlx::query_scalar::<_, bool>(
             "SELECT true FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
@@ -613,9 +590,9 @@ async fn validate_references_and_conflicts(
         .bind(auditor_id)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
-            return Err(not_found().into());
+            return Err(not_found());
         }
     }
     if !input.scope_entry_ids.is_empty() {
@@ -627,9 +604,9 @@ async fn validate_references_and_conflicts(
         .bind(&input.scope_entry_ids)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if count != input.scope_entry_ids.len() as i64 {
-            return Err(not_found().into());
+            return Err(not_found());
         }
     }
     if input.audited_control_ids.is_empty() {
@@ -653,9 +630,9 @@ async fn validate_references_and_conflicts(
     .bind(&input.audited_control_ids)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if controls.len() != input.audited_control_ids.len() {
-        return Err(not_found().into());
+        return Err(not_found());
     }
     let Some(auditor_id) = input.auditor_member_id.as_deref() else {
         return Ok(Vec::new());
@@ -670,11 +647,14 @@ async fn validate_references_and_conflicts(
         })
         .collect();
     if !conflicted.is_empty() && input.independence_conflict_reason.is_none() {
-        return Err(InternalAuditFailure::IndependenceConflict(
-            IndependenceConflictError {
-                error: "independence_warning_acknowledgement_required",
-                conflicted_controls: conflicted,
-            },
+        let body = IndependenceConflictError {
+            error: ErrorCode::IndependenceWarningAcknowledgementRequired,
+            conflicted_controls: conflicted,
+        };
+        return Err(AppError::with_payload(
+            StatusCode::CONFLICT,
+            body.error,
+            body,
         ));
     }
     Ok(controls
@@ -736,7 +716,7 @@ async fn load_findings(
     audit_id: i64,
     max_revision: Option<i32>,
     scope: ReadScope<'_>,
-) -> Result<Vec<InternalAuditFinding>, ApiFailure> {
+) -> Result<Vec<InternalAuditFinding>, AppError> {
     let (nc_filter, scope_param) = match scope {
         ReadScope::Operator => (String::new(), None),
         ReadScope::Reviewer(member) => (
@@ -802,7 +782,7 @@ async fn load_findings(
     query
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 #[derive(FromRow)]
@@ -821,7 +801,7 @@ async fn load_detail(
     target_revision: Option<i32>,
     max_revision: Option<i32>,
     scope: ReadScope<'_>,
-) -> Result<Option<InternalAuditDetail>, ApiFailure> {
+) -> Result<Option<InternalAuditDetail>, AppError> {
     let summary = sqlx::query_as::<_, InternalAuditSummary>(&format!(
         "SELECT {fields}
          FROM internal_audits a
@@ -838,7 +818,7 @@ async fn load_detail(
     .bind(target_revision)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some(summary) = summary else {
         return Ok(None);
     };
@@ -852,7 +832,7 @@ async fn load_detail(
     .bind(max_revision)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let control_rows = sqlx::query_as::<_, AuditedControlRow>(&format!(
         "SELECT c.id::text AS id,
@@ -875,7 +855,7 @@ async fn load_detail(
     .bind(summary.revision)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let audited_controls = control_rows
         .into_iter()
@@ -907,7 +887,7 @@ async fn load_detail(
     .bind(summary.revision)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_unavailable)?
     .into_iter()
     .map(|(id, name)| AuditScopeEntryRef { id, name })
     .collect();
@@ -970,7 +950,7 @@ async fn insert_revision(
     digest: &[u8; 32],
     input: &NormalizedAuditInput,
     conflict_control_ids: &[i64],
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     // Amendment 4: clear acknowledgement columns whenever there are no independence conflicts.
     let (conflict_reason, ack_member, has_conflicts) = if conflict_control_ids.is_empty() {
         (None, None, false)
@@ -1033,7 +1013,7 @@ async fn insert_revision(
     .bind(digest.as_slice())
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
 
     if !input.audited_control_ids.is_empty() {
         sqlx::query(
@@ -1046,7 +1026,7 @@ async fn insert_revision(
         .bind(&input.audited_control_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     if !input.scope_entry_ids.is_empty() {
         sqlx::query(
@@ -1059,7 +1039,7 @@ async fn insert_revision(
         .bind(&input.scope_entry_ids)
         .execute(&mut *connection)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
     }
     Ok(())
 }
@@ -1070,7 +1050,7 @@ pub async fn selected_for_engagement(
     connection: &mut PgConnection,
     workspace_id: &str,
     engagement_id: &str,
-) -> Result<Vec<SelectedInternalAudit>, ApiFailure> {
+) -> Result<Vec<SelectedInternalAudit>, AppError> {
     let summaries = sqlx::query_as::<_, InternalAuditSummary>(&format!(
         "SELECT {fields}
          FROM audit_engagement_internal_audits selected
@@ -1087,7 +1067,7 @@ pub async fn selected_for_engagement(
     .bind(engagement_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut out = Vec::with_capacity(summaries.len());
     for item in summaries {
@@ -1152,7 +1132,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ListInternalAuditsQuery>, QueryRejection>,
-) -> Result<Json<InternalAuditPage>, ApiFailure> {
+) -> Result<Json<InternalAuditPage>, AppError> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
@@ -1190,7 +1170,7 @@ pub async fn list(
         .bind(status_filter)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let rows = sqlx::query_as::<_, InternalAuditSummary>(&format!(
             "{cte}
@@ -1214,7 +1194,7 @@ pub async fn list(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         (total, rows)
     } else {
         let cte = "WITH current_audits AS (
@@ -1243,7 +1223,7 @@ pub async fn list(
         .bind(status_filter)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
 
         let rows = sqlx::query_as::<_, InternalAuditSummary>(&format!(
             "{cte}
@@ -1266,7 +1246,7 @@ pub async fn list(
         .bind((PAGE_SIZE + 1) as i64)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         (total, rows)
     };
 
@@ -1276,7 +1256,7 @@ pub async fn list(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut audits);
     Ok(Json(InternalAuditPage {
         access: member,
@@ -1304,7 +1284,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateInternalAudit>, JsonRejection>,
-) -> Result<(StatusCode, Json<InternalAuditResponse>), InternalAuditFailure> {
+) -> Result<(StatusCode, Json<InternalAuditResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let binding = WriteBinding {
@@ -1345,7 +1325,7 @@ pub async fn create(
     .bind(&binding.request_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let existing = sqlx::query_as::<_, (i64, Vec<u8>)>(
         "SELECT id, request_digest FROM internal_audits
@@ -1356,11 +1336,11 @@ pub async fn create(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let (status, audit_id) = if let Some((id, stored_digest)) = existing {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused").into());
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, id)
     } else {
@@ -1377,7 +1357,7 @@ pub async fn create(
         .bind(digest.as_slice())
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         insert_revision(
             &mut tx,
@@ -1423,8 +1403,8 @@ pub async fn create(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(InternalAuditResponse {
@@ -1455,7 +1435,7 @@ pub async fn read(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ReadRecordQuery>, QueryRejection>,
-) -> Result<Json<InternalAuditResponse>, ApiFailure> {
+) -> Result<Json<InternalAuditResponse>, AppError> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let audit_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1471,7 +1451,7 @@ pub async fn read(
     )
     .await?
     .ok_or_else(not_found)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut audit]);
     Ok(Json(InternalAuditResponse {
         access: member,
@@ -1501,7 +1481,7 @@ pub async fn list_revisions(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<RevisionQuery>, QueryRejection>,
-) -> Result<Json<InternalAuditRevisionPage>, ApiFailure> {
+) -> Result<Json<InternalAuditRevisionPage>, AppError> {
     let (mut tx, member, reader) = governance_member(&state, &headers).await?;
     let audit_id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -1525,7 +1505,7 @@ pub async fn list_revisions(
         .bind(target_revision)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if exists.is_none() {
             return Err(not_found());
         }
@@ -1550,7 +1530,7 @@ pub async fn list_revisions(
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let next_before = if revisions.len() > PAGE_SIZE {
         revisions.truncate(PAGE_SIZE);
@@ -1558,7 +1538,7 @@ pub async fn list_revisions(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut revisions);
     Ok(Json(InternalAuditRevisionPage {
         access: member,
@@ -1587,12 +1567,12 @@ pub async fn append_revision(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ReviseInternalAudit>, JsonRejection>,
-) -> Result<(StatusCode, Json<InternalAuditResponse>), InternalAuditFailure> {
+) -> Result<(StatusCode, Json<InternalAuditResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let audit_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if input.expected_revision < 1 {
-        return Err(invalid().into());
+        return Err(invalid());
     }
     let binding = WriteBinding {
         workspace_id: input.workspace_id.clone(),
@@ -1629,9 +1609,9 @@ pub async fn append_revision(
     .bind(audit_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
-        return Err(not_found().into());
+        return Err(not_found());
     }
 
     let prior = sqlx::query_as::<_, (i32, Vec<u8>)>(
@@ -1645,13 +1625,13 @@ pub async fn append_revision(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some((saved_rev, stored_digest)) = prior {
         if stored_digest.as_slice() != digest.as_slice()
             || saved_rev.checked_sub(1) != Some(input.expected_revision)
         {
-            return Err(conflict("request_id_reused").into());
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
@@ -1664,16 +1644,16 @@ pub async fn append_revision(
         .bind(audit_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         if current_status == InternalAuditStatus::Completed {
-            return Err(conflict("internal_audit_completed").into());
+            return Err(conflict(ErrorCode::InternalAuditCompleted));
         }
         if current_rev != input.expected_revision {
-            return Err(conflict("stale_revision").into());
+            return Err(conflict(ErrorCode::StaleRevision));
         }
         let next_rev = current_rev
             .checked_add(1)
-            .ok_or_else(|| conflict("revision_limit_reached"))?;
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
         let conflicts =
             validate_references_and_conflicts(&mut tx, &member.workspace_id, &normalized).await?;
         insert_revision(
@@ -1719,8 +1699,8 @@ pub async fn append_revision(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(InternalAuditResponse {
@@ -1750,7 +1730,7 @@ pub async fn record_finding(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordAuditFinding>, JsonRejection>,
-) -> Result<(StatusCode, Json<InternalAuditResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<InternalAuditResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let audit_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -1779,7 +1759,7 @@ pub async fn record_finding(
     .bind(audit_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
         return Err(not_found());
     }
@@ -1795,11 +1775,11 @@ pub async fn record_finding(
     .bind(&binding.request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let status = if let Some(stored_digest) = prior {
         if stored_digest.as_slice() != digest.as_slice() {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
@@ -1811,7 +1791,7 @@ pub async fn record_finding(
             .bind(cid)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
             if ctrl_exists.is_none() {
                 return Err(not_found());
             }
@@ -1824,10 +1804,10 @@ pub async fn record_finding(
         .bind(audit_id)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         let next_rev = current_rev
             .checked_add(1)
-            .ok_or_else(|| conflict("revision_limit_reached"))?;
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
         let rev_request_id = format!("finding:{}", binding.request_id);
 
         sqlx::query(
@@ -1857,7 +1837,7 @@ pub async fn record_finding(
         .bind(digest.as_slice())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         sqlx::query(
             "INSERT INTO internal_audit_revision_controls (workspace_id, audit_id, revision, control_id)
@@ -1871,7 +1851,7 @@ pub async fn record_finding(
         .bind(next_rev)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         sqlx::query(
             "INSERT INTO internal_audit_revision_scope_entries (workspace_id, audit_id, revision, scope_entry_id)
@@ -1885,7 +1865,7 @@ pub async fn record_finding(
         .bind(next_rev)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         sqlx::query(
             "INSERT INTO internal_audit_findings (
@@ -1907,7 +1887,7 @@ pub async fn record_finding(
         .bind(digest.as_slice())
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_input)?;
 
         record_event(
             &mut tx,
@@ -1929,8 +1909,8 @@ pub async fn record_finding(
         ReadScope::Operator,
     )
     .await?
-    .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(access::unavailable)?;
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(InternalAuditResponse {

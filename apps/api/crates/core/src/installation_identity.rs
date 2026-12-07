@@ -10,7 +10,6 @@ use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -18,9 +17,9 @@ use sqlx::{Connection, FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error, evidence_store,
+    errors, evidence_store,
 };
 
 /// `access_events.kind` recorded when an administrator confirms installation identity via API.
@@ -52,40 +51,13 @@ pub enum ConfirmError {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfirmIdentityConflict {
-    pub error: &'static str,
+    pub error: ErrorCode,
     pub message: &'static str,
 }
 
-enum ConfirmIdentityFailure {
-    Api(ApiFailure),
-    DrillPermanent,
-}
-
-impl From<ApiFailure> for ConfirmIdentityFailure {
-    fn from(failure: ApiFailure) -> Self {
-        Self::Api(failure)
-    }
-}
-
-impl IntoResponse for ConfirmIdentityFailure {
-    fn into_response(self) -> Response {
-        match self {
-            Self::Api(failure) => failure.into_response(),
-            Self::DrillPermanent => (
-                StatusCode::CONFLICT,
-                Json(ConfirmIdentityConflict {
-                    error: DRILL_MODE_PERMANENT_ERROR,
-                    message: DRILL_MODE_PERMANENT_MESSAGE,
-                }),
-            )
-                .into_response(),
-        }
-    }
-}
-
 /// The error response returned by provider-calling routes while collection is paused.
-pub fn collection_paused_failure() -> ApiFailure {
-    api_error(StatusCode::CONFLICT, COLLECTION_PAUSED_ERROR)
+pub fn collection_paused_failure() -> AppError {
+    errors::conflict(ErrorCode::CollectionPaused)
 }
 
 /// Normalizes a SHA-256 digest (accepting bare 64-hex or `sha256:<64-hex>`, case-insensitive,
@@ -271,12 +243,12 @@ pub struct ConfirmInstallationIdentity {
 }
 
 impl ConfirmInstallationIdentity {
-    fn validate(&self, member: &Member) -> Result<(), ApiFailure> {
+    fn validate(&self, member: &Member) -> Result<(), AppError> {
         if self.workspace_id != member.workspace_id {
-            return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+            return Err(errors::not_found());
         }
         if self.member_id != member.member_id {
-            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
         }
         Ok(())
     }
@@ -770,10 +742,10 @@ pub async fn confirm(
 pub async fn get_identity(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<InstallationIdentityResponse>, ApiFailure> {
+) -> Result<Json<InstallationIdentityResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let identity = read(&mut tx).await.map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    let identity = read(&mut tx).await.map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(InstallationIdentityResponse {
         access: member,
         identity,
@@ -799,19 +771,10 @@ pub async fn confirm_identity(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Result<Json<ConfirmInstallationIdentity>, JsonRejection>,
-) -> Result<Json<InstallationIdentityResponse>, Response> {
-    let (mut tx, member) = access::guard(&state, &headers)
-        .await
-        .map_err(ConfirmIdentityFailure::from)
-        .map_err(IntoResponse::into_response)?;
-    let Json(input) = body
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))
-        .map_err(ConfirmIdentityFailure::from)
-        .map_err(IntoResponse::into_response)?;
-    input
-        .validate(&member)
-        .map_err(ConfirmIdentityFailure::from)
-        .map_err(IntoResponse::into_response)?;
+) -> Result<Json<InstallationIdentityResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = body.map_err(|_| errors::invalid())?;
+    input.validate(&member)?;
     let identity = confirm(
         &mut tx,
         input.mode,
@@ -820,10 +783,16 @@ pub async fn confirm_identity(
     )
     .await
     .map_err(|error| match error {
-        ConfirmError::DrillModePermanent => ConfirmIdentityFailure::DrillPermanent,
-        ConfirmError::Database(error) => ConfirmIdentityFailure::Api(access::unavailable(error)),
-    })
-    .map_err(IntoResponse::into_response)?;
+        ConfirmError::DrillModePermanent => AppError::with_payload(
+            StatusCode::CONFLICT,
+            ErrorCode::DrillModePermanent,
+            ConfirmIdentityConflict {
+                error: ErrorCode::DrillModePermanent,
+                message: DRILL_MODE_PERMANENT_MESSAGE,
+            },
+        ),
+        ConfirmError::Database(error) => errors::database_unavailable(error),
+    })?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -832,14 +801,8 @@ pub async fn confirm_identity(
         None,
     )
     .await
-    .map_err(access::unavailable)
-    .map_err(ConfirmIdentityFailure::from)
-    .map_err(IntoResponse::into_response)?;
-    tx.commit()
-        .await
-        .map_err(access::unavailable)
-        .map_err(ConfirmIdentityFailure::from)
-        .map_err(IntoResponse::into_response)?;
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(InstallationIdentityResponse {
         access: member,
         identity,

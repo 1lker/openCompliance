@@ -14,7 +14,7 @@ use super::{
     period::{EvidenceWindow, Governing, GoverningDateKind},
     selection_unavailable,
 };
-use crate::{ApiFailure, access, control_register::positive_id};
+use crate::{AppError, errors, validation::positive_id};
 
 /// Published revisions of the policies `$2` in workspace `$1` in force on some day in `[$3, $4)`,
 /// each with the first such day.
@@ -50,7 +50,7 @@ async fn in_force(
     workspace_id: &str,
     policy_ids: &[i64],
     window: EvidenceWindow,
-) -> Result<Vec<(i64, i32, NaiveDate)>, ApiFailure> {
+) -> Result<Vec<(i64, i32, NaiveDate)>, AppError> {
     let Some((from, until)) = days(window) else {
         return Ok(Vec::new());
     };
@@ -61,7 +61,7 @@ async fn in_force(
         .bind(until)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 /// The first day in the window a revision of the policy is in force. A policy with none in
@@ -72,7 +72,7 @@ pub(super) async fn governing(
     workspace_id: &str,
     policy_id: &str,
     window: EvidenceWindow,
-) -> Result<Option<Governing>, ApiFailure> {
+) -> Result<Option<Governing>, AppError> {
     let Ok(policy_id) = positive_id(policy_id) else {
         return Ok(None);
     };
@@ -88,7 +88,7 @@ pub(super) async fn governing(
         .bind(window.until)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(errors::database_unavailable)?,
     };
     Ok(date.map(|date| Governing {
         date,
@@ -101,7 +101,7 @@ pub(super) async fn attach(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     policy_id: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let policy_id = positive_id(policy_id)?;
     if in_force(
         connection,
@@ -123,7 +123,7 @@ pub(super) async fn attach(
     .bind(policy_id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     Ok(())
 }
 
@@ -131,7 +131,7 @@ pub(super) async fn attach(
 pub(super) async fn selected_ids(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<i64>, ApiFailure> {
+) -> Result<Vec<i64>, AppError> {
     sqlx::query_scalar(
         "SELECT policy_id FROM audit_engagement_policies
          WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY policy_id",
@@ -140,7 +140,7 @@ pub(super) async fn selected_ids(
     .bind(&engagement.id)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// The revisions the engagement pins: fixed at its last close while it is closed, otherwise the
@@ -148,7 +148,7 @@ pub(super) async fn selected_ids(
 async fn pins(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<(i64, i32)>, ApiFailure> {
+) -> Result<Vec<(i64, i32)>, AppError> {
     if engagement.completed_at.is_some() {
         return sqlx::query_as(
             "SELECT policy_id, revision FROM audit_engagement_policy_pins
@@ -158,7 +158,7 @@ async fn pins(
         .bind(&engagement.id)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable);
+        .map_err(errors::database_unavailable);
     }
     let policy_ids = selected_ids(&mut *connection, engagement).await?;
     Ok(in_force(
@@ -177,7 +177,7 @@ async fn pins(
 pub(super) async fn freeze(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query(
         "DELETE FROM audit_engagement_policy_pins WHERE workspace_id = $1 AND engagement_id = $2",
     )
@@ -185,7 +185,7 @@ pub(super) async fn freeze(
     .bind(&engagement.id)
     .execute(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let policy_ids = selected_ids(&mut *connection, engagement).await?;
     let (policies, revisions): (Vec<i64>, Vec<i32>) = in_force(
         &mut *connection,
@@ -207,7 +207,7 @@ pub(super) async fn freeze(
     .bind(&revisions)
     .execute(connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     Ok(())
 }
 
@@ -237,7 +237,7 @@ pub(super) async fn selected(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
     with_content: bool,
-) -> Result<Vec<SelectedPolicy>, ApiFailure> {
+) -> Result<Vec<SelectedPolicy>, AppError> {
     let (policies, revisions): (Vec<i64>, Vec<i32>) = pins(&mut *connection, engagement)
         .await?
         .into_iter()
@@ -258,5 +258,5 @@ pub(super) async fn selected(
     .bind(with_content)
     .fetch_all(connection)
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }

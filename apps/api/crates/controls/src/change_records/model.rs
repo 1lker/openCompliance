@@ -4,14 +4,14 @@ use sha2::{Digest, Sha256};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
-    ApiFailure,
+    AppError,
     access::Member,
-    api_error,
-    control_register::{TEXT_MAX, TITLE_MAX, invalid, positive_id, text},
+    errors::invalid,
+    limits::{TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef},
     valid_id,
+    validation::{optional_text, positive_id, text},
 };
-use axum::http::StatusCode;
 
 /// Minimum workspace emergency post-implementation approval window (positive whole number of hours;
 /// no default and no upper bound).
@@ -582,7 +582,7 @@ pub struct ValidChangeFields {
     pub checklist: Vec<bool>,
 }
 
-pub fn valid_timestamp(dt: DateTime<Utc>) -> Result<DateTime<Utc>, ApiFailure> {
+pub fn valid_timestamp(dt: DateTime<Utc>) -> Result<DateTime<Utc>, AppError> {
     if (1..=9999).contains(&dt.year()) {
         Ok(dt)
     } else {
@@ -590,7 +590,7 @@ pub fn valid_timestamp(dt: DateTime<Utc>) -> Result<DateTime<Utc>, ApiFailure> {
     }
 }
 
-pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
+pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     if (1..=9999).contains(&day.year()) {
         Ok(day)
     } else {
@@ -598,28 +598,15 @@ pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, ApiFailure> {
     }
 }
 
-pub fn optional_bounded_text(
-    value: Option<&str>,
-    max: usize,
-) -> Result<Option<String>, ApiFailure> {
-    let Some(raw) = value else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.contains('\0') || trimmed.chars().count() > max {
-        return Err(invalid());
-    }
-    Ok(Some(trimmed.to_owned()))
+pub fn optional_bounded_text(value: Option<&str>, max: usize) -> Result<Option<String>, AppError> {
+    optional_text(value, max)
 }
 
-pub fn empty_or_bounded_text(value: Option<&str>, max: usize) -> Result<String, ApiFailure> {
+pub fn empty_or_bounded_text(value: Option<&str>, max: usize) -> Result<String, AppError> {
     Ok(optional_bounded_text(value, max)?.unwrap_or_default())
 }
 
-pub fn validate_checklist(value: Option<Vec<bool>>) -> Result<Vec<bool>, ApiFailure> {
+pub fn validate_checklist(value: Option<Vec<bool>>) -> Result<Vec<bool>, AppError> {
     match value {
         None => Ok(vec![false; CHECKLIST_LEN]),
         Some(steps) if steps.len() == CHECKLIST_LEN => Ok(steps),
@@ -627,7 +614,7 @@ pub fn validate_checklist(value: Option<Vec<bool>>) -> Result<Vec<bool>, ApiFail
     }
 }
 
-pub fn parse_optional_record_id(value: Option<&str>) -> Result<Option<i64>, ApiFailure> {
+pub fn parse_optional_record_id(value: Option<&str>) -> Result<Option<i64>, AppError> {
     match value.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(raw) => Ok(Some(positive_id(raw)?)),
@@ -647,7 +634,7 @@ pub fn validate_change_fields(
     rollback_plan: Option<&str>,
     linked_ticket_ref: Option<&str>,
     checklist: Option<Vec<bool>>,
-) -> Result<ValidChangeFields, ApiFailure> {
+) -> Result<ValidChangeFields, AppError> {
     let title = text(title, TITLE_MAX)?;
     let description = empty_or_bounded_text(Some(description), TEXT_MAX)?;
     let system_scope_entry_id = parse_optional_record_id(system_scope_entry_id)?;
@@ -672,7 +659,7 @@ pub fn validate_change_fields(
     })
 }
 
-pub fn validate_request_id(request_id: &str) -> Result<String, ApiFailure> {
+pub fn validate_request_id(request_id: &str) -> Result<String, AppError> {
     if valid_id(request_id) {
         Ok(request_id.to_owned())
     } else {
@@ -685,7 +672,7 @@ pub fn validate_request_id(request_id: &str) -> Result<String, ApiFailure> {
 pub fn emergency_due_at(
     actual_at: DateTime<Utc>,
     window_hours: i32,
-) -> Result<DateTime<Utc>, ApiFailure> {
+) -> Result<DateTime<Utc>, AppError> {
     if window_hours < EMERGENCY_WINDOW_MIN_HOURS {
         return Err(invalid());
     }
@@ -694,7 +681,7 @@ pub fn emergency_due_at(
     valid_timestamp(due)
 }
 
-pub fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>, ApiFailure> {
+pub fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>, AppError> {
     let mut parsed = Vec::with_capacity(ids.len());
     for raw in ids {
         parsed.push(positive_id(raw)?);
@@ -704,7 +691,7 @@ pub fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>, ApiFai
     Ok(parsed)
 }
 
-pub fn sha256_digest<T: Serialize>(domain: &str, payload: &T) -> Result<Vec<u8>, ApiFailure> {
+pub fn sha256_digest<T: Serialize>(domain: &str, payload: &T) -> Result<Vec<u8>, AppError> {
     let encoded = serde_json::to_vec(payload).map_err(|_| invalid())?;
     Ok(Sha256::new()
         .chain_update(domain.as_bytes())
@@ -712,12 +699,4 @@ pub fn sha256_digest<T: Serialize>(domain: &str, payload: &T) -> Result<Vec<u8>,
         .chain_update(&encoded)
         .finalize()
         .to_vec())
-}
-
-pub fn conflict(code: &'static str) -> ApiFailure {
-    api_error(StatusCode::CONFLICT, code)
-}
-
-pub fn unprocessable(code: &'static str) -> ApiFailure {
-    api_error(StatusCode::UNPROCESSABLE_ENTITY, code)
 }

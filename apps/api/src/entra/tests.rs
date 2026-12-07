@@ -360,7 +360,7 @@ async fn an_entra_receipt_is_exported_and_replays_offline() {
         ),
     )
     .await
-    .map_err(|(status, _)| status)
+    .map_err(|err| err.status())
     .unwrap();
     assert_eq!(exported.status(), StatusCode::OK);
     let digest = exported.headers()["x-content-sha256"]
@@ -1162,7 +1162,7 @@ async fn essential_eight_entra_checks_record_with_workspace_settings_and_replay_
             ),
         )
         .await
-        .map_err(|(status, _)| status)
+        .map_err(|err| err.status())
         .unwrap();
         assert_eq!(exported.status(), StatusCode::OK, "{}", rule.id);
         let digest = exported.headers()["x-content-sha256"]

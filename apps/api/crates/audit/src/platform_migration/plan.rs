@@ -10,9 +10,10 @@ use serde_json::{Map, Value};
 use sqlx::{FromRow, PgConnection};
 
 use crate::{
-    ApiFailure,
-    access::{self, Member},
+    AppError,
+    access::Member,
     control_register::CONTROL_OWNERS,
+    errors,
     evidence_documents::{
         self, Classification, ImportFileError, settings::DocumentLimits, unsafe_file_name_char,
     },
@@ -356,7 +357,7 @@ async fn load_workspace_snapshot(
     member: &Member,
     archive: &ParsedArchive,
     options: &MigrationOptions,
-) -> Result<WorkspaceSnapshot, ApiFailure> {
+) -> Result<WorkspaceSnapshot, AppError> {
     load_workspace_snapshot_for(
         connection,
         member,
@@ -373,7 +374,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     archive_digest: &str,
     source_workspace_id: &str,
     options: &MigrationOptions,
-) -> Result<WorkspaceSnapshot, ApiFailure> {
+) -> Result<WorkspaceSnapshot, AppError> {
     let (period_from, period_until, as_of_on) = options
         .observation_period
         .map(MigrationObservationPeriod::to_columns)
@@ -399,7 +400,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(options.include_outside_period_evidence)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let owner_rows = sqlx::query_as::<_, (String, String)>(&format!(
         "SELECT lower(btrim(p.contact_email)), m.member_id
@@ -416,7 +417,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut owner_emails = HashMap::new();
     for (email, member_id) in owner_rows {
         owner_emails.entry(email).or_insert(member_id);
@@ -432,7 +433,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(source_workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut source_links = HashMap::new();
     for row in link_rows {
         source_links.insert(
@@ -454,7 +455,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut document_digests = HashMap::new();
     for (doc_id, digest, version) in doc_version_rows {
         document_digests.entry((doc_id, digest)).or_insert(version);
@@ -469,7 +470,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let mut existing_pins = HashMap::new();
     for (control_id, doc_id, digest, evidence_on, pin_id, version) in pin_rows {
         existing_pins
@@ -485,7 +486,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let existing_req_mappings: HashMap<(i64, i64), i64> = req_mapping_rows
         .into_iter()
         .map(|(req_id, ctrl_id, id)| ((req_id, ctrl_id), id))
@@ -499,7 +500,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let existing_policy_links: HashMap<(i64, i64), i64> = policy_link_rows
         .into_iter()
         .map(|(policy_id, ctrl_id, id)| ((policy_id, ctrl_id), id))
@@ -519,7 +520,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let req_rows = sqlx::query_as::<_, WorkspaceRequirementRow>(&format!(
         "SELECT r.pack_id, r.id, r.identifier, ({REQUIREMENT_IS_SECTION}) AS is_section
@@ -529,7 +530,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let mut reqs_by_pack: HashMap<i64, Vec<WorkspaceRequirementRow>> = HashMap::new();
     for row in req_rows {
@@ -644,7 +645,7 @@ pub(crate) async fn build_plan(
     limits: &DocumentLimits,
     archive: &ParsedArchive,
     options: &MigrationOptions,
-) -> Result<MigrationPlan, ApiFailure> {
+) -> Result<MigrationPlan, AppError> {
     let snapshot = load_workspace_snapshot(connection, member, archive, options).await?;
     let window = options
         .observation_period
@@ -657,7 +658,8 @@ pub(crate) async fn build_plan(
     let mut outside_period_evidence = Vec::new();
     let mut provenance_only_items = Vec::new();
 
-    let overflow = || access::unavailable(sqlx::Error::Protocol("migration count overflow".into()));
+    let overflow =
+        || errors::database_unavailable(sqlx::Error::Protocol("migration count overflow".into()));
 
     // 1. Index source objects by Django model. Only the first object per `(model, pk)` is
     //    imported; every later duplicate becomes a `duplicate_source_record` unresolved item.

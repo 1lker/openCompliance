@@ -163,6 +163,12 @@ impl From<ApiFailure> for ConnectFailure {
     }
 }
 
+impl From<open_compliance_core::AppError> for ConnectFailure {
+    fn from(error: open_compliance_core::AppError) -> Self {
+        Self::from(ApiFailure::from(error))
+    }
+}
+
 impl IntoResponse for ConnectFailure {
     fn into_response(self) -> Response {
         match self {

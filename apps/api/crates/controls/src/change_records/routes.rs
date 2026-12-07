@@ -9,9 +9,12 @@ use axum::{
 use chrono::Utc;
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
-    control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX, invalid, not_found, positive_id, text},
+    ApiError, AppError, AppState, ErrorCode, access,
+    control_register::PAGE_SIZE,
+    errors::{conflict, database_input, database_unavailable, invalid, invalid_code, not_found},
+    limits::{TEXT_MAX, TITLE_MAX},
     people,
+    validation::{positive_id, text},
 };
 
 use super::{
@@ -21,7 +24,7 @@ use super::{
         ChangeState, ChangeSystemChoice, ChangeSystemsPage, ChangeType, CloseChangeRequest,
         CreateChangeRecord, DetailQuery, ImplementChangeRequest, ListChangesQuery,
         RejectChangeRequest, SubmitChangeRequest, SystemsQuery, UpdateChangeRecord,
-        UpdateChangeSettings, ValidChangeFields, conflict, emergency_due_at, optional_bounded_text,
+        UpdateChangeSettings, ValidChangeFields, emergency_due_at, optional_bounded_text,
         sha256_digest, valid_day, valid_timestamp, validate_change_fields,
         validate_evidence_document_ids, validate_request_id,
     },
@@ -50,7 +53,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ListChangesQuery>, QueryRejection>,
-) -> Result<Json<ChangeRecordPage>, ApiFailure> {
+) -> Result<Json<ChangeRecordPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let from = query.from.map(valid_day).transpose()?;
@@ -120,7 +123,7 @@ pub async fn list(
         .bind(scope_member)
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
 
     let select_sql = change_select_sql(scope, "$10");
     let list_sql = format!(
@@ -145,7 +148,7 @@ pub async fn list(
         .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_unavailable)?;
 
     let next_after = if changes.len() > PAGE_SIZE {
         changes.truncate(PAGE_SIZE);
@@ -155,7 +158,7 @@ pub async fn list(
     };
     people::as_seen_by(member.role, &mut changes);
     let settings = read_workspace_settings(&mut tx, &member.workspace_id, member.role).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordPage {
         access: member,
         changes,
@@ -179,7 +182,7 @@ pub async fn systems(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<SystemsQuery>, QueryRejection>,
-) -> Result<Json<ChangeSystemsPage>, ApiFailure> {
+) -> Result<Json<ChangeSystemsPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(parse_cursor_id).transpose()?;
@@ -197,14 +200,14 @@ pub async fn systems(
     .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_unavailable)?;
     let next_after = if systems.len() > PAGE_SIZE {
         systems.truncate(PAGE_SIZE);
         systems.last().map(|entry| entry.id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeSystemsPage {
         access: member,
         systems,
@@ -223,10 +226,10 @@ pub async fn systems(
 pub async fn read_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<ChangeSettingsResponse>, ApiFailure> {
+) -> Result<Json<ChangeSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let settings = read_workspace_settings(&mut tx, &member.workspace_id, member.role).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeSettingsResponse {
         access: member,
         settings,
@@ -248,7 +251,7 @@ pub async fn update_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<UpdateChangeSettings>, JsonRejection>,
-) -> Result<Json<ChangeSettingsResponse>, ApiFailure> {
+) -> Result<Json<ChangeSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     emergency_due_at(Utc::now(), input.emergency_approval_window_hours)?;
@@ -266,7 +269,7 @@ pub async fn update_settings(
     .bind(&member.member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
     record_activity(
         &mut tx,
         &member.workspace_id,
@@ -275,7 +278,7 @@ pub async fn update_settings(
     )
     .await?;
     let settings = read_workspace_settings(&mut tx, &member.workspace_id, member.role).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeSettingsResponse {
         access: member,
         settings,
@@ -300,7 +303,7 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateChangeRecord>, JsonRejection>,
-) -> Result<(StatusCode, Json<ChangeRecordResponse>), ApiFailure> {
+) -> Result<(StatusCode, Json<ChangeRecordResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
@@ -344,13 +347,13 @@ pub async fn create(
     .bind(&request_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
+    .map_err(database_unavailable)?
     {
         if saved_digest.as_deref() != Some(digest.as_slice()) {
-            return Err(conflict("request_id_reused"));
+            return Err(conflict(ErrorCode::RequestIdReused));
         }
         let change = fetch_change_for_member(&mut tx, &member, existing_id).await?;
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(ChangeRecordResponse {
@@ -410,7 +413,7 @@ pub async fn create(
     .bind(input.submit)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
 
     let (status, change_id) = match inserted {
         Some(id) => {
@@ -468,16 +471,16 @@ pub async fn create(
             .bind(&request_id)
             .fetch_one(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(database_unavailable)?;
             if saved_digest.as_deref() != Some(digest.as_slice()) {
-                return Err(conflict("request_id_reused"));
+                return Err(conflict(ErrorCode::RequestIdReused));
             }
             (StatusCode::OK, existing_id)
         }
     };
 
     let change = fetch_change_for_member(&mut tx, &member, change_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok((
         status,
         Json(ChangeRecordResponse {
@@ -505,7 +508,7 @@ pub async fn detail(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<DetailQuery>, QueryRejection>,
-) -> Result<Json<ChangeRecordDetailResponse>, ApiFailure> {
+) -> Result<Json<ChangeRecordDetailResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let change_id = parse_path_change_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -520,7 +523,7 @@ pub async fn detail(
         member.role,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordDetailResponse {
         access: member,
         change,
@@ -591,7 +594,7 @@ pub async fn update(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<UpdateChangeRecord>, JsonRejection>,
-) -> Result<Json<ChangeRecordResponse>, ApiFailure> {
+) -> Result<Json<ChangeRecordResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -611,11 +614,11 @@ pub async fn update(
 
     let locked = lock_change_for_edit(&mut tx, &member, change_id).await?;
     if locked.state != ChangeState::Draft {
-        return Err(conflict("invalid_state_transition"));
+        return Err(conflict(ErrorCode::InvalidStateTransition));
     }
     // Emergency classification is permanent once recorded (IAN-122 Acceptance 3).
     if locked.change_type == ChangeType::Emergency && fields.change_type != ChangeType::Emergency {
-        return Err(conflict("emergency_type_permanent"));
+        return Err(conflict(ErrorCode::EmergencyTypePermanent));
     }
 
     require_system_in_workspace(&mut tx, &member.workspace_id, fields.system_scope_entry_id)
@@ -654,7 +657,7 @@ pub async fn update(
     .bind(&fields.checklist)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(database_input)?;
 
     append_history(
         &mut tx,
@@ -671,7 +674,7 @@ pub async fn update(
     .await?;
 
     let change = fetch_change_for_member(&mut tx, &member, locked.id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {
         access: member,
         change,
@@ -696,7 +699,7 @@ pub async fn submit(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SubmitChangeRequest>, JsonRejection>,
-) -> Result<Json<ChangeRecordResponse>, ApiFailure> {
+) -> Result<Json<ChangeRecordResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -715,7 +718,7 @@ pub async fn submit(
     .await?
     {
         if locked.state != ChangeState::Draft {
-            return Err(conflict("invalid_state_transition"));
+            return Err(conflict(ErrorCode::InvalidStateTransition));
         }
         let next_state = if locked.change_type == ChangeType::Standard {
             ChangeState::Approved
@@ -736,7 +739,7 @@ pub async fn submit(
         .bind(&member.member_id)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
         append_history(
             &mut tx,
             &member.workspace_id,
@@ -760,7 +763,7 @@ pub async fn submit(
     }
 
     let change = fetch_change_for_member(&mut tx, &member, locked.id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {
         access: member,
         change,
@@ -785,7 +788,7 @@ pub async fn approve(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ApproveChangeRequest>, JsonRejection>,
-) -> Result<Json<ChangeRecordResponse>, ApiFailure> {
+) -> Result<Json<ChangeRecordResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -807,7 +810,7 @@ pub async fn approve(
         let next_state = match (locked.change_type, locked.state, locked.approved_at) {
             (_, ChangeState::AwaitingApproval, None) => ChangeState::Approved,
             (ChangeType::Emergency, ChangeState::Implemented, None) => ChangeState::Implemented,
-            _ => return Err(conflict("invalid_state_transition")),
+            _ => return Err(conflict(ErrorCode::InvalidStateTransition)),
         };
         // Separation of duties (IAN-122 Acceptance 2): the requester can NEVER approve their own change.
         if locked.requester_member_id == member.member_id {
@@ -829,7 +832,7 @@ pub async fn approve(
         .bind(&note)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
         append_history(
             &mut tx,
             &member.workspace_id,
@@ -856,7 +859,7 @@ pub async fn approve(
         .await?
         .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {
         access: member,
         change,
@@ -881,13 +884,13 @@ pub async fn reject(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RejectChangeRequest>, JsonRejection>,
-) -> Result<Json<ChangeRecordResponse>, ApiFailure> {
+) -> Result<Json<ChangeRecordResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
-    let reason = text(&input.reason, TEXT_MAX)
-        .map_err(|_| api_error(StatusCode::BAD_REQUEST, "reason_required"))?;
+    let reason =
+        text(&input.reason, TEXT_MAX).map_err(|_| invalid_code(ErrorCode::ReasonRequired))?;
     let digest = sha256_digest("reject", &(change_id, &reason))?;
 
     let locked = lock_change_workspace(&mut tx, &member.workspace_id, change_id).await?;
@@ -907,7 +910,7 @@ pub async fn reject(
         let can_reject = matches!(locked.state, ChangeState::AwaitingApproval)
             || is_unapproved_implemented_emergency;
         if !can_reject {
-            return Err(conflict("invalid_state_transition"));
+            return Err(conflict(ErrorCode::InvalidStateTransition));
         }
         // Post-hoc emergency review requires an independent reviewer for rejection as well as approval.
         if is_unapproved_implemented_emergency && locked.requester_member_id == member.member_id {
@@ -928,7 +931,7 @@ pub async fn reject(
         .bind(&reason)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
         append_history(
             &mut tx,
             &member.workspace_id,
@@ -955,7 +958,7 @@ pub async fn reject(
         .await?
         .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {
         access: member,
         change,
@@ -981,7 +984,7 @@ pub async fn implement(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ImplementChangeRequest>, JsonRejection>,
-) -> Result<Json<ChangeImplementationResponse>, ApiFailure> {
+) -> Result<Json<ChangeImplementationResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -1045,7 +1048,7 @@ pub async fn implement(
                     ChangeHistoryAction::Implemented,
                     locked.approved_at.is_none(),
                 ),
-                _ => return Err(conflict("invalid_state_transition")),
+                _ => return Err(conflict(ErrorCode::InvalidStateTransition)),
             };
 
         let resolved_docs =
@@ -1088,7 +1091,7 @@ pub async fn implement(
         .bind(due_at)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
 
         for (document_id, version) in resolved_docs {
             sqlx::query(
@@ -1104,7 +1107,7 @@ pub async fn implement(
             .bind(&member.member_id)
             .execute(&mut *tx)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(database_input)?;
         }
 
         append_history(
@@ -1134,7 +1137,7 @@ pub async fn implement(
         .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
     let evidence_documents = fetch_evidence_documents(&mut tx, &member, locked.id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeImplementationResponse {
         access: member,
         change,
@@ -1160,7 +1163,7 @@ pub async fn close(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<CloseChangeRequest>, JsonRejection>,
-) -> Result<Json<ChangeRecordResponse>, ApiFailure> {
+) -> Result<Json<ChangeRecordResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let change_id = parse_path_change_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -1182,11 +1185,11 @@ pub async fn close(
         match locked.state {
             ChangeState::Implemented => {
                 if locked.change_type == ChangeType::Emergency && locked.approved_at.is_none() {
-                    return Err(conflict("emergency_approval_required"));
+                    return Err(conflict(ErrorCode::EmergencyApprovalRequired));
                 }
             }
             ChangeState::ImplementedWithoutApproval => {}
-            _ => return Err(conflict("invalid_state_transition")),
+            _ => return Err(conflict(ErrorCode::InvalidStateTransition)),
         }
         sqlx::query(
             "UPDATE change_records
@@ -1203,7 +1206,7 @@ pub async fn close(
         .bind(&note)
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(database_input)?;
         append_history(
             &mut tx,
             &member.workspace_id,
@@ -1230,7 +1233,7 @@ pub async fn close(
         .await?
         .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {
         access: member,
         change,

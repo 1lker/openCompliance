@@ -7,12 +7,11 @@ use std::{
     sync::OnceLock,
 };
 
-use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiFailure, api_error,
+    AppError, ErrorCode,
     control_register::{
         TEXT_MAX, TITLE_MAX,
         evidence_schedule::{EvidenceCadence, EvidenceInterval, EvidenceSchedule},
@@ -180,10 +179,10 @@ fn startup_check(loaded: &Result<Library, Vec<String>>) -> io::Result<&Library> 
 
 /// The shipped library. The server refuses to start when it is invalid, so this only fails in
 /// a process that skipped the startup check.
-pub fn shipped() -> Result<&'static Library, ApiFailure> {
+pub fn shipped() -> Result<&'static Library, AppError> {
     loaded().as_ref().map_err(|_| {
         tracing::error!("Shipped starter control library failed validation");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+        AppError::internal(ErrorCode::AccessUnavailable)
     })
 }
 

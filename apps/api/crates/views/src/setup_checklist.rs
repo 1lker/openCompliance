@@ -37,7 +37,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     config::DueSoonWindow,
     connector_coverage::{
@@ -45,6 +45,7 @@ use crate::{
         routes::{Configs, connector_states},
     },
     control_register::{CONTROL_OWNERS, current_control_definitions, reviews::review_due_on},
+    errors,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, readiness},
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
@@ -461,12 +462,12 @@ async fn pair(
     connection: &mut PgConnection,
     sql: &str,
     workspace: &str,
-) -> Result<(i64, i64), ApiFailure> {
+) -> Result<(i64, i64), AppError> {
     sqlx::query_as::<_, (i64, i64)>(sql)
         .bind(workspace)
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(errors::database_unavailable)
 }
 
 /// Counts the records each step reads, in the member's workspace.
@@ -474,7 +475,7 @@ async fn count_records(
     connection: &mut PgConnection,
     member: &Member,
     window: Option<DueSoonWindow>,
-) -> Result<Counted, ApiFailure> {
+) -> Result<Counted, AppError> {
     let workspace = member.workspace_id.as_str();
     // The custom packs are counted in the statement that lists the active ones, so the active
     // packs never outnumber the packs the workspace can activate.
@@ -504,7 +505,7 @@ async fn count_records(
     .bind(workspace)
     .fetch_all(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let custom = match active.first() {
         Some(row) => row.custom_packs,
         // With no pack active, none is counted done, so the total may come from a later read.
@@ -514,7 +515,7 @@ async fn count_records(
         .bind(workspace)
         .fetch_one(&mut *connection)
         .await
-        .map_err(access::unavailable)?,
+        .map_err(errors::database_unavailable)?,
     };
     let mut judged_rows = Vec::with_capacity(active.len());
     for row in active {
@@ -542,7 +543,7 @@ async fn count_records(
     .bind(workspace)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let ControlCounts {
         owned,
         controls,
@@ -577,7 +578,7 @@ async fn count_records(
     .bind(workspace)
     .fetch_one(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let (acknowledged, assigned) = pair(
         connection,
         "SELECT count(ack.assignment_id), count(*)
@@ -678,12 +679,12 @@ pub async fn read(
     bitbucket: BitbucketConfig,
     gitlab: GitlabConfig,
     headers: HeaderMap,
-) -> Result<Json<SetupChecklist>, ApiFailure> {
+) -> Result<Json<SetupChecklist>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let as_of: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let mut counted =
         count_records(&mut tx, &member, window.map(|Extension(window)| window)).await?;
     let connectors = connector_states(
@@ -706,7 +707,7 @@ pub async fn read(
     .await?;
     (counted.connectors_working, counted.connectors) =
         working(connectors.into_iter().map(|(_, state)| state));
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let stages = stages(&counted);
     Ok(Json(SetupChecklist {
         access: member,

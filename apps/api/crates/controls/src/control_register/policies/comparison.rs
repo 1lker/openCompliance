@@ -8,13 +8,14 @@ use similar::{ChangeTag, TextDiff};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, conflict, require_policy, revision,
+    PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, require_policy, revision,
     revision_number,
 };
 use crate::{
-    ApiError, ApiFailure, AppState,
-    access::{self, Member},
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
     control_register::{invalid, positive_id},
+    errors,
 };
 
 #[derive(Deserialize, IntoParams)]
@@ -66,7 +67,7 @@ pub async fn compare(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<ComparisonQuery>, QueryRejection>,
-) -> Result<Json<PolicyComparison>, ApiFailure> {
+) -> Result<Json<PolicyComparison>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -77,7 +78,7 @@ pub async fn compare(
     require_policy(&mut tx, &member, id, false).await?;
     let from = revision(&mut tx, &member, id, from).await?;
     let to = revision(&mut tx, &member, id, to).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let changes = line_changes(&from.content, &to.content);
     Ok(Json(PolicyComparison {
         access: member,
@@ -126,19 +127,19 @@ pub async fn export(
     State(state): State<AppState>,
     Path((id, number)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<([(header::HeaderName, HeaderValue); 2], String), ApiFailure> {
+) -> Result<([(header::HeaderName, HeaderValue); 2], String), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
     require_policy(&mut tx, &member, id, false).await?;
     let saved = revision(&mut tx, &member, id, number).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     if !saved
         .review
         .as_ref()
         .is_some_and(|review| review.decision == PolicyReviewDecision::Approved)
     {
-        return Err(conflict("revision_not_approved"));
+        return Err(errors::conflict(ErrorCode::RevisionNotApproved));
     }
     let filename = HeaderValue::from_str(&format!(
         "attachment; filename=policy-{id}-revision-{number}.md"

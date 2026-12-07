@@ -18,12 +18,12 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState,
     access::{self, Member},
     checks::{CheckStatus, ResultCoverage},
-    control_register::{
-        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TITLE_MAX, not_found,
-    },
+    control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
+    errors,
+    limits::TITLE_MAX,
     page_cursor::{AfterQuery, after_cursor},
     test_catalog_view::{PinnedControl, VISIBLE, Viewer},
 };
@@ -230,15 +230,15 @@ pub async fn catalog(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<CatalogQuery>, QueryRejection>,
-) -> Result<Json<CustomCatalogPage>, ApiFailure> {
+) -> Result<Json<CustomCatalogPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| access::invalid())?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
     if query
         .after
         .as_deref()
         .is_some_and(|after| !valid_rule_id(after))
     {
-        return Err(access::invalid());
+        return Err(errors::invalid());
     }
     let search = query
         .search
@@ -246,7 +246,7 @@ pub async fn catalog(
         .map(str::trim)
         .filter(|search| !search.is_empty());
     if search.is_some_and(|search| search.contains('\0') || search.chars().count() > TITLE_MAX) {
-        return Err(access::invalid());
+        return Err(errors::invalid());
     }
     let viewer = Viewer {
         workspace: &member.workspace_id,
@@ -259,11 +259,11 @@ pub async fn catalog(
     };
     let mut rules = entries(&mut tx, viewer, selection, PAGE_SIZE + 1)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     let total = total(&mut tx, viewer, search)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let next_after = (rules.len() > PAGE_SIZE)
         .then(|| {
             rules.truncate(PAGE_SIZE);
@@ -331,11 +331,11 @@ pub async fn read(
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<AfterQuery>, QueryRejection>,
-) -> Result<Json<CustomRuleDetail>, ApiFailure> {
+) -> Result<Json<CustomRuleDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Path(rule_id) = path.map_err(|_| not_found())?;
+    let Path(rule_id) = path.map_err(|_| errors::not_found())?;
     if !valid_rule_id(&rule_id) {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     let after = after_cursor(query)?;
     let viewer = Viewer {
@@ -348,9 +348,9 @@ pub async fn read(
     };
     let entry = entries(&mut tx, viewer, selection, 1)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         .pop()
-        .ok_or_else(not_found)?;
+        .ok_or_else(errors::not_found)?;
     let cursor = match after {
         None => None,
         Some(after) => Some(
@@ -364,8 +364,8 @@ pub async fn read(
             .bind(&after)
             .fetch_optional(&mut *tx)
             .await
-            .map_err(access::unavailable)?
-            .ok_or_else(access::invalid)?,
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::invalid)?,
         ),
     };
     let mut results = sqlx::query_as::<_, ResultRow>(&format!(
@@ -385,7 +385,7 @@ pub async fn read(
     .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let next_after = (results.len() > PAGE_SIZE)
         .then(|| {
             results.truncate(PAGE_SIZE);
@@ -411,9 +411,9 @@ pub async fn read(
         .bind(&rule_id)
         .fetch_all(&mut *tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     };
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(CustomRuleDetail {
         entry,
         results,

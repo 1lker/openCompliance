@@ -10,14 +10,12 @@ use utoipa::ToSchema;
 
 use super::{EvidenceRequest, EvidenceRequestResponse, assignee_eligibility, bind_actor, by_id};
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error,
-    control_register::{
-        ControlActivity, TEXT_MAX, invalid, positive_id, record_activity,
-        revisions::require_control, text,
-    },
+    control_register::{ControlActivity, TEXT_MAX, record_activity, revisions::require_control},
+    errors::{self, conflict, invalid},
     valid_id,
+    validation::{positive_id, text},
 };
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -52,8 +50,8 @@ pub async fn record(
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<ReassignEvidenceRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<EvidenceRequestResponse>), ApiFailure> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+) -> Result<(StatusCode, Json<EvidenceRequestResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let control_id = positive_id(&id)?;
     let request_id = positive_id(&request_id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
@@ -81,7 +79,7 @@ pub async fn record(
     )
     .await?
     {
-        tx.commit().await.map_err(access::unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
             Json(EvidenceRequestResponse::seen_by(member, request)),
@@ -89,7 +87,7 @@ pub async fn record(
     }
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     if !request.awaiting_submission() {
-        return Err(api_error(StatusCode::CONFLICT, "evidence_request_not_open"));
+        return Err(conflict(ErrorCode::EvidenceRequestNotOpen));
     }
     if request.assignee_member_id == input.assignee_member_id {
         return Err(invalid());
@@ -111,7 +109,7 @@ pub async fn record(
     .bind(digest.as_slice())
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     sqlx::query(
         "UPDATE control_evidence_requests SET assignee_member_id=$4
          WHERE (workspace_id,control_id,id)=($1,$2,$3)",
@@ -122,7 +120,7 @@ pub async fn record(
     .bind(&input.assignee_member_id)
     .execute(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     record_activity(
         &mut tx,
         &member,
@@ -132,7 +130,7 @@ pub async fn record(
     )
     .await?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
         Json(EvidenceRequestResponse::seen_by(member, request)),
@@ -146,7 +144,7 @@ async fn replay(
     request_id: i64,
     nonce: &str,
     digest: &[u8],
-) -> Result<Option<EvidenceRequest>, ApiFailure> {
+) -> Result<Option<EvidenceRequest>, AppError> {
     let recorded: Option<(i64, Vec<u8>)> = sqlx::query_as(
         "SELECT evidence_request_id,request_digest FROM control_evidence_request_reassignments
          WHERE workspace_id=$1 AND control_id=$2 AND reassigned_by_member_id=$3 AND request_id=$4",
@@ -157,12 +155,12 @@ async fn replay(
     .bind(nonce)
     .fetch_optional(&mut *connection)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let Some((saved_id, saved_digest)) = recorded else {
         return Ok(None);
     };
     if saved_id != request_id || saved_digest != digest {
-        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        return Err(conflict(ErrorCode::RequestIdReused));
     }
     by_id(connection, member, control_id, request_id)
         .await

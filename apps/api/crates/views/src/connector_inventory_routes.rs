@@ -6,23 +6,23 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    api_error, aws_connector, azure, azure_devops, bitbucket,
+    aws_connector, azure, azure_devops, bitbucket,
     connector_contract::{Provider, health},
     connector_inventory::{
         Bootstrap, Connector, SecretProblem, SecretReference, describe,
         secret_reference::{self, ReferenceError},
         store,
     },
-    entra,
+    entra, errors,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_routes, okta_connector, rippling,
@@ -89,20 +89,12 @@ type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
 
-fn not_found() -> ApiFailure {
-    api_error(StatusCode::NOT_FOUND, "not_found")
+fn unsupported() -> AppError {
+    errors::conflict(ErrorCode::UnsupportedForProvider)
 }
 
-fn unsupported() -> ApiFailure {
-    api_error(StatusCode::CONFLICT, "unsupported_for_provider")
-}
-
-fn disconnected() -> ApiFailure {
-    api_error(StatusCode::CONFLICT, "connector_disconnected")
-}
-
-fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+fn disconnected() -> AppError {
+    errors::conflict(ErrorCode::ConnectorDisconnected)
 }
 
 /// The names of the GitHub repositories selected by ID, the selection once there is one.
@@ -110,14 +102,14 @@ async fn github_selection(
     database: &mut PgConnection,
     state: &AppState,
     workspace: &str,
-) -> Result<Vec<String>, ApiFailure> {
+) -> Result<Vec<String>, AppError> {
     let Some(connection) = github_connection(state, workspace) else {
         return Ok(Vec::new());
     };
     Ok(
         crate::github_repositories::selected(database, workspace, connection.installation_id())
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
             .into_iter()
             .map(|repository| repository.full_name)
             .collect(),
@@ -251,7 +243,7 @@ async fn db_connector_bootstraps(
     azure_devops: &AzureDevopsConfig,
     bitbucket: &BitbucketConfig,
     gitlab: &GitlabConfig,
-) -> Result<Vec<Bootstrap>, ApiFailure> {
+) -> Result<Vec<Bootstrap>, AppError> {
     let mut items = Vec::new();
     if let Some(config) = azure_devops::routes::configured_for(azure_devops, workspace) {
         let mut resources = if let Some((org, disconnected)) = sqlx::query_as::<_, (String, bool)>(
@@ -261,7 +253,7 @@ async fn db_connector_bootstraps(
         .bind(workspace)
         .fetch_optional(&mut *database)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         {
             let mut list = vec![org];
             if !disconnected {
@@ -273,7 +265,7 @@ async fn db_connector_bootstraps(
                 .bind(workspace)
                 .fetch_all(&mut *database)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
                 list.extend(repos);
             }
             list
@@ -307,7 +299,7 @@ async fn db_connector_bootstraps(
             .bind(workspace)
             .fetch_optional(&mut *database)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             let mut list = vec![bb_workspace];
             if !disconnected {
@@ -319,7 +311,7 @@ async fn db_connector_bootstraps(
                 .bind(workspace)
                 .fetch_all(&mut *database)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
                 list.extend(repos);
             }
             list
@@ -345,7 +337,7 @@ async fn db_connector_bootstraps(
         .bind(workspace)
         .fetch_optional(&mut *database)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
         {
             let mut list = vec![base_url];
             if !disconnected {
@@ -357,7 +349,7 @@ async fn db_connector_bootstraps(
                 .bind(workspace)
                 .fetch_all(&mut *database)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
                 list.extend(projects);
             }
             list
@@ -378,7 +370,7 @@ async fn db_connector_bootstraps(
     Ok(items)
 }
 
-fn provider(value: &str) -> Result<Provider, ApiFailure> {
+fn provider(value: &str) -> Result<Provider, AppError> {
     match value {
         "github" => Ok(Provider::Github),
         "google_workspace" => Ok(Provider::GoogleWorkspace),
@@ -390,7 +382,7 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
         "azure_devops" => Ok(Provider::AzureDevops),
         "bitbucket" => Ok(Provider::Bitbucket),
         "gitlab" => Ok(Provider::Gitlab),
-        _ => Err(not_found()),
+        _ => Err(errors::not_found()),
     }
 }
 
@@ -409,7 +401,7 @@ async fn bootstrap_for(
     gitlab: &GitlabConfig,
     workspace: &str,
     provider: Provider,
-) -> Result<Bootstrap, ApiFailure> {
+) -> Result<Bootstrap, AppError> {
     let selected = github_selection(database, state, workspace).await?;
     let mut items = bootstraps(
         state, google, azure, aws, entra, okta, rippling, workspace, selected,
@@ -420,7 +412,7 @@ async fn bootstrap_for(
     items
         .into_iter()
         .find(|item| item.provider == provider)
-        .ok_or_else(not_found)
+        .ok_or_else(errors::not_found)
 }
 
 /// The GitHub connection of a provider that accepts runtime changes.
@@ -428,11 +420,11 @@ fn changeable<'a>(
     state: &'a AppState,
     bootstrap: &Bootstrap,
     workspace: &str,
-) -> Result<&'a Connection, ApiFailure> {
+) -> Result<&'a Connection, AppError> {
     if !bootstrap.runtime_changes || bootstrap.provider != Provider::Github {
         return Err(unsupported());
     }
-    github_connection(state, workspace).ok_or_else(not_found)
+    github_connection(state, workspace).ok_or_else(errors::not_found)
 }
 
 /// A second guard after an upstream call: the same operator must still be signed in.
@@ -440,19 +432,15 @@ async fn same_operator(
     state: &AppState,
     headers: &HeaderMap,
     expected: &Member,
-) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, ApiFailure> {
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, AppError> {
     let (tx, member) = access::guard_locking_workspace(state, headers).await?;
     if member.workspace_id != expected.workspace_id || member.member_id != expected.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "operator_required"));
+        return Err(errors::forbidden(ErrorCode::OperatorRequired));
     }
     Ok(tx)
 }
 
-async fn event(
-    connection: &mut PgConnection,
-    member: &Member,
-    kind: &str,
-) -> Result<(), ApiFailure> {
+async fn event(connection: &mut PgConnection, member: &Member, kind: &str) -> Result<(), AppError> {
     access::event(
         connection,
         &member.workspace_id,
@@ -461,7 +449,7 @@ async fn event(
         None,
     )
     .await
-    .map_err(access::unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 #[utoipa::path(
@@ -489,7 +477,7 @@ pub async fn list(
     bitbucket: BitbucketConfig,
     gitlab: GitlabConfig,
     headers: HeaderMap,
-) -> Result<Json<Inventory>, ApiFailure> {
+) -> Result<Json<Inventory>, AppError> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
@@ -517,7 +505,7 @@ pub async fn list(
     for bootstrap in all_bootstraps {
         let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
         // The Azure schedule runs one interval after the latest start while it is on and
         // the connector is connected.
         if bootstrap.provider == Provider::Azure
@@ -526,7 +514,7 @@ pub async fn list(
         {
             connector.next_run_at = azure::schedule::next_run_at(&mut tx, &config)
                 .await
-                .map_err(access::unavailable)?;
+                .map_err(errors::database_unavailable)?;
         }
         entra_next_run(
             &mut tx,
@@ -538,7 +526,7 @@ pub async fn list(
         .await?;
         connectors.push(connector);
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Inventory {
         access: member,
         connectors,
@@ -574,7 +562,7 @@ pub async fn validate(
     gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<Validation>, ApiFailure> {
+) -> Result<Json<Validation>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let provider = provider(&provider_name)?;
@@ -584,7 +572,7 @@ pub async fn validate(
     {
         github::reload_unreadable_key(&mut tx, connection)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     let bootstrap = bootstrap_for(
         &mut tx,
@@ -605,14 +593,14 @@ pub async fn validate(
     let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
     let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if row
         .as_ref()
         .is_some_and(|row| row.disconnected_at.is_some())
     {
         return Err(disconnected());
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let (resources, _) = bootstrap.effective(row.as_ref());
     let reference = row.and_then(|row| row.secret_reference);
     let credentials = github::read_key(connection, reference.as_deref())
@@ -634,11 +622,11 @@ pub async fn validate(
         read.health,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Validation {
         access: member,
         connector,
@@ -646,13 +634,10 @@ pub async fn validate(
     }))
 }
 
-fn unreadable(error: ReferenceError) -> ApiFailure {
+fn unreadable(error: ReferenceError) -> AppError {
     match error {
-        ReferenceError::Refused => api_error(StatusCode::BAD_REQUEST, "secret_reference_refused"),
-        ReferenceError::Unreadable => api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "secret_reference_unreadable",
-        ),
+        ReferenceError::Refused => errors::invalid_code(ErrorCode::SecretReferenceRefused),
+        ReferenceError::Unreadable => errors::unprocessable(ErrorCode::SecretReferenceUnreadable),
     }
 }
 
@@ -687,7 +672,7 @@ pub async fn change_scope(
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
-) -> Result<Json<Change>, ApiFailure> {
+) -> Result<Json<Change>, AppError> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let bootstrap = bootstrap_for(
         &mut tx,
@@ -708,15 +693,14 @@ pub async fn change_scope(
     changeable(&state, &bootstrap, &member.workspace_id)?;
     // Repositories selected by ID are changed by their decisions, not here.
     if bootstrap.selected_by_id {
-        return Err(api_error(
-            StatusCode::CONFLICT,
-            "connector_scope_set_by_repository_selection",
+        return Err(errors::conflict(
+            ErrorCode::ConnectorScopeSetByRepositorySelection,
         ));
     }
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let mut resources: Vec<String> = Vec::with_capacity(payload.resources.len());
     for resource in payload.resources {
-        github::parse_repository(&resource).ok_or_else(invalid)?;
+        github::parse_repository(&resource).ok_or_else(errors::invalid)?;
         if !resources
             .iter()
             .any(|known| known.eq_ignore_ascii_case(&resource))
@@ -725,7 +709,7 @@ pub async fn change_scope(
         }
     }
     if resources.is_empty() {
-        return Err(invalid());
+        return Err(errors::invalid());
     }
     let row = store::lock(
         &mut tx,
@@ -735,7 +719,7 @@ pub async fn change_scope(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if row.disconnected_at.is_some() {
         return Err(disconnected());
     }
@@ -747,12 +731,12 @@ pub async fn change_scope(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     event(&mut tx, &member, SCOPE_CHANGED).await?;
     let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Change {
         access: member,
         connector,
@@ -791,7 +775,7 @@ pub async fn rotate_secret_reference(
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
-) -> Result<Json<Validation>, ApiFailure> {
+) -> Result<Json<Validation>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let bootstrap = bootstrap_for(
@@ -811,20 +795,20 @@ pub async fn rotate_secret_reference(
     )
     .await?;
     let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
-    let Json(payload) = payload.map_err(|_| invalid())?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let directory = connection
         .secret_directory()
-        .ok_or_else(|| api_error(StatusCode::CONFLICT, "secret_directory_not_configured"))?;
+        .ok_or_else(|| errors::conflict(ErrorCode::SecretDirectoryNotConfigured))?;
     let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     if row
         .as_ref()
         .is_some_and(|row| row.disconnected_at.is_some())
     {
         return Err(disconnected());
     }
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let (resources, _) = bootstrap.effective(row.as_ref());
 
     let key = secret_reference::read(directory, &payload.reference)
@@ -836,10 +820,7 @@ pub async fn rotate_secret_reference(
     drop(key);
     let read = github::validate(connection, &credentials, &resources).await;
     if !read.verified() {
-        return Err(api_error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "secret_reference_unverified",
-        ));
+        return Err(errors::unprocessable(ErrorCode::SecretReferenceUnverified));
     }
 
     let mut tx = same_operator(&state, &headers, &member).await?;
@@ -851,14 +832,14 @@ pub async fn rotate_secret_reference(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if row.disconnected_at.is_some() {
         return Err(disconnected());
     }
     // The key was validated against the selection read before; a change since then was not.
     let (locked, current) = bootstrap.effective(Some(&row));
     if locked != resources {
-        return Err(api_error(StatusCode::CONFLICT, "connector_scope_changed"));
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
     let previous = current.reference().to_owned();
     store::rotate(
@@ -870,7 +851,7 @@ pub async fn rotate_secret_reference(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_input)?;
     event(&mut tx, &member, SECRET_ROTATED).await?;
     health::record(
         &mut tx,
@@ -879,11 +860,11 @@ pub async fn rotate_secret_reference(
         read.health,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     let connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     connection.use_key(ActiveKey {
         credentials: Ok(Arc::new(credentials)),
         reference: Some(payload.reference),
@@ -910,7 +891,7 @@ async fn set_connected(
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
-) -> Result<Json<Change>, ApiFailure> {
+) -> Result<Json<Change>, AppError> {
     let provider = provider(&provider_name)?;
     // Disconnecting Google Workspace also ends its stored access, as the Google Workspace screen
     // does: collection stops first, then Google is asked to revoke the token, then it is deleted.
@@ -939,8 +920,8 @@ async fn set_connected(
             &first.member_id,
         )
         .await
-        .map_err(access::unavailable)?;
-        tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
         let config = google.as_ref().map(|Extension(config)| config.as_ref());
         let ending = google_routes::screen::revoke(config, &first.workspace_id, started).await;
         Some((first, ending))
@@ -951,7 +932,7 @@ async fn set_connected(
     if let Some((first, _)) = &ending
         && (first.workspace_id != member.workspace_id || first.member_id != member.member_id)
     {
-        return Err(not_found());
+        return Err(errors::not_found());
     }
     let bootstrap = bootstrap_for(
         &mut tx,
@@ -977,11 +958,11 @@ async fn set_connected(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if let Some((_, ending)) = &ending {
         google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     } else if !connected && bootstrap.provider == Provider::AzureDevops {
         azure_devops::routes::finish_disconnect(
             &mut tx,
@@ -990,7 +971,7 @@ async fn set_connected(
             row.disconnected_at.is_none(),
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     } else if !connected && bootstrap.provider == Provider::Bitbucket {
         bitbucket::routes::finish_disconnect(
             &mut tx,
@@ -999,7 +980,7 @@ async fn set_connected(
             row.disconnected_at.is_none(),
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     } else if !connected && bootstrap.provider == Provider::Gitlab {
         gitlab::routes::finish_disconnect(
             &mut tx,
@@ -1008,7 +989,7 @@ async fn set_connected(
             row.disconnected_at.is_none(),
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     } else if row.disconnected_at.is_none() != connected {
         store::set_connected(
             &mut tx,
@@ -1018,7 +999,7 @@ async fn set_connected(
             &member.member_id,
         )
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
         event(
             &mut tx,
             &member,
@@ -1028,7 +1009,7 @@ async fn set_connected(
     }
     let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     entra_next_run(
         &mut tx,
         &mut connector,
@@ -1037,7 +1018,7 @@ async fn set_connected(
         &member.workspace_id,
     )
     .await?;
-    tx.commit().await.map_err(access::unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Change {
         access: member,
         connector,
@@ -1052,14 +1033,14 @@ async fn entra_next_run(
     provider: Provider,
     entra: &EntraConfig,
     workspace: &str,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if provider == Provider::Entra
         && connector.disconnected.is_none()
         && let Some(config) = entra::routes::configured_for(entra.clone(), workspace)
     {
         connector.next_run_at = entra::schedule::next_run_at(connection, &config)
             .await
-            .map_err(access::unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     Ok(())
 }
@@ -1091,7 +1072,7 @@ pub async fn disconnect(
     gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<Change>, ApiFailure> {
+) -> Result<Json<Change>, AppError> {
     set_connected(
         state,
         google,
@@ -1137,7 +1118,7 @@ pub async fn reconnect(
     gitlab: GitlabConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<Change>, ApiFailure> {
+) -> Result<Json<Change>, AppError> {
     set_connected(
         state,
         google,

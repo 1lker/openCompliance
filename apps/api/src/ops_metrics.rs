@@ -31,8 +31,9 @@ use tokio::{net::TcpListener, sync::oneshot, task::JoinHandle};
 use tower::Service;
 
 use crate::{
-    ApiError, AppState, api_error,
+    ApiError, AppError, AppState, ErrorCode,
     config::{Lookup, invalid, secret_file, setting},
+    errors,
 };
 use open_compliance_views::ops_metrics::{CONTENT_TYPE, collect, render};
 
@@ -281,10 +282,10 @@ pub async fn public_endpoint(
     headers: HeaderMap,
 ) -> Response {
     let Some(Extension(public)) = public else {
-        return api_error(StatusCode::NOT_FOUND, "not_found").into_response();
+        return errors::not_found().into_response();
     };
     if state.access.public_demo {
-        return api_error(StatusCode::NOT_FOUND, "not_found").into_response();
+        return errors::not_found().into_response();
     }
     if let Err(failure) = public.token.verify_headers(&headers) {
         return unauthorized_json(failure);
@@ -294,14 +295,12 @@ pub async fn public_endpoint(
 
 fn unauthorized_json(failure: AuthFailure) -> Response {
     let code = match failure {
-        AuthFailure::Required => "metrics_token_required",
-        AuthFailure::Invalid => "metrics_token_invalid",
+        AuthFailure::Required => ErrorCode::MetricsTokenRequired,
+        AuthFailure::Invalid => ErrorCode::MetricsTokenInvalid,
     };
-    let mut response = api_error(StatusCode::UNAUTHORIZED, code).into_response();
-    response
-        .headers_mut()
-        .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-    response
+    AppError::unauthorized(code)
+        .with_header(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"))
+        .into_response()
 }
 
 fn plain_response(status: StatusCode, body: &'static str) -> Response {
@@ -338,7 +337,7 @@ async fn render_scrape_response(state: &AppState, json_errors: bool) -> Response
         Err(_) => {
             tracing::warn!("Operational metrics collection failed");
             if json_errors {
-                api_error(StatusCode::SERVICE_UNAVAILABLE, "metrics_unavailable").into_response()
+                AppError::service_unavailable(ErrorCode::MetricsUnavailable).into_response()
             } else {
                 plain_response(StatusCode::SERVICE_UNAVAILABLE, "metrics unavailable\n")
             }

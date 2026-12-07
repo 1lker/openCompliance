@@ -7,7 +7,7 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -15,8 +15,7 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
-    control_register::not_found,
+    ApiError, AppError, AppState, ErrorCode, access, errors,
     people::{self, NamesPeople, PersonRef, person_json},
     test_catalog,
     test_settings::{self, Change, Kind, Parameter, Refusal, State as SettingState},
@@ -165,16 +164,16 @@ pub async fn change(
     headers: HeaderMap,
     path: Result<Path<(String, String)>, axum::extract::rejection::PathRejection>,
     payload: Result<Json<Change>, JsonRejection>,
-) -> Result<Json<SettingsView>, ApiFailure> {
+) -> Result<Json<SettingsView>, AppError> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
-    let Path((rule_id, key)) = path.map_err(|_| not_found())?;
-    let rule = test_catalog::parameters(&rule_id).ok_or_else(not_found)?;
+    let Path((rule_id, key)) = path.map_err(|_| errors::not_found())?;
+    let rule = test_catalog::parameters(&rule_id).ok_or_else(errors::not_found)?;
     let parameter = rule
         .parameters
         .iter()
         .find(|parameter| parameter.key == key)
-        .ok_or_else(not_found)?;
-    let Json(change) = payload.map_err(|_| access::invalid())?;
+        .ok_or_else(errors::not_found)?;
+    let Json(change) = payload.map_err(|_| errors::invalid())?;
     let (before, after) = match test_settings::change(
         &mut tx,
         &member.workspace_id,
@@ -184,14 +183,16 @@ pub async fn change(
         &member.member_id,
     )
     .await
-    .map_err(access::unavailable)?
+    .map_err(errors::database_input)?
     {
         Ok(states) => states,
         Err(Refusal::Invalid) => {
-            return Err(api_error(StatusCode::BAD_REQUEST, "invalid_test_setting"));
+            return Err(errors::invalid_code(ErrorCode::InvalidTestSetting));
         }
         Err(Refusal::OutOfVendorRange(code)) => {
-            return Err(api_error(StatusCode::BAD_REQUEST, code));
+            return Err(errors::invalid_code(
+                ErrorCode::parse(code).unwrap_or(ErrorCode::InvalidTestSetting),
+            ));
         }
     };
     if before != after {
@@ -210,12 +211,12 @@ pub async fn change(
         .bind(sqlx::types::Json(&after))
         .execute(&mut *tx)
         .await
-        .map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
     }
     let settings = read(&mut tx, &member.workspace_id, rule.rule_id, member.role)
         .await
-        .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(SettingsView {
         rule_id: rule.rule_id.to_owned(),
         settings,

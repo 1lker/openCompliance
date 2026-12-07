@@ -10,5 +10,7 @@ pub mod hr_roster;
 pub mod secret_file;
 pub mod test_settings;
 
-use open_compliance_core::{ApiFailure, AppState, access, api_error, config, people, valid_id};
+use open_compliance_core::{
+    AppError, AppState, ErrorCode, access, config, errors, people, valid_id,
+};
 use open_compliance_github_client::{github_approval, github_transport};
