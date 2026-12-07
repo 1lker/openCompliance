@@ -71,6 +71,11 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Company",
     setup: { href: workspaceHref("rippling"), label: "Open Rippling", guideAnchor: "rippling-setup" },
   },
+  jumpcloud: {
+    label: "JumpCloud",
+    resources: "Organization",
+    setup: { href: workspaceHref("jumpcloud"), label: "Open JumpCloud", guideAnchor: "jumpcloud-setup" },
+  },
 };
 
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
