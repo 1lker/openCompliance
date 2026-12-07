@@ -4,7 +4,6 @@
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 
 use super::{
-    Connection, Run, SCOPE_PURPOSES, Schedule, Scope,
     super::{
         Trigger,
         roster::{Decision, Entry},
@@ -14,6 +13,7 @@ use super::{
             Part, PolicyRule, RULE, Receipt, RoleGrant, Standing, result as check_result,
         },
     },
+    Connection, Run, SCOPE_PURPOSES, Schedule, Scope,
 };
 use crate::{
     access::{Member, Role},

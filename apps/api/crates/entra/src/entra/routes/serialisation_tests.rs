@@ -8,20 +8,18 @@ use chrono::{DateTime, TimeZone, Utc};
 use serde_json::json;
 
 use super::{
-    Connection, ResultView, RunView, ScheduleView,
     super::{
         Config, Credentials,
         auth::CredentialSource,
         collect::{
-            Held, Holding, PrincipalKind, Read, Registration, RoleDefinition, Scope, Snapshot,
-            User,
+            Held, Holding, PrincipalKind, Read, Registration, RoleDefinition, Scope, Snapshot, User,
         },
         rules::{
             self, AccountOutcome, Capability, Enforcement, EnforcementSource, Evidence, Exclusion,
             HolderKind, Part,
         },
     },
-    test,
+    Connection, ResultView, RunView, ScheduleView, test,
 };
 use crate::{
     access::{Member, Role},
