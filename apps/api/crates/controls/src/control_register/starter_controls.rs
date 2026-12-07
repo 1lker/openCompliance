@@ -122,7 +122,6 @@ async fn require_owner(
         &super::CONTROL_OWNERS,
     )
     .await
-    .map_err(AppError::from)
 }
 
 /// Serializes adoptions and imports within one workspace without blocking other writers.

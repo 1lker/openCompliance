@@ -96,20 +96,20 @@ impl AccessPolicy {
         self.secure
     }
 
-    pub fn require_private_mode(&self) -> Result<(), ApiFailure> {
+    pub fn require_private_mode(&self) -> Result<(), AppError> {
         if self.public_demo {
-            Err(errors::not_found().into_legacy())
+            Err(errors::not_found())
         } else {
             Ok(())
         }
     }
 
-    pub fn require_origin(&self, headers: &HeaderMap) -> Result<(), ApiFailure> {
+    pub fn require_origin(&self, headers: &HeaderMap) -> Result<(), AppError> {
         let mut values = headers.get_all(header::ORIGIN).iter();
         if values.next() == Some(&self.origin) && values.next().is_none() {
             Ok(())
         } else {
-            Err(errors::forbidden(ErrorCode::OriginNotAllowed).into_legacy())
+            Err(errors::forbidden(ErrorCode::OriginNotAllowed))
         }
     }
 
@@ -289,11 +289,11 @@ impl Member {
 
     /// Refuses with `route_guard::WRONG_ROLE` unless the member holds `role`, for a route whose
     /// action, named in the request body, decides the role it needs.
-    pub fn require_role(&self, role: Role) -> Result<(), ApiFailure> {
+    pub fn require_role(&self, role: Role) -> Result<(), AppError> {
         if self.role == role {
             Ok(())
         } else {
-            Err(route_guard::wrong_role())
+            Err(route_guard::wrong_role_error())
         }
     }
 
@@ -341,7 +341,7 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    fn explicit_target(&self) -> Result<Option<MemberTarget>, ApiFailure> {
+    fn explicit_target(&self) -> Result<Option<MemberTarget>, AppError> {
         match (self.workspace_id.as_deref(), self.member_id.as_deref()) {
             (None, None) => Ok(None),
             (Some(workspace_id), Some(member_id))
@@ -352,7 +352,7 @@ impl SignIn {
                     member_id: member_id.to_owned(),
                 }))
             }
-            _ => Err(errors::invalid().into_legacy()),
+            _ => Err(errors::invalid()),
         }
     }
 }
@@ -460,14 +460,14 @@ async fn session_holder(
 pub async fn require_current_sign_in(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     if sign_in_is_current(connection, policy)
         .await
-        .map_err(unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         Ok(())
     } else {
-        Err(unauthorized().into_legacy())
+        Err(unauthorized())
     }
 }
 
@@ -530,9 +530,13 @@ pub(crate) async fn admit(
 pub async fn guard(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     let admission = route_guard::admission().ok_or_else(undeclared)?;
-    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     let member = transaction_member(&mut tx, state, headers, admission).await?;
     admitted(&member, admission)?;
     Ok((tx, member))
@@ -543,24 +547,28 @@ pub async fn guard(
 pub async fn guard_locking_workspace(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     let admission = route_guard::admission().ok_or_else(undeclared)?;
     let digest = state
         .access
         .session_digest(headers)
         .ok_or_else(unauthorized)?;
-    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     if admission.write {
         let workspace =
             sqlx::query_scalar::<_, String>("SELECT workspace_id FROM sessions WHERE digest = $1")
                 .bind(digest.as_slice())
                 .fetch_optional(&mut *tx)
                 .await
-                .map_err(unavailable)?
+                .map_err(errors::database_unavailable)?
                 .ok_or_else(unauthorized)?;
         lock_workspace(&mut tx, &workspace)
             .await
-            .map_err(unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     let member = transaction_member(&mut tx, state, headers, admission).await?;
     admitted(&member, admission)?;
@@ -579,29 +587,36 @@ pub enum Guarded {
 pub async fn guard_recording_refusal(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<Guarded, ApiFailure> {
+) -> Result<Guarded, AppError> {
     let admission = route_guard::admission().ok_or_else(undeclared)?;
-    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     let member = transaction_member(&mut tx, state, headers, admission).await?;
     match admitted(&member, admission) {
         Ok(()) => Ok(Guarded::Admitted(tx, member)),
         Err(failure) if failure.status() == route_guard::WRONG_ROLE => {
             Ok(Guarded::WrongRole(tx, member))
         }
-        Err(failure) => Err(failure.into_legacy()),
+        Err(failure) => Err(failure),
     }
 }
 
 /// The admitted member of the route being served, for a handler that does slow work before it
 /// opens the transaction that writes. That transaction calls `require_same_member` first.
-pub async fn current_member(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
+pub async fn current_member(state: &AppState, headers: &HeaderMap) -> Result<Member, AppError> {
     let (tx, member) = guard(state, headers).await?;
-    tx.rollback().await.map_err(unavailable)?;
+    tx.rollback().await.map_err(errors::database_unavailable)?;
     Ok(member)
 }
 
 /// Inside a later transaction: the session still belongs to `expected`, whose role the route
 /// still admits; for a write, the sign-in policy row is held until the transaction ends.
+///
+/// Keeps the transitional `ApiFailure` error type until the six connector crates migrate in a
+/// follow-up PR (`slack` destructures the tuple directly).
 pub async fn require_same_member(
     tx: &mut Transaction<'_, Postgres>,
     state: &AppState,
@@ -622,7 +637,7 @@ async fn transaction_member(
     state: &AppState,
     headers: &HeaderMap,
     admission: Admission,
-) -> Result<Member, ApiFailure> {
+) -> Result<Member, AppError> {
     let member = session_member(tx, &state.access, headers)
         .await?
         .ok_or_else(unauthorized)?;
@@ -637,7 +652,7 @@ pub async fn require_workspace_role(
     workspace: &str,
     member_id: &str,
     role: Role,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM workspace_members
          WHERE workspace_id = $1 AND member_id = $2 AND role = $3 FOR SHARE",
@@ -647,7 +662,7 @@ pub async fn require_workspace_role(
     .bind(role)
     .fetch_optional(connection)
     .await
-    .map_err(unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(errors::not_found)?;
     Ok(())
 }
@@ -660,7 +675,7 @@ pub async fn require_admitted_member(
     workspace: &str,
     member_id: &str,
     admits: &route_guard::Admits,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     let (role, presets) = sqlx::query_as::<_, (Role, Vec<Preset>)>(
         "SELECT role, presets FROM workspace_members
          WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
@@ -669,12 +684,12 @@ pub async fn require_admitted_member(
     .bind(member_id)
     .fetch_optional(connection)
     .await
-    .map_err(unavailable)?
+    .map_err(errors::database_unavailable)?
     .ok_or_else(errors::not_found)?;
     if admits.admits(&Member::new(workspace, member_id, role, &presets)) {
         Ok(())
     } else {
-        Err(errors::not_found().into_legacy())
+        Err(errors::not_found())
     }
 }
 

@@ -93,7 +93,6 @@ pub async fn update(
         Role::Operator,
     )
     .await
-    .map_err(AppError::from)
     {
         Err(error) if error.is_not_found() => return Err(invalid()),
         result => result?,

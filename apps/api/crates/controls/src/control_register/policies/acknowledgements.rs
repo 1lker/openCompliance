@@ -213,7 +213,6 @@ pub async fn assign(
                     Role::Participant,
                 )
                 .await
-                .map_err(AppError::from)
                 {
                     Err(error) if !error.is_not_found() => return Err(error),
                     result => result,
