@@ -7678,6 +7678,14 @@ export interface components {
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
+        /**
+         * @description Conflict response returned when an administrator attempts to confirm a `drill` installation as
+         *     `production`.
+         */
+        ConfirmIdentityConflict: {
+            error: string;
+            message: string;
+        };
         /** @description Request body for confirming installation identity. */
         ConfirmInstallationIdentity: {
             memberId: string;
@@ -22445,7 +22453,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence */
+            /** @description Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23836,7 +23844,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (aws_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23983,7 +23991,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The role belongs to another AWS account than the configured one */
+            /** @description The role belongs to another AWS account than the configured one; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24104,7 +24112,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress, or the connector is disconnected */
+            /** @description A run is already in progress, or the connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24229,7 +24237,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, or was disconnected while it was verified */
+            /** @description The connector is disconnected, or was disconnected while it was verified; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24332,7 +24340,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress, or the connector is disconnected */
+            /** @description A run is already in progress, or the connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24564,6 +24572,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description GitHub refused the code (`github_code_refused`), for example because it was already used or expired, or GitHub could not be reached */
             502: {
                 headers: {
@@ -24633,7 +24650,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected or its selection leaves out the configured repository */
+            /** @description The connector is disconnected or its selection leaves out the configured repository; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24910,7 +24927,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected */
+            /** @description The GitHub connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25074,7 +25091,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided */
+            /** @description No repository is selected, and the bootstrap repository no longer stands in because repositories were decided; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25226,7 +25243,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected, or no repository is selected */
+            /** @description The GitHub connector is disconnected, or no repository is selected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25304,7 +25321,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The GitHub connector is disconnected */
+            /** @description The GitHub connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25400,7 +25417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository */
+            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25512,7 +25529,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress */
+            /** @description A run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25628,6 +25645,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     returnGoogleWorkspaceConsent: {
@@ -25682,7 +25708,7 @@ export interface operations {
                     "application/json": components["schemas"]["GoogleRun"];
                 };
             };
-            /** @description Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which */
+            /** @description Back to the Google Workspace screen: after the run is saved, when the browser submitted the consent page's form; and when the session ended, the member's role may not connect, or the request did not come from the application's own page, with the consentError search parameter naming which; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -25778,7 +25804,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No grant is stored */
+            /** @description No grant is stored; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26072,7 +26098,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The connector is disconnected */
+            /** @description The connector is disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26216,6 +26242,15 @@ export interface operations {
             };
             /** @description No such connector in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26408,7 +26443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here */
+            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26476,7 +26511,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected or cannot be validated here */
+            /** @description The connector is disconnected or cannot be validated here; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26682,7 +26717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (okta_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26964,7 +26999,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected) */
+            /** @description A run is already in progress (rippling_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27154,7 +27189,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page */
+            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), Slack unavailable, a session that ended, a role that may not connect, or a request that did not come from the application's own page; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -27202,7 +27237,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The connection was replaced while its token was revoked; nothing was deleted */
+            /** @description The connection was replaced while its token was revoked; nothing was deleted; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27256,6 +27291,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
             /** @description The run could not be recorded */
             500: {
@@ -27368,7 +27412,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace */
+            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27423,7 +27467,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Slack refused the token, or it belongs to another team */
+            /** @description Slack refused the token, or it belongs to another team; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32901,7 +32945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The domain is already listed */
+            /** @description The domain is already listed; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32966,7 +33010,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No domain is listed, or a run is already in progress */
+            /** @description No domain is listed, or a run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -36314,6 +36358,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Installation was already confirmed as drill and cannot be switched to production; restore the backup again and confirm it as production */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmIdentityConflict"];
+                };
+            };
             /** @description Installation identity could not be confirmed */
             500: {
                 headers: {
@@ -39221,7 +39274,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Neither email nor a webhook is configured */
+            /** @description Neither email nor a webhook is configured; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45307,7 +45360,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Proof is unavailable, ineligible, or conflicts with an existing verification */
+            /** @description Proof is unavailable, ineligible, or conflicts with an existing verification; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
