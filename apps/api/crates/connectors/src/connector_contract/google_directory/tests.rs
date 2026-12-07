@@ -7,9 +7,10 @@ use open_compliance_google_workspace::{
 use serde_json::json;
 
 use super::{
-    ALL_USERS_2SV, ALL_USERS_2SV_V1, BREAK_GLASS_ACCOUNTS, ENFORCEMENT_POLICY,
-    ENFORCEMENT_POLICY_V1, EXCLUDED_ACCOUNTS, JUDGES, PARAMETERS, Run, SUPER_ADMIN_COUNT,
-    SUPER_ADMIN_COUNT_V1, SUPER_ADMIN_RANGE, UserTestSettings, user_list_results,
+    ALL_USERS_2SV, ALL_USERS_2SV_CATALOG, ALL_USERS_2SV_V1, BREAK_GLASS_ACCOUNTS,
+    ENFORCEMENT_POLICY, ENFORCEMENT_POLICY_CATALOG, ENFORCEMENT_POLICY_V1, EXCLUDED_ACCOUNTS,
+    JUDGES, PARAMETERS, Run, SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_CATALOG, SUPER_ADMIN_COUNT_V1,
+    SUPER_ADMIN_RANGE, UserTestSettings, user_list_results, within_export,
 };
 use crate::connector_contract::{
     CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity,
@@ -1516,7 +1517,7 @@ fn five_thousand_unenrolled_and_unenforced_accounts_fit_one_export_and_replay() 
         .find(|fact| fact.key == "accounts-not-listed")
         .expect("enrollment record names omitted count");
     assert!(
-        note.detail.starts_with(&format!("{omitted} ")),
+        note.detail.starts_with(&format!("{omitted} ")) && note.detail.contains("not listed here"),
         "{}",
         note.detail
     );
@@ -1552,7 +1553,9 @@ fn five_thousand_unenrolled_and_unenforced_accounts_fit_one_export_and_replay() 
         .find(|fact| fact.key == "accounts-not-listed")
         .expect("enforcement record names omitted count");
     assert!(
-        note.detail.starts_with(&format!("{omitted} ")),
+        note.detail.starts_with(&format!("{omitted} "))
+            && note.detail.contains("judged account list")
+            && !note.detail.contains("not listed here"),
         "{}",
         note.detail
     );
@@ -1827,6 +1830,598 @@ fn replay_refuses_impossible_omitted_counts_and_accepts_earlier_second_version_r
         assert_eq!(
             fail_claim.replay_judged(RULES, &JUDGES).unwrap().outcome,
             Outcome::Failed
+        );
+    }
+}
+
+/// Verifies `result` matches `expected`, fits within `MAX_BYTES`, passes offline `verify_judged`,
+/// and refuses forged outcomes.
+fn assert_exports_and_replays(result: &CheckResult, expected: Outcome) {
+    assert_eq!(result.outcome(), expected, "{}", result.collection().rule.id);
+    assert!(portable::fits("northwind", result), "{}", result.collection().rule.id);
+    let bundle = portable::export("northwind", result).unwrap();
+    let bytes = serde_json::to_vec(&bundle).unwrap();
+    assert!(
+        bytes.len() <= open_compliance_google_workspace::portable::MAX_BYTES,
+        "{}: {} bytes",
+        result.collection().rule.id,
+        bytes.len()
+    );
+    let digest = open_compliance_google_workspace::portable::digest(&bytes);
+    let verified = portable::verify_judged(bytes.as_slice(), &digest, RULES, &JUDGES).unwrap();
+    assert_eq!(verified.outcome, expected, "{}", result.collection().rule.id);
+
+    for claimed in [
+        Outcome::Passed,
+        Outcome::Failed,
+        Outcome::InsufficientEvidence,
+    ] {
+        if claimed == expected {
+            continue;
+        }
+        let forged = edited(result, |document| {
+            document["outcome"] = json!(claimed.as_str());
+        });
+        assert!(
+            forged.replay_judged(RULES, &JUDGES).is_err(),
+            "{} replayed forged {claimed:?}",
+            result.collection().rule.id
+        );
+    }
+}
+
+/// Active users distributed across `units` organizational units, with `per_unit` users in each.
+fn multi_unit_users(units: usize, per_unit: usize, enabled: bool) -> Vec<User> {
+    let mut users = Vec::with_capacity(units * per_unit);
+    let mut next_id = 1usize;
+    for unit_index in 1..=units {
+        let org_unit = format!("/Org/Division-{unit_index:03}/Team-{unit_index:03}");
+        for _ in 0..per_unit {
+            let id = format!("1000000000000000{next_id:05}");
+            next_id += 1;
+            users.push(User {
+                user_id: id.clone(),
+                customer_id: "Cfixture".to_owned(),
+                super_admin: false,
+                suspended: false,
+                archived: false,
+                enrolled: enabled,
+                enforced: enabled,
+                primary_email: Some(format!("user-{id}@northwind.example")),
+                aliases: Vec::new(),
+                non_editable_aliases: Vec::new(),
+                name: Some(open_compliance_google_workspace::AccountName {
+                    full_name: Some(format!("User {id}")),
+                }),
+                org_unit_path: Some(org_unit.clone()),
+                last_login_time: None,
+            });
+        }
+    }
+    users
+}
+
+fn multi_unit_policies(units: usize, from: Option<&str>) -> Vec<Policy> {
+    (1..=units)
+        .map(|unit_index| policy(&format!("division-{unit_index:03}-team-{unit_index:03}"), from))
+        .collect()
+}
+
+/// The largest list of short Directory user IDs accepted by `EXCLUDED_ACCOUNTS` (`BODY_LIMIT`).
+fn largest_valid_excluded_ids() -> Vec<String> {
+    let ids = |count: usize| Value::Names {
+        names: (0..count).map(|n| format!("u{n:04}")).collect(),
+    };
+    let counts: Vec<usize> = (1..=BODY_LIMIT).collect();
+    let most = counts.partition_point(|count| EXCLUDED_ACCOUNTS.accepts(&ids(*count)));
+    (0..most).map(|n| format!("u{n:04}")).collect()
+}
+
+#[test]
+fn multi_unit_enrollment_records_fit_one_export_and_replay_whether_passing_or_failing() {
+    let granted = granted();
+    let settings = settings_of(&excluding(&[]));
+
+    // Passing 210-OU tenant: zero trimmable accounts, yet unit-* observations exceed MAX_BYTES.
+    let passing_reading = Reading {
+        users: Ok(multi_unit_users(210, 1, true)),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let untrimmed_passing =
+        super::all_users_result(&run(&granted), &passing_reading, &excluding(&[]))
+            .with_settings(settings.enrollment.clone());
+    assert!(
+        !portable::fits("northwind", &untrimmed_passing),
+        "fixture must exceed MAX_BYTES before trimming"
+    );
+    let [passing, _, _] = user_list_results(&run(&granted), &passing_reading, &settings);
+    assert_exports_and_replays(&passing, Outcome::Passed);
+    let listed_units = passing
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("unit-"))
+        .count();
+    assert!(listed_units > 0 && listed_units < 210, "{listed_units}");
+    let units_note = passing
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "units-not-listed")
+        .expect("passing multi-OU record counts omitted units");
+    assert!(
+        units_note.detail.starts_with(&format!("{} ", 210 - listed_units)),
+        "{}",
+        units_note.detail
+    );
+    assert!(
+        passing
+            .observations()
+            .iter()
+            .all(|fact| fact.key != "accounts-not-listed"),
+        "passing record omits no accounts"
+    );
+    assert!(
+        passing
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "summary" && fact.detail.starts_with("210 of 210 active users"))
+    );
+    assert!(
+        passing.document().unwrap()["judged"]
+            .get("notEnrolledOmitted")
+            .is_none()
+    );
+
+    // Failing 210-OU tenant with 5,040 unenrolled users: trims all failing accounts and excess
+    // units.
+    let failing_reading = Reading {
+        users: Ok(multi_unit_users(210, 24, false)),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [failing, _, _] = user_list_results(&run(&granted), &failing_reading, &settings);
+    assert_exports_and_replays(&failing, Outcome::Failed);
+    let listed_units = failing
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("unit-"))
+        .count();
+    let listed_users = failing
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("user-"))
+        .count();
+    assert!(listed_units > 0 && listed_units < 210, "{listed_units}");
+    assert_eq!(listed_users, 0);
+    assert_eq!(
+        failing.document().unwrap()["judged"]["notEnrolledOmitted"]
+            .as_u64()
+            .unwrap(),
+        5_040
+    );
+    let accounts_note = failing
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "accounts-not-listed")
+        .unwrap();
+    assert!(
+        accounts_note.detail.starts_with("5040 "),
+        "{}",
+        accounts_note.detail
+    );
+    let units_note = failing
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "units-not-listed")
+        .unwrap();
+    assert!(
+        units_note.detail.starts_with(&format!("{} ", 210 - listed_units)),
+        "{}",
+        units_note.detail
+    );
+
+    // Failing unit sorted last stays ahead of passing units when trimming.
+    let mut mixed_users = multi_unit_users(210, 1, true);
+    mixed_users.last_mut().unwrap().enrolled = false;
+    let mixed_reading = Reading {
+        users: Ok(mixed_users),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [mixed, _, _] = user_list_results(&run(&granted), &mixed_reading, &settings);
+    assert_exports_and_replays(&mixed, Outcome::Failed);
+    assert!(
+        mixed
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "unit-/Org/Division-210/Team-210"),
+        "failing unit must stay ahead of passing units"
+    );
+}
+
+#[test]
+fn multi_unit_and_policy_enforcement_records_fit_one_export_and_replay() {
+    let granted = granted();
+    let settings = settings_of(&excluding(&[]));
+
+    // Passing 250-policy tenant: zero trimmable accounts, yet policy-* observations exceed
+    // MAX_BYTES.
+    let passing_reading = Reading {
+        users: Ok(vec![user("1", "/Sales", true, false, false)]),
+        policies: Ok(multi_unit_policies(250, Some("2026-01-15T00:00:00Z"))),
+    };
+    let untrimmed_passing =
+        super::enforcement_result(&run(&granted), &passing_reading, &excluding(&[]))
+            .with_settings(settings.enforcement.clone());
+    assert!(
+        !portable::fits("northwind", &untrimmed_passing),
+        "fixture must exceed MAX_BYTES before trimming"
+    );
+    let [_, _, passing] = user_list_results(&run(&granted), &passing_reading, &settings);
+    assert_exports_and_replays(&passing, Outcome::Passed);
+    let listed_policies = passing
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("policy-"))
+        .count();
+    assert!(
+        listed_policies > 0 && listed_policies < 250,
+        "{listed_policies}"
+    );
+    let policies_note = passing
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "policies-not-listed")
+        .expect("passing multi-policy record counts omitted policies");
+    assert!(
+        policies_note.detail.starts_with(&format!("{} ", 250 - listed_policies)),
+        "{}",
+        policies_note.detail
+    );
+    assert!(
+        passing
+            .observations()
+            .iter()
+            .all(|fact| fact.key != "accounts-not-listed" && fact.key != "units-not-listed")
+    );
+
+    // Failing 110-OU + 110-policy tenant with 2,200 unenforced accounts and a failing policy
+    // sorted last.
+    let mut mixed_policies = multi_unit_policies(109, Some("2026-01-15T00:00:00Z"));
+    mixed_policies.push(policy("division-110-team-110", None));
+    let failing_110_reading = Reading {
+        users: Ok(multi_unit_users(110, 20, false)),
+        policies: Ok(mixed_policies),
+    };
+    let [_, _, failing_110] = user_list_results(&run(&granted), &failing_110_reading, &settings);
+    assert_exports_and_replays(&failing_110, Outcome::Failed);
+    assert!(
+        failing_110
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "policy-unit-orgUnits/division-110-team-110"),
+        "failing policy must stay ahead of passing policies"
+    );
+    let listed_policies = failing_110
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("policy-"))
+        .count();
+    assert!(
+        listed_policies > 0 && listed_policies < 110,
+        "{listed_policies}"
+    );
+    let policies_note = failing_110
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "policies-not-listed")
+        .unwrap();
+    assert!(
+        policies_note.detail.starts_with(&format!("{} ", 110 - listed_policies)),
+        "{}",
+        policies_note.detail
+    );
+    let doc = failing_110.document().unwrap();
+    let omitted_accounts = doc["judged"]["accounts"]["notEnforcedOmitted"]
+        .as_u64()
+        .unwrap() as usize;
+    assert_eq!(omitted_accounts, 2_200);
+    let accounts_note = failing_110
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "accounts-not-listed")
+        .unwrap();
+    assert!(
+        accounts_note.detail.starts_with(&format!("{omitted_accounts} "))
+            && accounts_note.detail.contains("judged account list")
+            && !accounts_note.detail.contains("not listed here"),
+        "{}",
+        accounts_note.detail
+    );
+
+    // Failing 250-OU + 250-policy tenant: trims accounts, all passing policies, and excess units.
+    let failing_250_reading = Reading {
+        users: Ok(multi_unit_users(250, 1, false)),
+        policies: Ok(multi_unit_policies(250, Some("2026-01-15T00:00:00Z"))),
+    };
+    let [_, _, failing_250] = user_list_results(&run(&granted), &failing_250_reading, &settings);
+    assert_exports_and_replays(&failing_250, Outcome::Failed);
+    let listed_units = failing_250
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("unit-"))
+        .count();
+    let listed_policies = failing_250
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("policy-"))
+        .count();
+    assert_eq!(listed_policies, 0);
+    assert!(listed_units > 0 && listed_units < 250, "{listed_units}");
+    assert!(
+        failing_250
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "policies-not-listed" && fact.detail.starts_with("250 "))
+    );
+    assert!(failing_250.observations().iter().any(|fact| {
+        fact.key == "units-not-listed"
+            && fact.detail.starts_with(&format!("{} ", 250 - listed_units))
+    }));
+    assert!(failing_250.observations().iter().any(|fact| {
+        fact.key == "accounts-not-listed"
+            && fact.detail.starts_with("250 ")
+            && fact.detail.contains("judged account list")
+    }));
+
+    // Failing 250 failing policies with zero failing accounts: trims policy-* and replays Failed.
+    let failing_policies_reading = Reading {
+        users: Ok(vec![user("1", "/Sales", true, false, false)]),
+        policies: Ok(multi_unit_policies(250, None)),
+    };
+    let [_, _, failing_policies] =
+        user_list_results(&run(&granted), &failing_policies_reading, &settings);
+    assert_exports_and_replays(&failing_policies, Outcome::Failed);
+    let listed_policies = failing_policies
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("policy-"))
+        .count();
+    assert!(
+        listed_policies > 0 && listed_policies < 250,
+        "{listed_policies}"
+    );
+    assert!(failing_policies.observations().iter().any(|fact| {
+        fact.key == "policies-not-listed"
+            && fact.detail.starts_with(&format!("{} ", 250 - listed_policies))
+    }));
+}
+
+#[test]
+fn large_excluded_accounts_with_many_units_and_policies_trims_to_fit_and_replays() {
+    let granted = granted();
+    let excluded_ids = largest_valid_excluded_ids();
+    let excluded_value = Value::Names {
+        names: excluded_ids.clone(),
+    };
+    assert!(EXCLUDED_ACCOUNTS.accepts(&excluded_value));
+    let settings = UserTestSettings {
+        enrollment: Settings::defaults(PARAMETERS[0].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, excluded_value.clone()),
+        super_admins: Settings::defaults(PARAMETERS[1].parameters),
+        enforcement: Settings::defaults(PARAMETERS[2].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, excluded_value),
+    };
+    let excluded_users = || -> Vec<User> {
+        excluded_ids
+            .iter()
+            .map(|id| user(id, "/Service", false, false, false))
+            .collect()
+    };
+
+    // Passing run: every excluded account is active and unenrolled/unenforced (so it stays in
+    // settings, setting-excluded_accounts, and judged for ~49 KiB base), paired with 70 OUs and
+    // 70 policies that push untrimmed records over 64 KiB.
+    let mut passing_users = excluded_users();
+    passing_users.extend(multi_unit_users(70, 1, true));
+    let passing_reading = Reading {
+        users: Ok(passing_users),
+        policies: Ok(multi_unit_policies(70, Some("2026-01-15T00:00:00Z"))),
+    };
+    let [passing_enrollment, _, passing_enforcement] =
+        user_list_results(&run(&granted), &passing_reading, &settings);
+    for result in [&passing_enrollment, &passing_enforcement] {
+        assert_exports_and_replays(result, Outcome::Passed);
+        // Removing excluded_accounts on replay must fail because all excluded IDs stayed in judged.
+        let unexcluded = edited(result, |document| {
+            set_recorded(document, EXCLUDED_ACCOUNTS.key, json!({"state": "none"}));
+        });
+        assert!(unexcluded.replay_judged(RULES, &JUDGES).is_err());
+    }
+    let enrollment_doc = passing_enrollment.document().unwrap();
+    assert_eq!(
+        enrollment_doc["judged"]["notEnrolled"]
+            .as_array()
+            .unwrap()
+            .len(),
+        excluded_ids.len()
+    );
+    let enforcement_doc = passing_enforcement.document().unwrap();
+    assert_eq!(
+        enforcement_doc["judged"]["accounts"]["notEnforced"]
+            .as_array()
+            .unwrap()
+            .len(),
+        excluded_ids.len()
+    );
+    assert!(
+        passing_enrollment
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "units-not-listed")
+    );
+    assert!(
+        passing_enforcement
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "policies-not-listed")
+    );
+
+    // Failing run: same ~49 KiB base plus 70 failing OUs and 70 policies.
+    let mut failing_users = excluded_users();
+    failing_users.extend(multi_unit_users(70, 2, false));
+    let failing_reading = Reading {
+        users: Ok(failing_users),
+        policies: Ok(multi_unit_policies(70, Some("2026-01-15T00:00:00Z"))),
+    };
+    let [failing_enrollment, _, failing_enforcement] =
+        user_list_results(&run(&granted), &failing_reading, &settings);
+    for result in [&failing_enrollment, &failing_enforcement] {
+        assert_exports_and_replays(result, Outcome::Failed);
+    }
+    assert!(
+        failing_enrollment
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "units-not-listed")
+    );
+    assert!(
+        failing_enforcement
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "policies-not-listed")
+    );
+    assert!(
+        failing_enforcement
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "units-not-listed")
+    );
+}
+
+#[test]
+fn smallest_record_that_cannot_fit_returns_insufficient_evidence_and_replays() {
+    let granted = granted();
+
+    // 1. Valid reading & settings on super-admin-count with 3,000 active super admins: even with
+    //    every observation trimmed, judged.superAdmins alone exceeds MAX_BYTES.
+    let super_admin_users: Vec<User> = (1..=3_000)
+        .map(|n| admin(&format!("1000000000000000{n:05}"), "/", false, None))
+        .collect();
+    let super_admins_reading = Reading {
+        users: Ok(super_admin_users),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [_, super_admins, _] = user_list_results(
+        &run(&granted),
+        &super_admins_reading,
+        &settings_of(&excluding(&[])),
+    );
+    assert_exports_and_replays(&super_admins, Outcome::InsufficientEvidence);
+    let gap = super_admins
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "evidence-gap-export-size")
+        .expect("super-admin-count names export size gap");
+    assert!(gap.detail.contains("portable export"), "{}", gap.detail);
+    assert_eq!(super_admins.settings().len(), settings_count(&super_admins));
+
+    // 2. Oversized excluded_accounts beyond BODY_LIMIT passed to user_list_results: even at
+    //    keeping(0) settings + setting-excluded_accounts + judged exceed MAX_BYTES, so both 2SV
+    //    rules degrade to insufficient evidence that fits and replays offline.
+    let oversized_ids: Vec<String> = (0..2_500).map(|n| format!("ex{n:08}")).collect();
+    let oversized_value = Value::Names {
+        names: oversized_ids.clone(),
+    };
+    let oversized_settings = UserTestSettings {
+        enrollment: Settings::defaults(PARAMETERS[0].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, oversized_value.clone()),
+        super_admins: Settings::defaults(PARAMETERS[1].parameters),
+        enforcement: Settings::defaults(PARAMETERS[2].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, oversized_value),
+    };
+    let mut users: Vec<User> = oversized_ids
+        .iter()
+        .map(|id| user(id, "/Service", false, false, false))
+        .collect();
+    users.push(user("1", "/Sales", true, false, false));
+    let oversized_reading = Reading {
+        users: Ok(users),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [enrollment, _, enforcement] =
+        user_list_results(&run(&granted), &oversized_reading, &oversized_settings);
+    for result in [&enrollment, &enforcement] {
+        assert_exports_and_replays(result, Outcome::InsufficientEvidence);
+        let gap = result
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "evidence-gap-export-size")
+            .expect("2SV rule names export size gap");
+        assert!(gap.detail.contains("portable export"), "{}", gap.detail);
+    }
+
+    // 3. Valid conforming excluded_accounts near BODY_LIMIT when even keeping(0) cannot fit (a
+    //    non-trimmable observation pushes the smallest form past MAX_BYTES): preserves the
+    //    conforming operator settings while returning insufficient evidence that fits and replays.
+    let valid_ids = largest_valid_excluded_ids();
+    let valid_value = Value::Names { names: valid_ids };
+    let valid_settings = UserTestSettings {
+        enrollment: Settings::defaults(PARAMETERS[0].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, valid_value.clone()),
+        super_admins: Settings::defaults(PARAMETERS[1].parameters),
+        enforcement: Settings::defaults(PARAMETERS[2].parameters)
+            .with(EXCLUDED_ACCOUNTS.key, valid_value),
+    };
+    let base_reading = Reading {
+        users: Ok(vec![user("1", "/Sales", false, false, false)]),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [mut enrollment_base, _, mut enforcement_base] =
+        user_list_results(&run(&granted), &base_reading, &valid_settings);
+    let padding = "x".repeat(open_compliance_google_workspace::portable::MAX_BYTES);
+    for base in [&mut enrollment_base, &mut enforcement_base] {
+        base.observations
+            .iter_mut()
+            .find(|fact| fact.key == "summary")
+            .unwrap()
+            .detail
+            .push_str(&padding);
+        let fallback = within_export(&run(&granted), base.clone());
+        assert_exports_and_replays(&fallback, Outcome::InsufficientEvidence);
+        assert_eq!(fallback.settings(), base.settings());
+        let gap = fallback
+            .observations()
+            .iter()
+            .find(|fact| fact.key == "evidence-gap-export-size")
+            .unwrap();
+        assert!(gap.detail.contains("portable export"), "{}", gap.detail);
+    }
+}
+
+#[test]
+fn catalog_descriptions_state_export_limit_trimming() {
+    for catalog in [
+        &ALL_USERS_2SV_CATALOG,
+        &SUPER_ADMIN_COUNT_CATALOG,
+        &ENFORCEMENT_POLICY_CATALOG,
+    ] {
+        let current = &catalog.versions[0];
+        assert!(
+            !current.checks.contains("lists every user that is not enrolled")
+                && !current.checks.contains("lists every counted account"),
+            "{}: {}",
+            current.version,
+            current.checks
+        );
+        assert!(
+            current.checks.contains("portable export") && current.checks.contains("counted"),
+            "{}: {}",
+            current.version,
+            current.checks
+        );
+        assert!(
+            current.insufficient_when.contains("portable export"),
+            "{}: {}",
+            current.version,
+            current.insufficient_when
         );
     }
 }

@@ -2161,9 +2161,73 @@ async fn five_thousand_unenrolled_and_unenforced_accounts_export_and_replay_offl
     );
     assert_eq!(enforcement_omitted, 5_000 - enforcement_judged);
     assert!(
-        detail(&record, "accounts-not-listed").starts_with(&format!("{enforcement_omitted} ")),
+        detail(&record, "accounts-not-listed").starts_with(&format!("{enforcement_omitted} "))
+            && detail(&record, "accounts-not-listed").contains("judged account list")
+            && !detail(&record, "accounts-not-listed").contains("not listed here"),
         "{}",
         detail(&record, "accounts-not-listed")
     );
+    setup.assert_no_secret_leaked();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn multi_ou_and_policy_two_step_checks_export_and_replay_offline() {
+    static UNITS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    let units = UNITS.get_or_init(|| {
+        (1..=215)
+            .map(|n| -> &'static str {
+                Box::leak(format!("/Org/Division-{n:03}/Team-{n:03}").into_boxed_str())
+            })
+            .collect()
+    });
+    let owned: Vec<(String, User)> = units
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(index, unit)| (format!("1000000000000000{:05}", index + 1), user(false, unit)))
+        .collect();
+    let users: Vec<(&str, User)> = owned
+        .iter()
+        .map(|(id, account)| (id.as_str(), account.clone()))
+        .collect();
+    let setup = setup(excluding(&[]), &users).await;
+    setup.directory.lock().unwrap().policies = (1..=120)
+        .map(|n| policy(&format!("division-{n:03}-team-{n:03}"), Some(IN_FORCE)))
+        .collect();
+    let (status, body) = setup.client.consent(&setup.operator).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    for rule in [ALL_USERS, ENFORCEMENT] {
+        let (check_id, outcome, record) = setup.latest(rule).await;
+        assert_eq!(outcome, "failed", "{rule}");
+        let (status, bytes, digest) = setup
+            .export(&setup.operator, &setup.workspace, &check_id)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{rule}: {}", String::from_utf8_lossy(&bytes));
+        assert!(
+            bytes.len() <= open_compliance_google_workspace::portable::MAX_BYTES,
+            "{rule}: {} bytes",
+            bytes.len()
+        );
+        let verified = crate::connector_contract::portable::verify_judged(
+            bytes.as_slice(),
+            &digest,
+            crate::test_catalog::replayable_rules(),
+            &crate::test_catalog::replay_judges(),
+        )
+        .unwrap();
+        assert_eq!(verified.outcome.as_str(), "failed", "{rule}");
+        assert!(keys(&record).contains(&"units-not-listed"), "{rule}: {:?}", keys(&record));
+        if rule == ENFORCEMENT {
+            assert!(keys(&record).contains(&"policies-not-listed"), "{:?}", keys(&record));
+            assert!(
+                detail(&record, "accounts-not-listed").contains("judged account list")
+                    && !detail(&record, "accounts-not-listed").contains("not listed here"),
+                "{}",
+                detail(&record, "accounts-not-listed")
+            );
+        }
+    }
     setup.assert_no_secret_leaked();
 }

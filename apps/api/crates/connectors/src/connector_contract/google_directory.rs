@@ -5,9 +5,10 @@
 //! offline to the outcome the run recorded.
 //!
 //! A record lists the accounts that decide the outcome — every account that fails, every account
-//! the operator excluded and every super admin counted — up to the 64 KiB limit of one exported
-//! record, and counts any remaining omitted accounts. The accounts that pass are counted per
-//! organizational unit.
+//! the operator excluded and every super admin counted — along with per-unit and per-policy
+//! observations up to the 64 KiB limit of one exported record, and counts any remaining omitted
+//! items. When even the smallest form cannot fit in one export, the result is insufficient
+//! evidence that says why. The accounts that pass are counted per organizational unit.
 
 pub mod essential_eight;
 
@@ -64,10 +65,10 @@ pub const ALL_USERS_2SV_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: ALL_USERS_2SV.version,
-            checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows how many active users are enrolled in each organizational unit, lists every user that is not enrolled and every excluded account, and carries the excluded accounts the run judged with.",
+            checks: "Reads every user of the tenant and checks that each active user, one that is neither suspended nor archived, is enrolled in 2-Step Verification. The record shows overall counts, lists organizational units, unenrolled active users and excluded accounts up to the portable export size limit with any remaining items counted, and carries the excluded accounts the run judged with.",
             passes_when: "The user list was read in full, at least one active user was judged, and every active user outside the excluded accounts is enrolled in 2-Step Verification.",
             fails_when: "An active user outside the excluded accounts is not enrolled in 2-Step Verification.",
-            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge; or an active user is not enrolled while the excluded accounts are not set, because that user could be one the operator excludes.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, the list is empty, or no active user was left to judge; an active user is not enrolled while the excluded accounts are not set, because that user could be one the operator excludes; or the record cannot fit in one portable export even in its smallest form.",
         },
         RuleVersion {
             version: ALL_USERS_2SV_V1.version,
@@ -108,10 +109,10 @@ pub const SUPER_ADMIN_COUNT_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: SUPER_ADMIN_COUNT.version,
-            checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists every counted account with its last sign-in and every break-glass account, and carries the break-glass accounts and the range the run judged with.",
+            checks: "Reads every user of the tenant and counts the active super admins: accounts Google reports as super admins that are neither suspended nor archived, without the break-glass accounts. The record lists counted accounts with their last sign-in and break-glass accounts up to the portable export size limit with any remaining accounts counted, and carries the break-glass accounts and the range the run judged with.",
             passes_when: "The user list was read in full and the number of counted super admins is at least the minimum and at most the maximum of the range, which is 2 to 8 by the CISA SCuBA baseline until the operator sets another.",
             fails_when: "The number of counted super admins is below the minimum or above the maximum.",
-            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty; or the break-glass accounts are not set and leaving some of the counted accounts out could change the verdict.",
+            insufficient_when: "The user list could not be read in full, for example because the read-only user scope was not granted, Google limited requests or was unavailable, or the list is empty; the break-glass accounts are not set and leaving some of the counted accounts out could change the verdict; or the record cannot fit in one portable export even in its smallest form.",
         },
         RuleVersion {
             version: SUPER_ADMIN_COUNT_V1.version,
@@ -151,10 +152,10 @@ pub const ENFORCEMENT_POLICY_CATALOG: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: ENFORCEMENT_POLICY.version,
-            checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all. The record carries the excluded accounts the run judged with.",
+            checks: "Reads every 2-Step Verification enforcement policy of the tenant through the Cloud Identity Policy API and the full user list. Checks that each organizational unit, and each group within its unit, with a policy of its own has enforcement in force now, and that every active user's own setting reports enforcement, which also covers a unit that takes its policy from the unit above and a unit with no policy at all. The record shows overall counts, lists policies, organizational units without enforcement and exported judged accounts up to the portable export size limit with any remaining items counted, and carries the excluded accounts the run judged with.",
             passes_when: "The policy list and the user list were read in full, an organizational unit has an enforcement policy of its own, every organizational unit and group with a policy of its own has an enforcement start time in the past, and every active user outside the excluded accounts reports enforcement on.",
             fails_when: "A unit or group has an enforcement start time in the future, none, or one at the start of 1970, which means enforcement is off; only groups have an enforcement policy and no organizational unit does; an active user outside the excluded accounts reports enforcement off; or no enforcement policy exists and the user list was not read. A failure found while the other list could not be read is still a failure.",
-            insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other; or the excluded accounts are not set and leaving out the active users without enforcement could change the verdict.",
+            insufficient_when: "The policy list or the user list could not be read in full, a scope was not granted, the consenting account is not a super administrator, the policies of one unit disagree or a start time cannot be read, or the lists contradict each other; the excluded accounts are not set and leaving out the active users without enforcement could change the verdict; or the record cannot fit in one portable export even in its smallest form.",
         },
         RuleVersion {
             version: ENFORCEMENT_POLICY_V1.version,
@@ -177,7 +178,7 @@ fn directory_user_id(id: &str) -> bool {
 pub const EXCLUDED_ACCOUNTS: Parameter = Parameter {
     key: "excluded_accounts",
     label: "Excluded accounts",
-    description: "Google Directory user IDs this test does not judge, such as service accounts. The record lists each as excluded.",
+    description: "Google Directory user IDs this test does not judge, such as service accounts. The record carries them in its settings.",
     kind: Kind::Names,
     default: None,
     valid_name: directory_user_id,
@@ -581,12 +582,14 @@ fn waiting_for(run: &Run<'_>, label: &str, items: String) -> Observation {
     )
 }
 
-/// The kinds of named accounts a record leaves out from the last when it would not fit in one
-/// export, in the order kept, with what one and several of them are called. Excluded and
-/// break-glass accounts go first; failing accounts and counted super admins stay as long as they
-/// fit.
+/// The kinds of growable entries a record leaves out from the last when it would not fit in one
+/// export, in the order kept. Excluded and break-glass accounts go first, then failing accounts
+/// and counted super admins, and organizational unit and enforcement policy observations only when
+/// account trimming alone is not enough or there are no trimmable accounts.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OmittedKind {
+    Policy,
+    Unit,
     NotEnrolled,
     NotEnforced,
     SuperAdmin,
@@ -595,7 +598,8 @@ enum OmittedKind {
 }
 
 impl OmittedKind {
-    const ALL: [Self; 5] = [
+    /// Account-level omission kinds reported in `accounts-not-listed`, in the order kept.
+    const ACCOUNTS: [Self; 5] = [
         Self::NotEnrolled,
         Self::NotEnforced,
         Self::SuperAdmin,
@@ -603,26 +607,27 @@ impl OmittedKind {
         Self::BreakGlass,
     ];
 
-    fn prefix(self) -> Option<&'static str> {
+    fn account_prefix(self) -> Option<&'static str> {
         match self {
+            Self::Policy | Self::Unit | Self::NotEnforced => None,
             Self::NotEnrolled => Some("user-"),
-            Self::NotEnforced => None,
             Self::SuperAdmin => Some("super-admin-"),
             Self::Excluded => Some("excluded-"),
             Self::BreakGlass => Some("break-glass-"),
         }
     }
 
-    fn nouns(self) -> (&'static str, &'static str) {
+    fn account_nouns(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::NotEnrolled => ("active user not enrolled", "active users not enrolled"),
-            Self::NotEnforced => (
+            Self::Policy | Self::Unit => None,
+            Self::NotEnrolled => Some(("active user not enrolled", "active users not enrolled")),
+            Self::NotEnforced => Some((
                 "active account without enforcement",
                 "active accounts without enforcement",
-            ),
-            Self::SuperAdmin => ("counted super admin", "counted super admins"),
-            Self::Excluded => ("excluded account", "excluded accounts"),
-            Self::BreakGlass => ("break-glass account", "break-glass accounts"),
+            )),
+            Self::SuperAdmin => Some(("counted super admin", "counted super admins")),
+            Self::Excluded => Some(("excluded account", "excluded accounts")),
+            Self::BreakGlass => Some(("break-glass account", "break-glass accounts")),
         }
     }
 }
@@ -638,12 +643,102 @@ enum Trimmable {
     NotEnforced(usize),
 }
 
-/// `result` within the size one export of it holds. Named accounts are left out from the last in
-/// [`OmittedKind::ALL`] order and counted in one `accounts-not-listed` observation, as the GitHub
-/// two-factor tests do; non-excluded failing accounts dropped from the two 2-Step Verification
-/// records are also left out of their judged inputs and counted there so offline replay judges the
-/// same outcome. Every other observation, the settings and every excluded account in the judged
-/// inputs stay.
+/// Whether a `policy-*` observation reports a policy that is not in force or unreadable.
+fn is_failing_policy(fact: &Observation) -> bool {
+    !fact.detail.contains(": enforcement has been in force since ")
+}
+
+/// Whether a `unit-*` observation reports at least one user failing the check.
+fn is_failing_unit(fact: &Observation) -> bool {
+    if fact.label == "Organizational unit without enforcement" {
+        return true;
+    }
+    !fact
+        .detail
+        .split_once(" of ")
+        .and_then(|(enrolled, rest)| rest.split_once(' ').map(|(active, _)| enrolled == active))
+        .unwrap_or(false)
+}
+
+fn rule_parameters(rule_id: &str) -> &'static [Parameter] {
+    PARAMETERS
+        .iter()
+        .find(|rule| rule.rule_id == rule_id)
+        .map_or(&[], |rule| rule.parameters)
+}
+
+/// Empty judged inputs of `rule_id`, which every rule's offline judge evaluates as
+/// [`Outcome::InsufficientEvidence`].
+fn empty_judged(rule_id: &str) -> Option<serde_json::Value> {
+    if rule_id == ALL_USERS_2SV.id {
+        serde_json::to_value(EnrollmentInputs {
+            listed: 0,
+            enrolled: 0,
+            not_enrolled: Vec::new(),
+            not_enrolled_omitted: 0,
+        })
+        .ok()
+    } else if rule_id == SUPER_ADMIN_COUNT.id {
+        serde_json::to_value(SuperAdminInputs {
+            listed: 0,
+            super_admins: Vec::new(),
+        })
+        .ok()
+    } else if rule_id == ENFORCEMENT_POLICY.id {
+        serde_json::to_value(EnforcementInputs {
+            policies: None,
+            accounts: None,
+        })
+        .ok()
+    } else {
+        None
+    }
+}
+
+/// Insufficient-evidence fallback when even the smallest trimmed form of `result` cannot fit in
+/// one portable export.
+fn export_too_large(run: &Run<'_>, result: &CheckResult) -> CheckResult {
+    let mut base = CheckResult::new(
+        result.collection.clone(),
+        Outcome::InsufficientEvidence,
+        vec![run.observation(
+            "evidence-gap-export-size".to_owned(),
+            "Evidence gap",
+            "The check record could not fit in one portable export even after omitting every optional list, so the check could not be judged for offline replay.".to_owned(),
+            "Open Compliance Google Workspace connection".to_owned(),
+        )],
+        format!(
+            "{} in Google Workspace {} could not fit in one portable export.",
+            result.collection.rule.title, run.customer
+        ),
+    );
+    if result.judged.is_some()
+        && let Some(judged) = empty_judged(result.collection.rule.id)
+    {
+        base = base.with_judged(judged);
+    }
+    let params = rule_parameters(result.collection.rule.id);
+    if !params.is_empty() && (!result.settings.is_empty() || result.judged.is_some()) {
+        let recorded = Settings::new(result.settings.clone());
+        if recorded.conforms(params) {
+            let with_recorded = base.clone().with_settings(recorded);
+            if portable::fits(run.workspace, &with_recorded) {
+                return with_recorded;
+            }
+        }
+        return base.with_settings(Settings::defaults(params));
+    }
+    base
+}
+
+/// `result` within the size one export of it holds. Growable entries are left out from the last in
+/// keep-first order: account entries (`accounts-not-listed`, with non-excluded failing 2SV
+/// accounts also left out of judged inputs and counted there so offline replay judges the same
+/// outcome), and organizational unit (`units-not-listed`) or enforcement policy
+/// (`policies-not-listed`) observations when account trimming alone is not enough or there are no
+/// trimmable accounts. Every excluded account in the judged inputs, the settings and the summary
+/// stay; if even the smallest form cannot fit in one export, the result is insufficient evidence
+/// explaining why.
 fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
     if portable::fits(run.workspace, &result) {
         return result;
@@ -664,14 +759,36 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
         .into_iter()
         .collect();
 
-    // Each named account's kind and place, in the order kept.
-    let mut named: Vec<(OmittedKind, Trimmable)> = Vec::new();
-    for kind in OmittedKind::ALL {
-        match kind.prefix() {
+    // Every growable item in keep-first order: failing policies and failing units first, then
+    // passing policies and passing units, then failing accounts and counted super admins, and
+    // excluded or break-glass accounts last so they drop first.
+    let mut trimmable: Vec<(OmittedKind, Trimmable)> = Vec::new();
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("policy-") && is_failing_policy(fact) {
+            trimmable.push((OmittedKind::Policy, Trimmable::Observation(index)));
+        }
+    }
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("unit-") && is_failing_unit(fact) {
+            trimmable.push((OmittedKind::Unit, Trimmable::Observation(index)));
+        }
+    }
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("policy-") && !is_failing_policy(fact) {
+            trimmable.push((OmittedKind::Policy, Trimmable::Observation(index)));
+        }
+    }
+    for (index, fact) in result.observations.iter().enumerate() {
+        if fact.key.starts_with("unit-") && !is_failing_unit(fact) {
+            trimmable.push((OmittedKind::Unit, Trimmable::Observation(index)));
+        }
+    }
+    for kind in OmittedKind::ACCOUNTS {
+        match kind.account_prefix() {
             Some(prefix) => {
                 for (index, fact) in result.observations.iter().enumerate() {
                     if fact.key.starts_with(prefix) {
-                        named.push((kind, Trimmable::Observation(index)));
+                        trimmable.push((kind, Trimmable::Observation(index)));
                     }
                 }
             }
@@ -682,16 +799,13 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
                 {
                     for (index, id) in accounts.not_enforced.iter().enumerate() {
                         if !excluded.contains(id) {
-                            named.push((kind, Trimmable::NotEnforced(index)));
+                            trimmable.push((kind, Trimmable::NotEnforced(index)));
                         }
                     }
                 }
             }
             None => {}
         }
-    }
-    if named.is_empty() {
-        return result;
     }
 
     let mut base = result.clone();
@@ -702,7 +816,8 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
         let mut left_out_obs: BTreeSet<usize> = BTreeSet::new();
         let mut dropped_not_enrolled: BTreeSet<&str> = BTreeSet::new();
         let mut left_out_not_enforced: BTreeSet<usize> = BTreeSet::new();
-        for &(kind, item) in &named[kept..] {
+        let dropped = &trimmable[kept..];
+        for &(kind, item) in dropped {
             match item {
                 Trimmable::Observation(index) => {
                     left_out_obs.insert(index);
@@ -769,37 +884,99 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
         } else {
             trimmed.judged = result.judged.clone();
         }
-        let omitted_total = named.len() - kept;
-        if omitted_total > 0 {
-            let counts: Vec<String> = OmittedKind::ALL
-                .into_iter()
-                .filter_map(|kind| {
-                    let (one, many) = kind.nouns();
-                    match named[kept..].iter().filter(|&&(of, _)| of == kind).count() {
-                        0 => None,
-                        1 => Some(format!("1 {one}")),
-                        count => Some(format!("{count} {many}")),
-                    }
-                })
-                .collect();
-            let verb = if omitted_total == 1 { "is" } else { "are" };
-            trimmed.observations.push(run.observation(
-                "accounts-not-listed".to_owned(),
-                "Not listed",
-                format!(
-                    "{} {verb} not listed here, so that the record fits in one export.",
-                    counts.join(" and ")
-                ),
-                "Open Compliance Google Workspace connection".to_owned(),
-            ));
+        if !dropped.is_empty() {
+            let mut omitted_accounts = 0;
+            let mut account_counts: Vec<String> = Vec::new();
+            for kind in OmittedKind::ACCOUNTS {
+                let count = dropped.iter().filter(|&&(of, _)| of == kind).count();
+                if count > 0
+                    && let Some((one, many)) = kind.account_nouns()
+                {
+                    omitted_accounts += count;
+                    account_counts.push(if count == 1 {
+                        format!("1 {one}")
+                    } else {
+                        format!("{count} {many}")
+                    });
+                }
+            }
+            if omitted_accounts > 0 {
+                let verb = if omitted_accounts == 1 { "is" } else { "are" };
+                let detail = if result.collection.rule.id == ENFORCEMENT_POLICY.id {
+                    format!(
+                        "{} {verb} omitted from the exported record's judged account list, so that the record fits in one export.",
+                        account_counts.join(" and ")
+                    )
+                } else {
+                    format!(
+                        "{} {verb} not listed here, so that the record fits in one export.",
+                        account_counts.join(" and ")
+                    )
+                };
+                trimmed.observations.push(run.observation(
+                    "accounts-not-listed".to_owned(),
+                    "Not listed",
+                    detail,
+                    "Open Compliance Google Workspace connection".to_owned(),
+                ));
+            }
+            let omitted_units = dropped
+                .iter()
+                .filter(|&&(of, _)| of == OmittedKind::Unit)
+                .count();
+            if omitted_units > 0 {
+                let (noun, verb, possessive) = if omitted_units == 1 {
+                    ("unit", "is", "its")
+                } else {
+                    ("units", "are", "their")
+                };
+                let detail = if result.collection.rule.id == ENFORCEMENT_POLICY.id {
+                    format!(
+                        "{omitted_units} organizational {noun} without enforcement {verb} not listed here, so that the record fits in one export; {possessive} active accounts remain in the summary counts."
+                    )
+                } else {
+                    format!(
+                        "{omitted_units} organizational {noun} {verb} not listed here, so that the record fits in one export; {possessive} active users remain in the summary counts."
+                    )
+                };
+                trimmed.observations.push(run.observation(
+                    "units-not-listed".to_owned(),
+                    "Not listed",
+                    detail,
+                    "Open Compliance Google Workspace connection".to_owned(),
+                ));
+            }
+            let omitted_policies = dropped
+                .iter()
+                .filter(|&&(of, _)| of == OmittedKind::Policy)
+                .count();
+            if omitted_policies > 0 {
+                let (noun, verb) = if omitted_policies == 1 {
+                    ("policy", "is")
+                } else {
+                    ("policies", "are")
+                };
+                trimmed.observations.push(run.observation(
+                    "policies-not-listed".to_owned(),
+                    "Not listed",
+                    format!(
+                        "{omitted_policies} enforcement {noun} {verb} counted in the summary and not listed here, so that the record fits in one export."
+                    ),
+                    "Open Compliance Google Workspace connection".to_owned(),
+                ));
+            }
             trimmed
                 .observations
                 .sort_by(|a, b| (a.observed_at, &a.key).cmp(&(b.observed_at, &b.key)));
         }
         trimmed
     };
-    // The most named accounts whose result still fits.
-    let (mut fitting, mut over) = (0, named.len());
+    let smallest = keeping(0);
+    if !portable::fits(run.workspace, &smallest) {
+        return export_too_large(run, &result);
+    }
+    // The most growable items whose result still fits.
+    let (mut fitting, mut over) = (0, trimmable.len());
     while over - fitting > 1 {
         let middle = fitting + (over - fitting) / 2;
         if portable::fits(run.workspace, &keeping(middle)) {
@@ -808,7 +985,11 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
             over = middle;
         }
     }
-    keeping(fitting)
+    if fitting == 0 {
+        smallest
+    } else {
+        keeping(fitting)
+    }
 }
 
 /// The three results of one reading, each judged with its own settings, which it records with
