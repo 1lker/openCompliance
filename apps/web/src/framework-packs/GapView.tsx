@@ -457,7 +457,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
               </SegmentedControl>
             </FilterBar>
             {tree.length ? <TreeList items={tree} aria-labelledby="framework-requirements-heading" />
-              : <EmptyState isCompact title="No requirements match" headingLevel={3}
+              : <EmptyState title="No requirements match" headingLevel={3}
                 actions={<Button label="Clear filters" variant="secondary" onClick={() => updateFilters("all", "")} />} />}
           </Region>
           {view.unmappedCitations.length > 0 && (

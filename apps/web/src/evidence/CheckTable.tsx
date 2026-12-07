@@ -98,7 +98,8 @@ export function CheckTable({
   return (
     <Region title="Checks" headingId="checks-heading">
       <RegisterTable
-        kind="records"
+        kind="log"
+        hasHover={false}
         aria-labelledby="checks-heading"
         data={checks}
         idKey="id"

@@ -21,6 +21,10 @@ html, body {
   block-size: auto;
 }
 
+.oc-page-body-narrow {
+  padding-block-end: var(--spacing-10);
+}
+
 .accent-swatch {
   display: block;
   inline-size: var(--spacing-3);
@@ -134,6 +138,10 @@ html, body {
   text-align: start;
   white-space: normal;
   padding-block: var(--spacing-2);
+}
+
+.oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
+  --color-text-secondary: var(--color-text-gray);
 }
 
 .oc-skeleton-row {

@@ -87,7 +87,7 @@ export function SplitView({
   if (isCompact) {
     return (
       <LayoutContent padding={6} isScrollable={!isNarrow}>
-        <VStack gap={6}>
+        <VStack gap={6} className={isNarrow ? "oc-page-body-narrow" : undefined}>
           {shell?.banners}
           {notice}
           {list}

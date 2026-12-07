@@ -130,7 +130,7 @@ export function Page({
     children
   ) : (
     <LayoutContent padding={6} isScrollable={!isAutoHeight} role={contentRole}>
-      <VStack gap={6} aria-busy={isBusy || undefined}>
+      <VStack gap={6} aria-busy={isBusy || undefined} className={isAutoHeight ? "oc-page-body-narrow" : undefined}>
         {shell?.banners}
         {notice}
         <VStack gap={6} className="oc-page-regions">

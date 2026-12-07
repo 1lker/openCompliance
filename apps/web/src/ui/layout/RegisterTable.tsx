@@ -26,6 +26,7 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   verticalAlign?: "middle" | "top" | "bottom";
   textOverflow?: "wrap" | "truncate";
   isStriped?: boolean;
+  hasHover?: boolean;
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-busy"?: boolean;
@@ -51,6 +52,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   verticalAlign = "middle",
   textOverflow,
   isStriped,
+  hasHover = true,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   "aria-busy": ariaBusy,
@@ -73,7 +75,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
           idKey={idKey}
           density={density}
           dividers="rows"
-          hasHover
+          hasHover={hasHover}
           verticalAlign={verticalAlign}
           textOverflow={textOverflow}
           isStriped={isStriped}
