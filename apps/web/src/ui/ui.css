@@ -88,11 +88,19 @@ html, body {
   inline-size: 100%;
 }
 
-.oc-actions-stretched > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])),
-.oc-actions-stretched > .oc-portal-slot > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])),
-.oc-actions-stretched > .oc-actions > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])) {
+.oc-actions-stretched > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :not(.oc-action-fixed):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   flex: 1 1 auto;
   inline-size: auto;
+}
+
+.oc-actions-stretched > [role="radiogroup"],
+.oc-actions-stretched > :has([role="radiogroup"]),
+.oc-actions-stretched > .oc-portal-slot > [role="radiogroup"],
+.oc-actions-stretched > .oc-portal-slot > :has([role="radiogroup"]) {
+  flex: none;
+  inline-size: fit-content;
 }
 
 .oc-actions-stretched > .oc-actions {
@@ -164,15 +172,22 @@ html, body {
   padding-block: var(--spacing-4);
 }
 
+.oc-filter-bar:not(.oc-filter-bar-narrow) .oc-filter-bar-controls {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
 .oc-filter-bar-end {
+  flex: none;
   min-block-size: var(--size-element-md);
 }
 
 .oc-filter-bar:not(.oc-filter-bar-narrow) .oc-filter-bar-controls > :has(input[type="search"]) {
-  min-inline-size: min(100%, calc(var(--spacing-12) * 5 + var(--spacing-6)));
+  min-inline-size: calc(var(--spacing-12) * 5 + var(--spacing-6));
+  max-inline-size: 100%;
 }
 
-.oc-filter-bar-narrow .oc-filter-bar-controls > :not([role="radiogroup"]) {
+.oc-filter-bar-narrow .oc-filter-bar-controls > :not([role="radiogroup"]):not(:has([role="radiogroup"])) {
   inline-size: 100%;
 }
 
@@ -410,7 +425,8 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-region-heading {
-  flex: 1 1 min(100%, calc(var(--spacing-12) * 6));
+  flex: 1 1 calc(var(--spacing-12) * 6);
+  max-inline-size: 100%;
 }
 
 .oc-region-title-row.oc-region-menu-only > :first-child {

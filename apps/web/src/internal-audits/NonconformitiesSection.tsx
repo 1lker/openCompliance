@@ -270,7 +270,7 @@ export default function NonconformitiesSection({
     {
       key: "due",
       header: "Due date",
-      width: pixel(220),
+      width: pixel(260),
       renderCell: (nc) => (
         nc.status === "closed"
           ? <DateText value={nc.dueOn} />

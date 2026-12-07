@@ -5,6 +5,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type InputHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
 
 /** Inline environment variable / setting name that stays together or breaks cleanly at `_` without overflowing. */
@@ -195,10 +196,12 @@ export function InlineActionText(props: Omit<TextProps, "size" | "className" | "
 }
 
 /**
- * A pair of related form fields laid out side-by-side (`FormLayout direction="horizontal"`, LAYOUT-SPEC §2).
+ * A pair of related form fields laid out side-by-side (`FormLayout direction="horizontal"`, LAYOUT-SPEC §2),
+ * stacking vertically below 640 px (`useIsNarrow`) so paired date/time inputs never collide on phones.
  */
 export function FormRow({ children }: { children?: ReactNode }) {
-  return <FormLayout direction="horizontal">{children}</FormLayout>;
+  const narrow = useIsNarrow();
+  return <FormLayout direction={narrow ? "vertical" : "horizontal"}>{children}</FormLayout>;
 }
 
 /**

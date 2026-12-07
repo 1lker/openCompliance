@@ -400,7 +400,7 @@ function DpiaTab({
 
           {currentScreening ? (
             <>
-              <Facts placement="peek">
+              <Facts placement="stack">
                 <MetadataListItem label="Outcome">
                   <DpiaStatusText
                     status={currentScreening.outcome}
