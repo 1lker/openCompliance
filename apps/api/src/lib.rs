@@ -1303,9 +1303,12 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .clone()
         .map(|config| tokio::spawn(rippling::schedule(state.pool.clone(), config)));
     let jumpcloud = jumpcloud_connector::Config::load(&state.access, state.oidc.is_some())?;
-    let jumpcloud_schedule = jumpcloud
-        .clone()
-        .map(|config| tokio::spawn(jumpcloud_connector::schedule::run(state.pool.clone(), config)));
+    let jumpcloud_schedule = jumpcloud.clone().map(|config| {
+        tokio::spawn(jumpcloud_connector::schedule::run(
+            state.pool.clone(),
+            config,
+        ))
+    });
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()

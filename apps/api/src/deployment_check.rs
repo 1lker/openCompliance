@@ -327,10 +327,12 @@ pub(crate) async fn inspect() -> Report {
     let jumpcloud = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
         Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
-            Ok(mode) => OptionalConfiguration::from_result(crate::jumpcloud_connector::Config::load(
-                &runtime.policy,
-                matches!(mode, AuthenticationMode::Oidc),
-            )),
+            Ok(mode) => {
+                OptionalConfiguration::from_result(crate::jumpcloud_connector::Config::load(
+                    &runtime.policy,
+                    matches!(mode, AuthenticationMode::Oidc),
+                ))
+            }
             Err(_) => OptionalConfiguration::NotChecked,
         },
         Err(_) => OptionalConfiguration::NotChecked,

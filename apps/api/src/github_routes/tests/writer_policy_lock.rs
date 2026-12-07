@@ -728,7 +728,10 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             let (app, key_dir, _) = jumpcloud_router(&pool, &workspace, None).await;
             (Some(key_dir), app)
         } else {
-            (None, router(&pool, Some(github_connection(&workspace, &api))))
+            (
+                None,
+                router(&pool, Some(github_connection(&workspace, &api))),
+            )
         };
 
         // Model the sign-in mode change: it locks the policy row before it changes it.
@@ -929,10 +932,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .await
             .is_err()
         {
-            failures.push(format!(
-                "{}: did not reach its JumpCloud call",
-                writer.name
-            ));
+            failures.push(format!("{}: did not reach its JumpCloud call", writer.name));
             hold.release.notify_one();
             request.await.unwrap();
             continue;

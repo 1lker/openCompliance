@@ -1764,6 +1764,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/jumpcloud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readJumpcloudConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jumpcloud/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["connectJumpcloud"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jumpcloud/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectJumpcloud"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jumpcloud/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runJumpcloudTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jumpcloud/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scheduleJumpcloudTests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/jumpcloud/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyJumpcloudConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/okta": {
         parameters: {
             query?: never;
@@ -7770,7 +7866,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud";
         ConnectorResourceCheck: {
             /** @description Read permissions the credential must grant when a permission is missing. */
             missingPermissions: string[];
@@ -11921,6 +12017,234 @@ export interface components {
             access: components["schemas"]["Member"];
             accessCode?: null | components["schemas"]["OneTimeCode"];
             reviewer: components["schemas"]["EngagementReviewer"];
+        };
+        /** @description One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`. */
+        JumpcloudAdministrator: {
+            email: string | null;
+            enableMultiFactor: boolean | null;
+            id: string;
+            roleName: string | null;
+            suspended: boolean;
+        };
+        /** @description Combined assessment of all four JumpCloud critical tests from one run's inputs. */
+        JumpcloudAssessment: {
+            adminMfa: components["schemas"]["JumpcloudRuleSummary"];
+            directoryInsights: components["schemas"]["JumpcloudRuleSummary"];
+            leavers: components["schemas"]["JumpcloudRuleSummary"];
+            usersMfa: components["schemas"]["JumpcloudRuleSummary"];
+        };
+        /**
+         * @description Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is
+         *     read from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.
+         */
+        JumpcloudConnectRequest: {
+            /** @description Whether scheduled runs start enabled (requires `intervalHours`). */
+            enabled?: boolean;
+            /**
+             * Format: int32
+             * @description Optional schedule interval in hours (1 to 168).
+             */
+            intervalHours?: number | null;
+            /**
+             * @description Optional organisation ID sent in the `x-org-id` header for multi-tenant (MSP)
+             *     administrators. Omit for single-organisation administrators.
+             */
+            orgId?: string | null;
+            /**
+             * @description Optional provider ID for provider (MSP) tenants so `jumpcloud.admin-mfa` can list
+             *     administrators via `GET /api/v2/providers/{provider_id}/administrators`.
+             */
+            providerId?: string | null;
+        };
+        JumpcloudConnection: {
+            configured: boolean;
+            connection: null | components["schemas"]["JumpcloudConnectionDetails"];
+            disconnected: boolean;
+            health: components["schemas"]["ConnectorHealth"];
+            latestRun: null | components["schemas"]["JumpcloudRun"];
+            region: null | components["schemas"]["JumpcloudRegion"];
+            scopes: components["schemas"]["JumpcloudScope"][];
+        };
+        JumpcloudConnectionDetails: {
+            /** Format: date-time */
+            connectedAt: string;
+            connectedBy: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            orgId: string;
+            orgName: string;
+            providerId: string | null;
+            running: boolean;
+            schedule: null | components["schemas"]["JumpcloudSchedule"];
+            sendOrgHeader: boolean;
+        };
+        /** @description Directory Insights Premium metadata from `settings.features.directoryInsightsPremium`. */
+        JumpcloudDirectoryInsightsPremium: {
+            createdAt: string | null;
+            enabled: boolean | null;
+            updatedAt: string | null;
+        };
+        /** @description Directory Insights enablement flag from `settings.features.directoryInsights`. */
+        JumpcloudDirectoryInsightsStatus: {
+            enabled: boolean | null;
+        };
+        /** @description Per-factor enrolment status from `systemuserreturn.mfaEnrollment`. */
+        JumpcloudMfaEnrollment: {
+            jcGoStatus: string | null;
+            overallStatus: string | null;
+            pushStatus: string | null;
+            smsStatus: string | null;
+            totpStatus: string | null;
+            webAuthnStatus: string | null;
+        };
+        /**
+         * @description Everything one run observed and the settings snapshot it judged with: the receipt's inputs.
+         *     Contains zero API keys or secret material.
+         */
+        JumpcloudObservedInputs: {
+            /**
+             * @description Provider administrators when `provider_id` is configured; null on single-organisation
+             *     tenants or when the listing did not start.
+             */
+            administrators: components["schemas"]["JumpcloudAdministrator"][] | null;
+            administratorsError: null | components["schemas"]["JumpcloudSourceError"];
+            hrRoster: null | components["schemas"]["JumpcloudPeopleRoster"];
+            insightsError: null | components["schemas"]["JumpcloudSourceError"];
+            /** @description Event count returned by `POST /insights/directory/v1/events` over the 90-day window. */
+            insightsEventCount: number | null;
+            /** @description Snapshot of `jumpcloud.leavers-suspended` operator settings at run start. */
+            leaversSettings: components["schemas"]["TestSetting"][];
+            /** @description Read-only scopes refused with HTTP 403 during this run. */
+            missingScopes: string[];
+            /** Format: date-time */
+            observedAt: string;
+            orgId: string;
+            orgName: string;
+            organization: null | components["schemas"]["JumpcloudOrganization"];
+            organizationError: null | components["schemas"]["JumpcloudSourceError"];
+            providerId: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            users: components["schemas"]["JumpcloudSystemUser"][];
+            usersError: null | components["schemas"]["JumpcloudSourceError"];
+            /** @description Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start. */
+            usersMfaSettings: components["schemas"]["TestSetting"][];
+        };
+        /** @description Organisation settings observed from `GET /api/organizations/{id}`. */
+        JumpcloudOrganization: {
+            directoryInsights: null | components["schemas"]["JumpcloudDirectoryInsightsStatus"];
+            directoryInsightsPremium: null | components["schemas"]["JumpcloudDirectoryInsightsPremium"];
+            displayName: string;
+            id: string;
+            requireAdminMfa: boolean | null;
+        };
+        /**
+         * @description Outcome of one JumpCloud check as stored in receipts and run summaries.
+         * @enum {string}
+         */
+        JumpcloudOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
+        /**
+         * @description Snapshot of the latest HR roster read at collection time, stored in the receipt for offline
+         *     replay.
+         */
+        JumpcloudPeopleRoster: {
+            provider: components["schemas"]["ConnectorProvider"];
+            roster: components["schemas"]["HrRoster"];
+        };
+        /** @description The stored record of one JumpCloud run: its inputs and the four rule assessments. */
+        JumpcloudReceipt: {
+            assessment: components["schemas"]["JumpcloudAssessment"];
+            inputs: components["schemas"]["JumpcloudObservedInputs"];
+            receiptVersion: string;
+        };
+        /**
+         * @description JumpCloud API region from the live JumpCloud v1 OpenAPI spec
+         *     (`https://docs.jumpcloud.com/api/1.0/index.yaml`).
+         * @enum {string}
+         */
+        JumpcloudRegion: "us" | "eu" | "in";
+        /** @description Summary of one rule inside a JumpCloud run receipt. */
+        JumpcloudRuleSummary: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            description: string;
+            outcome: components["schemas"]["JumpcloudOutcome"];
+            ruleId: string;
+            ruleVersion: string;
+        };
+        JumpcloudRun: {
+            checks: components["schemas"]["JumpcloudTestResult"][];
+            complete: boolean;
+            failure: null | components["schemas"]["JumpcloudRunFailure"];
+            /** Format: date-time */
+            finishedAt: string;
+            receipt: components["schemas"]["JumpcloudReceipt"];
+            /** Format: date-time */
+            startedAt: string;
+            trigger: components["schemas"]["JumpcloudRunTrigger"];
+        };
+        /**
+         * @description Why a run read nothing from JumpCloud.
+         * @enum {string}
+         */
+        JumpcloudRunFailure: "key_unreadable" | "key_refused" | "unavailable";
+        /**
+         * @description Who started a run.
+         * @enum {string}
+         */
+        JumpcloudRunTrigger: "scheduled" | "manual";
+        JumpcloudSchedule: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        JumpcloudScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+        };
+        JumpcloudScope: {
+            /**
+             * @description Whether the latest run succeeded under this scope; null before the first run, when the
+             *     scope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key
+             *     was refused (HTTP 401), or when Directory Insights returned HTTP 402.
+             */
+            granted: boolean | null;
+            purpose: string;
+            scope: string;
+        };
+        /**
+         * @description Why a JumpCloud API read did not finish.
+         * @enum {string}
+         */
+        JumpcloudSourceError: "authentication" | "scope_denied" | "payment_required" | "not_found" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response";
+        /** @description One system user returned by `GET /api/systemusers` (no secret or credential fields). */
+        JumpcloudSystemUser: {
+            activated: boolean;
+            email: string | null;
+            enableUserPortalMultifactor: boolean | null;
+            id: string;
+            mfa: null | components["schemas"]["JumpcloudUserMfa"];
+            mfaEnrollment: null | components["schemas"]["JumpcloudMfaEnrollment"];
+            state: string | null;
+            suspended: boolean;
+            totpEnabled: boolean | null;
+            username: string | null;
+        };
+        /** @description One test's result recorded inside a JumpCloud run. */
+        JumpcloudTestResult: {
+            checkId: string;
+            description: string;
+            outcome: components["schemas"]["JumpcloudOutcome"];
+            ruleId: string;
+        };
+        /** @description User MFA settings from `systemuserreturn.mfa`. */
+        JumpcloudUserMfa: {
+            configured: boolean | null;
+            exclusion: boolean | null;
+            /** Format: int64 */
+            exclusionDays: number | null;
+            exclusionUntil: string | null;
         };
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
@@ -16647,6 +16971,27 @@ export interface components {
             targetName: string;
             /** @description False when the result names a version this release does not describe. */
             versionKnown: boolean;
+        };
+        /** @description One value a result was judged with. */
+        TestSetting: ({
+            /** @enum {string} */
+            state: "unset";
+        } | {
+            /** @enum {string} */
+            state: "none";
+        } | {
+            /** @enum {string} */
+            state: "operator";
+            value: components["schemas"]["TestParameterValue"];
+        } | {
+            source: string;
+            /** @enum {string} */
+            state: "default";
+            value: components["schemas"]["TestParameterValue"];
+            version: string;
+        }) & {
+            key: string;
+            label: string;
         };
         /** @description What a change asks for: a value, "none" for a list, or back to the default (or unset). */
         TestSettingChange: {
@@ -25903,7 +26248,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud */
                 provider: string;
             };
             cookie?: never;
@@ -25953,7 +26298,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud */
                 provider: string;
             };
             cookie?: never;
@@ -26003,7 +26348,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud */
                 provider: string;
             };
             cookie?: never;
@@ -26075,7 +26420,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud */
                 provider: string;
             };
             cookie?: never;
@@ -26156,7 +26501,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta or rippling */
+                /** @description github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud */
                 provider: string;
             };
             cookie?: never;
@@ -26210,6 +26555,377 @@ export interface operations {
             };
             /** @description The current secret reference cannot be read */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readJumpcloudConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's JumpCloud connection, required scopes, latest run receipt and health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JumpcloudConnection"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    connectJumpcloud: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JumpcloudConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description JumpCloud connected; the API key from the server file was verified and sealed at rest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JumpcloudConnection"];
+                };
+            };
+            /** @description Invalid organisation ID, provider ID or schedule */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No JumpCloud connector configured for this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description API key file unreadable, API key refused (401), missing organizations.readonly scope without orgId, or organisation could not be resolved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description JumpCloud was unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectJumpcloud: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JumpCloud disconnected: sealed API key deleted and collection stopped; earlier runs and receipts remain readable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JumpcloudConnection"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No JumpCloud connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    runJumpcloudTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All four JumpCloud tests ran and recorded checks and an offline-replayable receipt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JumpcloudConnection"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No JumpCloud connection in this workspace, or it changed during the run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The run could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    scheduleJumpcloudTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JumpcloudScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The JumpCloud schedule was saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JumpcloudConnection"];
+                };
+            };
+            /** @description Invalid schedule interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No JumpCloud connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected in the inventory */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyJumpcloudConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JumpCloud accepted the sealed API key and returned the organisation record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JumpcloudConnection"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No JumpCloud connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description API key refused (401), missing organizations.readonly scope (403), or connector disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description JumpCloud was unavailable */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

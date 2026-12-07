@@ -10014,7 +10014,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10076,7 +10076,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10138,7 +10138,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10230,7 +10230,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10332,7 +10332,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta or rippling",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud",
             "required": true,
             "schema": {
               "type": "string"
@@ -10392,6 +10392,422 @@
           },
           "422": {
             "description": "The current secret reference cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud": {
+      "get": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "readJumpcloudConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's JumpCloud connection, required scopes, latest run receipt and health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/connect": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "connectJumpcloud",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JumpcloudConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "JumpCloud connected; the API key from the server file was verified and sealed at rest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organisation ID, provider ID or schedule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connector configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "API key file unreadable, API key refused (401), missing organizations.readonly scope without orgId, or organisation could not be resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "JumpCloud was unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/disconnect": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "disconnectJumpcloud",
+        "responses": {
+          "200": {
+            "description": "JumpCloud disconnected: sealed API key deleted and collection stopped; earlier runs and receipts remain readable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/runs": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "runJumpcloudTests",
+        "responses": {
+          "200": {
+            "description": "All four JumpCloud tests ran and recorded checks and an offline-replayable receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connection in this workspace, or it changed during the run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/schedule": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "scheduleJumpcloudTests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JumpcloudScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The JumpCloud schedule was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/jumpcloud/verify": {
+      "post": {
+        "tags": [
+          "jumpcloud_connector::routes"
+        ],
+        "operationId": "verifyJumpcloudConnection",
+        "responses": {
+          "200": {
+            "description": "JumpCloud accepted the sealed API key and returned the organisation record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JumpcloudConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No JumpCloud connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "API key refused (401), missing organizations.readonly scope (403), or connector disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "JumpCloud was unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -47873,7 +48289,8 @@
           "aws",
           "entra",
           "okta",
-          "rippling"
+          "rippling",
+          "jumpcloud"
         ]
       },
       "ConnectorResourceCheck": {
@@ -62516,6 +62933,881 @@
             "$ref": "#/components/schemas/EngagementReviewer"
           }
         }
+      },
+      "JumpcloudAdministrator": {
+        "type": "object",
+        "description": "One administrator returned by `GET /api/v2/providers/{provider_id}/administrators`.",
+        "required": [
+          "id",
+          "email",
+          "roleName",
+          "suspended",
+          "enableMultiFactor"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enableMultiFactor": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudAssessment": {
+        "type": "object",
+        "description": "Combined assessment of all four JumpCloud critical tests from one run's inputs.",
+        "required": [
+          "adminMfa",
+          "usersMfa",
+          "leavers",
+          "directoryInsights"
+        ],
+        "properties": {
+          "adminMfa": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          },
+          "directoryInsights": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          },
+          "leavers": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          },
+          "usersMfa": {
+            "$ref": "#/components/schemas/JumpcloudRuleSummary"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudConnectRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/connectors/jumpcloud/connect`. Contains no secret: the API key is\nread from the server-side `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` and sealed at rest.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether scheduled runs start enabled (requires `intervalHours`)."
+          },
+          "intervalHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Optional schedule interval in hours (1 to 168)."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional organisation ID sent in the `x-org-id` header for multi-tenant (MSP)\nadministrators. Omit for single-organisation administrators."
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional provider ID for provider (MSP) tenants so `jumpcloud.admin-mfa` can list\nadministrators via `GET /api/v2/providers/{provider_id}/administrators`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudConnection": {
+        "type": "object",
+        "required": [
+          "configured",
+          "region",
+          "health",
+          "disconnected",
+          "scopes",
+          "connection",
+          "latestRun"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudConnectionDetails"
+              }
+            ]
+          },
+          "disconnected": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudRun"
+              }
+            ]
+          },
+          "region": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudRegion"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudScope"
+            }
+          }
+        }
+      },
+      "JumpcloudConnectionDetails": {
+        "type": "object",
+        "required": [
+          "orgId",
+          "orgName",
+          "sendOrgHeader",
+          "providerId",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "connectedAt",
+          "connectedBy"
+        ],
+        "properties": {
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connectedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSchedule"
+              }
+            ]
+          },
+          "sendOrgHeader": {
+            "type": "boolean"
+          }
+        }
+      },
+      "JumpcloudDirectoryInsightsPremium": {
+        "type": "object",
+        "description": "Directory Insights Premium metadata from `settings.features.directoryInsightsPremium`.",
+        "required": [
+          "enabled",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudDirectoryInsightsStatus": {
+        "type": "object",
+        "description": "Directory Insights enablement flag from `settings.features.directoryInsights`.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudMfaEnrollment": {
+        "type": "object",
+        "description": "Per-factor enrolment status from `systemuserreturn.mfaEnrollment`.",
+        "required": [
+          "totpStatus",
+          "webAuthnStatus",
+          "pushStatus",
+          "smsStatus",
+          "overallStatus",
+          "jcGoStatus"
+        ],
+        "properties": {
+          "jcGoStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overallStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pushStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "smsStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totpStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "webAuthnStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudObservedInputs": {
+        "type": "object",
+        "description": "Everything one run observed and the settings snapshot it judged with: the receipt's inputs.\nContains zero API keys or secret material.",
+        "required": [
+          "orgId",
+          "orgName",
+          "providerId",
+          "startedAt",
+          "observedAt",
+          "missingScopes",
+          "organization",
+          "organizationError",
+          "administrators",
+          "administratorsError",
+          "users",
+          "usersError",
+          "insightsEventCount",
+          "insightsError",
+          "hrRoster",
+          "usersMfaSettings",
+          "leaversSettings"
+        ],
+        "properties": {
+          "administrators": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudAdministrator"
+            },
+            "description": "Provider administrators when `provider_id` is configured; null on single-organisation\ntenants or when the listing did not start."
+          },
+          "administratorsError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "hrRoster": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudPeopleRoster",
+                "description": "Latest HR roster available when the run started; null when no HR connector recorded one."
+              }
+            ]
+          },
+          "insightsError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "insightsEventCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Event count returned by `POST /insights/directory/v1/events` over the 90-day window.",
+            "minimum": 0
+          },
+          "leaversSettings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSetting"
+            },
+            "description": "Snapshot of `jumpcloud.leavers-suspended` operator settings at run start."
+          },
+          "missingScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read-only scopes refused with HTTP 403 during this run."
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "orgName": {
+            "type": "string"
+          },
+          "organization": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudOrganization"
+              }
+            ]
+          },
+          "organizationError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudSystemUser"
+            }
+          },
+          "usersError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudSourceError"
+              }
+            ]
+          },
+          "usersMfaSettings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestSetting"
+            },
+            "description": "Snapshot of `jumpcloud.users-mfa-configured` operator settings at run start."
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudOrganization": {
+        "type": "object",
+        "description": "Organisation settings observed from `GET /api/organizations/{id}`.",
+        "required": [
+          "id",
+          "displayName",
+          "requireAdminMfa",
+          "directoryInsights",
+          "directoryInsightsPremium"
+        ],
+        "properties": {
+          "directoryInsights": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudDirectoryInsightsStatus"
+              }
+            ]
+          },
+          "directoryInsightsPremium": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudDirectoryInsightsPremium"
+              }
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "requireAdminMfa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudOutcome": {
+        "type": "string",
+        "description": "Outcome of one JumpCloud check as stored in receipts and run summaries.",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "not_applicable"
+        ]
+      },
+      "JumpcloudPeopleRoster": {
+        "type": "object",
+        "description": "Snapshot of the latest HR roster read at collection time, stored in the receipt for offline\nreplay.",
+        "required": [
+          "provider",
+          "roster"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "roster": {
+            "$ref": "#/components/schemas/HrRoster"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudReceipt": {
+        "type": "object",
+        "description": "The stored record of one JumpCloud run: its inputs and the four rule assessments.",
+        "required": [
+          "receiptVersion",
+          "inputs",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/JumpcloudAssessment"
+          },
+          "inputs": {
+            "$ref": "#/components/schemas/JumpcloudObservedInputs"
+          },
+          "receiptVersion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudRegion": {
+        "type": "string",
+        "description": "JumpCloud API region from the live JumpCloud v1 OpenAPI spec\n(`https://docs.jumpcloud.com/api/1.0/index.yaml`).",
+        "enum": [
+          "us",
+          "eu",
+          "in"
+        ]
+      },
+      "JumpcloudRuleSummary": {
+        "type": "object",
+        "description": "Summary of one rule inside a JumpCloud run receipt.",
+        "required": [
+          "ruleId",
+          "ruleVersion",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "description"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JumpcloudOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "complete",
+          "failure",
+          "checks",
+          "receipt"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JumpcloudTestResult"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudRunFailure"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/JumpcloudReceipt"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/JumpcloudRunTrigger"
+          }
+        }
+      },
+      "JumpcloudRunFailure": {
+        "type": "string",
+        "description": "Why a run read nothing from JumpCloud.",
+        "enum": [
+          "key_unreadable",
+          "key_refused",
+          "unavailable"
+        ]
+      },
+      "JumpcloudRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "JumpcloudSchedule": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "JumpcloudScheduleRequest": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudScope": {
+        "type": "object",
+        "required": [
+          "scope",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run succeeded under this scope; null before the first run, when the\nscope does not apply (e.g. `providers.readonly` on a single-org tenant), when the API key\nwas refused (HTTP 401), or when Directory Insights returned HTTP 402."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "JumpcloudSourceError": {
+        "type": "string",
+        "description": "Why a JumpCloud API read did not finish.",
+        "enum": [
+          "authentication",
+          "scope_denied",
+          "payment_required",
+          "not_found",
+          "rate_limited",
+          "pagination_gap",
+          "unavailable",
+          "invalid_response"
+        ]
+      },
+      "JumpcloudSystemUser": {
+        "type": "object",
+        "description": "One system user returned by `GET /api/systemusers` (no secret or credential fields).",
+        "required": [
+          "id",
+          "username",
+          "email",
+          "state",
+          "activated",
+          "suspended",
+          "mfa",
+          "totpEnabled",
+          "enableUserPortalMultifactor",
+          "mfaEnrollment"
+        ],
+        "properties": {
+          "activated": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enableUserPortalMultifactor": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "mfa": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudUserMfa"
+              }
+            ]
+          },
+          "mfaEnrollment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JumpcloudMfaEnrollment"
+              }
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "totpEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "JumpcloudTestResult": {
+        "type": "object",
+        "description": "One test's result recorded inside a JumpCloud run.",
+        "required": [
+          "ruleId",
+          "checkId",
+          "outcome",
+          "description"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/JumpcloudOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        }
+      },
+      "JumpcloudUserMfa": {
+        "type": "object",
+        "description": "User MFA settings from `systemuserreturn.mfa`.",
+        "required": [
+          "configured",
+          "exclusion",
+          "exclusionUntil",
+          "exclusionDays"
+        ],
+        "properties": {
+          "configured": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "exclusion": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "exclusionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "exclusionUntil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "LibraryEntry": {
         "type": "object",
@@ -78992,6 +80284,107 @@
             "description": "False when the result names a version this release does not describe."
           }
         }
+      },
+      "TestSetting": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "No value: the operator has not decided and no published source states one.",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "unset"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The operator confirmed the list is empty. A set value.",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "none"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The operator's value.",
+                "required": [
+                  "value",
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "operator"
+                    ]
+                  },
+                  "value": {
+                    "$ref": "#/components/schemas/TestParameterValue"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "A default a published source states for this exact parameter.",
+                "required": [
+                  "value",
+                  "source",
+                  "version",
+                  "state"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "default"
+                    ]
+                  },
+                  "value": {
+                    "$ref": "#/components/schemas/TestParameterValue"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                }
+              }
+            ],
+            "description": "Where a parameter's value comes from, as a result records it and the test's page shows it."
+          },
+          {
+            "type": "object",
+            "required": [
+              "key",
+              "label"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "One value a result was judged with."
       },
       "TestSettingChange": {
         "oneOf": [
