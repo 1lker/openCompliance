@@ -168,6 +168,7 @@ const operatorViews: ViewCase[] = [
     actions: ["Import CSV", "New change", "More change register actions"],
     described: true,
   },
+  { name: "Data subject requests", path: viewPaths["data-subject-requests"], primary: "Log request", described: true },
   { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"], described: true },
   { name: "Connector coverage", path: viewPaths["connector-coverage"], described: true },
 ];

@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, DataSubjectRequestsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -45,6 +45,7 @@ export const views = {
   notifications: { label: "Notifications", href: workspaceHref("notifications") },
   tests: { label: "Tests", href: workspaceHref("tests") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+  "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
   "trust-center": { label: "Trust Center", href: workspaceHref("trust-center") },
 } as const;
 
@@ -92,6 +93,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   entra: "What Open Compliance reads from Microsoft Entra ID, when it runs and how its tests ran.",
   okta: "What Open Compliance reads from Okta, when it runs and how its tests ran.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
+  "data-subject-requests": "Log GDPR rights requests, track statutory deadlines, and export pseudonymised proof.",
   github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
@@ -136,9 +138,10 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connectors",
     "connector-coverage",
     "tests",
+    "data-subject-requests",
     "trust-center",
   ],
-  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "changes", "tests"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "changes", "tests", "data-subject-requests"],
   tester: ["my-work", "findings"],
   participant: ["my-work", "assigned-policies", "changes"],
 };
@@ -171,6 +174,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "frameworks",
+      "data-subject-requests",
     ],
   },
   {
@@ -207,6 +211,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   notifications: NotificationsIcon,
   tests: TestsIcon,
   "connector-coverage": ConnectorCoverageIcon,
+  "data-subject-requests": DataSubjectRequestsIcon,
   "trust-center": TrustCenterIcon,
 };
 
