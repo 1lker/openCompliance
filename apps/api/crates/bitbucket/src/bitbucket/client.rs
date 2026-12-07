@@ -870,11 +870,6 @@ impl BitbucketClient {
         Ok(Self { http, origin })
     }
 
-    #[cfg(test)]
-    pub(crate) fn origin(&self) -> &Url {
-        &self.origin
-    }
-
     #[allow(clippy::too_many_arguments)]
     async fn get_bytes(
         &self,

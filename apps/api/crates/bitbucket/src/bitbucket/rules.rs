@@ -15,20 +15,24 @@ use utoipa::ToSchema;
 pub(crate) use self::{
     manual::{
         APPROVALS_REQUIRED_PARAMETERS, APPROVALS_REQUIRED_TO_MERGE, BRANCH_RESTRICTED_PARAMETERS,
-        MANUAL_EVIDENCE_PERIOD_DAYS, MANUAL_RULE_IDS, PRODUCTION_BRANCH_RESTRICTED,
-        WORKSPACE_2FA_PARAMETERS, WORKSPACE_2FA_REQUIRED,
+        MANUAL_RULE_IDS, PRODUCTION_BRANCH_RESTRICTED, WORKSPACE_2FA_PARAMETERS,
+        WORKSPACE_2FA_REQUIRED,
     },
     merged_pr::{
-        COLLECTOR_VERSION, PARAMETERS as MERGED_PR_PARAMETERS, PullRequestObserved,
-        PullRequestReceipt, RepositoryMergedPrInputs,
+        PARAMETERS as MERGED_PR_PARAMETERS, PullRequestObserved, PullRequestReceipt,
+        RepositoryMergedPrInputs,
     },
     workspace::{
-        ACCOUNTS_LINKED_PARAMETERS, ACCOUNTS_LINKED_TO_PEOPLE, APPROVED_PUBLIC_REPOSITORIES,
-        APPROVED_SERVICE_ACCOUNTS, APPROVED_WORKSPACE_ADMINS, IN_SCOPE_REPOSITORIES_COVERED,
-        MEMBERS_2FA, REPOSITORY_VISIBILITY_APPROVED, REPOSITORY_VISIBILITY_PARAMETERS,
+        ACCOUNTS_LINKED_PARAMETERS, ACCOUNTS_LINKED_TO_PEOPLE, APPROVED_SERVICE_ACCOUNTS,
+        APPROVED_WORKSPACE_ADMINS, IN_SCOPE_REPOSITORIES_COVERED, MEMBERS_2FA,
+        REPOSITORY_VISIBILITY_APPROVED, REPOSITORY_VISIBILITY_PARAMETERS,
         StoredRepositoryDecision, WORKSPACE_ADMINS_APPROVED, WORKSPACE_ADMINS_PARAMETERS,
         compute_not_covered,
     },
+};
+#[cfg(test)]
+pub(crate) use self::{
+    manual::MANUAL_EVIDENCE_PERIOD_DAYS, workspace::APPROVED_PUBLIC_REPOSITORIES,
 };
 pub use self::{
     manual::ManualEvidenceRecord,
@@ -122,20 +126,6 @@ pub(crate) struct RuleSettings {
 }
 
 impl RuleSettings {
-    /// Every Bitbucket parameter unset (no invented defaults).
-    #[cfg(test)]
-    pub(crate) fn defaults() -> Self {
-        Self {
-            merged_pr: Settings::defaults(MERGED_PR_PARAMETERS.parameters),
-            branch_restricted: Settings::defaults(BRANCH_RESTRICTED_PARAMETERS.parameters),
-            approvals_required: Settings::defaults(APPROVALS_REQUIRED_PARAMETERS.parameters),
-            workspace_2fa: Settings::defaults(WORKSPACE_2FA_PARAMETERS.parameters),
-            workspace_admins: Settings::defaults(WORKSPACE_ADMINS_PARAMETERS.parameters),
-            accounts_linked: Settings::defaults(ACCOUNTS_LINKED_PARAMETERS.parameters),
-            repository_visibility: Settings::defaults(REPOSITORY_VISIBILITY_PARAMETERS.parameters),
-        }
-    }
-
     /// Reads the current `test_settings` for all 7 parameterized Bitbucket rules in one snapshot.
     pub(crate) async fn resolve(
         connection: &mut PgConnection,
