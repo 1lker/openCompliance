@@ -67,7 +67,7 @@ async fn heroku_routes_refuse_unauthenticated_and_non_operator_roles() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     // Reviewer and ControlOwner -> 403 role_not_allowed
-    for role in [Role::Reviewer, Role::ControlOwner] {
+    for role in [Role::Reviewer, Role::Tester, Role::Participant] {
         let cookie = sign_in(&pool, &router, &workspace, &format!("u-{role:?}"), role).await;
         let (get_status, get_body) = get(&router, "/api/connectors/heroku", &cookie).await;
         assert_eq!(get_status, StatusCode::FORBIDDEN, "{get_body}");
