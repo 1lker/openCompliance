@@ -807,7 +807,8 @@
       "reviewInterval": "monthly",
       "connectorTests": [
         "google-workspace.leavers-suspended@1",
-        "rippling.leavers-have-end-date@1"
+        "rippling.leavers-have-end-date@1",
+        "slack.leavers-deactivated@1"
       ],
       "mappings": [
         {
