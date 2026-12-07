@@ -4455,7 +4455,7 @@
     },
     {
       "policy": "physical-security-policy",
-      "title": "System room and data centre security policy",
+      "title": "Physical and environmental security policy",
       "need": "required",
       "requirements": [
         "3.6.2.1"
