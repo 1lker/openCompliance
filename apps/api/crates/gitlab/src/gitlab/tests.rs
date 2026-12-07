@@ -3592,8 +3592,25 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
     .await;
     set_required_approvals(&pool, &workspace, 1, 10).await;
 
-    // Before configuring emergency settings, an unapproved MR MUST hold checkpoint advancement
-    // WITHOUT bloating `gitlab_open_emergency_mrs` (0 rows inserted).
+    // Configure `retrospective_approval_days = 2` while leaving `emergency_label` UNSET:
+    // an unapproved MR hits `InsufficientEmergencySettingUnset` (`insufficient_evidence`), MUST
+    // hold checkpoint advancement, and MUST NOT bloat `gitlab_open_emergency_mrs` (0 rows).
+    let mut tx = pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        &workspace,
+        MERGED_MR_APPROVED.id,
+        &RETROSPECTIVE_APPROVAL_DAYS,
+        SettingChange::Operator {
+            value: SettingValue::Days { days: 2 },
+        },
+        "op-1",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx.commit().await.unwrap();
+
     fake.set(
         "/api/v4/projects/101/merge_requests",
         FakePage::ok(json!([{
@@ -3678,6 +3695,7 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
         "unset emergency settings must hold checkpoint advancement"
     );
 
+    // Now configure `emergency_label = "emergency"` as well.
     let mut tx = pool.begin().await.unwrap();
     test_settings::change(
         &mut tx,
@@ -3688,19 +3706,6 @@ async fn db_open_emergency_mr_carries_forward_blocks_checkpoint_and_fails_past_d
             value: SettingValue::Label {
                 label: "emergency".to_owned(),
             },
-        },
-        "op-1",
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    test_settings::change(
-        &mut tx,
-        &workspace,
-        MERGED_MR_APPROVED.id,
-        &RETROSPECTIVE_APPROVAL_DAYS,
-        SettingChange::Operator {
-            value: SettingValue::Days { days: 2 },
         },
         "op-1",
     )
