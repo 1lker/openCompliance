@@ -12204,7 +12204,7 @@ export interface components {
             trigger: components["schemas"]["IntuneRunTrigger"];
         };
         /**
-         * @description Why a run could not obtain a Microsoft Graph access token.
+         * @description Why a run could not authenticate with Microsoft Entra ID or Microsoft Graph.
          * @enum {string}
          */
         IntuneRunFailure: "unreadable" | "not_rsa_key" | "refused" | "unavailable";
@@ -12327,6 +12327,12 @@ export interface components {
             disconnected: boolean;
             filevaultParameters: components["schemas"]["JamfProFileVaultParameters"];
             health: components["schemas"]["ConnectorHealth"];
+            /**
+             * @description Human-readable reason when `health` is degraded or revoked (for example a missing
+             *     `Read Computers` privilege, an unreadable local secret file, or a Jamf Pro server below
+             *     11.30.0); null otherwise.
+             */
+            healthReason: string | null;
             latestRun: null | components["schemas"]["JamfProRun"];
             /**
              * Format: date-time
@@ -14239,7 +14245,7 @@ export interface components {
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
-        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         /** @description One processing activity revision (current or historical). */

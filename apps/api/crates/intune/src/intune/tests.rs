@@ -2190,7 +2190,8 @@ async fn deadline_cutoff_stops_collection_within_budget_with_partial_coverage_na
         total_calls: page_total_calls.clone(),
     };
     let page_deadline = Instant::now() + std::time::Duration::from_millis(80);
-    let res_paged = observe_with_fetch_until(&slow_paged, TENANT_ID, &settings, page_deadline).await;
+    let res_paged =
+        observe_with_fetch_until(&slow_paged, TENANT_ID, &settings, page_deadline).await;
     assert_eq!(
         res_paged.receipt.inputs.managed_devices_error,
         Some(SourceError::DeadlineExceeded)
@@ -2495,7 +2496,8 @@ async fn explicit_empty_owner_types_and_platforms_report_missing_and_not_decided
             .contains(&"includedOwnerTypes".to_owned())
     );
 
-    let def_params = DefenderProtectionParameters::from_settings(&settings.defender_protection_state);
+    let def_params =
+        DefenderProtectionParameters::from_settings(&settings.defender_protection_state);
     assert!(!def_params.decided());
     assert!(
         def_params
@@ -2633,7 +2635,10 @@ async fn graph_401_alignment_and_compliance_status_wording() {
     let res_mid = observe_with_fetch(&mid_run_401, TENANT_ID, &settings).await;
     assert_eq!(res_mid.failure, None);
     assert_eq!(res_mid.health.state, HealthState::Degraded);
-    assert_eq!(res_mid.health.reason, Some(CoverageReason::SourceUnavailable));
+    assert_eq!(
+        res_mid.health.reason,
+        Some(CoverageReason::SourceUnavailable)
+    );
 
     // Undecided `complianceStatus` (`remediated` alongside `compliant`) names valid Graph v1.0
     // `complianceStatus` values (never `inGracePeriod`, which belongs to `managedDevice`).

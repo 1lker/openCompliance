@@ -279,7 +279,9 @@ fn evaluate_device(
         GraphOs::OtherRecognized(label) => {
             return (
                 DiskEncryptionStanding::OutOfScope,
-                format!("Out of scope: non-included platform '{label}' is not in includedPlatforms."),
+                format!(
+                    "Out of scope: non-included platform '{label}' is not in includedPlatforms."
+                ),
             );
         }
         GraphOs::Unknown => None,

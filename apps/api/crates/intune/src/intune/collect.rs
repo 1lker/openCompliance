@@ -813,40 +813,38 @@ pub async fn snapshot(
                 CONFIGURATION_READ,
             );
 
-            let (setting_summaries, setting_summaries_error) =
-                if deadline_hit || Instant::now() >= deadline {
+            let (setting_summaries, setting_summaries_error) = if deadline_hit
+                || Instant::now() >= deadline
+            {
+                deadline_hit = true;
+                (Vec::new(), Some(SourceError::DeadlineExceeded))
+            } else {
+                let summaries_listing =
+                    list_all_until(fetch, policy_setting_summaries_url(policy_id), deadline).await;
+                if summaries_listing.deadline_exceeded {
                     deadline_hit = true;
-                    (Vec::new(), Some(SourceError::DeadlineExceeded))
-                } else {
-                    let summaries_listing =
-                        list_all_until(fetch, policy_setting_summaries_url(policy_id), deadline)
-                            .await;
-                    if summaries_listing.deadline_exceeded {
-                        deadline_hit = true;
-                    }
-                    let partial_summaries = !summaries_listing.items.is_empty();
-                    match (
-                        summaries_listing.deadline_exceeded,
-                        summaries_listing.gap,
-                        parse_setting_summaries(&summaries_listing.items),
-                    ) {
-                        (true, _, Ok(summaries)) => {
-                            (summaries, Some(SourceError::DeadlineExceeded))
-                        }
-                        (true, _, Err(_)) => (Vec::new(), Some(SourceError::DeadlineExceeded)),
-                        (false, None, Ok(summaries)) => (summaries, None),
-                        (false, None, Err(error)) => (Vec::new(), Some(error)),
-                        (false, Some(GraphError::NotFound), _) => (Vec::new(), None),
-                        (false, Some(gap), Ok(summaries)) => (
-                            summaries,
-                            Some(SourceError::from_graph(gap, partial_summaries)),
-                        ),
-                        (false, Some(gap), Err(_)) => (
-                            Vec::new(),
-                            Some(SourceError::from_graph(gap, partial_summaries)),
-                        ),
-                    }
-                };
+                }
+                let partial_summaries = !summaries_listing.items.is_empty();
+                match (
+                    summaries_listing.deadline_exceeded,
+                    summaries_listing.gap,
+                    parse_setting_summaries(&summaries_listing.items),
+                ) {
+                    (true, _, Ok(summaries)) => (summaries, Some(SourceError::DeadlineExceeded)),
+                    (true, _, Err(_)) => (Vec::new(), Some(SourceError::DeadlineExceeded)),
+                    (false, None, Ok(summaries)) => (summaries, None),
+                    (false, None, Err(error)) => (Vec::new(), Some(error)),
+                    (false, Some(GraphError::NotFound), _) => (Vec::new(), None),
+                    (false, Some(gap), Ok(summaries)) => (
+                        summaries,
+                        Some(SourceError::from_graph(gap, partial_summaries)),
+                    ),
+                    (false, Some(gap), Err(_)) => (
+                        Vec::new(),
+                        Some(SourceError::from_graph(gap, partial_summaries)),
+                    ),
+                }
+            };
             record_missing_permission(
                 &mut missing_permissions,
                 setting_summaries_error,

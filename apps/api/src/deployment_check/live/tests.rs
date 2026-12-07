@@ -2184,7 +2184,12 @@ async fn jamf_pro_probe_reports_configured_missing_setting_unreadable_and_worksp
         );
     }
     let ready = jamf_pro::probes(&configured, Scope::Workspace("northwind")).await;
-    assert_probe(&ready[0], ProbeId::JamfProConnection, Status::Ok, "configured");
+    assert_probe(
+        &ready[0],
+        ProbeId::JamfProConnection,
+        Status::Ok,
+        "configured",
+    );
     assert!(
         ready[0]
             .hint
@@ -2398,12 +2403,9 @@ async fn intune_and_jamf_pro_workspace_probes_check_existence_and_scope() {
         "workspace_missing",
     );
 
-    let other_scope = database::connector_workspaces(
-        Some(&pool),
-        &target(&existing),
-        Scope::Workspace(&missing),
-    )
-    .await;
+    let other_scope =
+        database::connector_workspaces(Some(&pool), &target(&existing), Scope::Workspace(&missing))
+            .await;
     assert!(other_scope.is_empty());
 
     let no_db = database::connector_workspaces(None, &target(&existing), Scope::Installation).await;

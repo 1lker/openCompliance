@@ -740,9 +740,8 @@ mod tests {
                 jamf_secret.to_str().unwrap(),
             ),
         ];
-        let load_jamf = || {
-            crate::jamf_pro::Config::from_settings(&policy, true, lookup(&jamf_entries))
-        };
+        let load_jamf =
+            || crate::jamf_pro::Config::from_settings(&policy, true, lookup(&jamf_entries));
         assert_eq!(
             OptionalConfiguration::jamf_pro(load_jamf()).await,
             OptionalConfiguration::Invalid

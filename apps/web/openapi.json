@@ -63769,7 +63769,7 @@
       },
       "IntuneRunFailure": {
         "type": "string",
-        "description": "Why a run could not obtain a Microsoft Graph access token.",
+        "description": "Why a run could not authenticate with Microsoft Entra ID or Microsoft Graph.",
         "enum": [
           "unreadable",
           "not_rsa_key",
@@ -64220,6 +64220,7 @@
           "configured",
           "serverHost",
           "health",
+          "healthReason",
           "disconnected",
           "schedule",
           "nextRunAt",
@@ -64249,6 +64250,13 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked (for example a missing\n`Read Computers` privilege, an unreadable local secret file, or a Jamf Pro server below\n11.30.0); null otherwise."
           },
           "latestRun": {
             "oneOf": [
@@ -70969,6 +70977,10 @@
           "okta_workspace",
           "rippling_connection",
           "rippling_workspace",
+          "intune_connection",
+          "intune_workspace",
+          "jamf_pro_connection",
+          "jamf_pro_workspace",
           "tls_certificate",
           "evidence_directory",
           "clock_skew",

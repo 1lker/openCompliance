@@ -1198,8 +1198,12 @@ struct FileVaultJudged {
 
 impl FileVaultJudged {
     fn of(inputs: &Inputs) -> Option<Self> {
-        let excluded_computer_group_ids =
-            normalize_group_ids(inputs.filevault_parameters.excluded_computer_group_ids.clone());
+        let excluded_computer_group_ids = normalize_group_ids(
+            inputs
+                .filevault_parameters
+                .excluded_computer_group_ids
+                .clone(),
+        );
         let mut judged = Self {
             excluded_computer_group_ids,
             ..Self::default()
@@ -1336,8 +1340,7 @@ fn first_matched_approved_key(
             .flatten()
         {
             let normalized = raw.trim().to_ascii_lowercase();
-            if !normalized.is_empty()
-                && approved_normalized.iter().any(|item| item == &normalized)
+            if !normalized.is_empty() && approved_normalized.iter().any(|item| item == &normalized)
             {
                 matched.insert(normalized);
             }

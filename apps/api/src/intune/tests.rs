@@ -1126,8 +1126,8 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
     let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
     let healthy_json = serde_json::to_string(&healthy_views).unwrap();
     assert!(healthy_json.contains(DEV_WIN_OK));
-    let response_json = serde_json::to_string(&(&healthy_views, &view_403, &view_401, &view_429))
-        .unwrap();
+    let response_json =
+        serde_json::to_string(&(&healthy_views, &view_403, &view_401, &view_429)).unwrap();
     let stored: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(record) FROM connector_check_records record WHERE workspace_id = $1
          UNION ALL SELECT to_jsonb(item) FROM checks item WHERE workspace_id = $1
@@ -1181,8 +1181,7 @@ async fn windows_protection_state_http_204_over_tls_is_missing_state_not_error()
     std::fs::write(&secret_file, "northwind-intune-204-secret").unwrap();
     let config = secret_config("acme", secret_file);
 
-    let collected =
-        observe_with_client(&client, &config, &configured_settings(), deadline()).await;
+    let collected = observe_with_client(&client, &config, &configured_settings(), deadline()).await;
 
     assert_eq!(collected.receipt.inputs.protection_states_error, None);
     assert!(collected.receipt.inputs.protection_state_errors.is_empty());
