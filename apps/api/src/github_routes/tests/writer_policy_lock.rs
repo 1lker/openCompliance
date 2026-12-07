@@ -26,7 +26,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 42] {
+fn writers() -> [Writer; 48] {
     [
         Writer {
             name: "record a remediation fix",
@@ -408,6 +408,48 @@ fn writers() -> [Writer; 42] {
                 })
             },
             event: Some("processing_activity_created"),
+        },
+        Writer {
+            name: "configure the Azure DevOps schedule",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": false}),
+            event: Some("azure_devops_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect Azure DevOps",
+            method: Method::POST,
+            path: "/api/connectors/azure-devops/disconnect",
+            body: |_, _| json!({}),
+            event: Some("azure_devops_disconnected"),
+        },
+        Writer {
+            name: "configure the Bitbucket schedule",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/schedule",
+            body: |_, _| json!({"intervalHours": 24, "scheduleEnabled": false}),
+            event: Some("bitbucket_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect Bitbucket",
+            method: Method::POST,
+            path: "/api/connectors/bitbucket/disconnect",
+            body: |_, _| json!({}),
+            event: Some("bitbucket_disconnected"),
+        },
+        Writer {
+            name: "configure the GitLab schedule",
+            method: Method::POST,
+            path: "/api/connectors/gitlab/schedule",
+            body: |_, _| json!({"intervalHours": 24, "enabled": false}),
+            event: Some("gitlab_schedule_configured"),
+        },
+        Writer {
+            name: "disconnect GitLab",
+            method: Method::POST,
+            path: "/api/connectors/gitlab/disconnect",
+            body: |_, _| json!({}),
+            event: Some("gitlab_disconnected"),
         },
     ]
 }

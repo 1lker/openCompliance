@@ -160,17 +160,23 @@ mod rippling {
     #[cfg(test)]
     mod tests;
 }
-/// `open_compliance_azure_devops::azure_devops`, for Azure DevOps connector routes.
+/// `open_compliance_azure_devops::azure_devops`, with router tests for Azure DevOps routes.
 mod azure_devops {
     pub(crate) use open_compliance_azure_devops::azure_devops::*;
+    #[cfg(test)]
+    mod tests;
 }
-/// `open_compliance_bitbucket::bitbucket`, for Bitbucket Cloud connector routes.
+/// `open_compliance_bitbucket::bitbucket`, with router tests for Bitbucket Cloud routes.
 mod bitbucket {
     pub(crate) use open_compliance_bitbucket::bitbucket::*;
+    #[cfg(test)]
+    mod tests;
 }
-/// `open_compliance_gitlab::gitlab`, for GitLab connector routes.
+/// `open_compliance_gitlab::gitlab`, with router tests for GitLab routes.
 mod gitlab {
     pub(crate) use open_compliance_gitlab::gitlab::*;
+    #[cfg(test)]
+    mod tests;
 }
 /// `open_compliance_identity::api_tokens`, with the API token tests that drive the router.
 mod api_tokens {
