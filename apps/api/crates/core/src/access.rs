@@ -12,14 +12,14 @@ use url::{Host, Url};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState, api_error,
+    ApiError, ApiFailure, AppError, AppState, ErrorCode,
     capabilities::{self, Capability, Grant, Preset, Reach},
-    oidc_store,
+    errors, oidc_store,
     route_guard::{self, Admission},
     signin_throttle::{self, MemberTarget, PeerAddr, SignInThrottle},
     valid_id,
 };
-use ended::{AccessEndedRefusal, SessionRefusal};
+use ended::AccessEndedRefusal;
 
 pub mod ended;
 
@@ -98,7 +98,7 @@ impl AccessPolicy {
 
     pub fn require_private_mode(&self) -> Result<(), ApiFailure> {
         if self.public_demo {
-            Err(api_error(StatusCode::NOT_FOUND, "not_found"))
+            Err(errors::not_found().into_legacy())
         } else {
             Ok(())
         }
@@ -109,7 +109,7 @@ impl AccessPolicy {
         if values.next() == Some(&self.origin) && values.next().is_none() {
             Ok(())
         } else {
-            Err(api_error(StatusCode::FORBIDDEN, "origin_not_allowed"))
+            Err(errors::forbidden(ErrorCode::OriginNotAllowed).into_legacy())
         }
     }
 
@@ -377,15 +377,15 @@ pub fn digest_token(token: &str) -> Option<[u8; 32]> {
 
 pub fn unavailable(_: sqlx::Error) -> ApiFailure {
     tracing::error!("Evidence access database operation failed");
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+    AppError::internal(ErrorCode::AccessUnavailable).into_legacy()
 }
 
 pub fn invalid() -> ApiFailure {
-    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+    errors::invalid().into_legacy()
 }
 
-fn unauthorized() -> ApiFailure {
-    api_error(StatusCode::UNAUTHORIZED, "sign_in_required")
+fn unauthorized() -> AppError {
+    errors::unauthorized(ErrorCode::SignInRequired)
 }
 
 /// The member of a current session. A reviewer whose audit access has ended is refused with
@@ -394,15 +394,15 @@ async fn session_member(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
     headers: &HeaderMap,
-) -> Result<Option<Member>, ApiFailure> {
+) -> Result<Option<Member>, AppError> {
     let member = session_holder(connection, policy, headers).await?;
     if let Some(member) = &member
         && member.role == Role::Reviewer
         && ended::has_ended(connection, &member.workspace_id, &member.member_id)
             .await
-            .map_err(unavailable)?
+            .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "access_ended"));
+        return Err(errors::unauthorized(ErrorCode::AccessEnded));
     }
     Ok(member)
 }
@@ -418,7 +418,7 @@ async fn session_holder(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
     headers: &HeaderMap,
-) -> Result<Option<Member>, ApiFailure> {
+) -> Result<Option<Member>, AppError> {
     let Some(digest) = policy.session_digest(headers) else {
         return Ok(None);
     };
@@ -431,7 +431,7 @@ async fn session_holder(
     .bind(digest.as_slice())
     .fetch_optional(&mut *connection)
     .await
-    .map_err(unavailable)?;
+    .map_err(errors::database_unavailable)?;
     if locked.is_none() {
         return Ok(None);
     }
@@ -455,7 +455,7 @@ async fn session_holder(
     .bind(policy.oidc.as_ref().map(|config| config.generation))
     .fetch_optional(connection)
     .await
-    .map_err(unavailable)
+    .map_err(errors::database_unavailable)
 }
 
 /// Hold the sign-in policy row in share mode until the transaction ends, so a change of
@@ -471,7 +471,7 @@ pub async fn require_current_sign_in(
     {
         Ok(())
     } else {
-        Err(unauthorized())
+        Err(unauthorized().into_legacy())
     }
 }
 
@@ -488,19 +488,19 @@ pub async fn sign_in_is_current(
 
 /// The member's role is admitted by the route being served, and the member belongs to a private
 /// workspace. A role the route does not admit is refused with `route_guard::WRONG_ROLE`.
-fn admitted(member: &Member, admission: Admission) -> Result<(), ApiFailure> {
+fn admitted(member: &Member, admission: Admission) -> Result<(), AppError> {
     if member.workspace_id == DEMO_WORKSPACE {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+        return Err(errors::not_found());
     }
     if !admission.admits.admits(member) {
-        return Err(route_guard::wrong_role());
+        return Err(route_guard::wrong_role_error());
     }
     Ok(())
 }
 
-fn undeclared() -> ApiFailure {
+fn undeclared() -> AppError {
     tracing::error!("A handler asked for access outside a declared route");
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+    AppError::internal(ErrorCode::AccessUnavailable)
 }
 
 /// The check `route_guard` applies before a handler runs: private mode, the request origin of a
@@ -509,12 +509,16 @@ pub(crate) async fn admit(
     state: &AppState,
     headers: &HeaderMap,
     admission: Admission,
-) -> Result<(), ApiFailure> {
+) -> Result<(), AppError> {
     state.access.require_private_mode()?;
     if admission.write {
         state.access.require_origin(headers)?;
     }
-    let mut connection = state.pool.acquire().await.map_err(unavailable)?;
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
     let member = session_member(&mut connection, &state.access, headers)
         .await?
         .ok_or_else(unauthorized)?;
@@ -585,8 +589,10 @@ pub async fn guard_recording_refusal(
     let member = transaction_member(&mut tx, state, headers, admission).await?;
     match admitted(&member, admission) {
         Ok(()) => Ok(Guarded::Admitted(tx, member)),
-        Err((status, _)) if status == route_guard::WRONG_ROLE => Ok(Guarded::WrongRole(tx, member)),
-        Err(failure) => Err(failure),
+        Err(failure) if failure.status() == route_guard::WRONG_ROLE => {
+            Ok(Guarded::WrongRole(tx, member))
+        }
+        Err(failure) => Err(failure.into_legacy()),
     }
 }
 
@@ -610,7 +616,7 @@ pub async fn require_same_member(
     let member = transaction_member(tx, state, headers, admission).await?;
     admitted(&member, admission)?;
     if member.workspace_id != expected.workspace_id || member.member_id != expected.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_changed"));
+        return Err(errors::forbidden(ErrorCode::SessionChanged).into_legacy());
     }
     Ok(())
 }
@@ -646,7 +652,7 @@ pub async fn require_workspace_role(
     .fetch_optional(connection)
     .await
     .map_err(unavailable)?
-    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    .ok_or_else(errors::not_found)?;
     Ok(())
 }
 
@@ -668,11 +674,11 @@ pub async fn require_admitted_member(
     .fetch_optional(connection)
     .await
     .map_err(unavailable)?
-    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    .ok_or_else(errors::not_found)?;
     if admits.admits(&Member::new(workspace, member_id, role, &presets)) {
         Ok(())
     } else {
-        Err(api_error(StatusCode::NOT_FOUND, "not_found"))
+        Err(errors::not_found().into_legacy())
     }
 }
 
@@ -708,9 +714,13 @@ pub async fn event(
 pub async fn current_session(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Member>, SessionRefusal> {
+) -> Result<Json<Member>, AppError> {
     state.access.require_private_mode()?;
-    let mut connection = state.pool.acquire().await.map_err(unavailable)?;
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
     let member = session_holder(&mut connection, &state.access, &headers)
         .await?
         .ok_or_else(unauthorized)?;
@@ -723,16 +733,16 @@ async fn refuse_ended_access(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
-) -> Result<(), SessionRefusal> {
+) -> Result<(), AppError> {
     match ended::explanation(connection, workspace, member)
         .await
-        .map_err(unavailable)?
+        .map_err(errors::database_unavailable)?
     {
         Some(explanation) => {
             ended::end_sessions(connection, workspace, member)
                 .await
-                .map_err(unavailable)?;
-            Err(SessionRefusal::AccessEnded(explanation))
+                .map_err(errors::database_unavailable)?;
+            Err(ended::access_ended_error(explanation))
         }
         None => Ok(()),
     }
@@ -758,10 +768,10 @@ pub async fn sign_in(
     throttle: Option<Extension<SignInThrottle>>,
     headers: HeaderMap,
     payload: Result<Json<SignIn>, JsonRejection>,
-) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), SessionRefusal> {
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
     state.access.require_private_mode()?;
     if state.access.oidc.is_some() {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found").into());
+        return Err(errors::not_found());
     }
     state.access.require_origin(&headers)?;
 
@@ -772,16 +782,15 @@ pub async fn sign_in(
     if let (Some(throttle), Some(source)) = (throttle.as_ref(), source_ip)
         && let Some(retry_after) = throttle.check_source(source)
     {
-        return Err(SessionRefusal::RateLimited { retry_after });
+        return Err(ended::rate_limited_error(retry_after));
     }
 
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let explicit_target = payload.explicit_target()?;
     if let (Some(throttle), Some(target)) = (throttle.as_ref(), explicit_target.as_ref())
         && let Some(retry_after) = throttle.check_member(target)
     {
-        return Err(SessionRefusal::RateLimited { retry_after });
+        return Err(ended::rate_limited_error(retry_after));
     }
 
     let record_failure = |target: Option<&MemberTarget>| {
@@ -795,18 +804,21 @@ pub async fn sign_in(
         if let Some(summary) = record_failure(explicit_target.as_ref()) {
             signin_throttle::record_throttled_event(&state.pool, &summary).await;
         }
-        return Err(unauthorized().into());
+        return Err(unauthorized());
     };
-    let token = random_token()
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    let token = random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let digest = digest_token(&token).expect("Generated token is valid");
 
-    let mut transaction = state.pool.begin().await.map_err(unavailable)?;
+    let mut transaction = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     if !oidc_store::require_preview_policy(&mut transaction)
         .await
-        .map_err(unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found").into());
+        return Err(errors::not_found());
     }
     // Issuance and revocation lock the membership before the dependent rows.
     let matched = sqlx::query_as::<_, (String, String, bool)>(
@@ -819,14 +831,17 @@ pub async fn sign_in(
     .bind(code.as_slice())
     .fetch_optional(&mut *transaction)
     .await
-    .map_err(unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let Some((workspace_id, member_id, active)) = matched else {
-        transaction.rollback().await.map_err(unavailable)?;
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(explicit_target.as_ref()) {
             signin_throttle::record_throttled_event(&state.pool, &summary).await;
         }
-        return Err(unauthorized().into());
+        return Err(unauthorized());
     };
 
     let matched_target = MemberTarget {
@@ -839,11 +854,14 @@ pub async fn sign_in(
     if let Some(claimed) = explicit_target.as_ref()
         && claimed != &matched_target
     {
-        transaction.rollback().await.map_err(unavailable)?;
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(claimed)) {
             signin_throttle::record_throttled_event(&state.pool, &summary).await;
         }
-        return Err(unauthorized().into());
+        return Err(unauthorized());
     }
 
     // Check the per-member limit before consuming a valid code (or rejecting an expired one),
@@ -851,16 +869,22 @@ pub async fn sign_in(
     if let Some(throttle) = throttle.as_ref()
         && let Some(retry_after) = throttle.check_member(&matched_target)
     {
-        transaction.rollback().await.map_err(unavailable)?;
-        return Err(SessionRefusal::RateLimited { retry_after });
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
+        return Err(ended::rate_limited_error(retry_after));
     }
 
     if !active {
-        transaction.rollback().await.map_err(unavailable)?;
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(&matched_target)) {
             signin_throttle::record_throttled_event(&state.pool, &summary).await;
         }
-        return Err(unauthorized().into());
+        return Err(unauthorized());
     }
 
     let member = sqlx::query_as::<_, (String, String)>(
@@ -876,40 +900,49 @@ pub async fn sign_in(
     .bind(digest.as_slice())
     .fetch_optional(&mut *transaction)
     .await
-    .map_err(unavailable)?;
+    .map_err(errors::database_unavailable)?;
 
     let Some(member) = member else {
-        transaction.rollback().await.map_err(unavailable)?;
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(&matched_target)) {
             signin_throttle::record_throttled_event(&state.pool, &summary).await;
         }
-        return Err(unauthorized().into());
+        return Err(unauthorized());
     };
 
     if let Some(explanation) = ended::explanation(&mut transaction, &member.0, &member.1)
         .await
-        .map_err(unavailable)?
+        .map_err(errors::database_unavailable)?
     {
-        transaction.rollback().await.map_err(unavailable)?;
+        transaction
+            .rollback()
+            .await
+            .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(&matched_target)) {
             signin_throttle::record_throttled_event(&state.pool, &summary).await;
         }
-        return Err(SessionRefusal::AccessEnded(explanation));
+        return Err(ended::access_ended_error(explanation));
     }
     if let Some(previous) = state.access.session_digest(&headers) {
         end_session(&mut transaction, &previous)
             .await
-            .map_err(unavailable)?;
+            .map_err(errors::database_unavailable)?;
     }
     event(&mut transaction, &member.0, &member.1, "signed_in", None)
         .await
-        .map_err(unavailable)?;
+        .map_err(errors::database_unavailable)?;
     // After the previous session has ended with its own record, and under the membership
     // lock, the same order as a role change or a deactivation of this member.
     oidc_store::purge_expired_member_credentials(&mut transaction, &member.0, &member.1)
         .await
-        .map_err(unavailable)?;
-    transaction.commit().await.map_err(unavailable)?;
+        .map_err(errors::database_unavailable)?;
+    transaction
+        .commit()
+        .await
+        .map_err(errors::database_unavailable)?;
 
     if let Some(throttle) = throttle.as_ref() {
         throttle.clear_member(&matched_target);
@@ -934,15 +967,22 @@ pub async fn sign_in(
 pub async fn sign_out(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     if let Some(digest) = state.access.session_digest(&headers) {
-        let mut transaction = state.pool.begin().await.map_err(unavailable)?;
+        let mut transaction = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
         end_session(&mut transaction, &digest)
             .await
-            .map_err(unavailable)?;
-        transaction.commit().await.map_err(unavailable)?;
+            .map_err(errors::database_unavailable)?;
+        transaction
+            .commit()
+            .await
+            .map_err(errors::database_unavailable)?;
     }
     Ok((StatusCode::NO_CONTENT, state.access.cookie("", 0)))
 }

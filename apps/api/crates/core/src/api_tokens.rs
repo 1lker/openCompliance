@@ -29,9 +29,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, ApiFailure, AppState,
+    ApiError, ApiFailure, AppError, AppState, ErrorCode,
     access::Member,
-    api_error,
     config::{Lookup, setting},
     route_guard,
 };
@@ -463,9 +462,9 @@ impl Lapse {
 
     fn refusal(self) -> TokenRefusal {
         match self {
-            Self::Expired => TokenRefusal::unauthorized("api_token_expired"),
-            Self::Revoked => TokenRefusal::unauthorized("api_token_revoked"),
-            Self::OutOfScope => TokenRefusal::new(SCOPE_NOT_GRANTED, "scope_not_granted"),
+            Self::Expired => TokenRefusal::unauthorized(ErrorCode::ApiTokenExpired),
+            Self::Revoked => TokenRefusal::unauthorized(ErrorCode::ApiTokenRevoked),
+            Self::OutOfScope => TokenRefusal::new(SCOPE_NOT_GRANTED, ErrorCode::ScopeNotGranted),
         }
     }
 }
@@ -478,40 +477,40 @@ pub const SCOPE_NOT_GRANTED: StatusCode = StatusCode::FORBIDDEN;
 #[derive(Debug)]
 pub struct TokenRefusal {
     status: StatusCode,
-    error: &'static str,
+    code: ErrorCode,
     retry_after: Option<i32>,
 }
 
 impl TokenRefusal {
-    fn new(status: StatusCode, error: &'static str) -> Self {
+    fn new(status: StatusCode, code: ErrorCode) -> Self {
         Self {
             status,
-            error,
+            code,
             retry_after: None,
         }
     }
 
-    fn unauthorized(error: &'static str) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, error)
+    fn unauthorized(code: ErrorCode) -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, code)
     }
 
     fn required() -> Self {
-        Self::unauthorized("api_token_required")
+        Self::unauthorized(ErrorCode::ApiTokenRequired)
     }
 
     pub fn invalid() -> Self {
-        Self::unauthorized("api_token_invalid")
+        Self::unauthorized(ErrorCode::ApiTokenInvalid)
     }
 
     fn unavailable(_: sqlx::Error) -> Self {
         tracing::error!("API token database operation failed");
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, ErrorCode::AccessUnavailable)
     }
 
     fn rate_limited(retry_after: i32) -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,
-            error: "rate_limited",
+            code: ErrorCode::RateLimited,
             retry_after: Some(retry_after),
         }
     }
@@ -519,25 +518,41 @@ impl TokenRefusal {
     pub fn status(&self) -> StatusCode {
         self.status
     }
+
+    pub fn into_app_error(self) -> AppError {
+        let mut error = AppError::new(self.status, self.code);
+        if self.status == StatusCode::UNAUTHORIZED {
+            error = error.with_header(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        if let Some(seconds) = self.retry_after {
+            error = error.with_header(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        error
+    }
 }
 
 impl From<ApiFailure> for TokenRefusal {
     fn from((status, Json(ApiError { error })): ApiFailure) -> Self {
-        Self::new(status, error)
+        let code = ErrorCode::parse(error).unwrap_or(ErrorCode::AccessUnavailable);
+        Self::new(status, code)
+    }
+}
+
+impl From<AppError> for TokenRefusal {
+    fn from(error: AppError) -> Self {
+        Self::new(error.status(), error.code())
+    }
+}
+
+impl From<TokenRefusal> for AppError {
+    fn from(refusal: TokenRefusal) -> Self {
+        refusal.into_app_error()
     }
 }
 
 impl IntoResponse for TokenRefusal {
     fn into_response(self) -> Response {
-        let mut response = api_error(self.status, self.error).into_response();
-        let headers = response.headers_mut();
-        if self.status == StatusCode::UNAUTHORIZED {
-            headers.insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-        }
-        if let Some(seconds) = self.retry_after {
-            headers.insert(header::RETRY_AFTER, HeaderValue::from(seconds));
-        }
-        response
+        self.into_app_error().into_response()
     }
 }
 
@@ -654,9 +669,9 @@ pub(crate) async fn admit(
     Ok(())
 }
 
-fn undeclared() -> ApiFailure {
+fn undeclared() -> AppError {
     tracing::error!("A handler asked for an API token outside a declared token route");
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+    AppError::internal(ErrorCode::AccessUnavailable)
 }
 
 /// The one guard of a token route's transaction. It reads the token again inside the
