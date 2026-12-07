@@ -4,9 +4,10 @@
 //! Each is a pure function of one reading, so a stored record carries every input and replays
 //! offline to the outcome the run recorded.
 //!
-//! A record lists the accounts that decide the outcome in full: every account that fails, every
-//! account the operator excluded and every super admin counted. The accounts that pass are counted
-//! per organizational unit, because one exported record holds at most 64 KiB.
+//! A record lists the accounts that decide the outcome — every account that fails, every account
+//! the operator excluded and every super admin counted — up to the 64 KiB limit of one exported
+//! record, and counts any remaining omitted accounts. The accounts that pass are counted per
+//! organizational unit.
 
 pub mod essential_eight;
 
@@ -292,16 +293,26 @@ fn parameters(settings: &Settings) -> Parameters {
         .unwrap_or(parameters)
 }
 
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
 /// What the enrollment rule judged, before the excluded accounts are left out, so replay leaves
-/// out the recorded ones.
-#[derive(serde::Serialize, serde::Deserialize)]
+/// out the recorded ones. When the record would pass one export's size limit, excess non-excluded
+/// accounts are left out of `not_enrolled` and counted in `not_enrolled_omitted`.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct EnrollmentInputs {
     listed: usize,
     /// Active users enrolled in 2-Step Verification outside the excluded accounts.
     enrolled: usize,
-    /// Every active user not enrolled, excluded or not, by user ID.
+    /// Active users not enrolled, by user ID: every excluded account and as many non-excluded
+    /// accounts as fit in one export.
     not_enrolled: Vec<String>,
+    /// Active users not enrolled outside the excluded accounts that are not named in
+    /// `not_enrolled` so that the record fits in one export.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    not_enrolled_omitted: usize,
 }
 
 /// What the super admin count judged: every active super admin, break-glass accounts included,
@@ -315,14 +326,14 @@ struct SuperAdminInputs {
 
 /// What the enforcement rule judged, as of the run's finish: the policies when their list was
 /// read, and the accounts when theirs was, before the excluded accounts are left out.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct EnforcementInputs {
     policies: Option<PolicyInputs>,
     accounts: Option<AccountInputs>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PolicyInputs {
     /// Organizational units and groups with a policy of their own.
@@ -335,13 +346,18 @@ struct PolicyInputs {
     unreadable: usize,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AccountInputs {
     /// Active accounts with enforcement on outside the excluded accounts.
     enforced: usize,
-    /// Every active account without enforcement, excluded or not, by user ID.
+    /// Active accounts without enforcement, by user ID: every excluded account and as many
+    /// non-excluded accounts as fit in one export.
     not_enforced: Vec<String>,
+    /// Active accounts without enforcement outside the excluded accounts that are not named in
+    /// `not_enforced` so that the record fits in one export.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    not_enforced_omitted: usize,
 }
 
 /// Whether `ids` name accounts as a complete user list does: each a Directory user ID, and each
@@ -353,12 +369,14 @@ fn each_once(ids: &[String]) -> bool {
 
 impl EnrollmentInputs {
     /// Whether one complete user list could give these inputs: the enrolled and the accounts
-    /// not enrolled are different listed users.
+    /// not enrolled, named or omitted, are different listed users.
     fn consistent(&self) -> bool {
         each_once(&self.not_enrolled)
             && self
-                .enrolled
-                .checked_add(self.not_enrolled.len())
+                .not_enrolled
+                .len()
+                .checked_add(self.not_enrolled_omitted)
+                .and_then(|not_enrolled| self.enrolled.checked_add(not_enrolled))
                 .is_some_and(|judged| judged <= self.listed)
     }
 }
@@ -372,9 +390,9 @@ impl SuperAdminInputs {
 
 impl EnforcementInputs {
     /// Whether one policy list and one user list could give these inputs: a unit's policy is a
-    /// target, a target is either off, unreadable or neither, each account without enforcement
-    /// is a different user, and the accounts with and without enforcement can be counted
-    /// together.
+    /// target, a target is either off, unreadable or neither, each named account without
+    /// enforcement is a different user, and the accounts with and without enforcement (named or
+    /// omitted) can be counted together.
     fn consistent(&self) -> bool {
         self.policies.as_ref().is_none_or(|policies| {
             (policies.targets > 0 || !policies.unit_policy)
@@ -385,8 +403,10 @@ impl EnforcementInputs {
         }) && self.accounts.as_ref().is_none_or(|accounts| {
             each_once(&accounts.not_enforced)
                 && accounts
-                    .enforced
-                    .checked_add(accounts.not_enforced.len())
+                    .not_enforced
+                    .len()
+                    .checked_add(accounts.not_enforced_omitted)
+                    .and_then(|not_enforced| accounts.enforced.checked_add(not_enforced))
                     .is_some()
         })
     }
@@ -408,14 +428,15 @@ fn outside<'a>(ids: &'a [String], excluded: &[String]) -> impl Iterator<Item = &
 /// The enrollment verdict over its inputs and settings. With the excluded accounts unset, an
 /// account that is not enrolled could be one the operator means to exclude, so the verdict waits
 /// for the setting.
-fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Outcome {
+fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Option<Outcome> {
     let excluded = listed(settings, EXCLUDED_ACCOUNTS.key);
     let failing = outside(
         &inputs.not_enrolled,
         excluded.as_deref().unwrap_or_default(),
     )
-    .count();
-    if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
+    .count()
+    .checked_add(inputs.not_enrolled_omitted)?;
+    Some(if inputs.listed == 0 || (failing > 0 && excluded.is_none()) {
         Outcome::InsufficientEvidence
     } else if failing > 0 {
         Outcome::Failed
@@ -423,7 +444,7 @@ fn enrollment_outcome(inputs: &EnrollmentInputs, settings: &Settings) -> Outcome
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
-    }
+    })
 }
 
 /// The super admin verdict over its inputs and settings. With the break-glass accounts unset,
@@ -453,28 +474,22 @@ fn super_admin_outcome(inputs: &SuperAdminInputs, settings: &Settings) -> Option
     })
 }
 
-/// The enforcement verdict over its inputs with `excluded` left out, as
-/// `policy::evaluate_enforcement` gives it.
-fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcome {
-    let failing = inputs.accounts.as_ref().map_or(0, |accounts| {
-        outside(&accounts.not_enforced, excluded).count()
-    });
-    // Whether any account was judged, `None` while the user list was not read. A count past the
-    // largest number is still some accounts.
-    let any_judged = inputs.accounts.as_ref().map(|accounts| {
-        accounts
-            .enforced
-            .checked_add(failing)
-            .is_none_or(|judged| judged > 0)
-    });
+/// The enforcement verdict over its inputs with `failing` active accounts without enforcement
+/// outside the excluded accounts, as `policy::evaluate_enforcement` gives it.
+fn enforcement_judged_with_failing(inputs: &EnforcementInputs, failing: usize) -> Option<Outcome> {
+    // Whether any account was judged, `None` while the user list was not read.
+    let any_judged = match &inputs.accounts {
+        Some(accounts) => Some(accounts.enforced.checked_add(failing)? > 0),
+        None => None,
+    };
     let Some(policies) = &inputs.policies else {
-        return if failing > 0 {
+        return Some(if failing > 0 {
             Outcome::Failed
         } else {
             Outcome::InsufficientEvidence
-        };
+        });
     };
-    if policies.not_in_force > 0 || failing > 0 {
+    Some(if policies.not_in_force > 0 || failing > 0 {
         Outcome::Failed
     } else if policies.targets == 0 {
         if any_judged.is_none() {
@@ -488,26 +503,39 @@ fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Outcom
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
-    }
+    })
+}
+
+/// The enforcement verdict over its inputs with `excluded` left out, as
+/// `policy::evaluate_enforcement` gives it.
+fn enforcement_judged(inputs: &EnforcementInputs, excluded: &[String]) -> Option<Outcome> {
+    let failing = match &inputs.accounts {
+        Some(accounts) => outside(&accounts.not_enforced, excluded)
+            .count()
+            .checked_add(accounts.not_enforced_omitted)?,
+        None => 0,
+    };
+    enforcement_judged_with_failing(inputs, failing)
 }
 
 /// The enforcement verdict over its inputs and settings. With the excluded accounts unset, the
 /// most they could leave out is every active account without enforcement; a verdict that changes
 /// then waits for the setting.
-fn enforcement_outcome(inputs: &EnforcementInputs, settings: &Settings) -> Outcome {
+fn enforcement_outcome(inputs: &EnforcementInputs, settings: &Settings) -> Option<Outcome> {
     match listed(settings, EXCLUDED_ACCOUNTS.key) {
         Some(excluded) => enforcement_judged(inputs, &excluded),
         None => {
-            let none = enforcement_judged(inputs, &[]);
+            let none = enforcement_judged(inputs, &[])?;
             let widest = inputs
                 .accounts
                 .as_ref()
-                .map(|accounts| enforcement_judged(inputs, &accounts.not_enforced));
-            if widest.is_some_and(|widest| widest != none) {
+                .map(|_| enforcement_judged_with_failing(inputs, 0))
+                .transpose()?;
+            Some(if widest.is_some_and(|widest| widest != none) {
                 Outcome::InsufficientEvidence
             } else {
                 none
-            }
+            })
         }
     }
 }
@@ -519,7 +547,7 @@ fn judge_enrollment(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<EnrollmentInputs>(judged.judged.clone())
         .ok()
         .filter(EnrollmentInputs::consistent)?;
-    Some(enrollment_outcome(&inputs, &judged.settings))
+    enrollment_outcome(&inputs, &judged.settings)
 }
 
 fn judge_super_admins(judged: &Judged<'_>) -> Option<Outcome> {
@@ -539,7 +567,7 @@ fn judge_enforcement(judged: &Judged<'_>) -> Option<Outcome> {
     let inputs = serde_json::from_value::<EnforcementInputs>(judged.judged.clone())
         .ok()
         .filter(EnforcementInputs::consistent)?;
-    Some(enforcement_outcome(&inputs, &judged.settings))
+    enforcement_outcome(&inputs, &judged.settings)
 }
 
 /// The observation that names an unset setting the verdict waits for, and what it would decide.
@@ -552,57 +580,200 @@ fn waiting_for(run: &Run<'_>, label: &str, items: String) -> Observation {
     )
 }
 
-/// The keys of the observations that each name one account a list setting or the count adds, in
-/// the order a record keeps them, with what one and several of them are called. When a record
-/// would not fit in one export otherwise, it leaves the last of them out and counts them in one
-/// observation: the excluded and break-glass accounts go first, and a counted super admin only
-/// once none of those is left.
-const NAMED_ACCOUNTS: [(&str, &str, &str); 3] = [
-    (
-        "super-admin-",
-        "counted super admin",
-        "counted super admins",
-    ),
-    ("excluded-", "excluded account", "excluded accounts"),
-    (
-        "break-glass-",
-        "break-glass account",
-        "break-glass accounts",
-    ),
-];
+/// The kinds of named accounts a record leaves out from the last when it would not fit in one
+/// export, in the order kept, with what one and several of them are called. Excluded and
+/// break-glass accounts go first; failing accounts and counted super admins stay as long as they
+/// fit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OmittedKind {
+    NotEnrolled,
+    NotEnforced,
+    SuperAdmin,
+    Excluded,
+    BreakGlass,
+}
 
-/// `result` within the size one export of it holds. The accounts it names under
-/// [`NAMED_ACCOUNTS`] are left out from the last, and one observation counts them by kind, as
-/// the GitHub two-factor tests do; every other observation, the settings and the judged inputs
-/// stay.
+impl OmittedKind {
+    const ALL: [Self; 5] = [
+        Self::NotEnrolled,
+        Self::NotEnforced,
+        Self::SuperAdmin,
+        Self::Excluded,
+        Self::BreakGlass,
+    ];
+
+    fn prefix(self) -> Option<&'static str> {
+        match self {
+            Self::NotEnrolled => Some("user-"),
+            Self::NotEnforced => None,
+            Self::SuperAdmin => Some("super-admin-"),
+            Self::Excluded => Some("excluded-"),
+            Self::BreakGlass => Some("break-glass-"),
+        }
+    }
+
+    fn nouns(self) -> (&'static str, &'static str) {
+        match self {
+            Self::NotEnrolled => ("active user not enrolled", "active users not enrolled"),
+            Self::NotEnforced => (
+                "active account without enforcement",
+                "active accounts without enforcement",
+            ),
+            Self::SuperAdmin => ("counted super admin", "counted super admins"),
+            Self::Excluded => ("excluded account", "excluded accounts"),
+            Self::BreakGlass => ("break-glass account", "break-glass accounts"),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Trimmable {
+    /// An observation index in `result.observations`. When the kind is
+    /// [`OmittedKind::NotEnrolled`], the same user ID is also left out of `judged.notEnrolled` and
+    /// counted in `judged.notEnrolledOmitted`.
+    Observation(usize),
+    /// An index in `EnforcementInputs.accounts.not_enforced` (outside `excluded_accounts`), left
+    /// out and counted in `judged.accounts.notEnforcedOmitted`.
+    NotEnforced(usize),
+}
+
+/// `result` within the size one export of it holds. Named accounts are left out from the last in
+/// [`OmittedKind::ALL`] order and counted in one `accounts-not-listed` observation, as the GitHub
+/// two-factor tests do; non-excluded failing accounts dropped from the two 2-Step Verification
+/// records are also left out of their judged inputs and counted there so offline replay judges the
+/// same outcome. Every other observation, the settings and every excluded account in the judged
+/// inputs stay.
 fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
     if portable::fits(run.workspace, &result) {
         return result;
     }
-    // Each named account's kind and place among the observations, in the order kept.
-    let mut named: Vec<(usize, usize)> = Vec::new();
-    for (kind, &(prefix, _, _)) in NAMED_ACCOUNTS.iter().enumerate() {
-        for (index, fact) in result.observations.iter().enumerate() {
-            if fact.key.starts_with(prefix) {
-                named.push((kind, index));
+    let enrollment_inputs = result
+        .judged
+        .as_ref()
+        .filter(|_| result.collection.rule.id == ALL_USERS_2SV.id)
+        .and_then(|value| serde_json::from_value::<EnrollmentInputs>(value.clone()).ok());
+    let enforcement_inputs = result
+        .judged
+        .as_ref()
+        .filter(|_| result.collection.rule.id == ENFORCEMENT_POLICY.id)
+        .and_then(|value| serde_json::from_value::<EnforcementInputs>(value.clone()).ok());
+    let excluded: BTreeSet<String> = Settings::new(result.settings.clone())
+        .names(EXCLUDED_ACCOUNTS.key)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+
+    // Each named account's kind and place, in the order kept.
+    let mut named: Vec<(OmittedKind, Trimmable)> = Vec::new();
+    for kind in OmittedKind::ALL {
+        match kind.prefix() {
+            Some(prefix) => {
+                for (index, fact) in result.observations.iter().enumerate() {
+                    if fact.key.starts_with(prefix) {
+                        named.push((kind, Trimmable::Observation(index)));
+                    }
+                }
             }
+            None if kind == OmittedKind::NotEnforced => {
+                if let Some(accounts) = enforcement_inputs
+                    .as_ref()
+                    .and_then(|inputs| inputs.accounts.as_ref())
+                {
+                    for (index, id) in accounts.not_enforced.iter().enumerate() {
+                        if !excluded.contains(id) {
+                            named.push((kind, Trimmable::NotEnforced(index)));
+                        }
+                    }
+                }
+            }
+            None => {}
         }
     }
+    if named.is_empty() {
+        return result;
+    }
+
+    let mut base = result.clone();
+    base.observations.clear();
+    base.judged = None;
+
     let keeping = |kept: usize| {
-        let left_out: BTreeSet<usize> = named[kept..].iter().map(|&(_, index)| index).collect();
-        let mut trimmed = result.clone();
+        let mut left_out_obs: BTreeSet<usize> = BTreeSet::new();
+        let mut dropped_not_enrolled: BTreeSet<&str> = BTreeSet::new();
+        let mut left_out_not_enforced: BTreeSet<usize> = BTreeSet::new();
+        for &(kind, item) in &named[kept..] {
+            match item {
+                Trimmable::Observation(index) => {
+                    left_out_obs.insert(index);
+                    if kind == OmittedKind::NotEnrolled
+                        && let Some(id) = result.observations[index].key.strip_prefix("user-")
+                    {
+                        dropped_not_enrolled.insert(id);
+                    }
+                }
+                Trimmable::NotEnforced(index) => {
+                    left_out_not_enforced.insert(index);
+                }
+            }
+        }
+        let mut trimmed = base.clone();
         trimmed.observations = result
             .observations
             .iter()
             .enumerate()
-            .filter(|(index, _)| !left_out.contains(index))
+            .filter(|(index, _)| !left_out_obs.contains(index))
             .map(|(_, fact)| fact.clone())
             .collect();
-        if !left_out.is_empty() {
-            let counts: Vec<String> = NAMED_ACCOUNTS
+        if !dropped_not_enrolled.is_empty()
+            && let Some(inputs) = &enrollment_inputs
+        {
+            let kept_ids: Vec<String> = inputs
+                .not_enrolled
                 .iter()
-                .enumerate()
-                .filter_map(|(kind, &(_, one, many))| {
+                .filter(|id| !dropped_not_enrolled.contains(id.as_str()))
+                .cloned()
+                .collect();
+            let removed = inputs.not_enrolled.len() - kept_ids.len();
+            let trimmed_inputs = EnrollmentInputs {
+                listed: inputs.listed,
+                enrolled: inputs.enrolled,
+                not_enrolled: kept_ids,
+                not_enrolled_omitted: inputs.not_enrolled_omitted.saturating_add(removed),
+            };
+            trimmed.judged = Some(serde_json::to_value(trimmed_inputs).unwrap_or_default());
+        } else if !left_out_not_enforced.is_empty()
+            && let Some(inputs) = &enforcement_inputs
+        {
+            let trimmed_inputs = EnforcementInputs {
+                policies: inputs.policies.clone(),
+                accounts: inputs.accounts.as_ref().map(|accounts| {
+                    let kept_ids: Vec<String> = accounts
+                        .not_enforced
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, _)| !left_out_not_enforced.contains(index))
+                        .map(|(_, id)| id.clone())
+                        .collect();
+                    let removed = accounts.not_enforced.len() - kept_ids.len();
+                    let not_enforced_omitted =
+                        accounts.not_enforced_omitted.saturating_add(removed);
+                    AccountInputs {
+                        enforced: accounts.enforced,
+                        not_enforced: kept_ids,
+                        not_enforced_omitted,
+                    }
+                }),
+            };
+            trimmed.judged = Some(serde_json::to_value(trimmed_inputs).unwrap_or_default());
+        } else {
+            trimmed.judged = result.judged.clone();
+        }
+        let omitted_total = named.len() - kept;
+        if omitted_total > 0 {
+            let counts: Vec<String> = OmittedKind::ALL
+                .into_iter()
+                .filter_map(|kind| {
+                    let (one, many) = kind.nouns();
                     match named[kept..].iter().filter(|&&(of, _)| of == kind).count() {
                         0 => None,
                         1 => Some(format!("1 {one}")),
@@ -610,7 +781,7 @@ fn within_export(run: &Run<'_>, result: CheckResult) -> CheckResult {
                     }
                 })
                 .collect();
-            let verb = if left_out.len() == 1 { "is" } else { "are" };
+            let verb = if omitted_total == 1 { "is" } else { "are" };
             trimmed.observations.push(run.observation(
                 "accounts-not-listed".to_owned(),
                 "Not listed",
@@ -654,6 +825,7 @@ pub fn user_list_results(
             listed: 0,
             enrolled: 0,
             not_enrolled: Vec::new(),
+            not_enrolled_omitted: 0,
         };
         if let Ok(users) = &reading.users {
             let evaluation = users::evaluate_enrollment(users, &parameters);
@@ -665,8 +837,11 @@ pub fn user_list_results(
                     .filter(|user| user.active() && !user.enrolled)
                     .map(|user| user.user_id.clone())
                     .collect(),
+                not_enrolled_omitted: 0,
             };
-            if enrollment_outcome(&inputs, &settings.enrollment) != evaluated(evaluation.outcome) {
+            if enrollment_outcome(&inputs, &settings.enrollment)
+                != Some(evaluated(evaluation.outcome))
+            {
                 result = result.undecided(vec![waiting_for(
                     run,
                     EXCLUDED_ACCOUNTS.label,
@@ -750,9 +925,12 @@ pub fn user_list_results(
                     .filter(|user| user.active() && !user.enforced)
                     .map(|user| user.user_id.clone())
                     .collect(),
+                not_enforced_omitted: 0,
             }),
         };
-        if enforcement_outcome(&inputs, &settings.enforcement) != evaluated(evaluation.outcome) {
+        if enforcement_outcome(&inputs, &settings.enforcement)
+            != Some(evaluated(evaluation.outcome))
+        {
             result = result.undecided(vec![waiting_for(
                 run,
                 EXCLUDED_ACCOUNTS.label,

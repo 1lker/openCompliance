@@ -403,13 +403,6 @@ async fn list_users(
     if let Some(refusal) = directory.list_refusal {
         return refusal.into_response();
     }
-    let all: Vec<Value> = directory
-        .users
-        .iter()
-        .map(|(id, user)| {
-            requested_fields(user_resource(&directory, id, user), query.get("fields"))
-        })
-        .collect();
     let start: usize = match page.as_deref() {
         None => 0,
         Some("empty") => return Json(json!({"nextPageToken": "from-10"})).into_response(),
@@ -418,9 +411,19 @@ async fn list_users(
             None => return StatusCode::BAD_REQUEST.into_response(),
         },
     };
-    let end = (start + 10).min(all.len());
-    let slice = &all[start.min(end)..end];
-    if end < all.len() {
+    let total = directory.users.len();
+    let start = start.min(total);
+    let end = (start + 10).min(total);
+    let slice: Vec<Value> = directory
+        .users
+        .iter()
+        .skip(start)
+        .take(end - start)
+        .map(|(id, user)| {
+            requested_fields(user_resource(&directory, id, user), query.get("fields"))
+        })
+        .collect();
+    if end < total {
         let next = if start == 0 {
             "empty".to_owned()
         } else {

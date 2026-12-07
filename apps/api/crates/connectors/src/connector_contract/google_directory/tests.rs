@@ -1429,3 +1429,404 @@ fn settings_count(result: &CheckResult) -> usize {
         .parameters
         .len()
 }
+
+/// One enrolled, enforced account plus `count` active accounts that are neither enrolled nor
+/// enforced, with 21-digit Directory user IDs.
+fn large_two_step_users(count: usize) -> Vec<User> {
+    let account = |id: String, enabled: bool| User {
+        user_id: id.clone(),
+        customer_id: "Cfixture".to_owned(),
+        super_admin: false,
+        suspended: false,
+        archived: false,
+        enrolled: enabled,
+        enforced: enabled,
+        primary_email: Some(format!("user-{id}@northwind.example")),
+        aliases: Vec::new(),
+        non_editable_aliases: Vec::new(),
+        name: Some(open_compliance_google_workspace::AccountName {
+            full_name: Some(format!("User {id}")),
+        }),
+        org_unit_path: Some("/Sales".to_owned()),
+        last_login_time: None,
+    };
+    let mut users = Vec::with_capacity(count + 1);
+    users.push(account("100000000000000000000".to_owned(), true));
+    for n in 1..=count {
+        users.push(account(format!("1000000000000000{n:05}"), false));
+    }
+    users
+}
+
+#[test]
+fn five_thousand_unenrolled_and_unenforced_accounts_fit_one_export_and_replay() {
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(large_two_step_users(5_000)),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [enrollment, _, enforcement] =
+        user_list_results(&run(&granted), &reading, &settings_of(&excluding(&[])));
+
+    for result in [&enrollment, &enforcement] {
+        assert_eq!(result.outcome(), Outcome::Failed);
+        assert!(
+            portable::fits("northwind", result),
+            "{}",
+            result.collection().rule.id
+        );
+        let bundle = portable::export("northwind", result).unwrap();
+        let bytes = serde_json::to_vec(&bundle).unwrap();
+        assert!(
+            bytes.len() <= open_compliance_google_workspace::portable::MAX_BYTES,
+            "{}: {} bytes",
+            result.collection().rule.id,
+            bytes.len()
+        );
+        let digest = open_compliance_google_workspace::portable::digest(&bytes);
+        let slice = bytes.as_slice();
+        let verified = portable::verify_judged(slice, &digest, RULES, &JUDGES);
+        assert_eq!(verified.unwrap().outcome, Outcome::Failed);
+
+        let forged = edited(result, |document| {
+            document["outcome"] = json!("passed");
+        });
+        assert!(forged.replay_judged(RULES, &JUDGES).is_err());
+    }
+
+    let listed_users = enrollment
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("user-"))
+        .count();
+    let enrollment_doc = enrollment.document().unwrap();
+    let enrollment_judged = enrollment_doc["judged"]["notEnrolled"]
+        .as_array()
+        .unwrap()
+        .len();
+    let omitted = enrollment_doc["judged"]["notEnrolledOmitted"]
+        .as_u64()
+        .unwrap() as usize;
+    assert!(listed_users > 0 && listed_users < 5_000, "{listed_users}");
+    assert_eq!(enrollment_judged, listed_users);
+    assert_eq!(omitted, 5_000 - listed_users);
+    let note = enrollment
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "accounts-not-listed")
+        .expect("enrollment record names omitted count");
+    assert!(
+        note.detail.starts_with(&format!("{omitted} ")),
+        "{}",
+        note.detail
+    );
+
+    // Excluding every listed account still fails because omitted failing accounts remain.
+    let listed_ids = enrollment_doc["judged"]["notEnrolled"].clone();
+    let masked = edited(&enrollment, |document| {
+        set_recorded(
+            document,
+            EXCLUDED_ACCOUNTS.key,
+            json!({"state": "operator", "value": {"kind": "names", "names": listed_ids}}),
+        );
+        document["outcome"] = json!("passed");
+    });
+    assert!(masked.replay_judged(RULES, &JUDGES).is_err());
+
+    let enforcement_doc = enforcement.document().unwrap();
+    let enforcement_judged = enforcement_doc["judged"]["accounts"]["notEnforced"]
+        .as_array()
+        .unwrap()
+        .len();
+    let omitted = enforcement_doc["judged"]["accounts"]["notEnforcedOmitted"]
+        .as_u64()
+        .unwrap() as usize;
+    assert!(
+        enforcement_judged > 0 && enforcement_judged < 5_000,
+        "{enforcement_judged}"
+    );
+    assert_eq!(omitted, 5_000 - enforcement_judged);
+    let note = enforcement
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "accounts-not-listed")
+        .expect("enforcement record names omitted count");
+    assert!(
+        note.detail.starts_with(&format!("{omitted} ")),
+        "{}",
+        note.detail
+    );
+}
+
+#[test]
+fn trimmed_two_step_records_preserve_excluded_and_unset_outcomes_on_replay() {
+    let excluded_in_list = "100000000000000090001";
+    let excluded_missing = "100000000000000090002";
+    let mut users = large_two_step_users(5_000);
+    let excluded_user = user(excluded_in_list, "/Service", false, false, false);
+    users.push(excluded_user);
+
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(users),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [enrollment, _, enforcement] = user_list_results(
+        &run(&granted),
+        &reading,
+        &settings_of(&excluding(&[excluded_in_list, excluded_missing])),
+    );
+
+    for result in [&enrollment, &enforcement] {
+        assert_eq!(result.outcome(), Outcome::Failed);
+        assert!(portable::fits("northwind", result));
+        assert_eq!(
+            replayed_as(result, result.collection().rule),
+            Outcome::Failed
+        );
+    }
+
+    let listed_users = enrollment
+        .observations()
+        .iter()
+        .filter(|fact| fact.key.starts_with("user-"))
+        .count();
+    let enrollment_doc = enrollment.document().unwrap();
+    let not_enrolled: Vec<&str> = enrollment_doc["judged"]["notEnrolled"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap())
+        .collect();
+    let omitted = enrollment_doc["judged"]["notEnrolledOmitted"]
+        .as_u64()
+        .unwrap() as usize;
+    assert!(not_enrolled.contains(&excluded_in_list));
+    assert_eq!(not_enrolled.len(), listed_users + 1);
+    assert_eq!(listed_users + omitted, 5_000);
+    let note = enrollment
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "accounts-not-listed")
+        .unwrap();
+    assert!(
+        note.detail.starts_with(&format!("{omitted} "))
+            && note.detail.contains("2 excluded accounts"),
+        "{}",
+        note.detail
+    );
+
+    let enforcement_doc = enforcement.document().unwrap();
+    let not_enforced: Vec<&str> = enforcement_doc["judged"]["accounts"]["notEnforced"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap())
+        .collect();
+    let omitted = enforcement_doc["judged"]["accounts"]["notEnforcedOmitted"]
+        .as_u64()
+        .unwrap() as usize;
+    assert!(not_enforced.contains(&excluded_in_list));
+    assert_eq!((not_enforced.len() - 1) + omitted, 5_000);
+    let note = enforcement
+        .observations()
+        .iter()
+        .find(|fact| fact.key == "accounts-not-listed")
+        .unwrap();
+    assert!(
+        note.detail.starts_with(&format!("{omitted} ")),
+        "{}",
+        note.detail
+    );
+
+    // With excluded accounts unset and policy in force, both wait for the setting and replay.
+    let [enrollment_unset, _, enforcement_unset] = unset(&Reading {
+        users: Ok(large_two_step_users(5_000)),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    });
+    for result in [&enrollment_unset, &enforcement_unset] {
+        assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
+        assert!(portable::fits("northwind", result));
+        assert!(
+            result
+                .observations()
+                .iter()
+                .any(|fact| fact.key == "setting-missing")
+        );
+        assert_eq!(
+            replayed_as(result, result.collection().rule),
+            Outcome::InsufficientEvidence
+        );
+    }
+    let doc = enrollment_unset.document().unwrap();
+    assert!(doc["judged"]["notEnrolledOmitted"].as_u64().unwrap() > 0);
+    let doc = enforcement_unset.document().unwrap();
+    let accounts = &doc["judged"]["accounts"];
+    assert!(accounts["notEnforcedOmitted"].as_u64().unwrap() > 0);
+
+    // With a policy off, enforcement fails regardless of excluded accounts and still replays.
+    let [_, _, policy_off] = unset(&Reading {
+        users: Ok(large_two_step_users(5_000)),
+        policies: Ok(vec![policy("root", None)]),
+    });
+    assert_eq!(policy_off.outcome(), Outcome::Failed);
+    assert!(portable::fits("northwind", &policy_off));
+    assert_eq!(
+        replayed_as(&policy_off, ENFORCEMENT_POLICY),
+        Outcome::Failed
+    );
+    let doc = policy_off.document().unwrap();
+    let accounts = &doc["judged"]["accounts"];
+    assert!(accounts["notEnforcedOmitted"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn replay_refuses_impossible_omitted_counts_and_accepts_earlier_second_version_records() {
+    let granted = granted();
+    let reading = Reading {
+        users: Ok(vec![
+            user("1", "/Sales", true, false, false),
+            admin("1001", "/", false, None),
+            admin("1002", "/", false, None),
+        ]),
+        policies: Ok(vec![policy("root", Some("2026-01-15T00:00:00Z"))]),
+    };
+    let [enrollment, _, enforcement] =
+        user_list_results(&run(&granted), &reading, &settings_of(&excluding(&[])));
+
+    // Untrimmed records omit the omitted-count fields so earlier record shapes stay unchanged.
+    let doc = enrollment.document().unwrap();
+    assert!(doc["judged"].get("notEnrolledOmitted").is_none());
+    let doc = enforcement.document().unwrap();
+    let accounts = &doc["judged"]["accounts"];
+    assert!(accounts.get("notEnforcedOmitted").is_none());
+
+    let in_force = json!({"targets": 1, "unitPolicy": true, "notInForce": 0, "unreadable": 0});
+    let cases = [
+        // Earlier @2 records without omitted fields still replay.
+        (
+            &enrollment,
+            json!({"listed": 4, "enrolled": 3, "notEnrolled": ["2"]}),
+            "failed",
+            true,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force, "accounts": {"enforced": 2, "notEnforced": ["2"]}}),
+            "failed",
+            true,
+        ),
+        // Consistent omitted counts replay to failed and never to passed.
+        (
+            &enrollment,
+            json!({"listed": 5, "enrolled": 2, "notEnrolled": ["2"], "notEnrolledOmitted": 2}),
+            "failed",
+            true,
+        ),
+        (
+            &enrollment,
+            json!({"listed": 5, "enrolled": 2, "notEnrolled": [], "notEnrolledOmitted": 2}),
+            "passed",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force,
+                   "accounts": {"enforced": 2, "notEnforced": [], "notEnforcedOmitted": 3}}),
+            "failed",
+            true,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force,
+                   "accounts": {"enforced": 2, "notEnforced": [], "notEnforcedOmitted": 3}}),
+            "passed",
+            false,
+        ),
+        // Impossible or overflowing omitted counts are refused.
+        (
+            &enrollment,
+            json!({"listed": 4, "enrolled": 3, "notEnrolled": ["2"], "notEnrolledOmitted": 1}),
+            "failed",
+            false,
+        ),
+        (
+            &enrollment,
+            json!({"listed": 4, "enrolled": 3, "notEnrolled": [],
+                   "notEnrolledOmitted": usize::MAX}),
+            "failed",
+            false,
+        ),
+        (
+            &enrollment,
+            json!({"listed": usize::MAX, "enrolled": 0, "notEnrolled": ["2"],
+                   "notEnrolledOmitted": usize::MAX}),
+            "failed",
+            false,
+        ),
+        (
+            &enrollment,
+            json!({"listed": 0, "enrolled": 0, "notEnrolled": [], "notEnrolledOmitted": 1}),
+            "insufficient_evidence",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force,
+                   "accounts": {"enforced": 0, "notEnforced": ["2"],
+                                "notEnforcedOmitted": usize::MAX}}),
+            "failed",
+            false,
+        ),
+        (
+            &enforcement,
+            json!({"policies": in_force,
+                   "accounts": {"enforced": usize::MAX, "notEnforced": [],
+                                "notEnforcedOmitted": 1}}),
+            "failed",
+            false,
+        ),
+    ];
+    for (result, judged, outcome, replays) in cases {
+        let rule = result.collection().rule.id;
+        let shown = judged.to_string();
+        let forged = edited(result, |document| {
+            document["judged"] = judged;
+            document["outcome"] = json!(outcome);
+        });
+        assert_eq!(
+            forged.replay_judged(RULES, &JUDGES).is_ok(),
+            replays,
+            "{rule} {shown}"
+        );
+    }
+
+    // Excluding every listed failing ID still cannot mask omitted failing accounts.
+    let [enrollment_excl, _, enforcement_excl] =
+        user_list_results(&run(&granted), &reading, &settings_of(&excluding(&["2"])));
+    for (result, judged) in [
+        (
+            &enrollment_excl,
+            json!({"listed": 5, "enrolled": 2, "notEnrolled": ["2"], "notEnrolledOmitted": 2}),
+        ),
+        (
+            &enforcement_excl,
+            json!({"policies": in_force,
+                   "accounts": {"enforced": 2, "notEnforced": ["2"], "notEnforcedOmitted": 2}}),
+        ),
+    ] {
+        let pass_claim = edited(result, |document| {
+            document["judged"] = judged.clone();
+            document["outcome"] = json!("passed");
+        });
+        assert!(pass_claim.replay_judged(RULES, &JUDGES).is_err());
+        let fail_claim = edited(result, |document| {
+            document["judged"] = judged;
+            document["outcome"] = json!("failed");
+        });
+        assert_eq!(
+            fail_claim.replay_judged(RULES, &JUDGES).unwrap().outcome,
+            Outcome::Failed
+        );
+    }
+}
