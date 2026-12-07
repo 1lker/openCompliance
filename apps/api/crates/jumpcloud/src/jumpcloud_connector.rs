@@ -39,8 +39,13 @@ pub const DISCONNECTED: &str = "jumpcloud_disconnected";
 pub const COLLECTED: &str = "jumpcloud_collected";
 pub const SCHEDULE_CONFIGURED: &str = "jumpcloud_schedule_configured";
 
-/// JumpCloud API region from the live JumpCloud v1 OpenAPI spec
-/// (`https://docs.jumpcloud.com/api/1.0/index.yaml`).
+/// JumpCloud API region from JumpCloud's OpenAPI specifications:
+/// - v1 (`https://docs.jumpcloud.com/api/1.0/index.yaml`, `servers`)
+/// - v2 (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `servers`)
+/// - Directory Insights 1.0 (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,
+///   `servers`: `us` -> `https://api.jumpcloud.com/insights/directory/v1`,
+///   `eu` -> `https://api.eu.jumpcloud.com/insights/directory/v1`,
+///   `in` -> `https://api.in.jumpcloud.com/insights/directory/v1`)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = JumpcloudRegion)]
@@ -70,7 +75,11 @@ impl Region {
     }
 
     pub fn insights_origin(self) -> &'static str {
-        client::INSIGHTS_ORIGIN
+        match self {
+            Self::Us => client::INSIGHTS_ORIGIN_US,
+            Self::Eu => client::INSIGHTS_ORIGIN_EU,
+            Self::In => client::INSIGHTS_ORIGIN_IN,
+        }
     }
 }
 

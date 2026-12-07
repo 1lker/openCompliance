@@ -14,6 +14,28 @@ use crate::{
     people::{PersonRef, person_sql},
 };
 
+/// Column limit of `jumpcloud_connections.org_name` (`CHECK (length(org_name) BETWEEN 1 AND 256)`
+/// in `0157_jumpcloud_connector.sql`). PostgreSQL `length(text)` counts Unicode characters.
+pub(crate) const MAX_ORG_NAME_CHARS: usize = 256;
+
+/// Trims and bounds an organisation display name to fit `jumpcloud_connections.org_name`, falling
+/// back to `org_id` when blank so the migration column check never rejects untrusted JumpCloud
+/// JSON.
+pub(crate) fn bounded_org_name(org_name: &str, org_id: &str) -> String {
+    let trimmed = org_name.trim();
+    let bounded: String = trimmed
+        .chars()
+        .take(MAX_ORG_NAME_CHARS)
+        .collect::<String>()
+        .trim_end()
+        .to_owned();
+    if bounded.is_empty() {
+        org_id.trim().chars().take(MAX_ORG_NAME_CHARS).collect()
+    } else {
+        bounded
+    }
+}
+
 /// A stored JumpCloud connection. The sealed API key never leaves the server.
 #[derive(FromRow)]
 pub(crate) struct Stored {
@@ -40,6 +62,41 @@ impl std::fmt::Debug for Stored {
             .field("provider_id", &self.provider_id)
             .finish_non_exhaustive()
     }
+}
+
+/// A claimed connection lease for one scheduled or manual run. The sealed API key never leaves the
+/// server and is omitted from `Debug`.
+#[derive(FromRow)]
+pub struct Claimed {
+    pub(crate) org_id: String,
+    pub(crate) org_name: String,
+    pub(crate) send_org_header: bool,
+    pub(crate) provider_id: Option<String>,
+    pub(crate) sealed_api_key: Vec<u8>,
+    pub(crate) claim_fence: i64,
+}
+
+impl std::fmt::Debug for Claimed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Claimed")
+            .field("org_id", &self.org_id)
+            .field("org_name", &self.org_name)
+            .field("provider_id", &self.provider_id)
+            .field("claim_fence", &self.claim_fence)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Result of attempting to claim a manual run lease on the workspace's JumpCloud connection.
+#[derive(Debug)]
+pub(crate) enum ManualClaim {
+    /// No connection row exists for this workspace.
+    NotConnected,
+    /// Another scheduled or manual run currently holds the lease.
+    AlreadyRunning,
+    /// Lease acquired and `claim_fence` advanced.
+    Claimed(Claimed),
 }
 
 pub(crate) async fn connection(
@@ -106,6 +163,7 @@ pub(crate) async fn connect(
     member: &crate::access::Member,
     new: NewConnection<'_>,
 ) -> Result<(), sqlx::Error> {
+    let org_name = bounded_org_name(new.org_name, new.org_id);
     sqlx::query(
         "INSERT INTO jumpcloud_connections
              (workspace_id, org_id, org_name, send_org_header, provider_id, sealed_api_key,
@@ -133,7 +191,7 @@ pub(crate) async fn connect(
     )
     .bind(&member.workspace_id)
     .bind(new.org_id)
-    .bind(new.org_name)
+    .bind(&org_name)
     .bind(new.send_org_header)
     .bind(new.provider_id)
     .bind(new.sealed_api_key)
@@ -163,14 +221,16 @@ pub(crate) async fn still_connected(
 pub(crate) async fn refresh_org_name(
     connection: &mut PgConnection,
     workspace: &str,
+    org_id: &str,
     org_name: &str,
 ) -> Result<(), sqlx::Error> {
+    let org_name = bounded_org_name(org_name, org_id);
     sqlx::query(
         "UPDATE jumpcloud_connections SET org_name = $2, updated_at = statement_timestamp()
          WHERE workspace_id = $1",
     )
     .bind(workspace)
-    .bind(org_name)
+    .bind(&org_name)
     .execute(connection)
     .await?;
     Ok(())
@@ -219,20 +279,21 @@ pub(crate) async fn disconnect(
 }
 
 /// Claims the workspace's scheduled run when enabled, due and unleased, moving `next_due_at` one
-/// interval ahead.
+/// interval ahead and advancing `claim_fence` so any earlier run cannot record under this claim.
 pub async fn claim_due(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    sqlx::query_scalar(
+) -> Result<Option<Claimed>, sqlx::Error> {
+    sqlx::query_as::<_, Claimed>(
         "UPDATE jumpcloud_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $2),
+             claim_fence = nextval('jumpcloud_connection_fence'),
              next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $1
            AND enabled
            AND next_due_at <= statement_timestamp()
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING lease_until",
+         RETURNING org_id, org_name, send_org_header, provider_id, sealed_api_key, claim_fence",
     )
     .bind(workspace)
     .bind(f64::from(LEASE_SECONDS))
@@ -240,17 +301,55 @@ pub async fn claim_due(
     .await
 }
 
+/// Claims the workspace's lease for a manual run without changing `next_due_at`, advancing
+/// `claim_fence` so any earlier outlived run cannot record under this claim. Must run inside a
+/// transaction so the `FOR UPDATE` lock and `UPDATE` are atomic.
+pub(crate) async fn claim_manual(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<ManualClaim, sqlx::Error> {
+    let running = sqlx::query_scalar::<_, Option<bool>>(
+        "SELECT lease_until > statement_timestamp()
+         FROM jumpcloud_connections
+         WHERE workspace_id = $1
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *connection)
+    .await?;
+    match running {
+        None => Ok(ManualClaim::NotConnected),
+        Some(Some(true)) => Ok(ManualClaim::AlreadyRunning),
+        Some(None | Some(false)) => {
+            let claimed = sqlx::query_as::<_, Claimed>(
+                "UPDATE jumpcloud_connections
+                 SET lease_until = statement_timestamp() + make_interval(secs => $2),
+                     claim_fence = nextval('jumpcloud_connection_fence')
+                 WHERE workspace_id = $1
+                 RETURNING org_id, org_name, send_org_header, provider_id, sealed_api_key,
+                           claim_fence",
+            )
+            .bind(workspace)
+            .bind(f64::from(LEASE_SECONDS))
+            .fetch_one(connection)
+            .await?;
+            Ok(ManualClaim::Claimed(claimed))
+        }
+    }
+}
+
+/// Releases the lease held by `claim_fence`, and no later connection or claim.
 pub async fn release(
     connection: &mut PgConnection,
     workspace: &str,
-    lease: DateTime<Utc>,
+    claim_fence: i64,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE jumpcloud_connections SET lease_until = NULL
-         WHERE workspace_id = $1 AND lease_until = $2",
+         WHERE workspace_id = $1 AND claim_fence = $2",
     )
     .bind(workspace)
-    .bind(lease)
+    .bind(claim_fence)
     .execute(connection)
     .await?;
     Ok(())

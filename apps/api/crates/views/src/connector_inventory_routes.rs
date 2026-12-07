@@ -816,6 +816,15 @@ async fn set_connected(
         google_routes::screen::forget(&mut tx, &member.workspace_id, &member.member_id, ending)
             .await
             .map_err(access::unavailable)?;
+    } else if !connected && bootstrap.provider == Provider::Jumpcloud {
+        jumpcloud_connector::routes::finish_disconnect(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            row.disconnected_at.is_none(),
+        )
+        .await
+        .map_err(access::unavailable)?;
     } else if row.disconnected_at.is_none() != connected {
         store::set_connected(
             &mut tx,
@@ -878,7 +887,7 @@ async fn entra_next_run(
     tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling or jumpcloud")),
     responses(
-        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud the stored sealed API key is deleted. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)

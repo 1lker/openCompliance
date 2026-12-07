@@ -554,7 +554,8 @@ async fn jumpcloud_router(
         None => (FakeJumpCloud::start().await, None),
     };
     let (key_dir, key_path) = write_key_file(SYNTHETIC_API_KEY);
-    let config = JumpcloudConfig::fixture(workspace, fake.origin.clone(), fake.origin, key_path);
+    let config =
+        JumpcloudConfig::fixture(workspace, fake.origin.clone(), fake.insights_origin, key_path);
     let app = router(pool, None).layer(Extension(config));
     (app, key_dir, hold)
 }

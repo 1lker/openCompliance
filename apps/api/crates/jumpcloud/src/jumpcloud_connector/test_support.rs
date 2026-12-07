@@ -1,19 +1,23 @@
-//! Synthetic JumpCloud HTTP server for unit and router tests. Serves v1, v2 and Directory
-//! Insights endpoints from fixtures and verifies `x-api-key` and `x-org-id` headers. No test calls
+//! Synthetic JumpCloud HTTP servers for unit and router tests. Binds separate Console API
+//! (`origin`) and Directory Insights (`insights_origin`) listeners, validates HTTP methods,
+//! Directory Insights JSON request bodies, `x-api-key`, and `x-org-id` route rules. No test calls
 //! a real JumpCloud tenant.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use axum::{
+    body::Bytes,
     extract::State,
     handler::Handler,
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
+use chrono::DateTime;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{net::TcpListener, sync::Notify};
@@ -33,6 +37,7 @@ pub struct Reply {
     pub status: StatusCode,
     pub body: Value,
     pub headers: Vec<(String, String)>,
+    pub delay: Option<Duration>,
 }
 
 impl Reply {
@@ -41,6 +46,7 @@ impl Reply {
             status: StatusCode::OK,
             body,
             headers: Vec::new(),
+            delay: None,
         }
     }
 
@@ -49,17 +55,27 @@ impl Reply {
             status,
             body: json!({ "message": status.canonical_reason().unwrap_or("error") }),
             headers: Vec::new(),
+            delay: None,
         }
+    }
+
+    pub fn redirect(status: StatusCode, location: &str) -> Self {
+        Self::status(status).with_header("Location", location)
     }
 
     pub fn with_header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
         self
     }
+
+    pub fn with_delay(mut self, delay: Duration) -> Self {
+        self.delay = Some(delay);
+        self
+    }
 }
 
-/// Pauses the first matching request to [`FakeJumpCloud`] so `writer_policy_lock` tests can switch
-/// sign-in mode mid-request.
+/// Pauses the first matching request to [`FakeJumpCloud`] so tests can race sign-in mode changes,
+/// disconnects, reconnects, or overlapping claims while JumpCloud is answering.
 pub struct Hold {
     pub reached: Arc<Notify>,
     pub release: Arc<Notify>,
@@ -72,32 +88,53 @@ struct PendingHold {
     triggered: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ListenerKind {
+    Api,
+    Insights,
+}
+
+#[derive(Clone)]
+struct HandlerState {
+    inner: Arc<Mutex<Inner>>,
+    listener: ListenerKind,
+}
+
 struct Inner {
     expected_key: String,
     require_org_header: Option<String>,
     refuse_all_401: bool,
-    replies: HashMap<String, Reply>,
+    replies: HashMap<String, VecDeque<Reply>>,
     seen_org_headers: Vec<Option<String>>,
+    seen_org_headers_by_path: Vec<(String, Option<String>)>,
+    seen_api_keys: Vec<Option<String>>,
+    seen_insights_bodies: Vec<Value>,
     hits: Vec<String>,
+    api_hits: Vec<String>,
+    insights_hits: Vec<String>,
     hold: Option<PendingHold>,
 }
 
 #[derive(Clone)]
 pub struct FakeJumpCloud {
     inner: Arc<Mutex<Inner>>,
+    /// Synthetic Console API origin (`/api/...`, `/api/v2/...`). Rejects `/insights/...` paths.
     pub origin: Url,
+    /// Synthetic Directory Insights origin (`/insights/directory/v1/...`). Rejects `/api/...` paths.
+    pub insights_origin: Url,
 }
 
 impl FakeJumpCloud {
-    /// Starts a synthetic JumpCloud server serving a complete Northwind fixture (org with
-    /// `requireAdminMFA: true`, `directoryInsights.enabled: true`, provider admins with MFA on,
-    /// active users with MFA configured, Directory Insights probe returning 42 events).
+    /// Starts synthetic JumpCloud Console API and Directory Insights servers serving a complete
+    /// Northwind fixture (org with `requireAdminMFA: true`, `directoryInsights.enabled: true`,
+    /// provider admins with MFA on, active users with MFA configured, and a Directory Insights
+    /// count probe returning 2 events).
     pub async fn start() -> Self {
         Self::start_inner(None).await.0
     }
 
-    /// Starts a synthetic JumpCloud server that pauses the first request whose path starts with
-    /// `hold_path_prefix`, for `writer_policy_lock` tests.
+    /// Starts synthetic JumpCloud servers that pause the first request whose path starts with
+    /// `hold_path_prefix`, for `writer_policy_lock` and concurrent disconnect/claim tests.
     pub async fn holding(hold_path_prefix: &str) -> (Self, Hold) {
         let (fake, hold) = Self::start_inner(Some(hold_path_prefix)).await;
         (fake, hold.unwrap())
@@ -126,25 +163,68 @@ impl FakeJumpCloud {
             refuse_all_401: false,
             replies: HashMap::new(),
             seen_org_headers: Vec::new(),
+            seen_org_headers_by_path: Vec::new(),
+            seen_api_keys: Vec::new(),
+            seen_insights_bodies: Vec::new(),
             hits: Vec::new(),
+            api_hits: Vec::new(),
+            insights_hits: Vec::new(),
             hold: pending,
         }));
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-        let app = handle.with_state(inner.clone());
+
+        let api_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = Url::parse(&format!("http://{}", api_listener.local_addr().unwrap())).unwrap();
+        let api_app = handle.with_state(HandlerState {
+            inner: inner.clone(),
+            listener: ListenerKind::Api,
+        });
         tokio::spawn(async move {
-            axum::serve(listener, app.into_make_service())
+            axum::serve(api_listener, api_app.into_make_service())
                 .await
                 .unwrap();
         });
-        let fake = Self { inner, origin };
+
+        let insights_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let insights_origin = Url::parse(&format!(
+            "http://{}",
+            insights_listener.local_addr().unwrap()
+        ))
+        .unwrap();
+        let insights_app = handle.with_state(HandlerState {
+            inner: inner.clone(),
+            listener: ListenerKind::Insights,
+        });
+        tokio::spawn(async move {
+            axum::serve(insights_listener, insights_app.into_make_service())
+                .await
+                .unwrap();
+        });
+
+        let fake = Self {
+            inner,
+            origin,
+            insights_origin,
+        };
         fake.install_passing_fixture();
         (fake, hold)
     }
 
+    /// Arms a fresh one-shot pause on the next request whose path starts with `hold_path_prefix`.
+    pub fn arm_hold(&self, hold_path_prefix: &str) -> Hold {
+        let reached = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        self.inner.lock().unwrap().hold = Some(PendingHold {
+            path_prefix: hold_path_prefix.to_owned(),
+            reached: reached.clone(),
+            release: release.clone(),
+            triggered: false,
+        });
+        Hold { reached, release }
+    }
+
     pub fn install_passing_fixture(&self) {
         self.set(
-            "/api/organizations?limit=10&skip=0",
+            "/api/organizations?limit=100&skip=0",
             Reply::ok(json!({
                 "totalCount": 1,
                 "results": [{ "_id": ORG_ID, "displayName": ORG_NAME }]
@@ -169,7 +249,7 @@ impl FakeJumpCloud {
             })),
         );
         self.set(
-            &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=10&skip=0"),
+            &format!("/api/v2/providers/{PROVIDER_ID}/administrators?limit=100&skip=0"),
             Reply::ok(json!({
                 "totalCount": 2,
                 "results": [
@@ -191,7 +271,7 @@ impl FakeJumpCloud {
             })),
         );
         self.set(
-            "/api/systemusers?limit=10&skip=0",
+            "/api/systemusers?limit=100&skip=0",
             Reply::ok(json!({
                 "totalCount": 2,
                 "results": [
@@ -229,12 +309,8 @@ impl FakeJumpCloud {
             })),
         );
         self.set(
-            "/insights/directory/v1/events",
-            Reply::ok(json!([
-                { "id": "evt-1", "event_type": "admin_login_attempt" },
-                { "id": "evt-2", "event_type": "user_login_attempt" }
-            ]))
-            .with_header("X-Result-Count", "2"),
+            "/insights/directory/v1/events/count",
+            Reply::ok(json!({ "count": 2 })),
         );
     }
 
@@ -243,11 +319,32 @@ impl FakeJumpCloud {
             .lock()
             .unwrap()
             .replies
-            .insert(path_and_query.to_owned(), reply);
+            .insert(path_and_query.to_owned(), VecDeque::from([reply]));
+    }
+
+    /// Configures a sequence of replies for `path_and_query`. Each matching hit consumes the
+    /// front reply until one remains, which is then reused for subsequent hits.
+    pub fn set_sequence(&self, path_and_query: &str, replies: Vec<Reply>) {
+        assert!(!replies.is_empty(), "reply sequence must be non-empty");
+        self.inner
+            .lock()
+            .unwrap()
+            .replies
+            .insert(path_and_query.to_owned(), VecDeque::from(replies));
     }
 
     pub fn reset_key(&self) {
         self.inner.lock().unwrap().refuse_all_401 = true;
+    }
+
+    pub fn restore_key(&self) {
+        self.inner.lock().unwrap().refuse_all_401 = false;
+    }
+
+    pub fn set_expected_key(&self, key: &str) {
+        let mut guard = self.inner.lock().unwrap();
+        guard.expected_key = key.to_owned();
+        guard.refuse_all_401 = false;
     }
 
     pub fn require_org_header(&self, org_id: &str) {
@@ -258,8 +355,28 @@ impl FakeJumpCloud {
         self.inner.lock().unwrap().hits.clone()
     }
 
+    pub fn api_hits(&self) -> Vec<String> {
+        self.inner.lock().unwrap().api_hits.clone()
+    }
+
+    pub fn insights_hits(&self) -> Vec<String> {
+        self.inner.lock().unwrap().insights_hits.clone()
+    }
+
     pub fn seen_org_headers(&self) -> Vec<Option<String>> {
         self.inner.lock().unwrap().seen_org_headers.clone()
+    }
+
+    pub fn seen_org_headers_by_path(&self) -> Vec<(String, Option<String>)> {
+        self.inner.lock().unwrap().seen_org_headers_by_path.clone()
+    }
+
+    pub fn seen_api_keys(&self) -> Vec<Option<String>> {
+        self.inner.lock().unwrap().seen_api_keys.clone()
+    }
+
+    pub fn seen_insights_bodies(&self) -> Vec<Value> {
+        self.inner.lock().unwrap().seen_insights_bodies.clone()
     }
 }
 
@@ -271,19 +388,73 @@ pub fn write_key_file(key: &str) -> (TempDir, PathBuf) {
     (dir, path)
 }
 
+fn is_insights_path(path: &str) -> bool {
+    path.starts_with("/insights/")
+}
+
+fn is_provider_admins_path(path: &str) -> bool {
+    path.starts_with("/api/v2/providers/") && path.ends_with("/administrators")
+}
+
+fn is_org_scoped_path(path: &str) -> bool {
+    path.starts_with("/api/organizations/")
+        || path == "/api/systemusers"
+        || path == "/insights/directory/v1/events/count"
+}
+
+fn validate_insights_count_body(bytes: &[u8]) -> Result<Value, &'static str> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| "request body must be JSON")?;
+    let object = value
+        .as_object()
+        .ok_or("Directory Insights request body must be a JSON object")?;
+    if object.len() != 3 {
+        return Err("Directory Insights count query must contain only service, start_time and end_time");
+    }
+    if object.get("service") != Some(&json!(["all"])) {
+        return Err("Directory Insights count query must set service to [\"all\"]");
+    }
+    let start_raw = object
+        .get("start_time")
+        .and_then(Value::as_str)
+        .ok_or("Directory Insights count query requires RFC3339 start_time")?;
+    let end_raw = object
+        .get("end_time")
+        .and_then(Value::as_str)
+        .ok_or("Directory Insights count query requires RFC3339 end_time")?;
+    let start = DateTime::parse_from_rfc3339(start_raw)
+        .map_err(|_| "Directory Insights start_time must be valid RFC3339")?;
+    let end = DateTime::parse_from_rfc3339(end_raw)
+        .map_err(|_| "Directory Insights end_time must be valid RFC3339")?;
+    if start > end {
+        return Err("Directory Insights start_time must not be after end_time");
+    }
+    Ok(value)
+}
+
+fn take_reply(replies: &mut HashMap<String, VecDeque<Reply>>, key: &str) -> Option<Reply> {
+    let queue = replies.get_mut(key)?;
+    if queue.len() > 1 {
+        queue.pop_front()
+    } else {
+        queue.front().cloned()
+    }
+}
+
 async fn handle(
-    State(inner): State<Arc<Mutex<Inner>>>,
-    _method: Method,
+    State(state): State<HandlerState>,
+    method: Method,
     uri: Uri,
     headers: HeaderMap,
+    body_bytes: Bytes,
 ) -> Response {
+    let path = uri.path().to_owned();
     let path_and_query = uri
         .path_and_query()
         .map(|pq| pq.as_str().to_owned())
-        .unwrap_or_else(|| uri.path().to_owned());
+        .unwrap_or_else(|| path.clone());
 
     let hold_pair = {
-        let mut guard = inner.lock().unwrap();
+        let mut guard = state.inner.lock().unwrap();
         if let Some(hold) = guard.hold.as_mut()
             && !hold.triggered
             && path_and_query.starts_with(&hold.path_prefix)
@@ -299,47 +470,114 @@ async fn handle(
         release.notified().await;
     }
 
-    let (status, body, reply_headers) = {
-        let mut guard = inner.lock().unwrap();
+    let (status, body, reply_headers, delay) = {
+        let mut guard = state.inner.lock().unwrap();
         guard.hits.push(path_and_query.clone());
+        match state.listener {
+            ListenerKind::Api => guard.api_hits.push(path_and_query.clone()),
+            ListenerKind::Insights => guard.insights_hits.push(path_and_query.clone()),
+        }
         let sent_org = headers
             .get("x-org-id")
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
         guard.seen_org_headers.push(sent_org.clone());
+        guard
+            .seen_org_headers_by_path
+            .push((path.clone(), sent_org.clone()));
         let sent_key = headers
             .get("x-api-key")
             .and_then(|v| v.to_str().ok())
-            .unwrap_or_default();
-        if guard.refuse_all_401 || sent_key != guard.expected_key {
+            .map(str::to_owned);
+        guard.seen_api_keys.push(sent_key.clone());
+
+        let insights_route = is_insights_path(&path);
+        let wrong_origin = match state.listener {
+            ListenerKind::Api => insights_route,
+            ListenerKind::Insights => !insights_route,
+        };
+        let expected_method = if insights_route {
+            Method::POST
+        } else {
+            Method::GET
+        };
+
+        if wrong_origin {
+            (
+                StatusCode::NOT_FOUND,
+                json!({ "message": "wrong origin for JumpCloud endpoint" }),
+                Vec::new(),
+                None,
+            )
+        } else if method != expected_method {
+            (
+                StatusCode::METHOD_NOT_ALLOWED,
+                json!({ "message": format!("expected {expected_method}, got {method}") }),
+                Vec::new(),
+                None,
+            )
+        } else if insights_route && path != "/insights/directory/v1/events/count" {
+            (
+                StatusCode::NOT_FOUND,
+                json!({ "message": "unexpected Directory Insights path" }),
+                Vec::new(),
+                None,
+            )
+        } else if insights_route
+            && let Err(reason) = validate_insights_count_body(&body_bytes)
+                .map(|parsed| guard.seen_insights_bodies.push(parsed))
+        {
+            (
+                StatusCode::BAD_REQUEST,
+                json!({ "message": reason }),
+                Vec::new(),
+                None,
+            )
+        } else if guard.refuse_all_401
+            || sent_key.as_deref().unwrap_or_default() != guard.expected_key
+        {
             (
                 StatusCode::UNAUTHORIZED,
                 json!({ "message": "Unauthorized" }),
                 Vec::new(),
+                None,
+            )
+        } else if is_provider_admins_path(&path) && sent_org.is_some() {
+            // JumpCloud v2 OpenAPI spec (Multi-Tenant Portal Headers) documents HTTP 403 when
+            // x-org-id is included on an unsupported provider route.
+            (
+                StatusCode::FORBIDDEN,
+                json!({ "message": "x-org-id header is not supported on provider routes" }),
+                Vec::new(),
+                None,
             )
         } else if let Some(required_org) = guard.require_org_header.clone()
+            && is_org_scoped_path(&path)
             && sent_org.as_deref() != Some(required_org.as_str())
         {
             (
                 StatusCode::BAD_REQUEST,
                 json!({ "message": "x-org-id header required" }),
                 Vec::new(),
+                None,
             )
-        } else if let Some(reply) = guard
-            .replies
-            .get(&path_and_query)
-            .or_else(|| guard.replies.get(uri.path()))
-            .cloned()
+        } else if let Some(reply) = take_reply(&mut guard.replies, &path_and_query)
+            .or_else(|| take_reply(&mut guard.replies, &path))
         {
-            (reply.status, reply.body, reply.headers)
+            (reply.status, reply.body, reply.headers, reply.delay)
         } else {
             (
                 StatusCode::NOT_FOUND,
                 json!({ "message": "Not Found" }),
                 Vec::new(),
+                None,
             )
         }
     };
+
+    if let Some(delay) = delay {
+        tokio::time::sleep(delay).await;
+    }
 
     let mut response = (status, axum::Json(body)).into_response();
     for (name, value) in reply_headers {

@@ -7,13 +7,14 @@
 //!    records insufficient evidence, states what it could not see and asks for a screenshot of
 //!    the Administrators list as manual evidence.
 //! 2. `jumpcloud.users-mfa-configured`: every active user (`activated == true && suspended == false`)
-//!    outside operator-listed service accounts has MFA configured (`mfa.configured == true` or
-//!    `totp_enabled == true`) and no MFA exclusion (`mfa.exclusion != true`).
+//!    outside operator-listed service accounts has MFA configured (`mfa.configured == true` when
+//!    the `mfa` object is present, or `totp_enabled == true` when `mfa` is absent) and no MFA
+//!    exclusion (`mfa.exclusion != true`).
 //! 3. `jumpcloud.leavers-suspended`: every person recorded as having left in the workspace's
 //!    latest HR roster (`hr_roster`) has no JumpCloud account or a suspended one once the
 //!    operator's leaver grace days have passed.
 //! 4. `jumpcloud.directory-insights-enabled`: `settings.features.directoryInsights.enabled` is
-//!    true and the Directory Insights probe (`POST /insights/directory/v1/events`) succeeds.
+//!    true and the Directory Insights probe (`POST /insights/directory/v1/events/count`) succeeds.
 //!
 //! Every rule is a pure function of one run's recorded inputs and settings, so both
 //! [`Receipt::replay`] and `connector_contract::portable::Bundle::replay_judged` reproduce every
@@ -43,7 +44,7 @@ pub const ORGANIZATIONS_SCOPE: &str = "organizations.readonly";
 pub const PROVIDERS_SCOPE: &str = "providers.readonly";
 /// Read system users (`GET /api/systemusers`).
 pub const USERS_SCOPE: &str = "users.readonly";
-/// Query Directory Insights events (`POST /insights/directory/v1/events`).
+/// Query Directory Insights event counts (`POST /insights/directory/v1/events/count`).
 pub const DIRECTORY_INSIGHTS_SCOPE: &str = "directoryinsights.readonly";
 
 /// Every read-only scope used by the four critical tests.
@@ -66,7 +67,8 @@ const ORG_SOURCE: &str = "JumpCloud API v1 /api/organizations";
 const PROVIDER_ADMINS_SOURCE: &str =
     "JumpCloud API v2 /api/v2/providers/{provider_id}/administrators";
 const USERS_SOURCE: &str = "JumpCloud API v1 /api/systemusers";
-const INSIGHTS_SOURCE: &str = "JumpCloud Directory Insights API /insights/directory/v1/events";
+const INSIGHTS_SOURCE: &str =
+    "JumpCloud Directory Insights API /insights/directory/v1/events/count";
 
 pub const ADMIN_MFA: RuleIdentity = RuleIdentity {
     id: "jumpcloud.admin-mfa",
@@ -139,10 +141,10 @@ pub const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Require MFA for the User Portal and device logins, enrol each listed user, and remove MFA exclusions. Exclude only service accounts by JumpCloud user ID under Excluded service accounts in this test's Settings section. When evidence is insufficient, grant users.readonly to the administrator role behind the API key and run the check again.",
     versions: &[RuleVersion {
         version: USERS_MFA_CONFIGURED.version,
-        checks: "Pages through GET /api/systemusers (limit 10, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true (or totp_enabled true) and mfa.exclusion not true, while recording mfaEnrollment details.",
+        checks: "Pages through GET /api/systemusers (limit 100, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent) and mfa.exclusion not true, while recording mfaEnrollment details.",
         passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured and no MFA exclusion in force.",
         fails_when: "Any active user outside operator-listed service accounts has MFA not configured or an MFA exclusion in force.",
-        insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record has no mfa object.",
+        insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true).",
     }],
 };
 
@@ -165,10 +167,10 @@ pub const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Enable Directory Insights for the organisation in JumpCloud and export events to long-term storage (such as S3) if the audit period exceeds 90 days. When a scope is missing, grant organizations.readonly and directoryinsights.readonly to an administrator role (Command Runner roles cannot query Directory Insights) and run the check again.",
     versions: &[RuleVersion {
         version: DIRECTORY_INSIGHTS_ENABLED.version,
-        checks: "Reads settings.features.directoryInsights.enabled and directoryInsightsPremium from the organisation record and probes POST /insights/directory/v1/events over the documented 90-day retention window.",
+        checks: "Reads settings.features.directoryInsights.enabled and directoryInsightsPremium from the organisation record and probes POST /insights/directory/v1/events/count over the documented 90-day retention window.",
         passes_when: "settings.features.directoryInsights.enabled is true and the Directory Insights probe succeeds.",
         fails_when: "settings.features.directoryInsights.enabled is false or absent from the organisation record.",
-        insufficient_when: "The organisation record could not be read (organizations.readonly missing or key refused), the probe returned HTTP 403 (directoryinsights.readonly missing or Command Runner role), or Directory Insights returned HTTP 402 (not enabled for the organisation) while the flag could not be confirmed.",
+        insufficient_when: "The organisation record could not be read (organizations.readonly missing, key refused, not found, rate-limited or unavailable), or settings.features.directoryInsights.enabled is true while the Directory Insights probe did not run or failed (HTTP 402 not enabled for the organisation, HTTP 403 directoryinsights.readonly missing or Command Runner role, HTTP 401 key refused, HTTP 429 rate-limited, or JumpCloud unavailable or unreadable).",
     }],
 };
 
@@ -451,7 +453,7 @@ pub struct Inputs {
     pub users: Vec<SystemUser>,
     #[schema(required = true)]
     pub users_error: Option<SourceError>,
-    /// Event count returned by `POST /insights/directory/v1/events` over the 90-day window.
+    /// Event count returned by `POST /insights/directory/v1/events/count` over the 90-day window.
     #[schema(required = true)]
     pub insights_event_count: Option<usize>,
     #[schema(required = true)]
@@ -799,11 +801,17 @@ fn judge_admin_mfa(judged: &Judged<'_>) -> Option<ContractOutcome> {
 fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     let observed_at = inputs.observed_at;
     let provider_tenant = inputs.provider_id.is_some();
+    let observed_admins = provider_tenant
+        && inputs
+            .administrators
+            .as_ref()
+            .is_some_and(|list| !list.is_empty());
+    let observed_any = inputs.organization.is_some() || observed_admins;
     let mut coverage = Coverage::complete();
     let mut observations = Vec::new();
 
     if let Some(error) = inputs.organization_error {
-        coverage = coverage.and(inputs.organization.is_some(), coverage_reason(error));
+        coverage = coverage.and(observed_any, coverage_reason(error));
         observations.push(error_observation(
             "evidence-gap-organization",
             ORGANIZATIONS_SCOPE,
@@ -846,7 +854,7 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             });
         }
     } else if inputs.organization_error.is_none() {
-        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
     }
 
     let mut active_admins_total: usize = 0;
@@ -858,15 +866,8 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     let mut admin_rows: Vec<(u8, Observation)> = Vec::new();
 
     if provider_tenant {
-        let observed_admins = inputs
-            .administrators
-            .as_ref()
-            .is_some_and(|list| !list.is_empty());
         if let Some(error) = inputs.administrators_error {
-            coverage = coverage.and(
-                inputs.organization.is_some() || observed_admins,
-                coverage_reason(error),
-            );
+            coverage = coverage.and(observed_any, coverage_reason(error));
             observations.push(error_observation(
                 "evidence-gap-provider-administrators",
                 PROVIDERS_SCOPE,
@@ -961,10 +962,7 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 }
             }
             if admin_listing_complete && active_admins_total == 0 {
-                coverage = coverage.and(
-                    inputs.organization.is_some(),
-                    CoverageReason::SourceUnavailable,
-                );
+                coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
                 observations.push(Observation {
                     key: "evidence-gap-no-active-admins".to_owned(),
                     label: "Evidence gap".to_owned(),
@@ -986,19 +984,13 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 });
             }
         } else if inputs.administrators_error.is_none() {
-            coverage = coverage.and(
-                inputs.organization.is_some(),
-                CoverageReason::SourceUnavailable,
-            );
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
         }
     } else {
         // Single-organisation tenant: JumpCloud exposes NO documented read endpoint for the
         // administrator roster or each administrator's MFA enrolment. Per Acceptance #2, the
         // organisation flag alone NEVER passes as per-administrator proof.
-        coverage = coverage.and(
-            inputs.organization.is_some(),
-            CoverageReason::SourceUnavailable,
-        );
+        coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
         observations.push(Observation {
             key: "evidence-gap-single-org-admins".to_owned(),
             label: "Per-administrator roster not readable".to_owned(),
@@ -1071,7 +1063,17 @@ struct UsersMfaJudged {
     listed: usize,
     configured: usize,
     failing: Vec<String>,
+    /// Additional non-excluded failing active users omitted from `failing` so the record fits
+    /// within one 64 KiB portable export. Excluded accounts are always retained in `failing`, so
+    /// offline replay keeps exact `excluded_accounts` parity.
+    #[serde(default)]
+    failing_omitted: usize,
     missing_mfa: Vec<String>,
+    /// Additional non-excluded active users with missing MFA state omitted from `missing_mfa` so
+    /// the record fits within one 64 KiB portable export. Excluded accounts are always retained in
+    /// `missing_mfa`.
+    #[serde(default)]
+    missing_mfa_omitted: usize,
 }
 
 fn unique_valid_ids(ids: &[String]) -> bool {
@@ -1093,7 +1095,9 @@ impl UsersMfaJudged {
             && self
                 .configured
                 .checked_add(self.failing.len())
+                .and_then(|sum| sum.checked_add(self.failing_omitted))
                 .and_then(|sum| sum.checked_add(self.missing_mfa.len()))
+                .and_then(|sum| sum.checked_add(self.missing_mfa_omitted))
                 .is_some_and(|judged| judged <= self.listed)
     }
 
@@ -1102,7 +1106,8 @@ impl UsersMfaJudged {
             .failing
             .iter()
             .filter(|id| !excluded.contains(*id))
-            .count();
+            .count()
+            .saturating_add(self.failing_omitted);
         if failing_left > 0 {
             return ContractOutcome::Failed;
         }
@@ -1110,7 +1115,8 @@ impl UsersMfaJudged {
             .missing_mfa
             .iter()
             .filter(|id| !excluded.contains(*id))
-            .count();
+            .count()
+            .saturating_add(self.missing_mfa_omitted);
         if self.listed == 0 || missing_left > 0 || self.configured == 0 {
             return ContractOutcome::InsufficientEvidence;
         }
@@ -1163,6 +1169,43 @@ fn enrollment_summary(enrollment: Option<&MfaEnrollment>) -> String {
     }
 }
 
+/// Classification of one active user's MFA posture before operator `excluded_accounts` filtering.
+///
+/// JumpCloud API v1 OpenAPI 3.1.0 (`https://docs.jumpcloud.com/api/1.0/index.yaml`,
+/// `components.schemas.systemuserreturn` and `components.schemas.mfa`):
+/// - `systemuserreturn.mfa`: object with `configured` (boolean), `exclusion` (boolean),
+///   `exclusionUntil` (date-time string) and `exclusionDays` (integer >= 1).
+/// - `systemuserreturn.totp_enabled`: boolean covering TOTP only; users enrolled in WebAuthn,
+///   Push or JumpCloud Go legitimately carry `totp_enabled: false`.
+/// - `systemuserreturn.mfaEnrollment`: per-factor enrollment status object (`totpStatus`,
+///   `webAuthnStatus`, `pushStatus`, `smsStatus`, `jcGoStatus`, `overallStatus`).
+///
+/// When the `mfa` object is present, `mfa.exclusion == Some(true)` fails and otherwise
+/// `mfa.configured` decides (`true` passes, `false` fails, absent is insufficient evidence).
+/// `totp_enabled: false` never fails a user on its own. When the `mfa` object is absent,
+/// `totp_enabled == Some(true)` passes and anything else is insufficient evidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UserMfaStanding {
+    Configured,
+    ExclusionInForce,
+    NotConfigured,
+    MissingObject,
+    MissingConfigured,
+}
+
+fn classify_user_mfa(user: &SystemUser) -> UserMfaStanding {
+    match &user.mfa {
+        Some(mfa) if mfa.exclusion == Some(true) => UserMfaStanding::ExclusionInForce,
+        Some(mfa) => match mfa.configured {
+            Some(true) => UserMfaStanding::Configured,
+            Some(false) => UserMfaStanding::NotConfigured,
+            None => UserMfaStanding::MissingConfigured,
+        },
+        None if user.totp_enabled == Some(true) => UserMfaStanding::Configured,
+        None => UserMfaStanding::MissingObject,
+    }
+}
+
 fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     let observed_at = inputs.observed_at;
     let settings = if inputs.users_mfa_settings.is_empty() {
@@ -1188,8 +1231,10 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     let mut configured_count: usize = 0;
     let mut inactive_count: usize = 0;
     let mut excluded_count: usize = 0;
-    let mut failing_ids: Vec<String> = Vec::new();
-    let mut missing_mfa_ids: Vec<String> = Vec::new();
+    let mut failing_excluded: Vec<String> = Vec::new();
+    let mut failing_non_excluded: Vec<String> = Vec::new();
+    let mut missing_excluded: Vec<String> = Vec::new();
+    let mut missing_non_excluded: Vec<String> = Vec::new();
     let mut user_rows: Vec<(u8, Observation)> = Vec::new();
 
     for user in &inputs.users {
@@ -1200,12 +1245,9 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         let label_name = user.display_label();
         let state = user.state.as_deref().unwrap_or("unknown");
         let enr = enrollment_summary(user.mfa_enrollment.as_ref());
-        let portal = user
-            .enable_user_portal_multifactor
-            .map_or("absent", |v| if v { "true" } else { "false" });
-        let totp = user
-            .totp_enabled
-            .map_or("absent", |v| if v { "true" } else { "false" });
+        let portal = opt_bool(user.enable_user_portal_multifactor);
+        let totp = opt_bool(user.totp_enabled);
+        let standing = classify_user_mfa(user);
 
         if excluded.contains(&user.id) {
             excluded_count = excluded_count.saturating_add(1);
@@ -1224,28 +1266,62 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             ));
             // Track in failing/missing_mfa BEFORE exclusion if applicable, so replay can filter
             // against the recorded excluded_accounts setting cleanly.
-            match &user.mfa {
-                None => missing_mfa_ids.push(user.id.clone()),
-                Some(mfa) => {
-                    let has_exclusion = mfa.exclusion == Some(true);
-                    let is_configured =
-                        mfa.configured == Some(true) || user.totp_enabled == Some(true);
-                    if has_exclusion
-                        || (!is_configured
-                            && (mfa.configured == Some(false) || user.totp_enabled == Some(false)))
-                    {
-                        failing_ids.push(user.id.clone());
-                    } else if !is_configured {
-                        missing_mfa_ids.push(user.id.clone());
-                    }
+            match standing {
+                UserMfaStanding::Configured => {}
+                UserMfaStanding::ExclusionInForce | UserMfaStanding::NotConfigured => {
+                    failing_excluded.push(user.id.clone());
+                }
+                UserMfaStanding::MissingObject | UserMfaStanding::MissingConfigured => {
+                    missing_excluded.push(user.id.clone());
                 }
             }
             continue;
         }
 
-        match &user.mfa {
-            None => {
-                missing_mfa_ids.push(user.id.clone());
+        match standing {
+            UserMfaStanding::Configured => {
+                configured_count = configured_count.saturating_add(1);
+            }
+            UserMfaStanding::ExclusionInForce => {
+                failing_non_excluded.push(user.id.clone());
+                let mfa = user.mfa.as_ref();
+                let until = mfa
+                    .and_then(|m| m.exclusion_until.as_deref())
+                    .unwrap_or("no expiry recorded");
+                let configured_text = opt_bool(mfa.and_then(|m| m.configured));
+                user_rows.push((
+                    0,
+                    Observation {
+                        key: format!("failing-user-{}", user.id),
+                        label: "MFA exclusion in force".to_owned(),
+                        detail: format!(
+                            "{label_name} (state {state}) is active with mfa.exclusion true (exclusionUntil: {until}); mfa.configured={configured_text}, totp_enabled={totp}, enable_user_portal_multifactor={portal}, {enr}."
+                        ),
+                        source: format!("{USERS_SOURCE}, user {}", user.id),
+                        observed_at,
+                    },
+                ));
+            }
+            UserMfaStanding::NotConfigured => {
+                failing_non_excluded.push(user.id.clone());
+                let mfa = user.mfa.as_ref();
+                let configured_text = opt_bool(mfa.and_then(|m| m.configured));
+                let exclusion_text = opt_bool(mfa.and_then(|m| m.exclusion));
+                user_rows.push((
+                    0,
+                    Observation {
+                        key: format!("failing-user-{}", user.id),
+                        label: "MFA not configured".to_owned(),
+                        detail: format!(
+                            "{label_name} (state {state}) is active without MFA configured (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, enable_user_portal_multifactor={portal}, {enr})."
+                        ),
+                        source: format!("{USERS_SOURCE}, user {}", user.id),
+                        observed_at,
+                    },
+                ));
+            }
+            UserMfaStanding::MissingObject => {
+                missing_non_excluded.push(user.id.clone());
                 coverage = coverage.and(true, CoverageReason::SourceUnavailable);
                 user_rows.push((
                     1,
@@ -1260,79 +1336,36 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                     },
                 ));
             }
-            Some(mfa) => {
-                let exclusion = mfa.exclusion == Some(true);
-                let configured = mfa.configured == Some(true) || user.totp_enabled == Some(true);
-                if exclusion {
-                    failing_ids.push(user.id.clone());
-                    let until = mfa
-                        .exclusion_until
-                        .as_deref()
-                        .unwrap_or("no expiry recorded");
-                    let configured_text = opt_bool(mfa.configured);
-                    user_rows.push((
-                        0,
-                        Observation {
-                            key: format!("failing-user-{}", user.id),
-                            label: "MFA exclusion in force".to_owned(),
-                            detail: format!(
-                                "{label_name} (state {state}) is active with mfa.exclusion true (exclusionUntil: {until}); mfa.configured={configured_text}, totp_enabled={totp}, enable_user_portal_multifactor={portal}, {enr}."
-                            ),
-                            source: format!("{USERS_SOURCE}, user {}", user.id),
-                            observed_at,
-                        },
-                    ));
-                } else if configured {
-                    configured_count = configured_count.saturating_add(1);
-                } else if mfa.configured == Some(false) || user.totp_enabled == Some(false) {
-                    failing_ids.push(user.id.clone());
-                    let configured_text = opt_bool(mfa.configured);
-                    let exclusion_text = opt_bool(mfa.exclusion);
-                    user_rows.push((
-                        0,
-                        Observation {
-                            key: format!("failing-user-{}", user.id),
-                            label: "MFA not configured".to_owned(),
-                            detail: format!(
-                                "{label_name} (state {state}) is active without MFA configured (mfa.configured={configured_text}, totp_enabled={totp}, mfa.exclusion={exclusion_text}, enable_user_portal_multifactor={portal}, {enr})."
-                            ),
-                            source: format!("{USERS_SOURCE}, user {}", user.id),
-                            observed_at,
-                        },
-                    ));
-                } else {
-                    missing_mfa_ids.push(user.id.clone());
-                    coverage = coverage.and(true, CoverageReason::SourceUnavailable);
-                    user_rows.push((
-                        1,
-                        Observation {
-                            key: format!("missing-mfa-user-{}", user.id),
-                            label: "MFA state absent".to_owned(),
-                            detail: format!(
-                                "{label_name} (state {state}) is active, but mfa.configured and totp_enabled were both absent; {enr}."
-                            ),
-                            source: format!("{USERS_SOURCE}, user {}", user.id),
-                            observed_at,
-                        },
-                    ));
-                }
+            UserMfaStanding::MissingConfigured => {
+                missing_non_excluded.push(user.id.clone());
+                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                user_rows.push((
+                    1,
+                    Observation {
+                        key: format!("missing-mfa-user-{}", user.id),
+                        label: "MFA state absent".to_owned(),
+                        detail: format!(
+                            "{label_name} (state {state}) is active, but mfa.configured was absent from the mfa object (totp_enabled={totp}, enable_user_portal_multifactor={portal}, {enr})."
+                        ),
+                        source: format!("{USERS_SOURCE}, user {}", user.id),
+                        observed_at,
+                    },
+                ));
             }
         }
     }
 
-    failing_ids.sort();
-    failing_ids.dedup();
-    missing_mfa_ids.sort();
-    missing_mfa_ids.dedup();
+    failing_excluded.sort();
+    failing_excluded.dedup();
+    failing_non_excluded.sort();
+    failing_non_excluded.dedup();
+    missing_excluded.sort();
+    missing_excluded.dedup();
+    missing_non_excluded.sort();
+    missing_non_excluded.dedup();
 
-    let non_excluded_failing = failing_ids
-        .iter()
-        .filter(|id| !excluded.contains(*id))
-        .count();
-    let non_excluded_missing = missing_mfa_ids
-        .iter()
-        .filter(|id| !excluded.contains(*id))
-        .count();
+    let non_excluded_failing = failing_non_excluded.len();
+    let non_excluded_missing = missing_non_excluded.len();
 
     if inputs.users_error.is_none() && inputs.users.is_empty() {
         coverage = coverage.and(false, CoverageReason::SourceUnavailable);
@@ -1368,7 +1401,7 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         key: "summary".to_owned(),
         label: "Active users MFA".to_owned(),
         detail: format!(
-            "{configured_count} of {judged_active} judged active users have MFA configured with no exclusion. Failing (no MFA or exclusion in force): {non_excluded_failing}. Missing MFA object: {non_excluded_missing}. Excluded service accounts: {excluded_count}. Inactive or suspended users: {inactive_count}."
+            "{configured_count} of {judged_active} judged active users have MFA configured with no exclusion. Failing (no MFA or exclusion in force): {non_excluded_failing}. Missing MFA state: {non_excluded_missing}. Excluded service accounts: {excluded_count}. Inactive or suspended users: {inactive_count}."
         ),
         source: USERS_SOURCE.to_owned(),
         observed_at,
@@ -1376,30 +1409,61 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
 
     user_rows.sort_by(|a, b| (a.0, &a.1.key).cmp(&(b.0, &b.1.key)));
 
-    let judged = UsersMfaJudged {
+    let evaluated = UsersMfaJudged {
         listed: inputs.users.len(),
         configured: configured_count,
-        failing: failing_ids,
-        missing_mfa: missing_mfa_ids,
-    };
-    let evaluated = judged.outcome(&excluded);
-    let judged_json = serde_json::to_value(&judged).unwrap_or_default();
+        failing: failing_excluded.clone(),
+        failing_omitted: non_excluded_failing,
+        missing_mfa: missing_excluded.clone(),
+        missing_mfa_omitted: non_excluded_missing,
+    }
+    .outcome(&excluded);
     let description = format!(
         "MFA configuration for {judged_active} active JumpCloud users in {} ({configured_count} configured, {non_excluded_failing} failing).",
         inputs.org_name
     );
 
-    let build = |kept: usize| {
+    let trimmable_judged = non_excluded_failing.saturating_add(non_excluded_missing);
+    let build = |kept_rows: usize, kept_judged: usize| {
+        let kept_failing = kept_judged.min(non_excluded_failing);
+        let kept_missing = kept_judged.saturating_sub(non_excluded_failing);
+        let mut failing = Vec::with_capacity(failing_excluded.len() + kept_failing);
+        failing.extend_from_slice(&failing_excluded);
+        failing.extend_from_slice(&failing_non_excluded[..kept_failing]);
+        failing.sort();
+        let mut missing_mfa = Vec::with_capacity(missing_excluded.len() + kept_missing);
+        missing_mfa.extend_from_slice(&missing_excluded);
+        missing_mfa.extend_from_slice(&missing_non_excluded[..kept_missing]);
+        missing_mfa.sort();
+        let judged = UsersMfaJudged {
+            listed: inputs.users.len(),
+            configured: configured_count,
+            failing,
+            failing_omitted: non_excluded_failing - kept_failing,
+            missing_mfa,
+            missing_mfa_omitted: non_excluded_missing - kept_missing,
+        };
+        let judged_json = serde_json::to_value(&judged).unwrap_or_default();
+
         let mut observations = facts.clone();
-        observations.extend(user_rows[..kept].iter().map(|(_, obs)| obs.clone()));
-        if kept < user_rows.len() {
+        observations.extend(user_rows[..kept_rows].iter().map(|(_, obs)| obs.clone()));
+        if kept_rows < user_rows.len() {
+            let judged_omitted = trimmable_judged - kept_judged;
+            let detail = if judged_omitted == 0 {
+                format!(
+                    "{} more user findings are counted in the summary and not listed here, so that the record fits in one export.",
+                    user_rows.len() - kept_rows
+                )
+            } else {
+                format!(
+                    "{} more user findings are counted in the summary and not listed here ({judged_omitted} non-excluded user IDs also counted in judged omission totals), so that the record fits in one export.",
+                    user_rows.len() - kept_rows
+                )
+            };
             observations.push(Observation {
                 key: "users-not-listed".to_owned(),
                 label: "Not listed".to_owned(),
-                detail: format!(
-                    "{} more user findings are counted in the summary and not listed here, so that the record fits in one export.",
-                    user_rows.len() - kept
-                ),
+                detail,
                 source: USERS_SOURCE.to_owned(),
                 observed_at,
             });
@@ -1410,10 +1474,18 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             observations,
             description.clone(),
         )
-        .with_judged(judged_json.clone())
+        .with_judged(judged_json)
         .with_settings(settings.clone())
     };
-    fit_rows(workspace, user_rows.len(), build)
+
+    let full = build(user_rows.len(), trimmable_judged);
+    if portable::fits(workspace, &full) {
+        return full;
+    }
+    if portable::fits(workspace, &build(0, trimmable_judged)) {
+        return fit_rows(workspace, user_rows.len(), |kept| build(kept, trimmable_judged));
+    }
+    fit_rows(workspace, trimmable_judged, |kept| build(0, kept))
 }
 
 // ============================================================================
@@ -2026,11 +2098,12 @@ impl DirectoryInsightsJudged {
             return ContractOutcome::Failed;
         }
         match self.probe_status {
-            ProbeStatus::Ok | ProbeStatus::Skipped => ContractOutcome::Passed,
+            ProbeStatus::Ok => ContractOutcome::Passed,
             ProbeStatus::PaymentRequired
             | ProbeStatus::ScopeDenied
             | ProbeStatus::Authentication
-            | ProbeStatus::Unavailable => ContractOutcome::InsufficientEvidence,
+            | ProbeStatus::Unavailable
+            | ProbeStatus::Skipped => ContractOutcome::InsufficientEvidence,
         }
     }
 }
@@ -2047,11 +2120,14 @@ fn judge_directory_insights(judged: &Judged<'_>) -> Option<ContractOutcome> {
 
 fn directory_insights_result(inputs: &Inputs) -> CheckResult {
     let observed_at = inputs.observed_at;
+    let org_readable = inputs.organization.is_some();
+    let probe_observed = inputs.insights_event_count.is_some() && inputs.insights_error.is_none();
+    let observed_any = org_readable || probe_observed;
     let mut coverage = Coverage::complete();
     let mut facts = Vec::new();
 
     if let Some(error) = inputs.organization_error {
-        coverage = coverage.and(inputs.organization.is_some(), coverage_reason(error));
+        coverage = coverage.and(observed_any, coverage_reason(error));
         facts.push(error_observation(
             "evidence-gap-organization",
             ORGANIZATIONS_SCOPE,
@@ -2061,7 +2137,6 @@ fn directory_insights_result(inputs: &Inputs) -> CheckResult {
         ));
     }
 
-    let org_readable = inputs.organization.is_some();
     let enabled = inputs
         .organization
         .as_ref()
@@ -2099,7 +2174,7 @@ fn directory_insights_result(inputs: &Inputs) -> CheckResult {
             });
         }
     } else if inputs.organization_error.is_none() {
-        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
     }
 
     facts.push(Observation {
@@ -2126,7 +2201,7 @@ fn directory_insights_result(inputs: &Inputs) -> CheckResult {
             ProbeStatus::Ok
         }
         (_, Some(error)) => {
-            coverage = coverage.and(org_readable, coverage_reason(error));
+            coverage = coverage.and(observed_any, coverage_reason(error));
             facts.push(error_observation(
                 "evidence-gap-directory-insights-probe",
                 DIRECTORY_INSIGHTS_SCOPE,
@@ -2141,7 +2216,18 @@ fn directory_insights_result(inputs: &Inputs) -> CheckResult {
                 _ => ProbeStatus::Unavailable,
             }
         }
-        (None, None) => ProbeStatus::Skipped,
+        (None, None) => {
+            coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+            facts.push(Observation {
+                key: "evidence-gap-directory-insights-probe".to_owned(),
+                label: "Evidence gap".to_owned(),
+                detail: "The Directory Insights probe did not run, so live Directory Insights access could not be confirmed."
+                    .to_owned(),
+                source: INSIGHTS_SOURCE.to_owned(),
+                observed_at,
+            });
+            ProbeStatus::Skipped
+        }
     };
 
     let judged = DirectoryInsightsJudged {

@@ -16,7 +16,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokio::time::Instant;
 use utoipa::ToSchema;
 
@@ -42,6 +42,10 @@ use crate::{
     connector_inventory::{self, CollectionState},
     people::PersonRef,
 };
+
+/// Resource identifier used in `connector_inventory` for JumpCloud, matching
+/// `connector_inventory_routes`.
+const INVENTORY_RESOURCE: &str = "jumpcloud";
 
 /// What each read-only JumpCloud scope lets the connector read, as documented in
 /// `docs/connector-setup.md`.
@@ -326,7 +330,8 @@ fn normalized_optional_id(raw: Option<String>) -> Result<Option<String>, ApiFail
         (status = 200, description = "The workspace's JumpCloud connection, required scopes, latest run receipt and health", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access required", body = ApiError),
-        (status = 404, description = "Unavailable in the public demo", body = ApiError)
+        (status = 404, description = "Unavailable in the public demo", body = ApiError),
+        (status = 500, description = "The connection could not be read", body = ApiError)
     )
 )]
 pub async fn read(
@@ -353,7 +358,8 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connector configured for this workspace", body = ApiError),
-        (status = 409, description = "API key file unreadable, API key refused (401), missing organizations.readonly scope without orgId, or organisation could not be resolved", body = ApiError),
+        (status = 409, description = "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required)", body = ApiError),
+        (status = 500, description = "The API key could not be sealed or the connection could not be saved", body = ApiError),
         (status = 502, description = "JumpCloud was unavailable", body = ApiError)
     )
 )]
@@ -381,6 +387,25 @@ pub async fn connect(
             "invalid_schedule_interval",
         ));
     }
+
+    let connector_changed_at = {
+        let mut conn = state.pool.acquire().await.map_err(access::unavailable)?;
+        if connector_inventory::collection_state(
+            &mut conn,
+            &member.workspace_id,
+            Provider::Jumpcloud,
+            true,
+        )
+        .await
+        .map_err(access::unavailable)?
+            == CollectionState::Disconnected
+        {
+            return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+        }
+        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Jumpcloud)
+            .await
+            .map_err(access::unavailable)?
+    };
 
     let raw_key = tokio::fs::read_to_string(config.api_key_path())
         .await
@@ -478,6 +503,15 @@ pub async fn connect(
     drop(raw_key);
 
     let mut tx = write_tx(&state, &headers, &member).await?;
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Jumpcloud)
+        .await?;
+    if connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::Jumpcloud)
+        .await
+        .map_err(access::unavailable)?
+        != connector_changed_at
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
     store::connect(
         &mut tx,
         &member,
@@ -493,7 +527,7 @@ pub async fn connect(
     )
     .await
     .map_err(access::unavailable)?;
-    health::record(
+    health::record_change(
         &mut tx,
         &member.workspace_id,
         Provider::Jumpcloud,
@@ -524,7 +558,8 @@ pub async fn connect(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connection in this workspace", body = ApiError),
-        (status = 409, description = "API key refused (401), missing organizations.readonly scope (403), or connector disconnected", body = ApiError),
+        (status = 409, description = "The connector is disconnected in the inventory (connector_disconnected), sealed API key could not be opened (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing (jumpcloud_missing_scope), or the organisation was not found (jumpcloud_organization_not_found)", body = ApiError),
+        (status = 500, description = "The connection could not be verified or saved", body = ApiError),
         (status = 502, description = "JumpCloud was unavailable", body = ApiError)
     )
 )]
@@ -568,16 +603,22 @@ pub async fn verify(
     drop(api_key);
 
     let mut tx = write_tx(&state, &headers, &member).await?;
+    if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::Jumpcloud)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
+    }
     let still = store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
         .await
         .map_err(access::unavailable)?;
     match probe {
         Ok(org) => {
             if still {
-                store::refresh_org_name(&mut tx, &member.workspace_id, &org.display_name)
+                store::refresh_org_name(&mut tx, &member.workspace_id, &org.id, &org.display_name)
                     .await
                     .map_err(access::unavailable)?;
-                health::record(
+                health::record_change(
                     &mut tx,
                     &member.workspace_id,
                     Provider::Jumpcloud,
@@ -595,7 +636,7 @@ pub async fn verify(
         }
         Err(SourceError::Authentication) => {
             if still {
-                health::record(
+                health::record_change(
                     &mut tx,
                     &member.workspace_id,
                     Provider::Jumpcloud,
@@ -612,7 +653,7 @@ pub async fn verify(
         }
         Err(SourceError::ScopeDenied) => {
             if still {
-                health::record(
+                health::record_change(
                     &mut tx,
                     &member.workspace_id,
                     Provider::Jumpcloud,
@@ -629,7 +670,7 @@ pub async fn verify(
         }
         Err(SourceError::NotFound) => {
             if still {
-                health::record(
+                health::record_change(
                     &mut tx,
                     &member.workspace_id,
                     Provider::Jumpcloud,
@@ -660,7 +701,7 @@ pub async fn verify(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connection in this workspace, or it changed during the run", body = ApiError),
-        (status = 409, description = "The connector is disconnected in the inventory", body = ApiError),
+        (status = 409, description = "A run is already in progress (jumpcloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)", body = ApiError),
         (status = 500, description = "The run could not be recorded", body = ApiError)
     )
 )]
@@ -683,6 +724,7 @@ pub async fn run_now(
     .map_err(|error| match error {
         RunError::NotConnected => hidden(),
         RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
+        RunError::AlreadyRunning => api_error(StatusCode::CONFLICT, "jumpcloud_run_in_progress"),
         RunError::Refused(status, code) => api_error(status, code),
         RunError::Database => api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -706,7 +748,8 @@ pub async fn run_now(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connection in this workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected in the inventory", body = ApiError)
+        (status = 409, description = "The connector is disconnected in the inventory", body = ApiError),
+        (status = 500, description = "The schedule could not be saved", body = ApiError)
     )
 )]
 pub async fn configure_schedule(
@@ -756,15 +799,60 @@ pub async fn configure_schedule(
     Ok(Json(response))
 }
 
+/// Finishes disconnecting JumpCloud in the caller's transaction after the caller has locked the
+/// workspace's `connector_inventory` row: marks the inventory disconnected when it was connected,
+/// deletes the stored connection and sealed API key, records `NotConfigured` health on change when
+/// a connection was deleted, and records `jumpcloud_disconnected` once if anything changed. Both
+/// `POST /api/connectors/jumpcloud/disconnect` and
+/// `POST /api/connectors/inventory/jumpcloud/disconnect` run through this so the two endpoints
+/// leave the stored key and inventory in the same state (matching Google Workspace).
+///
+/// Returns whether a stored `jumpcloud_connections` row was deleted.
+pub async fn finish_disconnect(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    was_inventory_connected: bool,
+) -> Result<bool, sqlx::Error> {
+    if was_inventory_connected {
+        connector_inventory::store::set_connected(
+            &mut *connection,
+            workspace,
+            Provider::Jumpcloud,
+            false,
+            member_id,
+        )
+        .await?;
+    }
+    let deleted = store::disconnect(&mut *connection, workspace).await?;
+    if deleted {
+        health::record_change(
+            &mut *connection,
+            workspace,
+            Provider::Jumpcloud,
+            HealthChange {
+                state: HealthState::NotConfigured,
+                reason: None,
+            },
+        )
+        .await?;
+    }
+    if was_inventory_connected || deleted {
+        access::event(&mut *connection, workspace, member_id, DISCONNECTED, None).await?;
+    }
+    Ok(deleted)
+}
+
 #[utoipa::path(
     post,
     path = "/api/connectors/jumpcloud/disconnect",
     operation_id = "disconnectJumpcloud",
     responses(
-        (status = 200, description = "JumpCloud disconnected: sealed API key deleted and collection stopped; earlier runs and receipts remain readable", body = Connection),
+        (status = 200, description = "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
-        (status = 404, description = "No JumpCloud connection in this workspace", body = ApiError)
+        (status = 404, description = "No JumpCloud connection in this workspace", body = ApiError),
+        (status = 500, description = "The connection could not be disconnected", body = ApiError)
     )
 )]
 pub async fn disconnect(
@@ -776,32 +864,27 @@ pub async fn disconnect(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(hidden)?;
-    if !store::disconnect(&mut tx, &member.workspace_id)
-        .await
-        .map_err(access::unavailable)?
-    {
-        return Err(hidden());
-    }
-    health::record(
+    let resources = [INVENTORY_RESOURCE.to_owned()];
+    let row = connector_inventory::store::lock(
         &mut tx,
         &member.workspace_id,
         Provider::Jumpcloud,
-        HealthChange {
-            state: HealthState::NotConfigured,
-            reason: None,
-        },
+        &resources,
+        &member.member_id,
     )
     .await
     .map_err(access::unavailable)?;
-    access::event(
+    let deleted = finish_disconnect(
         &mut tx,
         &member.workspace_id,
         &member.member_id,
-        DISCONNECTED,
-        None,
+        row.disconnected_at.is_none(),
     )
     .await
     .map_err(access::unavailable)?;
+    if !deleted {
+        return Err(hidden());
+    }
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(response))

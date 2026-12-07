@@ -1,17 +1,19 @@
 //! Read-only HTTP client for JumpCloud v1, v2 and Directory Insights APIs.
 //!
-//! Sources (read 2026-12-04):
+//! Sources (read 2026-12-07):
 //! - JumpCloud API v1 OpenAPI 3.1.0: `https://docs.jumpcloud.com/api/1.0/index.yaml`
 //! - JumpCloud API v2 OpenAPI 3.1.0: `https://docs.jumpcloud.com/api/2.0/index.yaml`
 //! - JumpCloud Directory Insights API 1.0: `https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`
 //!
 //! Every request sends the administrator API key in the `x-api-key` header (marked sensitive so it
-//! never logs) and, for multi-tenant MSP administrators, the target organisation ID in `x-org-id`.
-//! No write endpoint is ever called (`POST /insights/directory/v1/events` is a read-only query).
+//! never logs). For multi-tenant MSP administrators, org-scoped endpoints also send the target
+//! organisation ID in `x-org-id`; provider-scoped endpoints that do not support `x-org-id`
+//! (`GET /api/v2/providers/{provider_id}/administrators`) omit it. No write endpoint is ever
+//! called (`POST /insights/directory/v1/events/count` is a read-only count query).
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Datelike, Duration as ChronoDuration, NaiveDateTime, Utc};
 use reqwest::{Client, Method, StatusCode, header, redirect::Policy};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
@@ -23,25 +25,54 @@ use super::rules::{
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
-/// JumpCloud US Console API base (v1 `/api/...`, v2 `/api/v2/...`).
+/// JumpCloud US Console API base (v1 `/api/...`, v2 `/api/v2/...`;
+/// `https://docs.jumpcloud.com/api/1.0/index.yaml` `servers`, `x-jc-region: us`).
 pub const API_ORIGIN_US: &str = "https://console.jumpcloud.com";
-/// JumpCloud EU Console API base.
+/// JumpCloud EU Console API base
+/// (`https://docs.jumpcloud.com/api/1.0/index.yaml` `servers`, `x-jc-region: eu`).
 pub const API_ORIGIN_EU: &str = "https://console.eu.jumpcloud.com";
-/// JumpCloud IN Console API base.
+/// JumpCloud IN Console API base
+/// (`https://docs.jumpcloud.com/api/1.0/index.yaml` `servers`, `x-jc-region: in`).
 pub const API_ORIGIN_IN: &str = "https://console.in.jumpcloud.com";
-/// JumpCloud Directory Insights API base (`/insights/directory/v1/events`).
-pub const INSIGHTS_ORIGIN: &str = "https://api.jumpcloud.com";
 
-/// Default page size from JumpCloud's v1 OpenAPI spec (`GET /api/systemusers` default `limit` is
-/// 10, with no documented maximum). We never invent an undocumented page limit.
-pub const DEFAULT_PAGE_LIMIT: usize = 10;
+/// JumpCloud US Directory Insights API base
+/// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml` `servers`, `x-jc-region: us`:
+/// `https://api.jumpcloud.com/insights/directory/v1`).
+pub const INSIGHTS_ORIGIN_US: &str = "https://api.jumpcloud.com";
+/// JumpCloud EU Directory Insights API base
+/// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml` `servers`, `x-jc-region: eu`:
+/// `https://api.eu.jumpcloud.com/insights/directory/v1`).
+pub const INSIGHTS_ORIGIN_EU: &str = "https://api.eu.jumpcloud.com";
+/// JumpCloud IN Directory Insights API base
+/// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml` `servers`, `x-jc-region: in`:
+/// `https://api.in.jumpcloud.com/insights/directory/v1`).
+pub const INSIGHTS_ORIGIN_IN: &str = "https://api.in.jumpcloud.com";
 
-/// Default `limit` documented by JumpCloud's Directory Insights OpenAPI spec (`POST /events`,
-/// default 1000, maximum 10,000).
-pub const DIRECTORY_INSIGHTS_DEFAULT_LIMIT: u32 = 1000;
+/// Maximum page size documented by JumpCloud's v1 and v2 OpenAPI specifications (`trait_limit_limit`:
+/// `"The number of records to return at once. Limited to 100."`, default `10`):
+/// - `GET /api/organizations` (`https://docs.jumpcloud.com/api/1.0/index.yaml`,
+///   `operationId: organization_list`, `#/components/parameters/trait_limit_limit`)
+/// - `GET /api/v2/providers/{provider_id}/administrators`
+///   (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `operationId: providers_listAdministrators`,
+///   `#/components/parameters/trait_limit_limit`)
+/// - `GET /api/systemusers` (`https://docs.jumpcloud.com/api/1.0/index.yaml`,
+///   `operationId: systemusers_list`; its inline `limit` parameter defaults to 10 without
+///   specifying a different cap and shares the v1 spec's `#/components/parameters/trait_limit_limit`
+///   maximum of 100 also referenced by `POST /api/search/systemusers`).
+pub const MAX_PAGE_LIMIT: usize = 100;
 
-/// Retention window documented by JumpCloud's Directory Insights OpenAPI spec (90 days).
+/// Retention window documented by JumpCloud's Directory Insights 1.0 OpenAPI spec
+/// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`, Data Retention:
+/// `"JumpCloud stores event logs for 90 days and removes logs older than the retention period."`).
 pub const DIRECTORY_INSIGHTS_RETENTION_DAYS: i64 = 90;
+
+/// Exponential backoff schedule for HTTP 429 responses whose `Retry-After` asks for no wait
+/// (`0` or a past HTTP-date), matching sibling `apps/api/crates/hr/src/rippling/client.rs`
+/// (which reuses `open_compliance_google_workspace::{BACKOFF_UNIT, BACKOFF_DOUBLINGS}`):
+/// first retry waits 1 second, doubling up to 4 times (16 s) for at most `BACKOFF_DOUBLINGS + 1`
+/// retries before stopping as [`SourceError::RateLimited`].
+pub const BACKOFF_UNIT: Duration = Duration::from_secs(1);
+pub const BACKOFF_DOUBLINGS: u32 = 4;
 
 /// Maximum accepted API key length (defensive bound; JumpCloud keys are 40-char hex strings).
 const MAX_API_KEY_LENGTH: usize = 4096;
@@ -101,8 +132,9 @@ impl ApiKey {
 }
 
 /// Validates a JumpCloud identifier (organisation `_id`, provider ID, or system user `_id`).
+/// Rejects empty strings, leading or trailing whitespace, strings longer than [`MAX_ID_LENGTH`],
+/// and any byte other than ASCII alphanumerics, `-`, or `_`.
 pub fn valid_jumpcloud_id(value: &str) -> bool {
-    let value = value.trim();
     (1..=MAX_ID_LENGTH).contains(&value.len())
         && value
             .bytes()
@@ -123,17 +155,18 @@ pub struct OrgSummary {
     pub display_name: String,
 }
 
-/// Outcome of the optional Directory Insights events probe (`POST /insights/directory/v1/events`).
+/// Outcome of the Directory Insights count probe (`POST /insights/directory/v1/events/count`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InsightsProbe {
     pub event_count: Option<usize>,
     pub error: Option<SourceError>,
 }
 
-/// Why a single JumpCloud request failed, with an optional Retry-After duration on HTTP 429.
+/// Why a single JumpCloud request failed, with an optional `Retry-After` duration on HTTP 429.
 struct Refusal {
     error: SourceError,
     retry_after: Option<Duration>,
+    timed_out: bool,
 }
 
 impl From<SourceError> for Refusal {
@@ -141,33 +174,79 @@ impl From<SourceError> for Refusal {
         Self {
             error,
             retry_after: None,
+            timed_out: false,
         }
     }
 }
 
-fn retry_after(headers: &header::HeaderMap) -> Option<Duration> {
-    headers
-        .get(header::RETRY_AFTER)?
-        .to_str()
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
-        .map(Duration::from_secs)
+/// How long a `Retry-After` header asks to wait: delay-seconds, or an HTTP-date as RFC 9110
+/// defines it (IMF-fixdate, or the obsolete RFC 850 and asctime forms recipients must accept).
+/// A date already past yields `Duration::ZERO`. `None` when the header is absent or unreadable.
+/// Matches sibling `apps/api/crates/hr/src/rippling/client.rs::retry_after`.
+fn retry_after(headers: &header::HeaderMap, now: DateTime<Utc>) -> Option<Duration> {
+    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?.trim();
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return value.parse::<u64>().ok().map(Duration::from_secs);
+    }
+    let at = http_date(value, now)?;
+    Some((at - now).to_std().unwrap_or(Duration::ZERO))
 }
 
+fn http_date(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a, %d %b %Y %H:%M:%S GMT") {
+        return Some(at.and_utc());
+    }
+    if let Ok(at) = NaiveDateTime::parse_from_str(value, "%a %b %e %H:%M:%S %Y") {
+        return Some(at.and_utc());
+    }
+    // RFC 850 names a two-digit year: one that would be more than 50 years in the future is
+    // the most recent past year with the same last two digits.
+    let at = NaiveDateTime::parse_from_str(value, "%A, %d-%b-%y %H:%M:%S GMT").ok()?;
+    let mut year = now.year() - now.year().rem_euclid(100) + at.year().rem_euclid(100);
+    if year > now.year() + 50 {
+        year -= 100;
+    }
+    at.with_year(year).map(|at| at.and_utc())
+}
+
+/// Resolves a JumpCloud record's `_id` / `id` pair: accepts either field alone or both when
+/// equal, and rejects missing, invalid, or conflicting values. JumpCloud v1/v2 payloads can carry
+/// `_id`, `id`, or both (for example, `https://docs.jumpcloud.com/api/2.0/index.yaml` defines `id`
+/// on `#/components/schemas/Administrator` while its `providers_listAdministrators` response
+/// example returns `_id`).
+fn resolve_record_id(
+    underscore_id: Option<String>,
+    id: Option<String>,
+) -> Result<String, SourceError> {
+    let resolved = match (underscore_id, id) {
+        (Some(a), Some(b)) if a == b => a,
+        (Some(_), Some(_)) => return Err(SourceError::InvalidResponse),
+        (Some(a), None) => a,
+        (None, Some(b)) => b,
+        (None, None) => return Err(SourceError::InvalidResponse),
+    };
+    if !valid_jumpcloud_id(&resolved) {
+        return Err(SourceError::InvalidResponse);
+    }
+    Ok(resolved)
+}
+
+/// Required `results` array on paginated responses (matching sibling `entra/source.rs` and
+/// `hr/rippling/client.rs`): an HTTP 200 payload missing `results` fails closed as
+/// [`SourceError::InvalidResponse`] (or [`SourceError::PaginationGap`] after page 1).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawOrganizationsPage {
-    #[serde(default)]
     results: Vec<RawOrgSummary>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawOrgSummary {
-    #[serde(rename = "_id", alias = "id")]
-    id: String,
+    #[serde(default, rename = "_id")]
+    underscore_id: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
     #[serde(default)]
     display_name: Option<String>,
 }
@@ -175,8 +254,10 @@ struct RawOrgSummary {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawOrganizationDetail {
-    #[serde(rename = "_id", alias = "id")]
-    id: String,
+    #[serde(default, rename = "_id")]
+    underscore_id: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
     #[serde(default)]
     display_name: Option<String>,
     #[serde(default)]
@@ -222,21 +303,22 @@ struct RawDirectoryInsightsPremium {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawAdministratorsPage {
-    #[serde(default)]
     results: Vec<RawAdministrator>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawAdministrator {
-    #[serde(alias = "_id")]
-    id: String,
+    #[serde(default, rename = "_id")]
+    underscore_id: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
     #[serde(default)]
     email: Option<String>,
     #[serde(default)]
     role_name: Option<String>,
     #[serde(default)]
-    role_names: Vec<String>,
+    role_names: Option<Vec<String>>,
     #[serde(default)]
     suspended: bool,
     #[serde(default)]
@@ -245,14 +327,15 @@ struct RawAdministrator {
 
 #[derive(Deserialize)]
 struct RawSystemUsersPage {
-    #[serde(default)]
     results: Vec<RawSystemUser>,
 }
 
 #[derive(Deserialize)]
 struct RawSystemUser {
-    #[serde(rename = "_id", alias = "id")]
-    id: String,
+    #[serde(default, rename = "_id")]
+    underscore_id: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
     #[serde(default)]
     username: Option<String>,
     #[serde(default)]
@@ -303,12 +386,24 @@ struct RawMfaEnrollment {
     jc_go_status: Option<String>,
 }
 
+/// Minimal request body for `POST /insights/directory/v1/events/count`
+/// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,
+/// `operationId: directoryInsights_eventsCountPost`, `#/components/schemas/EventServiceTimeQuery`:
+/// required `service` and `start_time`, optional `end_time`).
 #[derive(Serialize)]
-struct InsightsProbeRequest {
+struct InsightsCountRequest {
     service: [&'static str; 1],
     start_time: String,
     end_time: String,
-    limit: u32,
+}
+
+/// Response body for `POST /insights/directory/v1/events/count`
+/// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,
+/// `#/components/schemas/EventCount`: `{ "count": <int64> }`). `count` is required and non-negative
+/// so malformed HTTP 200 responses fail closed as [`SourceError::InvalidResponse`].
+#[derive(Deserialize)]
+struct RawInsightsEventCount {
+    count: u64,
 }
 
 /// HTTP client bound to one JumpCloud Console API origin and one Directory Insights origin.
@@ -317,6 +412,9 @@ pub struct JumpCloud {
     http: Client,
     api_origin: Url,
     insights_origin: Url,
+    /// Wait of the first retry for a rate-limited read whose `Retry-After` asks for no wait;
+    /// doubles on each retry up to [`BACKOFF_DOUBLINGS`].
+    backoff_unit: Duration,
 }
 
 impl fmt::Debug for JumpCloud {
@@ -340,7 +438,8 @@ fn classify_status(status: StatusCode, headers: &header::HeaderMap) -> Refusal {
         StatusCode::NOT_FOUND => Refusal::from(SourceError::NotFound),
         StatusCode::TOO_MANY_REQUESTS => Refusal {
             error: SourceError::RateLimited,
-            retry_after: retry_after(headers),
+            retry_after: retry_after(headers, Utc::now()),
+            timed_out: false,
         },
         _ => Refusal::from(SourceError::Unavailable),
     }
@@ -360,7 +459,24 @@ impl JumpCloud {
             http,
             api_origin,
             insights_origin,
+            backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    pub fn api_origin(&self) -> &Url {
+        &self.api_origin
+    }
+
+    pub fn insights_origin(&self) -> &Url {
+        &self.insights_origin
+    }
+
+    /// The same backoff schedule counted in `unit` instead of seconds, matching sibling
+    /// `apps/api/crates/hr/src/rippling/client.rs::Rippling::with_backoff_unit`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
+        self.backoff_unit = unit;
+        self
     }
 
     async fn send_json<T: DeserializeOwned>(
@@ -370,7 +486,15 @@ impl JumpCloud {
         api_key: &ApiKey,
         org_header: Option<&str>,
         body: Option<&impl Serialize>,
-    ) -> Result<(T, header::HeaderMap), Refusal> {
+        deadline: Instant,
+    ) -> Result<T, Refusal> {
+        if Instant::now() >= deadline {
+            return Err(Refusal {
+                error: SourceError::Unavailable,
+                retry_after: None,
+                timed_out: true,
+            });
+        }
         let mut request = self
             .http
             .request(method, url)
@@ -384,22 +508,93 @@ impl JumpCloud {
         if let Some(payload) = body {
             request = request.json(payload);
         }
-        let response = request
-            .send()
+        let response = tokio::time::timeout_at(deadline, request.send())
             .await
+            .map_err(|_| Refusal {
+                error: SourceError::Unavailable,
+                retry_after: None,
+                timed_out: true,
+            })?
             .map_err(|_| Refusal::from(SourceError::Unavailable))?;
         let status = response.status();
-        let headers = response.headers().clone();
         if status != StatusCode::OK {
-            return Err(classify_status(status, &headers));
+            return Err(classify_status(status, response.headers()));
         }
-        let bytes = response
-            .bytes()
+        let bytes = tokio::time::timeout_at(deadline, response.bytes())
             .await
+            .map_err(|_| Refusal {
+                error: SourceError::Unavailable,
+                retry_after: None,
+                timed_out: true,
+            })?
             .map_err(|_| Refusal::from(SourceError::Unavailable))?;
-        let parsed = serde_json::from_slice::<T>(&bytes)
-            .map_err(|_| Refusal::from(SourceError::InvalidResponse))?;
-        Ok((parsed, headers))
+        serde_json::from_slice::<T>(&bytes).map_err(|_| Refusal::from(SourceError::InvalidResponse))
+    }
+
+    /// Sends one request, retrying HTTP 429 responses within `deadline` without arithmetic
+    /// overflow and bounding retry count and zero-wait storms identically to sibling
+    /// `apps/api/crates/hr/src/rippling/client.rs::Rippling::fetch` and
+    /// `apps/api/crates/okta/src/okta_connector/client.rs::Okta::fetch`.
+    async fn request_with_retry<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        url: Url,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        body: Option<&impl Serialize>,
+        deadline: Instant,
+    ) -> Result<T, SourceError> {
+        let mut rate_limited = false;
+        let mut retries: u32 = 0;
+        loop {
+            if Instant::now() >= deadline {
+                return Err(if rate_limited {
+                    SourceError::RateLimited
+                } else {
+                    SourceError::Unavailable
+                });
+            }
+            match self
+                .send_json::<T>(
+                    method.clone(),
+                    url.clone(),
+                    api_key,
+                    org_header,
+                    body,
+                    deadline,
+                )
+                .await
+            {
+                Ok(parsed) => return Ok(parsed),
+                Err(Refusal {
+                    error: SourceError::RateLimited,
+                    retry_after,
+                    ..
+                }) => {
+                    rate_limited = true;
+                    let Some(named) = retry_after else {
+                        return Err(SourceError::RateLimited);
+                    };
+                    if retries > BACKOFF_DOUBLINGS {
+                        return Err(SourceError::RateLimited);
+                    }
+                    let wait = if named.is_zero() {
+                        self.backoff_unit.saturating_mul(2u32.pow(retries))
+                    } else {
+                        named
+                    };
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
+                        return Err(SourceError::RateLimited);
+                    }
+                    tokio::time::sleep(wait).await;
+                    retries += 1;
+                }
+                Err(Refusal {
+                    timed_out: true, ..
+                }) if rate_limited => return Err(SourceError::RateLimited),
+                Err(refusal) => return Err(refusal.error),
+            }
+        }
     }
 
     async fn get_with_retry<T: DeserializeOwned>(
@@ -409,26 +604,14 @@ impl JumpCloud {
         org_header: Option<&str>,
         deadline: Instant,
     ) -> Result<T, SourceError> {
-        loop {
-            match self
-                .send_json::<T>(Method::GET, url.clone(), api_key, org_header, None::<&()>)
-                .await
-            {
-                Ok((parsed, _)) => return Ok(parsed),
-                Err(Refusal {
-                    error: SourceError::RateLimited,
-                    retry_after: Some(wait),
-                }) if Instant::now() + wait <= deadline => {
-                    tokio::time::sleep(wait).await;
-                }
-                Err(refusal) => return Err(refusal.error),
-            }
-        }
+        self.request_with_retry(Method::GET, url, api_key, org_header, None::<&()>, deadline)
+            .await
     }
 
-    /// Lists accessible organisations (`GET /api/organizations`, scope `organizations.readonly`).
-    /// Single-organisation administrators see one record; multi-tenant administrators pass
-    /// `org_header` (`x-org-id`).
+    /// Lists accessible organisations (`GET /api/organizations`, scope `organizations.readonly`),
+    /// paging at [`MAX_PAGE_LIMIT`] (`100` per `trait_limit_limit` in
+    /// `https://docs.jumpcloud.com/api/1.0/index.yaml`). Single-organisation administrators see one
+    /// record; multi-tenant administrators pass `org_header` (`x-org-id`) when targeting one org.
     pub async fn list_organizations(
         &self,
         api_key: &ApiKey,
@@ -451,14 +634,19 @@ impl JumpCloud {
                 .join("api/organizations")
                 .map_err(|_| SourceError::Unavailable)?;
             url.query_pairs_mut()
-                .append_pair("limit", &DEFAULT_PAGE_LIMIT.to_string())
+                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
                 .append_pair("skip", &skip.to_string());
             let page: RawOrganizationsPage = self
                 .get_with_retry(url, api_key, org_header, deadline)
                 .await
                 .map_err(|err| {
                     if skip > 0
-                        && !matches!(err, SourceError::Authentication | SourceError::ScopeDenied)
+                        && !matches!(
+                            err,
+                            SourceError::Authentication
+                                | SourceError::ScopeDenied
+                                | SourceError::RateLimited
+                        )
                     {
                         SourceError::PaginationGap
                     } else {
@@ -468,10 +656,7 @@ impl JumpCloud {
             let count = page.results.len();
             let mut added = 0_usize;
             for raw in page.results {
-                let id = raw.id.trim().to_owned();
-                if id.is_empty() || !valid_jumpcloud_id(&id) {
-                    return Err(SourceError::InvalidResponse);
-                }
+                let id = resolve_record_id(raw.underscore_id, raw.id)?;
                 if seen.insert(id.clone()) {
                     let display_name = raw
                         .display_name
@@ -482,7 +667,7 @@ impl JumpCloud {
                     added += 1;
                 }
             }
-            if count < DEFAULT_PAGE_LIMIT {
+            if count < MAX_PAGE_LIMIT {
                 return Ok(items);
             }
             if added == 0 {
@@ -512,10 +697,7 @@ impl JumpCloud {
         let raw: RawOrganizationDetail = self
             .get_with_retry(url, api_key, org_header, deadline)
             .await?;
-        let id = raw.id.trim().to_owned();
-        if id.is_empty() || !valid_jumpcloud_id(&id) {
-            return Err(SourceError::InvalidResponse);
-        }
+        let id = resolve_record_id(raw.underscore_id, raw.id)?;
         let display_name = raw
             .display_name
             .map(|name| name.trim().to_owned())
@@ -553,13 +735,17 @@ impl JumpCloud {
     }
 
     /// Lists administrators of a provider (MSP) tenant (`GET /api/v2/providers/{provider_id}/administrators`,
-    /// scope `providers.readonly`). Stops when a page returns fewer records than
-    /// [`DEFAULT_PAGE_LIMIT`].
+    /// scope `providers.readonly`), paging at [`MAX_PAGE_LIMIT`] (`100` per `trait_limit_limit` in
+    /// `https://docs.jumpcloud.com/api/2.0/index.yaml`).
+    ///
+    /// Never sends `x-org-id`: in JumpCloud's v2 OpenAPI spec
+    /// (`https://docs.jumpcloud.com/api/2.0/index.yaml`, `operationId: providers_listAdministrators`),
+    /// this route accepts only `x-api-key` and does not declare `x-org-id`, and the spec's
+    /// Multi-Tenant Portal Headers section documents HTTP `403` for `"ID included on unsupported route"`.
     pub async fn list_provider_administrators(
         &self,
         api_key: &ApiKey,
         provider_id: &str,
-        org_header: Option<&str>,
         deadline: Instant,
     ) -> Listing<Administrator> {
         if !valid_jumpcloud_id(provider_id) {
@@ -592,41 +778,38 @@ impl JumpCloud {
                 };
             };
             url.query_pairs_mut()
-                .append_pair("limit", &DEFAULT_PAGE_LIMIT.to_string())
+                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
                 .append_pair("skip", &skip.to_string());
-            let page: RawAdministratorsPage = match self
-                .get_with_retry(url, api_key, org_header, deadline)
-                .await
-            {
-                Ok(page) => page,
-                Err(error) => {
-                    let error = if skip > 0
-                        && !matches!(
-                            error,
-                            SourceError::Authentication
-                                | SourceError::ScopeDenied
-                                | SourceError::RateLimited
-                        ) {
-                        SourceError::PaginationGap
-                    } else {
-                        error
-                    };
-                    return Listing {
-                        items,
-                        error: Some(error),
-                    };
-                }
-            };
+            let page: RawAdministratorsPage =
+                match self.get_with_retry(url, api_key, None, deadline).await {
+                    Ok(page) => page,
+                    Err(error) => {
+                        let error = if skip > 0
+                            && !matches!(
+                                error,
+                                SourceError::Authentication
+                                    | SourceError::ScopeDenied
+                                    | SourceError::RateLimited
+                            ) {
+                            SourceError::PaginationGap
+                        } else {
+                            error
+                        };
+                        return Listing {
+                            items,
+                            error: Some(error),
+                        };
+                    }
+                };
             let count = page.results.len();
             let mut added = 0_usize;
             for raw in page.results {
-                let id = raw.id.trim().to_owned();
-                if id.is_empty() || !valid_jumpcloud_id(&id) {
+                let Ok(id) = resolve_record_id(raw.underscore_id, raw.id) else {
                     return Listing {
                         items,
                         error: Some(SourceError::InvalidResponse),
                     };
-                }
+                };
                 if seen.insert(id.clone()) {
                     let role = raw
                         .role_name
@@ -635,6 +818,7 @@ impl JumpCloud {
                         .or_else(|| {
                             let names: Vec<String> = raw
                                 .role_names
+                                .unwrap_or_default()
                                 .into_iter()
                                 .map(|r| r.trim().to_owned())
                                 .filter(|r| !r.is_empty())
@@ -654,7 +838,7 @@ impl JumpCloud {
                     added += 1;
                 }
             }
-            if count < DEFAULT_PAGE_LIMIT {
+            if count < MAX_PAGE_LIMIT {
                 return Listing { items, error: None };
             }
             if added == 0 {
@@ -674,7 +858,8 @@ impl JumpCloud {
     }
 
     /// Lists all JumpCloud system users (`GET /api/systemusers`, scope `users.readonly`), paging
-    /// with `limit=10` and `skip` and stopping when a page returns fewer records than `limit`.
+    /// at [`MAX_PAGE_LIMIT`] (`100`) with `skip` and stopping when a page returns fewer records
+    /// than `limit`.
     pub async fn list_system_users(
         &self,
         api_key: &ApiKey,
@@ -702,7 +887,7 @@ impl JumpCloud {
                 };
             };
             url.query_pairs_mut()
-                .append_pair("limit", &DEFAULT_PAGE_LIMIT.to_string())
+                .append_pair("limit", &MAX_PAGE_LIMIT.to_string())
                 .append_pair("skip", &skip.to_string());
             let page: RawSystemUsersPage = match self
                 .get_with_retry(url, api_key, org_header, deadline)
@@ -730,13 +915,12 @@ impl JumpCloud {
             let count = page.results.len();
             let mut added = 0_usize;
             for raw in page.results {
-                let id = raw.id.trim().to_owned();
-                if id.is_empty() || !valid_jumpcloud_id(&id) {
+                let Ok(id) = resolve_record_id(raw.underscore_id, raw.id) else {
                     return Listing {
                         items,
                         error: Some(SourceError::InvalidResponse),
                     };
-                }
+                };
                 if seen.insert(id.clone()) {
                     items.push(SystemUser {
                         id,
@@ -774,7 +958,7 @@ impl JumpCloud {
                     added += 1;
                 }
             }
-            if count < DEFAULT_PAGE_LIMIT {
+            if count < MAX_PAGE_LIMIT {
                 return Listing { items, error: None };
             }
             if added == 0 {
@@ -793,12 +977,13 @@ impl JumpCloud {
         }
     }
 
-    /// Probes Directory Insights (`POST /insights/directory/v1/events`, scope
-    /// `directoryinsights.readonly`) over the documented 90-day retention window with the spec's
-    /// default limit (1000). Keeps only the event count — never stores raw event bodies.
-    /// Accurately distinguishes HTTP 402 (Directory Insights not enabled for the organisation)
-    /// from HTTP 401 (key refused) and HTTP 403 (missing `directoryinsights.readonly` or Command
-    /// Runner role).
+    /// Probes Directory Insights using the count endpoint (`POST /insights/directory/v1/events/count`,
+    /// scope `directoryinsights.readonly`; `https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`,
+    /// `operationId: directoryInsights_eventsCountPost`) over the documented 90-day retention
+    /// window (`EventServiceTimeQuery` -> `EventCount { count }`). Never requests or buffers raw
+    /// event payloads. Accurately distinguishes HTTP 402 (Directory Insights not enabled for the
+    /// organisation) from HTTP 401 (key refused) and HTTP 403 (missing `directoryinsights.readonly`
+    /// or Command Runner role).
     pub async fn probe_directory_insights(
         &self,
         api_key: &ApiKey,
@@ -806,60 +991,46 @@ impl JumpCloud {
         as_of: DateTime<Utc>,
         deadline: Instant,
     ) -> InsightsProbe {
-        let Ok(url) = self.insights_origin.join("insights/directory/v1/events") else {
+        let Ok(url) = self
+            .insights_origin
+            .join("insights/directory/v1/events/count")
+        else {
             return InsightsProbe {
                 event_count: None,
                 error: Some(SourceError::Unavailable),
             };
         };
         let start_time = as_of - ChronoDuration::days(DIRECTORY_INSIGHTS_RETENTION_DAYS);
-        let payload = InsightsProbeRequest {
+        let payload = InsightsCountRequest {
             service: ["all"],
             start_time: start_time.to_rfc3339(),
             end_time: as_of.to_rfc3339(),
-            limit: DIRECTORY_INSIGHTS_DEFAULT_LIMIT,
         };
-        loop {
-            if Instant::now() >= deadline {
-                return InsightsProbe {
+        match self
+            .request_with_retry::<RawInsightsEventCount>(
+                Method::POST,
+                url,
+                api_key,
+                org_header,
+                Some(&payload),
+                deadline,
+            )
+            .await
+        {
+            Ok(response) => match usize::try_from(response.count) {
+                Ok(count) => InsightsProbe {
+                    event_count: Some(count),
+                    error: None,
+                },
+                Err(_) => InsightsProbe {
                     event_count: None,
-                    error: Some(SourceError::Unavailable),
-                };
-            }
-            match self
-                .send_json::<Vec<serde_json::Value>>(
-                    Method::POST,
-                    url.clone(),
-                    api_key,
-                    org_header,
-                    Some(&payload),
-                )
-                .await
-            {
-                Ok((events, headers)) => {
-                    let count = headers
-                        .get("x-result-count")
-                        .and_then(|value| value.to_str().ok())
-                        .and_then(|value| value.trim().parse::<usize>().ok())
-                        .unwrap_or(events.len());
-                    return InsightsProbe {
-                        event_count: Some(count),
-                        error: None,
-                    };
-                }
-                Err(Refusal {
-                    error: SourceError::RateLimited,
-                    retry_after: Some(wait),
-                }) if Instant::now() + wait <= deadline => {
-                    tokio::time::sleep(wait).await;
-                }
-                Err(refusal) => {
-                    return InsightsProbe {
-                        event_count: None,
-                        error: Some(refusal.error),
-                    };
-                }
-            }
+                    error: Some(SourceError::InvalidResponse),
+                },
+            },
+            Err(error) => InsightsProbe {
+                event_count: None,
+                error: Some(error),
+            },
         }
     }
 }

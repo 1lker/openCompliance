@@ -16,12 +16,12 @@ use super::{
         self, DIRECTORY_INSIGHTS_SCOPE, Inputs, ORGANIZATIONS_SCOPE, PROVIDERS_SCOPE, Receipt,
         RecordedRoster, SourceError, USERS_SCOPE,
     },
-    store::{self, NewRun, Stored, TestResult},
+    store::{self, Claimed, ManualClaim, NewRun, TestResult},
 };
 use crate::{
     AppState, access,
     connector_contract::{
-        CoverageReason, CoverageState, Provider,
+        CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
         store as checks,
@@ -33,10 +33,13 @@ use crate::{
 /// Why a run recorded nothing.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RunError {
-    /// No connection, or it was replaced or removed while JumpCloud answered.
+    /// No connection, or it was replaced, removed, or superseded by a newer claim while JumpCloud
+    /// answered.
     NotConnected,
     /// Disconnected in the connector inventory.
     Disconnected,
+    /// Another scheduled or manual run currently holds the lease.
+    AlreadyRunning,
     Database,
     /// The operator who asked for the run no longer holds the session or role.
     Refused(StatusCode, &'static str),
@@ -73,8 +76,8 @@ pub struct Observed {
 }
 
 /// Computes connection health after a run.
-/// HTTP 401 (refused API key) records `Revoked` with `reason: None` (NOT `MissingPermission`,
-/// matching `connector_inventory` and batch7-common 259-23).
+/// HTTP 401 (refused API key) records `Revoked` with `reason: None` (never `MissingPermission`,
+/// matching `connector_inventory`).
 pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     if let Some(failure) = failure {
         return match failure {
@@ -110,6 +113,27 @@ pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
         state: HealthState::Verified,
         reason: None,
     }
+}
+
+/// Whether the JumpCloud run finished every JumpCloud API read that applies to this connection
+/// without source, scope, or transport failure.
+///
+/// Single-organisation `jumpcloud.admin-mfa` records `Partial` coverage by design (JumpCloud
+/// exposes no single-org administrator listing endpoint), and `jumpcloud.leavers-suspended`
+/// records `Unknown` coverage whenever no external HR connector has recorded a complete people
+/// roster (matching how Google Workspace keeps `google_directory_runs` complete independently of
+/// the HR roster). Neither by-design gap marks a healthy run incomplete in `jumpcloud_runs`,
+/// `ops_metrics`, or `connector_inventory`, while each check keeps its own incomplete coverage
+/// state.
+pub(crate) fn run_complete(inputs: &Inputs, failure: Option<Failure>) -> bool {
+    failure.is_none()
+        && inputs.organization.is_some()
+        && inputs.organization_error.is_none()
+        && (inputs.provider_id.is_none()
+            || (inputs.administrators.is_some() && inputs.administrators_error.is_none()))
+        && inputs.users_error.is_none()
+        && inputs.insights_event_count.is_some()
+        && inputs.insights_error.is_none()
 }
 
 /// Performs all read-only JumpCloud calls for one run, with no database transaction open.
@@ -197,7 +221,7 @@ pub async fn observe(
             if let Some(pid) = provider_id {
                 let admins = config
                     .jumpcloud()
-                    .list_provider_administrators(&key, pid, org_header, deadline)
+                    .list_provider_administrators(&key, pid, deadline)
                     .await;
                 if admins.error == Some(SourceError::ScopeDenied) {
                     inputs.missing_scopes.push(PROVIDERS_SCOPE.to_owned());
@@ -271,77 +295,134 @@ pub async fn observe(
     }
 }
 
-/// Reads JumpCloud once for `config.workspace()`, records all four checks, connection health,
-/// and the run receipt. Returns the four recorded test results. Refuses to record if the
-/// connection was disconnected or replaced while JumpCloud answered.
-pub(crate) async fn run_tests(
-    pool: &PgPool,
-    config: &Config,
-    trigger: Trigger<'_>,
-) -> Result<Vec<TestResult>, RunError> {
-    let workspace = config.workspace();
-    let (stored, roster, users_mfa_settings, leavers_settings): (
-        Stored,
-        Option<RecordedRoster>,
-        Settings,
-        Settings,
-    ) = {
-        let mut connection = pool.acquire().await?;
-        let stored = store::connection(&mut connection, workspace, false)
-            .await?
-            .ok_or(RunError::NotConnected)?;
-        if connector_inventory::collection_state(
-            &mut connection,
-            workspace,
-            Provider::Jumpcloud,
-            true,
-        )
-        .await?
-            == connector_inventory::CollectionState::Disconnected
-        {
-            return Err(RunError::Disconnected);
-        }
-        let roster = hr_roster::latest(&mut connection, workspace)
-            .await?
-            .map(RecordedRoster::from);
-        let users_mfa_settings =
-            test_settings::resolve(&mut connection, workspace, &rules::USERS_MFA_PARAMETERS)
-                .await?;
-        let leavers_settings =
-            test_settings::resolve(&mut connection, workspace, &rules::LEAVERS_PARAMETERS).await?;
-        (stored, roster, users_mfa_settings, leavers_settings)
-    };
+struct ClaimContext {
+    claimed: Claimed,
+    roster: Option<RecordedRoster>,
+    users_mfa_settings: Settings,
+    leavers_settings: Settings,
+}
 
-    let api_key = config
-        .seal()
-        .open(workspace, &stored.org_id, &stored.sealed_api_key);
-    let budget = budget();
-    let deadline = Instant::now() + budget;
-    let observed = observe(
-        config,
-        &stored.org_id,
-        &stored.org_name,
-        stored.send_org_header,
-        stored.provider_id.as_deref(),
-        api_key,
+async fn load_context(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    claimed: Claimed,
+) -> Result<ClaimContext, sqlx::Error> {
+    let roster = hr_roster::latest(&mut *connection, workspace)
+        .await?
+        .map(RecordedRoster::from);
+    let users_mfa_settings =
+        test_settings::resolve(&mut *connection, workspace, &rules::USERS_MFA_PARAMETERS).await?;
+    let leavers_settings =
+        test_settings::resolve(&mut *connection, workspace, &rules::LEAVERS_PARAMETERS).await?;
+    Ok(ClaimContext {
+        claimed,
         roster,
         users_mfa_settings,
         leavers_settings,
-        deadline,
+    })
+}
+
+fn timed_out_observed(context: ClaimContext, started_at: DateTime<Utc>) -> Observed {
+    let ClaimContext {
+        claimed,
+        roster,
+        users_mfa_settings,
+        leavers_settings,
+    } = context;
+    let administrators_error = claimed
+        .provider_id
+        .as_ref()
+        .map(|_| SourceError::Unavailable);
+    let inputs = Inputs {
+        org_id: claimed.org_id,
+        org_name: claimed.org_name,
+        provider_id: claimed.provider_id,
+        started_at,
+        observed_at: Utc::now().max(started_at),
+        missing_scopes: Vec::new(),
+        organization: None,
+        organization_error: Some(SourceError::Unavailable),
+        administrators: None,
+        administrators_error,
+        users: Vec::new(),
+        users_error: Some(SourceError::Unavailable),
+        insights_event_count: None,
+        insights_error: Some(SourceError::Unavailable),
+        hr_roster: roster,
+        users_mfa_settings: users_mfa_settings.into_vec(),
+        leavers_settings: leavers_settings.into_vec(),
+    };
+    let failure = Some(Failure::Unavailable);
+    let health = run_health(&inputs, failure);
+    Observed {
+        started_at,
+        inputs,
+        failure,
+        health,
+    }
+}
+
+/// Runs a claimed JumpCloud observation pass under the lease deadline, records all four checks,
+/// health transitions, and the run receipt if `context.claimed.claim_fence` is still current, and
+/// releases only this claim's lease however the run finishes.
+async fn execute_claimed(
+    pool: &PgPool,
+    config: &Config,
+    context: ClaimContext,
+    trigger: Trigger<'_>,
+) -> Result<Vec<TestResult>, RunError> {
+    let workspace = config.workspace();
+    let claim_fence = context.claimed.claim_fence;
+    let outcome = run_claimed_body(pool, config, context, trigger).await;
+    if outcome.is_err()
+        && let Ok(mut conn) = pool.acquire().await
+    {
+        let _ = store::release(&mut conn, workspace, claim_fence).await;
+    }
+    outcome
+}
+
+async fn run_claimed_body(
+    pool: &PgPool,
+    config: &Config,
+    context: ClaimContext,
+    trigger: Trigger<'_>,
+) -> Result<Vec<TestResult>, RunError> {
+    let workspace = config.workspace();
+    let org_id = context.claimed.org_id.clone();
+    let claim_fence = context.claimed.claim_fence;
+    let api_key = config
+        .seal()
+        .open(workspace, &org_id, &context.claimed.sealed_api_key);
+    let started_at = Utc::now();
+    let budget = budget();
+    let deadline = Instant::now() + budget;
+    let timed = tokio::time::timeout(
+        budget,
+        observe(
+            config,
+            &context.claimed.org_id,
+            &context.claimed.org_name,
+            context.claimed.send_org_header,
+            context.claimed.provider_id.as_deref(),
+            api_key,
+            context.roster.clone(),
+            context.users_mfa_settings.clone(),
+            context.leavers_settings.clone(),
+            deadline,
+        ),
     )
     .await;
+    let observed = timed.unwrap_or_else(|_| timed_out_observed(context, started_at));
 
     let results = rules::evaluate_all(workspace, &observed.inputs);
     let assessment = rules::assessment_from_results(&results);
+    let complete = run_complete(&observed.inputs, observed.failure);
     let receipt = Receipt {
         receipt_version: rules::RECEIPT_VERSION.to_owned(),
         inputs: observed.inputs,
         assessment,
     };
-    let complete = observed.failure.is_none()
-        && results
-            .iter()
-            .all(|result| result.collection().coverage.state() == CoverageState::Complete);
 
     let mut tx = pool.begin().await?;
     let (run_trigger, requested_by) = match trigger {
@@ -357,14 +438,18 @@ pub(crate) async fn run_tests(
             (RunTrigger::Manual, Some(member.member_id.as_str()))
         }
     };
-    if !store::still_connected(&mut tx, workspace, stored.claim_fence).await? {
+    // Lock `connector_inventory` before `jumpcloud_connections` to match the global lock order
+    // across disconnect, connect, verify, schedule, and collection runs.
+    let disconnected =
+        connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await?;
+    if !store::still_connected(&mut tx, workspace, claim_fence).await? {
         return Err(RunError::NotConnected);
     }
-    if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await? {
+    if disconnected {
         return Err(RunError::Disconnected);
     }
     if let Some(org) = &receipt.inputs.organization {
-        store::refresh_org_name(&mut tx, workspace, &org.display_name).await?;
+        store::refresh_org_name(&mut tx, workspace, &org.id, &org.display_name).await?;
     }
     let mut recorded = Vec::with_capacity(results.len());
     for result in &results {
@@ -378,12 +463,12 @@ pub(crate) async fn run_tests(
             description: result.description().to_owned(),
         });
     }
-    health::record(&mut tx, workspace, Provider::Jumpcloud, observed.health).await?;
+    health::record_change(&mut tx, workspace, Provider::Jumpcloud, observed.health).await?;
     store::record_run(
         &mut tx,
         workspace,
         NewRun {
-            org_id: &stored.org_id,
+            org_id: &org_id,
             trigger: run_trigger,
             requested_by,
             started_at: observed.started_at,
@@ -399,22 +484,72 @@ pub(crate) async fn run_tests(
         let first_check_id = recorded.first().map(|check| check.check_id.as_str());
         access::event(&mut tx, workspace, member_id, COLLECTED, first_check_id).await?;
     }
+    store::release(&mut tx, workspace, claim_fence).await?;
     tx.commit().await?;
     Ok(recorded)
 }
 
+/// Claims the connection lease, reads JumpCloud once for `config.workspace()`, records all four
+/// checks, connection health, and the run receipt, and returns the four recorded test results.
+/// Refuses to record if the connection was disconnected, replaced, or superseded while JumpCloud
+/// answered.
+pub(crate) async fn run_tests(
+    pool: &PgPool,
+    config: &Config,
+    trigger: Trigger<'_>,
+) -> Result<Vec<TestResult>, RunError> {
+    let workspace = config.workspace();
+    let context = {
+        let mut tx = pool.begin().await?;
+        if let Trigger::Manual {
+            state,
+            headers,
+            member,
+        } = trigger
+        {
+            access::require_same_member(&mut tx, state, headers, member)
+                .await
+                .map_err(|(status, error)| RunError::Refused(status, error.0.error))?;
+        }
+        let disconnected =
+            connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await?;
+        if disconnected {
+            if store::connected_org(&mut tx, workspace).await?.is_none() {
+                return Err(RunError::NotConnected);
+            }
+            return Err(RunError::Disconnected);
+        }
+        let claimed = match store::claim_manual(&mut tx, workspace).await? {
+            ManualClaim::NotConnected => return Err(RunError::NotConnected),
+            ManualClaim::AlreadyRunning => return Err(RunError::AlreadyRunning),
+            ManualClaim::Claimed(claimed) => claimed,
+        };
+        let context = load_context(&mut tx, workspace, claimed).await?;
+        tx.commit().await?;
+        context
+    };
+
+    execute_claimed(pool, config, context, trigger).await
+}
+
 /// Runs the due scheduled JumpCloud run, if any. Returns whether a run was recorded.
 pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> {
-    let mut tx = pool.begin().await?;
-    let claimed = store::claim_due(&mut tx, config.workspace()).await?;
-    tx.commit().await?;
-    let Some(lease) = claimed else {
-        return Ok(false);
+    let workspace = config.workspace();
+    let context = {
+        let mut tx = pool.begin().await?;
+        if connector_inventory::disconnected_held(&mut tx, workspace, Provider::Jumpcloud).await? {
+            return Ok(false);
+        }
+        let Some(claimed) = store::claim_due(&mut tx, workspace).await? else {
+            return Ok(false);
+        };
+        let context = load_context(&mut tx, workspace, claimed).await?;
+        tx.commit().await?;
+        context
     };
-    let result = run_tests(pool, config, Trigger::Scheduled).await;
-    let mut connection = pool.acquire().await?;
-    store::release(&mut connection, config.workspace(), lease).await?;
-    result.map(|_| true)
+    execute_claimed(pool, config, context, Trigger::Scheduled)
+        .await
+        .map(|_| true)
 }
 
 /// Checks for a due run every poll interval for as long as the server runs.
@@ -424,7 +559,8 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
     loop {
         tick.tick().await;
         match run_once(&pool, &config).await {
-            Ok(_) | Err(RunError::NotConnected | RunError::Disconnected) => {}
+            Ok(_)
+            | Err(RunError::NotConnected | RunError::Disconnected | RunError::AlreadyRunning) => {}
             Err(RunError::Database | RunError::Refused(..)) => {
                 tracing::warn!("Could not complete a scheduled JumpCloud run");
             }
