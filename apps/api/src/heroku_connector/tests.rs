@@ -1090,7 +1090,12 @@ async fn heroku_canonical_lock_order_avoids_deadlocks_across_concurrent_writers(
             json!({ "parameters": northwind_parameters() }),
             false,
         ),
-        ("disconnect", "/api/connectors/heroku/disconnect", json!({}), true),
+        (
+            "disconnect",
+            "/api/connectors/heroku/disconnect",
+            json!({}),
+            true,
+        ),
         (
             "inventory/disconnect",
             "/api/connectors/inventory/heroku/disconnect",
@@ -1115,9 +1120,10 @@ async fn heroku_canonical_lock_order_avoids_deadlocks_across_concurrent_writers(
 
         let task_router = router.clone();
         let task_cookie = operator.clone();
-        let writer_task = tokio::spawn(async move {
-            post(&task_router, path, Some(&task_cookie), payload).await
-        });
+        let writer_task =
+            tokio::spawn(
+                async move { post(&task_router, path, Some(&task_cookie), payload).await },
+            );
 
         wait_until_blocked_on(&pool, holder_pid).await;
 

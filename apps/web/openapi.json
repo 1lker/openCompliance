@@ -7998,7 +7998,7 @@
             }
           },
           "409": {
-            "description": "Token file unreadable, DigitalOcean refused the token, lacks account:read, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8140,7 +8140,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, run already in progress, connection changed during run, token target changed, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Connector disconnected, run already in progress, connection changed during run, or token target changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8302,7 +8302,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, token target changed, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Connector disconnected, DigitalOcean refused the sealed token, lacks account:read, or token target changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10568,7 +10568,7 @@
             }
           },
           "409": {
-            "description": "Heroku refused the token, token file is unreadable, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Heroku refused the token or required scope, or the token file is unreadable; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10710,7 +10710,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, another run is already in progress, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Connector disconnected, another run is already in progress, or the connection changed during the run; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10872,7 +10872,7 @@
             }
           },
           "409": {
-            "description": "Connector disconnected, Heroku refused the token or required scope, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Connector disconnected, or Heroku refused the token or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11495,7 +11495,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11637,7 +11637,7 @@
             }
           },
           "409": {
-            "description": "Connector is disconnected, collection is paused (collection_paused), a run is already in progress, or the connection changed during the run; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Connector is disconnected, a run is already in progress, or the connection changed during the run; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11799,7 +11799,7 @@
             }
           },
           "409": {
-            "description": "Connector is disconnected, collection is paused (collection_paused), or MongoDB Atlas refused the stored credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Connector is disconnected, or MongoDB Atlas refused the stored credentials or permissions; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12296,7 +12296,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the API key or required scope; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12448,7 +12448,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress, connector is disconnected, connection changed during collection, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "A run is already in progress, connector is disconnected, or connection changed during collection; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -12610,7 +12610,7 @@
             }
           },
           "409": {
-            "description": "Render refused the stored API key, required scope, connector was disconnected, or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the stored API key or required scope, or the connector was disconnected; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -55486,7 +55486,7 @@
             ]
           },
           "error": {
-            "type": "string"
+            "$ref": "#/components/schemas/ErrorCode"
           },
           "observedTargetId": {
             "type": [
@@ -57116,9 +57116,18 @@
           "status",
           "redirectHttpToHttps",
           "tlsCipherPolicy",
+          "tag",
           "forwardingRules"
         ],
         "properties": {
+          "dropletIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
           "forwardingRules": {
             "type": "array",
             "items": {
@@ -57142,6 +57151,12 @@
           },
           "status": {
             "type": "string"
+          },
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tlsCipherPolicy": {
             "type": [
@@ -61185,6 +61200,17 @@
           "csv_has_invalid_rows",
           "decision_reasoning_required",
           "delay_reason_required",
+          "digitalocean_connection_changed",
+          "digitalocean_missing_account_scope",
+          "digitalocean_plan_restricted",
+          "digitalocean_run_in_progress",
+          "digitalocean_run_superseded",
+          "digitalocean_run_unavailable",
+          "digitalocean_seal_unavailable",
+          "digitalocean_target_changed",
+          "digitalocean_token_refused",
+          "digitalocean_token_unreadable",
+          "digitalocean_unavailable",
           "disposition_not_exception_noted",
           "document_access_denied",
           "document_already_published",
@@ -61279,6 +61305,15 @@
           "handoff_signing_key_unreadable",
           "handoff_signing_not_configured",
           "handoff_signing_unavailable",
+          "heroku_connection_changed",
+          "heroku_run_in_progress",
+          "heroku_run_superseded",
+          "heroku_run_unavailable",
+          "heroku_scope_missing",
+          "heroku_seal_unavailable",
+          "heroku_token_refused",
+          "heroku_token_unreadable",
+          "heroku_unavailable",
           "idempotency_conflict",
           "idempotency_key_required",
           "idempotency_key_reused",
@@ -61294,6 +61329,7 @@
           "independent_approver_required",
           "internal_audit_completed",
           "invalid_access_window",
+          "invalid_audit_log_lookback_days",
           "invalid_backfill_run",
           "invalid_collection_window",
           "invalid_control_list",
@@ -61306,6 +61342,8 @@
           "invalid_deadline_days",
           "invalid_domain",
           "invalid_due_date",
+          "invalid_enterprise_manager_bounds",
+          "invalid_eol_warning_days",
           "invalid_evidence_targets",
           "invalid_expiry",
           "invalid_expiry_date",
@@ -61314,7 +61352,47 @@
           "invalid_github_population",
           "invalid_github_window_sample",
           "invalid_google_consent",
+          "invalid_initial_backup_grace_hours",
+          "invalid_leaver_grace_days",
+          "invalid_lookback_days",
+          "invalid_max_absolute_session_timeout_seconds",
+          "invalid_max_backup_age_hours",
+          "invalid_max_credential_age_days",
+          "invalid_max_droplet_backup_age_days",
+          "invalid_max_finding_age_days",
+          "invalid_max_idle_session_timeout_seconds",
+          "invalid_max_microvm_token_lifetime_days",
+          "invalid_max_open_alert_age_days",
+          "invalid_max_pending_invitation_days",
+          "invalid_max_pending_invite_days",
+          "invalid_max_restore_test_age_days",
+          "invalid_max_scan_age_days",
+          "invalid_max_secret_age_days",
+          "invalid_max_secret_validity_hours",
+          "invalid_max_snapshot_age_hours",
+          "invalid_max_spaces_key_age_days",
+          "invalid_max_ssh_key_age_days",
+          "invalid_max_token_age_days",
+          "invalid_max_unused_secret_days",
+          "invalid_max_user_inactivity_days",
+          "invalid_max_volume_snapshot_age_days",
+          "invalid_min_admins",
+          "invalid_min_allowed_cidr_prefix_length",
+          "invalid_min_allowed_prefix_length",
+          "invalid_min_archive_months",
+          "invalid_min_cert_days_remaining",
+          "invalid_min_certificate_validity_days",
+          "invalid_min_ipv4_prefix_length",
+          "invalid_min_log_retention_days",
+          "invalid_min_org_owners",
+          "invalid_min_recovery_window_days",
+          "invalid_min_restore_window_days",
+          "invalid_min_rsa_key_bits",
+          "invalid_min_snapshot_retention_days",
+          "invalid_minimum_tls_protocol",
+          "invalid_mongodb_atlas_request",
           "invalid_observation",
+          "invalid_org_audit_log_lookback_days",
           "invalid_pack",
           "invalid_pause_date",
           "invalid_prowler_report",
@@ -61335,9 +61413,12 @@
           "invalid_slack_connection",
           "invalid_slack_schedule",
           "invalid_source_reference",
+          "invalid_stale_credential_grace_days",
           "invalid_state_transition",
+          "invalid_team_admin_bounds",
           "invalid_test_setting",
           "invalid_timestamp_order",
+          "invalid_verification_grace_hours",
           "last_operator",
           "lead_reviewer_required",
           "library_changed",
@@ -61352,6 +61433,16 @@
           "metrics_unavailable",
           "migration_failed",
           "missing_required_columns",
+          "mongodb_atlas_credentials_refused",
+          "mongodb_atlas_not_connected",
+          "mongodb_atlas_permission_denied",
+          "mongodb_atlas_plan_not_included",
+          "mongodb_atlas_rate_limited",
+          "mongodb_atlas_run_in_progress",
+          "mongodb_atlas_run_superseded",
+          "mongodb_atlas_run_unavailable",
+          "mongodb_atlas_seal_unavailable",
+          "mongodb_atlas_unavailable",
           "no_access_window",
           "no_domain_listed",
           "no_library_update",
@@ -61397,6 +61488,21 @@
           "remediation_not_fixed",
           "remediation_not_verified",
           "remediation_self_verification",
+          "render_connection_changed",
+          "render_org_audit_pair_required",
+          "render_org_audit_token_file_unreadable",
+          "render_org_audit_token_refused",
+          "render_owner_not_found",
+          "render_plan_not_included",
+          "render_rate_limited",
+          "render_run_in_progress",
+          "render_run_superseded",
+          "render_run_unavailable",
+          "render_scope_missing",
+          "render_seal_unavailable",
+          "render_token_file_unreadable",
+          "render_token_refused",
+          "render_unavailable",
           "report_file_unavailable",
           "report_limit_reached",
           "repository_not_accessible",

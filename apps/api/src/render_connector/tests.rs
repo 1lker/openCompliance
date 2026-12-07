@@ -1008,8 +1008,7 @@ async fn render_scale_and_enterprise_without_org_audit_complete_cleanly_while_pr
 
     for plan in ["scale", "enterprise"] {
         let workspace = unique_workspace(&format!("ws-render-{plan}-no-org"));
-        let (router, _) =
-            router_with_render(&pool, &workspace, &fake, ws_file.clone(), None, None);
+        let (router, _) = router_with_render(&pool, &workspace, &fake, ws_file.clone(), None, None);
         let operator = sign_in(&pool, &router, &workspace, "op-plan", Role::Operator).await;
 
         let mut conn = pool.acquire().await.unwrap();
@@ -1086,7 +1085,14 @@ async fn render_scale_and_enterprise_without_org_audit_complete_cleanly_while_pr
         Some(ORG_ID.to_owned()),
         Some(org_file),
     );
-    let op_denied = sign_in(&pool, &router_denied, &ws_denied, "op-denied", Role::Operator).await;
+    let op_denied = sign_in(
+        &pool,
+        &router_denied,
+        &ws_denied,
+        "op-denied",
+        Role::Operator,
+    )
+    .await;
     let (c_status, c_body) = post(
         &router_denied,
         "/api/connectors/render/connect",

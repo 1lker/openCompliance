@@ -2827,7 +2827,7 @@ fn is_expected_non_failure_gap_exempts_unconfigured_org_audit_on_scale_and_enter
 
 #[tokio::test]
 async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and_ignores_trailing_pagination_gap()
-{
+ {
     let fake = FakeRender::start().await;
     let render = Render::new(fake.origin.clone())
         .unwrap()
@@ -2851,14 +2851,19 @@ async fn owner_lookup_distinguishes_404_from_errors_skips_redundant_fallback_and
         "/v1/owners/tea-401",
         vec![Page::status(StatusCode::UNAUTHORIZED, json!({}))],
     );
-    assert_eq!(render.owner(&ws_token, "tea-absent", deadline()).await, Ok(None));
+    assert_eq!(
+        render.owner(&ws_token, "tea-absent", deadline()).await,
+        Ok(None)
+    );
     assert_eq!(
         render.owner(&ws_token, "tea-503", deadline()).await,
         Err(SourceError::Unavailable)
     );
     let rate_limit_deadline = tokio::time::Instant::now() + StdDuration::from_secs(2);
     assert_eq!(
-        render.owner(&ws_token, "tea-429", rate_limit_deadline).await,
+        render
+            .owner(&ws_token, "tea-429", rate_limit_deadline)
+            .await,
         Err(SourceError::RateLimited)
     );
     assert_eq!(

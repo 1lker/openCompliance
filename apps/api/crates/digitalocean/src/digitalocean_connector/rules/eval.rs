@@ -1344,9 +1344,8 @@ pub(super) fn vpc_custom_isolation(
     let mut saw_doks_member = false;
     let mut saw_lb_member = false;
 
-    let is_prod_tag = |tag: &str| -> bool {
-        prod_tags.contains(tag.trim().to_ascii_lowercase().as_str())
-    };
+    let is_prod_tag =
+        |tag: &str| -> bool { prod_tags.contains(tag.trim().to_ascii_lowercase().as_str()) };
     let has_prod_tag = |tags: &[String]| -> bool { tags.iter().any(|t| is_prod_tag(t)) };
 
     // `GET /v2/vpcs/{vpc_id}/members` returns `{ name, urn, created_at }` without `tags`

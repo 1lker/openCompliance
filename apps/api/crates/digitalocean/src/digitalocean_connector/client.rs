@@ -873,7 +873,10 @@ impl DigitaloceanClient {
                 status: lb.status,
                 redirect_http_to_https: lb.redirect_http_to_https,
                 tls_cipher_policy: lb.tls_cipher_policy,
-                tag: lb.tag.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()),
+                tag: lb
+                    .tag
+                    .map(|t| t.trim().to_owned())
+                    .filter(|t| !t.is_empty()),
                 droplet_ids: lb.droplet_ids,
                 forwarding_rules: lb
                     .forwarding_rules
@@ -1153,7 +1156,10 @@ impl DigitaloceanClient {
                             }
                         }
                     }
-                    (lb.id.trim().to_ascii_lowercase(), tags.into_iter().collect())
+                    (
+                        lb.id.trim().to_ascii_lowercase(),
+                        tags.into_iter().collect(),
+                    )
                 })
                 .collect();
             for vpc in &mut inputs.vpcs {
@@ -1166,9 +1172,13 @@ impl DigitaloceanClient {
                                 .ok()
                                 .and_then(|id| droplet_tags.get(&id).map(|tags| tags.to_vec()))
                         } else if let Some(id) = strip_urn_prefix(urn, "do:dbaas:") {
-                            db_tags.get(&id.to_ascii_lowercase()).map(|tags| tags.to_vec())
+                            db_tags
+                                .get(&id.to_ascii_lowercase())
+                                .map(|tags| tags.to_vec())
                         } else if let Some(id) = strip_urn_prefix(urn, "do:kubernetes:") {
-                            doks_tags.get(&id.to_ascii_lowercase()).map(|tags| tags.to_vec())
+                            doks_tags
+                                .get(&id.to_ascii_lowercase())
+                                .map(|tags| tags.to_vec())
                         } else if let Some(id) = strip_urn_prefix(urn, "do:loadbalancer:") {
                             lb_tags.get(&id.to_ascii_lowercase()).cloned()
                         } else {
@@ -1793,7 +1803,9 @@ where
     T: Default + Deserialize<'de>,
     D: Deserializer<'de>,
 {
-    Ok(Some(Option::<T>::deserialize(deserializer)?.unwrap_or_default()))
+    Ok(Some(
+        Option::<T>::deserialize(deserializer)?.unwrap_or_default(),
+    ))
 }
 
 /// Deserializes a present JSON object map (including explicit `null` or `null` map values) as
@@ -3390,7 +3402,9 @@ impl TryFrom<RawCspmSettingsEnvelope> for CspmSettingsEnvelope {
 
     fn try_from(raw: RawCspmSettingsEnvelope) -> Result<Self, Self::Error> {
         if raw.settings.is_none() && raw.tier_coverage.is_none() {
-            return Err("CSPM settings response missing required `settings` or `tier_coverage` key");
+            return Err(
+                "CSPM settings response missing required `settings` or `tier_coverage` key",
+            );
         }
         Ok(Self {
             settings: raw.settings,

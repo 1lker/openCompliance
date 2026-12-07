@@ -49,15 +49,9 @@ fn invalid_atlas_request() -> AppError {
 
 fn map_upstream_error(error: SourceError) -> AppError {
     match error {
-        SourceError::Authentication => {
-            errors::conflict(ErrorCode::MongodbAtlasCredentialsRefused)
-        }
-        SourceError::PermissionDenied => {
-            errors::conflict(ErrorCode::MongodbAtlasPermissionDenied)
-        }
-        SourceError::PlanNotIncluded => {
-            errors::conflict(ErrorCode::MongodbAtlasPlanNotIncluded)
-        }
+        SourceError::Authentication => errors::conflict(ErrorCode::MongodbAtlasCredentialsRefused),
+        SourceError::PermissionDenied => errors::conflict(ErrorCode::MongodbAtlasPermissionDenied),
+        SourceError::PlanNotIncluded => errors::conflict(ErrorCode::MongodbAtlasPlanNotIncluded),
         SourceError::RateLimited => AppError::bad_gateway(ErrorCode::MongodbAtlasRateLimited),
         SourceError::PaginationGap | SourceError::Unavailable | SourceError::InvalidResponse => {
             AppError::bad_gateway(ErrorCode::MongodbAtlasUnavailable)

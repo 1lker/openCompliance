@@ -3069,7 +3069,10 @@ fn rule_06_team_roster_error_missing_roster_and_personal_missing_account_do_not_
         }],
     );
     let res_personal_no_acct = eval_one(&personal, APP_COLLABORATORS_AUTHORIZED.id);
-    assert_eq!(res_personal_no_acct.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        res_personal_no_acct.outcome(),
+        Outcome::InsufficientEvidence
+    );
     assert!(
         res_personal_no_acct
             .collection()

@@ -1754,15 +1754,8 @@ async fn platform_connectors_report_file_secret_references_stored_targets_and_go
 
     // Connect + schedule, verify inventory shows real stored target_id and connected state,
     // then test BOTH inventory disconnect and connector disconnect (319-18, 319-54).
-    for (
-        provider,
-        base_path,
-        conn_table,
-        sched_table,
-        path,
-        expected_target,
-        disconnect_event,
-    ) in cases
+    for (provider, base_path, conn_table, sched_table, path, expected_target, disconnect_event) in
+        cases
     {
         let (status, _) = json_call(
             &router,

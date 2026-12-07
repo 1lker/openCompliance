@@ -2631,10 +2631,7 @@ async fn empty_envelopes_fail_closed_and_nullable_map_values_decode_safely() {
         "/v2/databases/db-prod-1/firewall",
         vec![Page::ok(json!({}))],
     );
-    fake2.set(
-        "/v2/databases/db-prod-1/logsink",
-        vec![Page::ok(json!({}))],
-    );
+    fake2.set("/v2/databases/db-prod-1/logsink", vec![Page::ok(json!({}))]);
     fake2.set(
         "/v2/monitoring/sinks/destinations",
         vec![Page::ok(json!({}))],
