@@ -505,7 +505,7 @@ test("every vendor's owner file is served as shipped and decodes", { tag: "@matr
       lastReviewedOn: null,
       nextReviewOn: "2027-12-01",
       reviewState: "upcoming",
-      certificateState: "none",
+      certificateState: "no_certificate",
       certificateName: null,
       certificateExpiresOn: null,
       approvedOn: "2026-12-01",
@@ -545,12 +545,14 @@ test("every vendor's owner file is served as shipped and decodes", { tag: "@matr
       revisionsNextBefore: null,
     };
   };
+  const byRecordId = new Map(vendorIds.map((vendorId, index) => [String(index + 1), vendorId]));
   await page.route(/\/api\/vendors\/([^/?]+)$/, (route) => {
-    const id = route.request().url().split("/").pop() ?? "";
-    return route.fulfill({ json: detailFor(id) });
+    const recordId = route.request().url().split("/").pop() ?? "";
+    const vendorId = byRecordId.get(recordId) ?? recordId;
+    return route.fulfill({ json: detailFor(vendorId) });
   });
-  for (const vendorId of vendorIds) {
-    await open(page, "light", `/vendors/${vendorId}`);
+  for (const [recordId, vendorId] of byRecordId) {
+    await open(page, "light", `/vendors?vendor=${recordId}`);
     const heading = page.getByRole("heading", { level: 1, name: `Vendor ${vendorId}` });
     await expectMarked(heading, "file", "lg");
     await expectServedAsShipped(page, markOf(heading).locator("img"), filesOf("vendor", vendorId));
