@@ -769,7 +769,7 @@ mod tests {
                 &[
                     "32 CFR Part 170",
                     "17 U.S.C.",
-                    "Republished courtesy of the National Institute of Standards and Technology.",
+                    "Republished courtesy of the National Institute of Standards and Technology",
                 ],
             ),
             (
