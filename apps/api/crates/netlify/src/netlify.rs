@@ -671,7 +671,11 @@ const TAKE: &str = "claim_fence = netlify_check_schedules.claim_fence + 1,
 
 /// Claims a workspace's schedule when enabled, due, and unleased.
 pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    let claim = sqlx::query_scalar::<_, i64>(&format!(
         "UPDATE netlify_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
@@ -680,12 +684,14 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
     ))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     .map(|fence| Claim {
         workspace: workspace.to_owned(),
         fence,
-    }))
+    });
+    tx.commit().await?;
+    Ok(claim)
 }
 
 /// Claims a lease for a manual operator run in the caller's transaction. Returns `None` if a run

@@ -1973,7 +1973,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/supabase/runs",
-            route_guard::post(Members(ADMINISTER), supabase::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), supabase::routes::run_now),
         )
         .route(
             "/connectors/supabase/schedule",
@@ -1985,7 +1985,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/vercel/runs",
-            route_guard::post(Members(ADMINISTER), vercel::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), vercel::routes::run_now),
         )
         .route(
             "/connectors/vercel/schedule",
@@ -1997,7 +1997,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/cloudflare/runs",
-            route_guard::post(Members(ADMINISTER), cloudflare::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), cloudflare::routes::run_now),
         )
         .route(
             "/connectors/cloudflare/schedule",
@@ -2009,7 +2009,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/connectors/netlify/runs",
-            route_guard::post(Members(ADMINISTER), netlify::routes::run_now),
+            route_guard::post_collecting(Members(ADMINISTER), netlify::routes::run_now),
         )
         .route(
             "/connectors/netlify/schedule",

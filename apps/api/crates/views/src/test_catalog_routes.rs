@@ -94,15 +94,15 @@ async fn inventory_connector_health_and_schedule(
     provider: Provider,
     configured: bool,
     schedule_table: &str,
-) -> Result<(HealthState, Option<i32>), ApiFailure> {
+) -> Result<(HealthState, Option<i32>), AppError> {
     let state = if configured {
         match connector_inventory::collection_state(tx, workspace, provider, true)
             .await
-            .map_err(access::unavailable)?
+            .map_err(errors::database_unavailable)?
         {
             CollectionState::Connected => match health::current(tx, workspace, provider)
                 .await
-                .map_err(access::unavailable)?
+                .map_err(errors::database_unavailable)?
             {
                 HealthState::NotConfigured => HealthState::Configured,
                 recorded => recorded,
@@ -121,7 +121,7 @@ async fn inventory_connector_health_and_schedule(
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
-        .map_err(access::unavailable)?
+        .map_err(errors::database_unavailable)?
     } else {
         None
     };
