@@ -210,12 +210,8 @@ export default function JamfProManagedMacs({
       <Region
         level={3}
         title="FileVault"
-        description={(
-          <>
-            Boot volume FileVault state on managed Macs. Set the report window and excluded groups on{" "}
-            <Link href={testHref(FILEVAULT_RULE_ID)} hasUnderline>FileVault Settings</Link>.
-          </>
-        )}
+        description="Boot volume FileVault state on managed Macs. Report window and excluded groups come from FileVault Settings."
+        actions={<Link href={testHref(FILEVAULT_RULE_ID)} hasUnderline>FileVault Settings</Link>}
       >
         <Facts placement="page" aria-label="FileVault parameters">
           <MetadataListItem label="Inventory report age window">
@@ -242,13 +238,8 @@ export default function JamfProManagedMacs({
       <Region
         level={3}
         title="Anti-malware"
-        description={(
-          <>
-            Installed approved anti-malware or EDR applications on managed Macs. Set the report window, approved
-            applications and excluded groups on{" "}
-            <Link href={testHref(ANTIMALWARE_RULE_ID)} hasUnderline>Anti-malware Settings</Link>.
-          </>
-        )}
+        description="Installed approved anti-malware or EDR applications on managed Macs. Report window, approved applications and excluded groups come from Anti-malware Settings."
+        actions={<Link href={testHref(ANTIMALWARE_RULE_ID)} hasUnderline>Anti-malware Settings</Link>}
       >
         <Facts placement="page" aria-label="Anti-malware parameters">
           <MetadataListItem label="Inventory report age window">

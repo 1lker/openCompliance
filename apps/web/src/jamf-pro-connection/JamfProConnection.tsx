@@ -16,6 +16,7 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -293,22 +294,35 @@ function AccessRegion({ privileges, description }: {
   privileges: readonly JamfProPrivilege[];
   description: string;
 }) {
+  const narrow = useIsNarrow();
   return (
-    <Region title="Access" description={description}>
+    <Region
+      title="Access"
+      meta={privileges.length === 1 ? "1 privilege" : `${privileges.length} privileges`}
+      description={description}
+    >
       <Rows aria-label="Jamf Pro privileges">
-        {privileges.map((item) => (
-          <ListItem
-            key={item.privilege}
-            label={<MachineText>{item.privilege}</MachineText>}
-            description={item.purpose}
-            endContent={(
-              <LifecycleText
-                kind="connector_scope"
-                state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
-              />
-            )}
-          />
-        ))}
+        {privileges.map((item) => {
+          const status = (
+            <LifecycleText
+              kind="connector_scope"
+              state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
+            />
+          );
+          return (
+            <ListItem
+              key={item.privilege}
+              label={<MachineText>{item.privilege}</MachineText>}
+              description={(
+                <TightStack>
+                  <Text type="supporting" color="secondary">{item.purpose}</Text>
+                  {narrow && status}
+                </TightStack>
+              )}
+              endContent={narrow ? undefined : status}
+            />
+          );
+        })}
       </Rows>
     </Region>
   );
