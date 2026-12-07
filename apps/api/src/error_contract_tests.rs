@@ -381,14 +381,17 @@ async fn input_constraint_violations_return_4xx_across_modules() {
 
     let workspace = access::random_token().unwrap();
     let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &PRESETS).await;
-    let _reviewer = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
+    let reviewer = sign_in_as(&pool, &app, &workspace, "auditor", Role::Reviewer, &[]).await;
     let _tester = sign_in_as(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
 
-    // Seed one failed check so check_review, remediation_tasks, and audit_engagement can target it.
+    // Seed checks so check_review, remediation_tasks, and audit_engagement can target them.
     sqlx::query(
         "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-         VALUES ($1, 'constraint-check', 'Constraint check', 'Fixture', 'example/repo',
-                 '2026-03-01T00:00:00Z', 'failed', 'Constraint rule')",
+         VALUES
+             ($1, 'constraint-check', 'Constraint check', 'Fixture', 'example/repo',
+              '2026-03-01T00:00:00Z', 'failed', 'Constraint rule'),
+             ($1, 'remediation-check', 'Remediation check', 'Fixture', 'example/repo',
+              '2026-03-01T00:00:00Z', 'failed', 'Constraint rule')",
     )
     .bind(&workspace)
     .execute(&pool)
@@ -398,6 +401,25 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
          VALUES ($1, 'obs-1', 'constraint-check', 'Finding', 'Fixture observation',
                  '2026-03-01T00:00:00Z', 'Synthetic')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_grants (workspace_id, member_id, check_id)
+         VALUES ($1, 'auditor', 'constraint-check')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO connector_check_records
+             (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
+              coverage, coverage_reasons, record)
+         VALUES ($1, 'remediation-check', 'github', 'rule', '1', 'remediation-check',
+                 'remediation-check', 'complete', '{}', '{}')",
     )
     .bind(&workspace)
     .execute(&pool)
@@ -497,7 +519,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
         &pool,
         &workspace,
         &app,
-        &operator,
+        &reviewer,
         ConstraintCase {
             module: "check_review",
             table: "review_dispositions",
@@ -505,7 +527,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
             path: "/api/checks/constraint-check/review/disposition",
             body: json!({
                 "workspaceId": workspace,
-                "memberId": "priya",
+                "memberId": "auditor",
                 "requestId": "req-review",
                 "evidenceRevisionDigest": check_digest,
                 "disposition": "accepted",
@@ -688,7 +710,7 @@ async fn input_constraint_violations_return_4xx_across_modules() {
                 "memberId": "priya",
                 "requestId": "req-remediation",
                 "sourceKind": "connector_check",
-                "sourceId": "constraint-check",
+                "sourceId": "remediation-check",
                 "ownerMemberId": "priya",
                 "severity": "high"
             }),
