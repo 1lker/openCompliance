@@ -736,7 +736,7 @@ async fn rate_limit_429_retries_with_retry_after_and_respects_limit() {
 #[test]
 fn config_refuses_public_demo_missing_oidc_demo_workspace_and_invalid_slug() {
     let normal = AccessPolicy::new("http://localhost:3000", false, false).unwrap();
-    let demo = AccessPolicy::new("http://localhost:3000", true, false).unwrap();
+    let demo = AccessPolicy::new("http://localhost:3000", true, true).unwrap();
 
     // Unconfigured -> Ok(None).
     assert!(Config::from_settings(&normal, true, |_| None).unwrap().is_none());
