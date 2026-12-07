@@ -151,6 +151,16 @@ export default function Gallery() {
               access={reviewerAccess}
             />
           </Specimen>
+          <Specimen id="not-set-up-labelled-by" label="Labelled by page heading">
+            <VStack gap={2}>
+              <Heading level={3} id="gallery-not-set-up-heading">Rippling</Heading>
+              <NotSetUp
+                labelledBy="gallery-not-set-up-heading"
+                consequence="The people roster and tests cannot run until Rippling is set up."
+                access={operatorAccess}
+              />
+            </VStack>
+          </Specimen>
         </Group>
 
         <Group id="gallery-coverage" title="Source coverage">

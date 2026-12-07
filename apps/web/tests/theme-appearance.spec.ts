@@ -1376,7 +1376,7 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     await page.getByLabel("From date (UTC, inclusive)").fill("2026-10-14");
     await page.getByLabel("Until date (UTC, exclusive)").fill("2026-10-15");
 
-    const backLink = page.getByRole("link", { name: "Back to evidence", exact: true });
+    const backLink = page.getByRole("navigation", { name: "Connector navigation" }).getByRole("link", { name: "Connectors", exact: true });
     const recordPrButton = page.getByRole("button", { name: "Record pull request", exact: true });
     const collectWindowButton = page.getByRole("button", { name: "Collect date window", exact: true });
     await expect(recordPrButton).toBeEnabled();

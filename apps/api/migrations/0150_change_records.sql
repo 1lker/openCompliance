@@ -294,6 +294,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'custom_rule_created', 'api_token_result_pushed', 'test_setting_changed',
     'risk_acceptance_proposed', 'risk_acceptance_approved', 'risk_acceptance_rejected',
     'sign_in_throttled', 'oidc_policy_invalidated',
+    'trust_center_document_published', 'trust_center_document_withdrawn',
+    'trust_center_settings_updated',
     'change_record_created', 'change_record_submitted', 'change_record_approved',
     'change_record_rejected', 'change_record_implemented', 'change_record_closed',
     'change_record_imported', 'change_record_settings_updated', 'api_token_change_recorded'));

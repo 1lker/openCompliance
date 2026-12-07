@@ -6,6 +6,7 @@
 import type { Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../../src/api";
 import type { components, paths } from "../../src/generated/schema";
+import { GOOGLE_ADMIN_RULE_VERSION } from "../../src/google-workspace/transport";
 import { routeChecks } from "./checkRoutes";
 import { coverage } from "./connectorCoverage";
 import { disconnected, routeInventory } from "./connectorInventory";
@@ -110,11 +111,11 @@ export const connections = {
     path: "**/api/connectors/aws",
     notSetUp: {
       access: operator, configured: false, accountId: null, roleName: null, regions: [], health: "not_configured",
-      running: false, schedule: null, latestRun: null, tests: awsTests,
+      disconnected: false, running: false, schedule: null, latestRun: null, tests: awsTests,
     },
     connected: {
       access: operator, configured: true, accountId: "111122223333", roleName: "OpenComplianceReadOnly",
-      regions: ["eu-west-1"], health: "verified", running: false, schedule: null,
+      regions: ["eu-west-1"], health: "verified", disconnected: false, running: false, schedule: null,
       latestRun: {
         trigger: "manual", startedAt: "2026-12-04T08:59:30Z", finishedAt: "2026-12-04T09:00:00Z", complete: true,
         regions: ["eu-west-1"], unreadRegions: [], failure: null,
@@ -177,6 +178,81 @@ export const connections = {
     path: "**/api/connectors/github",
     notSetUp: { workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false },
   },
+  entra: {
+    path: "**/api/connectors/entra",
+    notSetUp: {
+      access: operator, configured: false,
+      test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
+      permissions: [], registrationLagHours: 36, tenantId: null, clientId: null, credentialSource: null,
+      selectedAccounts: 0, schedule: null, health: "not_configured", disconnected: false, lastRun: null, nextRunAt: null, result: null,
+    },
+    connected: {
+      access: operator, configured: true,
+      test: { ruleId: "microsoft-entra-id-admin-mfa", title: "Administrator MFA" },
+      permissions: [{ permission: "RoleManagement.Read.Directory", unlocks: "Active directory role assignments", licence: null }],
+      registrationLagHours: 36, tenantId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      clientId: "12345678-90ab-cdef-1234-567890abcdef", credentialSource: "client_secret", selectedAccounts: 1,
+      schedule: { enabled: true, intervalHours: 24 }, health: "verified", disconnected: false,
+      lastRun: {
+        startedAt: "2026-12-04T05:59:00Z", finishedAt: "2026-12-04T06:00:00Z", complete: true, coverage: "complete",
+        signInFailure: null, requested: false, running: false,
+      },
+      nextRunAt: "2026-12-05T06:00:00Z",
+      result: {
+        result: "passed", coverage: "complete", coverageReasons: [], checkedAt: "2026-12-04T06:00:00Z",
+        checkId: "check-microsoft-entra-id-admin-mfa-1", evidence: null,
+      },
+    },
+  },
+  okta: {
+    path: "**/api/connectors/okta",
+    notSetUp: {
+      access: operator, configured: false, org: null, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, scopes: [], latestRun: null, roster: [],
+    },
+    connected: {
+      access: operator, configured: true, org: "northwind.okta.com", health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [{ scope: "okta.users.read", purpose: "Administrator status and factors.", granted: true }],
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-okta-admin-mfa",
+        receipt: {
+          ruleVersion: "okta.admin-mfa@1",
+          inputs: { org: "northwind.okta.com", missingScopes: [] },
+          assessment: {
+            outcome: "passed", coverage: "complete", coverageReasons: [],
+            enrollment: { satisfied: 1, total: 1 }, enforcement: { satisfied: 1, total: 1 },
+            accounts: [], differences: [],
+          },
+        },
+      },
+      roster: [],
+    },
+  },
+  rippling: {
+    path: "**/api/connectors/rippling",
+    notSetUp: {
+      access: operator, configured: false, health: "not_configured", disconnected: false,
+      schedule: null, nextRunAt: null, running: false, scopes: [],
+      parameters: { platforms: null, maxDaysSinceMdmSync: null }, latestRun: null, roster: null,
+    },
+    connected: {
+      access: operator, configured: true, health: "verified", disconnected: false,
+      schedule: { enabled: true, intervalHours: 24 }, nextRunAt: "2026-12-06T09:00:00Z", running: false,
+      scopes: [{ scope: "devices.read", purpose: "Managed devices and disk encryption state.", granted: true }],
+      parameters: { platforms: ["MACOS", "WINDOWS"], maxDaysSinceMdmSync: 7 },
+      latestRun: {
+        trigger: "scheduled", startedAt: "2026-12-05T08:59:30Z", finishedAt: "2026-12-05T09:00:00Z",
+        outcome: "passed", failure: null, checkId: "check-rippling-disk-encryption",
+        assessment: {
+          outcome: "passed", coverage: "complete", coverageReasons: [], missingParameters: [],
+          inScope: 1, encrypted: 1, notEncrypted: 0, undecided: 0, devices: [],
+        },
+      },
+      roster: { asOf: "2026-12-05T09:00:00Z", complete: true, people: [] },
+    },
+  },
 } as const;
 
 const emailDomain = {
@@ -193,6 +269,36 @@ export const emailDomains = {
   },
 };
 
+const googleConnectedRun = {
+  id: "77",
+  recordedAt: "2026-12-04T06:00:00Z",
+  checkId: "google-admin-2sv-77",
+  receipt: {
+    customerId: "C0123abcd_customer_prod",
+    rosterUserIds: ["114509812345678901234"],
+    coverage: "complete",
+    coverageReasons: [],
+    sourceErrors: { discovery: null, accounts: null },
+    missingScopes: [],
+    check: { ruleVersion: GOOGLE_ADMIN_RULE_VERSION, outcome: "passed" },
+    enrollment: { satisfied: 1, total: 1 },
+    enforcement: { satisfied: 1, total: 1 },
+    suspendedUserIds: [],
+    archivedUserIds: [],
+    administrators: [{ userId: "114509812345678901234", superAdmin: true, delegated: false, viaGroup: false }],
+    differences: [],
+    observations: [{
+      id: "114509812345678901234",
+      customerId: "C0123abcd_customer_prod",
+      isAdmin: true,
+      suspended: false,
+      archived: false,
+      isEnrolledIn2Sv: true,
+      isEnforcedIn2Sv: true,
+    }],
+  },
+};
+
 /** Google Workspace as the status endpoint and the latest-run endpoint report it, in the two states a connection has. */
 export const googleWorkspace = {
   notConnected: {
@@ -202,13 +308,14 @@ export const googleWorkspace = {
   connected: {
     status: googleStatusReply({
       health: "verified",
+      schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T09:00:00Z" },
       grant: {
         consentedAt: "2026-12-03T09:00:00Z",
         consentedBy: { id: "priya-shah", displayName: "Priya Shah", active: true },
         grantedScopes: googleStatusReply().requestedScopes,
       },
     }),
-    latest: googleLatestReply(null, "verified"),
+    latest: { latest: googleConnectedRun, health: "verified" as const },
   },
 };
 
@@ -294,6 +401,14 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
       documentStorageAvailable: documentStorage, maxArchiveBytes: 8 * 1024 * 1024, maxEvidenceFileBytes: 8 * 1024 * 1024,
       allowedEvidenceTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"], imports: [], nextBefore: null,
     }],
+    [/\/api\/trust-center(?:\?|$)/, {
+      documentStorageAvailable: documentStorage,
+      settings: {
+        slug: operator.workspaceId, title: "Trust Center", summary: null, subprocessorsEnabled: false,
+        updatedAt: null, updatedBy: null,
+      },
+      documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
+    }],
     [/\/api\/notifications(?:\?|$)/, { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
   ];
   for (const [path, body] of pages) await page.route(path, (route) => route.fulfill({ json: { access: operator, ...body } }));
@@ -323,6 +438,9 @@ export async function mockOperatorWorkspace(page: Page, { documentStorage = true
   await page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.notSetUp }));
   await page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.notSetUp }));
   await page.route(connections.azure.path, (route) => route.fulfill({ json: { ...connections.azure.connected, configured: false, health: "not_configured", subscriptions: [], tenantId: null, clientId: null, credentialSource: null, schedule: null, lastRun: null, nextRunAt: null, results: [] } }));
+  await page.route(connections.entra.path, (route) => route.fulfill({ json: connections.entra.notSetUp }));
+  await page.route(connections.okta.path, (route) => route.fulfill({ json: connections.okta.notSetUp }));
+  await page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.notSetUp }));
   await page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.notConnected }));
   await page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.empty }));
   await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.notConnected.status }));

@@ -555,8 +555,8 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/google-cloud", "Google Cloud"],
     ["/slack", "Slack"],
     ["/email-domains", "Email domains"],
-    ["/azure", "Azure connection"],
-    ["/aws", "AWS account"],
+    ["/azure", "Azure"],
+    ["/aws", "AWS"],
     ["/okta", "Okta"],
   ];
   for (const [path, title] of pages) {

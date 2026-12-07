@@ -909,6 +909,7 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
 }
 
 mod bundle_window;
+mod connection_health;
 pub(crate) mod harness;
 pub(crate) mod kit;
 mod verify;

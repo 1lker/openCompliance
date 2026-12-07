@@ -6,7 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
+import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
@@ -29,6 +29,8 @@ import { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
+import { isPublicTrustCenterPath } from "./routes/paths";
+import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
@@ -206,6 +208,7 @@ function WorkspaceApp({
       || (view === "risk-register" && access?.role === "operator")
       || (view === "frameworks" && access?.role === "operator")
       || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
+      || (view === "github" && access?.role === "operator")
       || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo"));
   }
 
@@ -290,13 +293,26 @@ function WorkspaceApp({
 
 function WorkspaceRoot() {
   const { appearance, setAppearance, theme } = useAppearance();
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
+  const isPublicTrustCenter = useRouterState({
+    select: (state) => isPublicTrustCenterPath(state.location.pathname),
+  });
+  if (isPublicTrustCenter) {
+    return (
+      <Theme theme={theme} mode={appearance.mode}>
+        <LayerProvider>
+          <PublicAppearanceProvider menu={appearanceMenu}>
+            <Outlet />
+          </PublicAppearanceProvider>
+        </LayerProvider>
+      </Theme>
+    );
+  }
   return (
     <Theme theme={theme} mode={appearance.mode}>
       <LayerProvider>
         <WorkspaceSessionProvider>
-          <WorkspaceApp
-            appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-          />
+          <WorkspaceApp appearanceMenu={appearanceMenu} />
         </WorkspaceSessionProvider>
       </LayerProvider>
     </Theme>

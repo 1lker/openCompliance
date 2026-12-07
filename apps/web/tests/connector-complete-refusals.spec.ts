@@ -27,7 +27,7 @@ const connections = [
     param: "consentError",
     sessionEnded: "google_session_ended",
     roleNotAllowed: "google_role_not_allowed",
-    connectAction: "Start collection",
+    connectAction: "Connect Google Workspace",
   },
 ] as const;
 type Connection = (typeof connections)[number];

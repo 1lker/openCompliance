@@ -69,6 +69,10 @@ const operatorViews: ViewCase[] = [
   },
   { name: "Setup check", path: viewPaths["setup-check"], primary: "Run again", described: true },
   { name: "Migrations", path: viewPaths.migrations, primary: "New migration", described: true },
+  {
+    name: "Trust Center", path: viewPaths["trust-center"], primary: "Publish document",
+    actions: ["Publish document", "More Trust Center actions"], described: true,
+  },
   { name: "Activity", path: viewPaths.activity, described: true },
   { name: "Tests", path: viewPaths.tests, described: true },
   // DESIGN.md 4.6: the checks section has no primary and no action until a check is open; `Upload document` is the
@@ -87,48 +91,74 @@ const operatorViews: ViewCase[] = [
     name: "Evidence documents", path: `${viewPaths.evidence}?section=documents`, title: "Evidence",
     primary: "Upload document", described: true,
   },
-  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App" },
+  { name: "GitHub connection, not set up", path: viewPaths.github, title: "GitHub connection", primary: "Create GitHub App", described: true },
   {
-    name: "AWS, connected", path: viewPaths.aws, title: "AWS account", actions: ["Run now"],
+    name: "AWS, connected", path: viewPaths.aws, title: "AWS",
+    actions: ["Enable schedule", "Run again", "AWS connection actions"], described: true,
     mock: (page) => page.route(connections.aws.path, (route) => route.fulfill({ json: connections.aws.connected })),
   },
   {
-    name: "Google Cloud, connected", path: viewPaths["google-cloud"], title: "Google Cloud", actions: ["Run now"], described: true,
+    name: "Google Cloud, connected", path: viewPaths["google-cloud"], title: "Google Cloud",
+    actions: ["Run again", "Google Cloud actions"], described: true,
     mock: (page) => page.route(connections.googleCloud.path, (route) => route.fulfill({ json: connections.googleCloud.connected })),
   },
   {
-    name: "Slack, not connected", path: viewPaths.slack, title: "Slack", primary: "Connect Slack",
+    name: "Slack, not connected", path: viewPaths.slack, title: "Slack",
+    primary: "Connect Slack", actions: ["Connect Slack", "Slack connection actions"], described: true,
   },
   {
-    name: "Slack, connected", path: viewPaths.slack, title: "Slack", actions: ["Run now"],
+    name: "Slack, connected", path: viewPaths.slack, title: "Slack",
+    actions: ["Run again", "Slack connection actions"], described: true,
     mock: (page) => page.route(connections.slack.path, (route) => route.fulfill({ json: connections.slack.connected })),
   },
   {
-    name: "Azure, connected", path: viewPaths.azure, title: "Azure connection", actions: ["Run again"],
+    name: "Azure, connected", path: viewPaths.azure, title: "Azure",
+    actions: ["Run again", "Azure connection actions"], described: true,
     mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.connected })),
   },
   {
-    name: "Azure, connected before its first run", path: viewPaths.azure, title: "Azure connection", actions: ["Run now"],
+    name: "Azure, connected before its first run", path: viewPaths.azure, title: "Azure",
+    actions: ["Run now", "Azure connection actions"], described: true,
     mock: (page) => page.route(connections.azure.path, (route) => route.fulfill({ json: connections.azure.neverRun })),
   },
-  { name: "Email domains, none listed", path: viewPaths["email-domains"], primary: "Add domain" },
   {
-    name: "Email domains, listed", path: viewPaths["email-domains"], primary: "Add domain", actions: ["Add domain", "Run now"],
+    name: "Email domains, none listed", path: viewPaths["email-domains"], title: "Email domains",
+    actions: ["Email domains actions"], described: true,
+  },
+  {
+    name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",
+    actions: ["Run again", "Email domains actions"], described: true,
     mock: (page) => page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.listed })),
   },
   {
-    name: "Google Workspace, not connected", path: viewPaths["google-workspace"], primary: "Start collection", described: true,
+    name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
+    primary: "Connect Google Workspace", actions: ["Connect Google Workspace", "More Google Workspace actions"], described: true,
     mock: signedInWithShared,
   },
   {
-    name: "Google Workspace, connected", path: viewPaths["google-workspace"], actions: ["Start collection", "More Google Workspace actions"],
-    described: true,
+    name: "Google Workspace, connected", path: viewPaths["google-workspace"], title: "Google Workspace",
+    actions: ["Run again", "More Google Workspace actions"], described: true,
     mock: async (page) => {
       await signedInWithShared(page);
       await routeInventory(page, operator, () => [connector("google_workspace")]);
       await page.route("**/api/connectors/google-workspace/status", (route) => route.fulfill({ json: googleWorkspace.connected.status }));
       await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: googleWorkspace.connected.latest }));
     },
+  },
+  {
+    name: "Microsoft Entra ID, connected", path: viewPaths.entra, title: "Microsoft Entra ID",
+    actions: ["Run again", "Microsoft Entra ID connection actions"], described: true,
+    mock: (page) => page.route(connections.entra.path, (route) => route.fulfill({ json: connections.entra.connected })),
+  },
+  {
+    name: "Okta, connected", path: viewPaths.okta, title: "Okta",
+    actions: ["Run again", "Okta connection actions"], described: true,
+    mock: (page) => page.route(connections.okta.path, (route) => route.fulfill({ json: connections.okta.connected })),
+  },
+  {
+    name: "Rippling, connected", path: viewPaths.rippling, title: "Rippling",
+    actions: ["Run again", "Rippling connection actions"], described: true,
+    mock: (page) => page.route(connections.rippling.path, (route) => route.fulfill({ json: connections.rippling.connected })),
   },
   { name: "Vendors", path: viewPaths.vendors, primary: "Add vendor", described: true },
   {
@@ -205,9 +235,8 @@ function touchTarget(page: Page) {
 
 /** The description under the title, read from the header; empty when the header holds only the title. */
 async function headerDescription(header: Locator) {
-  const text = await header.locator(".oc-page-header-text").innerText();
-  const title = await header.getByRole("heading", { level: 1 }).innerText();
-  return text.replace(title, "").trim();
+  const lines = await header.locator(".oc-page-header-description").allInnerTexts();
+  return lines.map((line) => line.trim()).filter(Boolean).join("\n");
 }
 
 async function openNavigation(page: Page) {
@@ -261,7 +290,13 @@ for (const view of operatorViews) {
       expect(actions.right, `${view.name} ends its actions at the margin`).toBeCloseTo(margins.right, 0);
       expect(actions.top, `${view.name} puts its actions on the title row`).toBeCloseTo(headingBox.y, 0);
     } else {
-      expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(margins.left, 0);
+      // A header whose only action is a MoreMenu keeps the menu's own width at the end margin (DESIGN.md pattern 18).
+      const hasFullWidthAction = await header.locator("button, a[href]").evaluateAll((controls) => controls
+        .filter((control) => control.checkVisibility({ visibilityProperty: true }))
+        .some((control) => !control.closest(".oc-page-header-menu")));
+      if (hasFullWidthAction) {
+        expect(actions.left, `${view.name} starts its actions at the margin`).toBeCloseTo(margins.left, 0);
+      }
       expect(actions.right, `${view.name} stretches its actions to the margin`).toBeCloseTo(margins.right, 0);
       expect(actions.top, `${view.name} stacks its actions under the title`).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
       expect(actions.shortest, `${view.name} keeps the touch height`).toBeGreaterThanOrEqual(await touchTarget(page) - 0.5);

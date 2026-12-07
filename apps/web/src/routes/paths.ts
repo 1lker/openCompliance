@@ -39,6 +39,7 @@ export const viewPaths = {
   notifications: "/notifications",
   tests: "/tests",
   "connector-coverage": "/connector-coverage",
+  "trust-center": "/trust-center",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
 const viewSearchKey = "view";
@@ -153,4 +154,18 @@ export function viewSearchForLocation(pathname: string, search: string): string 
 /** True when a home-path search still uses the legacy `?view=` form and must move to its path. */
 export function isLegacyViewSearch(search: string): boolean {
   return new URLSearchParams(search).has(viewSearchKey);
+}
+
+/** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */
+export const publicTrustCenterPath = "/trust/$slug";
+
+/** Link to a workspace's anonymous public Trust Center page. */
+export function publicTrustCenterHref(slug: string): string {
+  return `/trust/${encodeURIComponent(slug)}`;
+}
+
+/** True when a pathname addresses the anonymous public Trust Center route (`/trust/<slug>`). */
+export function isPublicTrustCenterPath(pathname: string): boolean {
+  const path = trimTrailingSlash(pathname);
+  return path.startsWith("/trust/") && path.length > "/trust/".length && !path.slice("/trust/".length).includes("/");
 }

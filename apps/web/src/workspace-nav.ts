@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApiTokensIcon, ApplicabilityIcon, ChangesIcon, ConnectorCoverageIcon, ConnectorsIcon, FrameworksIcon, MembersIcon, MigrationsIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, TrustCenterIcon, VendorsIcon } from "./nav-icons";
 import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
@@ -20,8 +20,8 @@ export const views = {
   "google-cloud": { label: "Google Cloud", href: workspaceHref("google-cloud") },
   slack: { label: "Slack", href: workspaceHref("slack") },
   "email-domains": { label: "Email domains", href: workspaceHref("email-domains") },
-  azure: { label: "Azure connection", href: workspaceHref("azure") },
-  aws: { label: "AWS account", href: workspaceHref("aws") },
+  azure: { label: "Azure", href: workspaceHref("azure") },
+  aws: { label: "AWS", href: workspaceHref("aws") },
   entra: { label: "Microsoft Entra ID", href: workspaceHref("entra") },
   okta: { label: "Okta", href: workspaceHref("okta") },
   rippling: { label: "Rippling", href: workspaceHref("rippling") },
@@ -45,6 +45,7 @@ export const views = {
   notifications: { label: "Notifications", href: workspaceHref("notifications") },
   tests: { label: "Tests", href: workspaceHref("tests") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+  "trust-center": { label: "Trust Center", href: workspaceHref("trust-center") },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -65,7 +66,7 @@ export type View = ViewKey | "github";
 
 /**
  * DESIGN.md 4.7: the one line a view's header shows under its title. A view that is not listed draws its own line
- * (Home, My work, Notifications, Policies, External findings, Frameworks, Tests, Connector coverage, Google Workspace) or has none yet.
+ * (Home, My work, Notifications, Policies, External findings, Frameworks, Tests, Connector coverage) or has none yet.
  */
 const viewDescriptions: Partial<Record<View, string>> = {
   evidence: "Check results from your connected sources, newest first.",
@@ -81,7 +82,17 @@ const viewDescriptions: Partial<Record<View, string>> = {
   activity: "Who did what in this workspace, newest first.",
   "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
   migrations: "Rehearse and run imports from another compliance platform, and review past reports.",
+  "trust-center": "Published security documents and the public subprocessor list for external readers.",
+  "google-workspace": "What Open Compliance reads from Google Workspace, when it runs and how its tests ran.",
+  "google-cloud": "What Open Compliance reads from Google Cloud, when it runs and how its tests ran.",
+  slack: "What Open Compliance reads from Slack, when it runs and how its tests ran.",
+  "email-domains": "The domains you send mail from, checked for SPF, DKIM and DMARC.",
+  azure: "What Open Compliance reads from Azure, when it runs and how its tests ran.",
+  aws: "What Open Compliance reads from AWS, when it runs and how its tests ran.",
+  entra: "What Open Compliance reads from Microsoft Entra ID, when it runs and how its tests ran.",
+  okta: "What Open Compliance reads from Okta, when it runs and how its tests ran.",
   rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
+  github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
 };
 
 export function viewDescription(key: View): string | undefined {
@@ -125,6 +136,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "connectors",
     "connector-coverage",
     "tests",
+    "trust-center",
   ],
   reviewer: ["my-work", "overview", "evidence", "engagements", "vendors", "changes", "tests"],
   tester: ["my-work", "findings"],
@@ -164,7 +176,7 @@ export const workflowNavGroups = [
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
+    items: ["engagements", "findings", "trust-center", "members", "api-tokens", "activity", "notifications", "migrations", "setup-check"],
   },
 ] as const satisfies readonly { id: string; title: string; items: readonly ViewKey[] }[];
 
@@ -195,6 +207,7 @@ export const viewIcons: Record<RailView, NavIcon> = {
   notifications: NotificationsIcon,
   tests: TestsIcon,
   "connector-coverage": ConnectorCoverageIcon,
+  "trust-center": TrustCenterIcon,
 };
 
 export type ResolvedNavItem = {
