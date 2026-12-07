@@ -57977,7 +57977,7 @@
       },
       "RequesterDetails": {
         "type": "object",
-        "description": "Restricted identifying requester details \u2014 returned ONLY to members holding `privacy:workspace`\nand physically deleted when a closed request is anonymised.",
+        "description": "Restricted identifying requester details — returned ONLY to members holding `privacy:workspace`\nand physically deleted when a closed request is anonymised.",
         "required": [
           "fullName",
           "contactEmail",
