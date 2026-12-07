@@ -1293,6 +1293,35 @@ impl<'a> FindingCollector<'a> {
     }
 }
 
+struct MapOnlyElement(RawOcsfElement);
+
+impl<'de> Deserialize<'de> for MapOnlyElement {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct MapOnlyElementVisitor;
+
+        impl<'de> Visitor<'de> for MapOnlyElementVisitor {
+            type Value = MapOnlyElement;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON object representing one Prowler OCSF finding")
+            }
+
+            fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let element = RawOcsfElement::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(MapOnlyElement(element))
+            }
+        }
+
+        deserializer.deserialize_map(MapOnlyElementVisitor)
+    }
+}
+
 impl<'de> DeserializeSeed<'de> for &mut FindingCollector<'_> {
     type Value = ();
 
@@ -1322,7 +1351,7 @@ impl<'de> Visitor<'de> for &mut FindingCollector<'_> {
                 }
                 continue;
             }
-            let Some(element) = seq.next_element::<RawOcsfElement>()? else {
+            let Some(MapOnlyElement(element)) = seq.next_element::<MapOnlyElement>()? else {
                 break;
             };
             if let Err(err) = self.ingest(element) {
