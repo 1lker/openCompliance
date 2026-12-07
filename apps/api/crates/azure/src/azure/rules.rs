@@ -2,8 +2,15 @@
 //! subscription through the connector contract. Rule text, permissions and parameters come
 //! from the audited research of 4 December 2026.
 
+pub mod critical;
 pub mod essential_eight;
 
+pub use critical::{
+    CATALOG_NSG_NO_ALL_PORTS, CATALOG_RBAC_NO_DISABLED_ACCOUNTS, CATALOG_RBAC_NO_GUEST_OWNERS,
+    CATALOG_RBAC_OWNER_COUNT_MAX, CATALOG_SQL_AUDITING_ENABLED, CATALOG_SQL_TDE_ENABLED,
+    GRAPH_USER_READ_ALL, NSG_NO_ALL_PORTS, RBAC_NO_DISABLED_ACCOUNTS, RBAC_NO_GUEST_OWNERS,
+    RBAC_OWNER_COUNT_MAX, SQL_AUDITING_ENABLED, SQL_TDE_ENABLED,
+};
 pub use essential_eight::{
     BACKUP_COVERAGE_AND_JOBS, BACKUP_RESTORE_JOBS, BACKUP_VAULT_IMMUTABILITY_LOCK,
     BACKUP_VAULT_RBAC_CONTROLS, BACKUP_VAULT_SECURITY_AND_RESILIENCE,
@@ -29,6 +36,7 @@ use crate::connector_contract::{
     CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
     Provider, RuleIdentity, Target,
     catalog::{CatalogRule, RuleVersion},
+    portable,
 };
 
 const COLLECTOR_VERSION: &str = "azure-resource-manager-collector@1";
@@ -39,8 +47,8 @@ pub(crate) const SUBSCRIPTION_READ: &str = "Microsoft.Resources/subscriptions/re
 pub(super) const PRICINGS_READ: &str = "Microsoft.Security/pricings/read";
 const SECURITY_CONTACTS_READ: &str = "Microsoft.Security/securityContacts/read";
 const STORAGE_READ: &str = "Microsoft.Storage/storageAccounts/read";
-const NSG_READ: &str = "Microsoft.Network/networkSecurityGroups/read";
-const SQL_SERVERS_READ: &str = "Microsoft.Sql/servers/read";
+pub(super) const NSG_READ: &str = "Microsoft.Network/networkSecurityGroups/read";
+pub(super) const SQL_SERVERS_READ: &str = "Microsoft.Sql/servers/read";
 const SQL_FIREWALL_READ: &str = "Microsoft.Sql/servers/firewallRules/read";
 const KEY_VAULT_READ: &str = "Microsoft.KeyVault/vaults/read";
 const DIAGNOSTIC_SETTINGS_READ: &str = "Microsoft.Insights/DiagnosticSettings/Read";
@@ -143,7 +151,7 @@ pub const ACTIVITY_LOG_EXPORTED: RuleIdentity = rule(
 );
 
 /// Every shipped Azure test, in the order the connection screen lists them.
-pub const RULES: [RuleIdentity; 22] = [
+pub const RULES: [RuleIdentity; 28] = [
     DEFENDER_PLANS,
     SECURITY_CONTACT,
     ALERT_NOTIFICATIONS,
@@ -166,14 +174,35 @@ pub const RULES: [RuleIdentity; 22] = [
     BACKUP_VAULT_IMMUTABILITY_LOCK,
     BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    RBAC_OWNER_COUNT_MAX,
+    RBAC_NO_GUEST_OWNERS,
+    RBAC_NO_DISABLED_ACCOUNTS,
+    NSG_NO_ALL_PORTS,
+    SQL_AUDITING_ENABLED,
+    SQL_TDE_ENABLED,
 ];
 
-/// Every permission a run reads with: the subscription itself and each test's reads.
+/// Every Azure Resource Manager permission a run reads with: the subscription itself and each
+/// test's ARM reads (excluding Microsoft Graph application permissions).
 pub fn permissions() -> Vec<&'static str> {
     let mut all = vec![SUBSCRIPTION_READ];
     for rule in RULES {
         for permission in rule.permissions {
-            if !all.contains(permission) {
+            if permission.contains('/') && !all.contains(permission) {
+                all.push(permission);
+            }
+        }
+    }
+    all
+}
+
+/// Every Microsoft Graph application permission the shipped Azure tests read with.
+#[cfg(test)]
+pub(crate) fn graph_permissions() -> Vec<&'static str> {
+    let mut all: Vec<&'static str> = Vec::new();
+    for rule in RULES {
+        for &permission in rule.permissions {
+            if !permission.contains('/') && !all.contains(&permission) {
                 all.push(permission);
             }
         }
@@ -200,7 +229,7 @@ pub(super) const fn version(
 }
 
 /// The catalog entries of the Azure tests, listed in the shipped test catalog.
-pub const CATALOG: [CatalogRule; 22] = [
+pub const CATALOG: [CatalogRule; 28] = [
     CatalogRule {
         rule: DEFENDER_PLANS,
         resource_scope: "The Defender for Cloud pricing configuration of each configured Azure subscription.",
@@ -344,6 +373,12 @@ pub const CATALOG: [CatalogRule; 22] = [
     CATALOG_BACKUP_VAULT_IMMUTABILITY_LOCK,
     CATALOG_BACKUP_VAULT_SECURITY_AND_RESILIENCE,
     CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    CATALOG_RBAC_OWNER_COUNT_MAX,
+    CATALOG_RBAC_NO_GUEST_OWNERS,
+    CATALOG_RBAC_NO_DISABLED_ACCOUNTS,
+    CATALOG_NSG_NO_ALL_PORTS,
+    CATALOG_SQL_AUDITING_ENABLED,
+    CATALOG_SQL_TDE_ENABLED,
 ];
 
 /// What one rule found in one subscription.
@@ -351,6 +386,11 @@ pub(super) struct Evaluation {
     pub(super) outcome: Outcome,
     pub(super) coverage: Coverage,
     pub(super) facts: Vec<(String, String, String)>,
+    /// Detailed per-item observations trimmed to the longest prefix that fits
+    /// `portable::MAX_BYTES` (plus one omitted-count observation) when the full check would
+    /// exceed one portable export. Rules append higher-priority rows (such as failures) before
+    /// undecided rows.
+    pub(super) trimmable: Vec<(String, String, String)>,
 }
 
 impl Evaluation {
@@ -359,6 +399,7 @@ impl Evaluation {
             outcome: Outcome::Passed,
             coverage: Coverage::complete(),
             facts: Vec::new(),
+            trimmable: Vec::new(),
         }
     }
 
@@ -366,10 +407,18 @@ impl Evaluation {
         self.facts.push((key, label.to_owned(), detail));
     }
 
+    pub(super) fn trimmable_fact(&mut self, key: String, label: &str, detail: String) {
+        self.trimmable.push((key, label.to_owned(), detail));
+    }
+
+    pub(super) fn note_gap(&mut self, has_items: bool, reason: CoverageReason) {
+        self.coverage =
+            std::mem::replace(&mut self.coverage, Coverage::complete()).and(has_items, reason);
+    }
+
     pub(super) fn gap(&mut self, listing: &Listing, what: &str) {
         if let Some(error) = listing.gap {
-            self.coverage = std::mem::replace(&mut self.coverage, Coverage::complete())
-                .and(!listing.items.is_empty(), error.reason());
+            self.note_gap(!listing.items.is_empty(), error.reason());
             self.fact(
                 format!("gap-{what}"),
                 "Not read",
@@ -382,13 +431,23 @@ impl Evaluation {
     }
 
     pub(super) fn single_gap(&mut self, error: SourceError, what: &str) {
-        self.coverage =
-            std::mem::replace(&mut self.coverage, Coverage::complete()).and(false, error.reason());
+        self.note_gap(false, error.reason());
         self.fact(
             format!("gap-{what}"),
             "Not read",
             format!("The {what} could not be read: {}.", error.describe()),
         );
+    }
+
+    pub(super) fn partial_gap(
+        &mut self,
+        error: SourceError,
+        has_items: bool,
+        key: String,
+        detail: String,
+    ) {
+        self.note_gap(has_items, error.reason());
+        self.fact(key, "Not read", detail);
     }
 
     pub(super) fn fail(&mut self) {
@@ -678,7 +737,7 @@ fn storage_no_public_blob(snapshot: &Snapshot) -> Evaluation {
     })
 }
 
-fn strings<'a>(single: &'a Value, many: &'a Value) -> Vec<&'a str> {
+pub(super) fn strings<'a>(single: &'a Value, many: &'a Value) -> Vec<&'a str> {
     single
         .as_str()
         .into_iter()
@@ -1005,6 +1064,9 @@ fn evaluate(
     if let Some(eval) = essential_eight::evaluate(rule, snapshot, parameters, as_of) {
         return eval;
     }
+    if let Some(eval) = critical::evaluate(rule, snapshot, parameters) {
+        return eval;
+    }
     match rule.id {
         id if id == DEFENDER_PLANS.id => defender_plans(snapshot, parameters),
         id if id == SECURITY_CONTACT.id => security_contact(snapshot),
@@ -1032,52 +1094,121 @@ fn evaluate(
     }
 }
 
+fn build_observations(
+    facts: Vec<(String, String, String)>,
+    source: &str,
+    observed_at: DateTime<Utc>,
+) -> Vec<Observation> {
+    facts
+        .into_iter()
+        .map(|(key, label, detail)| Observation {
+            key,
+            label,
+            detail,
+            source: source.to_owned(),
+            observed_at,
+        })
+        .collect()
+}
+
+/// Builds a `CheckResult` keeping all `fixed` observations plus the longest prefix of `trimmable`
+/// whose exported portable bundle fits within `portable::MAX_BYTES`, adding one observation
+/// counting any omitted rows.
+fn fit_observations(
+    workspace: &str,
+    build: impl Fn(Vec<Observation>) -> CheckResult,
+    fixed: Vec<Observation>,
+    trimmable: Vec<Observation>,
+    source: &str,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let keeping = |kept: usize| {
+        let omitted = trimmable.len().saturating_sub(kept);
+        let mut observations = Vec::with_capacity(fixed.len() + kept + usize::from(omitted > 0));
+        observations.extend(fixed.iter().cloned());
+        observations.extend(trimmable.iter().take(kept).cloned());
+        if omitted > 0 {
+            let noun = if omitted == 1 {
+                "observation"
+            } else {
+                "observations"
+            };
+            observations.push(Observation {
+                key: "observations-not-listed".to_owned(),
+                label: "Not listed".to_owned(),
+                detail: format!(
+                    "{omitted} additional {noun} not listed here so that the record fits in one export."
+                ),
+                source: source.to_owned(),
+                observed_at: finished_at,
+            });
+        }
+        build(observations)
+    };
+
+    let whole = keeping(trimmable.len());
+    if trimmable.is_empty() || portable::fits(workspace, &whole) {
+        return whole;
+    }
+    let mut low = 0usize;
+    let mut high = trimmable.len();
+    while high - low > 1 {
+        let mid = low + (high - low) / 2;
+        if portable::fits(workspace, &keeping(mid)) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    keeping(low)
+}
+
 /// One check per shipped test for the subscription.
 pub(crate) fn results(
+    workspace: &str,
     snapshot: &Snapshot,
     parameters: &Parameters,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
     let subscription = &snapshot.subscription;
+    let source = format!("{SOURCE}, subscription {}", subscription.id);
     RULES
         .iter()
         .map(|rule| {
             let eval = evaluate(rule, snapshot, parameters, finished_at);
-            let observations = eval
-                .facts
-                .into_iter()
-                .map(|(key, label, detail)| Observation {
-                    key,
-                    label,
-                    detail,
-                    source: format!("{SOURCE}, subscription {}", subscription.id),
-                    observed_at: finished_at,
-                })
-                .collect();
-            CheckResult::new(
-                Collection {
-                    rule: *rule,
-                    target: Target {
-                        id: subscription.id.clone(),
-                        name: subscription.name.clone(),
-                    },
-                    run: CollectionRun {
-                        requested_scope: vec![subscription.id.clone()],
-                        window_from: None,
-                        as_of: finished_at,
-                        collector_version: COLLECTOR_VERSION,
-                        started_at,
-                        finished_at,
-                    },
-                    coverage: eval.coverage,
+            let fixed = build_observations(eval.facts, &source, finished_at);
+            let trimmable = build_observations(eval.trimmable, &source, finished_at);
+            let collection = Collection {
+                rule: *rule,
+                target: Target {
+                    id: subscription.id.clone(),
+                    name: subscription.name.clone(),
                 },
-                eval.outcome,
-                observations,
-                format!(
-                    "{} in Azure subscription {}.",
-                    rule.title, subscription.name
-                ),
+                run: CollectionRun {
+                    requested_scope: vec![subscription.id.clone()],
+                    window_from: None,
+                    as_of: finished_at,
+                    collector_version: COLLECTOR_VERSION,
+                    started_at,
+                    finished_at,
+                },
+                coverage: eval.coverage,
+            };
+            let summary = format!(
+                "{} in Azure subscription {}.",
+                rule.title, subscription.name
+            );
+            let outcome = eval.outcome;
+            fit_observations(
+                workspace,
+                |observations| {
+                    CheckResult::new(collection.clone(), outcome, observations, summary.clone())
+                },
+                fixed,
+                trimmable,
+                &source,
+                finished_at,
             )
         })
         .collect()
