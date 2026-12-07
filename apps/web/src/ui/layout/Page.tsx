@@ -1,6 +1,6 @@
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -104,33 +104,34 @@ export function Page({
   const isNarrow = useIsNarrow();
   const isAutoHeight = isNarrow && contentRole !== "main";
   const isRecord = type === "record";
-  const contentRef = useRef<HTMLDivElement>(null);
+  const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const el = contentRef.current;
-    if (!el || type === "split" || isAutoHeight) {
-      el?.removeAttribute("tabindex");
+    const scrollEl = bodyEl?.closest<HTMLElement>(".astryx-layout-content") ?? null;
+    if (!bodyEl || !scrollEl || type === "split" || isAutoHeight) {
+      scrollEl?.removeAttribute("tabindex");
       return;
     }
     const syncFocusable = () => {
-      const scrollable = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
-      const hasFocusable = el.querySelector(FOCUSABLE_SELECTOR) !== null;
+      const scrollable = scrollEl.scrollHeight > scrollEl.clientHeight + 1 || scrollEl.scrollWidth > scrollEl.clientWidth + 1;
+      const hasFocusable = scrollEl.querySelector(FOCUSABLE_SELECTOR) !== null;
       if (scrollable && !hasFocusable) {
-        if (el.getAttribute("tabindex") !== "0") el.setAttribute("tabindex", "0");
-      } else if (el.hasAttribute("tabindex")) {
-        el.removeAttribute("tabindex");
+        if (scrollEl.getAttribute("tabindex") !== "0") scrollEl.setAttribute("tabindex", "0");
+      } else if (scrollEl.hasAttribute("tabindex")) {
+        scrollEl.removeAttribute("tabindex");
       }
     };
     syncFocusable();
     const mutationObserver = typeof MutationObserver !== "undefined" ? new MutationObserver(syncFocusable) : null;
-    mutationObserver?.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "tabindex", "href", "hidden"] });
+    mutationObserver?.observe(scrollEl, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "tabindex", "href", "hidden"] });
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncFocusable) : null;
-    resizeObserver?.observe(el);
+    resizeObserver?.observe(scrollEl);
+    resizeObserver?.observe(bodyEl);
     return () => {
       mutationObserver?.disconnect();
       resizeObserver?.disconnect();
     };
-  }, [type, isAutoHeight]);
+  }, [bodyEl, type, isAutoHeight]);
   const resolvedTitle = title ?? shell?.header?.title;
   const resolvedMark = mark !== undefined ? mark : (isRecord ? undefined : shell?.header?.mark);
   const resolvedDescription = description !== undefined ? description : (isRecord ? undefined : shell?.header?.description);
@@ -167,8 +168,8 @@ export function Page({
   const contentSlot = type === "split" ? (
     children
   ) : (
-    <LayoutContent ref={contentRef} padding={6} isScrollable={!isAutoHeight} role={contentRole}>
-      <VStack gap={6} aria-busy={isBusy || undefined} className={isAutoHeight ? "oc-page-body-narrow" : undefined}>
+    <LayoutContent padding={6} isScrollable={!isAutoHeight} role={contentRole}>
+      <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={isAutoHeight ? "oc-page-body-narrow" : undefined}>
         {shell?.banners}
         {notice}
         <VStack gap={6} className="oc-page-regions">
