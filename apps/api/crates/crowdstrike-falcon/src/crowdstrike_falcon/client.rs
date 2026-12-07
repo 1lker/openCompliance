@@ -686,19 +686,16 @@ impl Falcon {
             let next_cursor = if let Some(next) = pagination.next.clone() {
                 Some(next)
             } else if let Some(offset) = pagination.offset.as_deref() {
-                if page_empty && offset == "0" && expected_total.is_none_or(|total| total == 0) {
-                    None
-                } else if page_empty && expected_total.is_some_and(|total| seen_ids.len() >= total)
-                {
-                    None
-                } else if let Some(total) = expected_total
-                    && seen_ids.len() >= total
-                    && ((first && offset == "0") || offset.parse::<usize>().ok() == Some(total))
-                {
-                    None
-                } else {
-                    Some(offset.to_owned())
-                }
+                let done = (page_empty
+                    && offset == "0"
+                    && expected_total.is_none_or(|total| total == 0))
+                    || (page_empty && expected_total.is_some_and(|total| seen_ids.len() >= total))
+                    || expected_total.is_some_and(|total| {
+                        seen_ids.len() >= total
+                            && ((first && offset == "0")
+                                || offset.parse::<usize>().ok() == Some(total))
+                    });
+                (!done).then(|| offset.to_owned())
             } else {
                 None
             };

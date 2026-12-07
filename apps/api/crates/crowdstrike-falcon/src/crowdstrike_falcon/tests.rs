@@ -2485,8 +2485,9 @@ fn zero_in_scope_complete_rosters_and_zero_boundaries_verify_portably() {
 #[tokio::test]
 async fn missing_pagination_metadata_and_full_page_without_cursor_or_total_fail_closed() {
     let now = Utc::now();
-    let recent = Some(now - ChronoDuration::hours(1));
-    let recent_rfc3339 = recent.unwrap().to_rfc3339();
+    let recent_at = now - ChronoDuration::hours(1);
+    let recent = Some(recent_at);
+    let recent_rfc3339 = recent_at.to_rfc3339();
     let settings = settings_with(Some(7), None, Some(vec![]));
     let one_roster = complete_roster(
         Provider::Rippling,
