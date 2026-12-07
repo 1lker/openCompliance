@@ -1,13 +1,12 @@
-import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControls, type Control } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { DateText } from "../ui/DateText";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { personName, personStatus } from "../ui/Person";
 import { RecordPicker, SelectionTray, type PickerRecord, type TrayItem } from "../ui/pickers/RecordPicker";
 import { mapControl, newRequestId, type PackKey, type Requirement } from "./transport";
@@ -209,10 +208,8 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
         hasSearch
         isDisabled={busy}
         placeholder="Choose a requirement"
-        width="100%"
       />
-      <VStack gap={2}>
-        <Heading level={3} accessibilityLevel={2}>Control</Heading>
+      <PeekBlock title="Control">
         <RecordPicker
           label="Controls"
           records={controlRecords}
@@ -237,7 +234,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
             : "No controls yet. Create a control in Controls first."}
           noMatchText="No controls match this search."
         />
-      </VStack>
+      </PeekBlock>
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selectedKeys.size} limit={MAP_CONTROL_LIMIT} isDisabled={busy} />
       </FormDrawerFooterContent>

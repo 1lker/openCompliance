@@ -2,21 +2,19 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import { DateText } from "../ui/DateText";
+import { Actions, ContentStack, Facts, InlineRow, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
+import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import {
   BreachClockText,
@@ -179,11 +177,11 @@ export default function IncidentPeek({
       onClose={onClose}
       footer={footer}
     >
-      <VStack gap={4}>
+      <ContentStack>
         {(hasPrevious || hasNext || record) && (
-          <HStack gap={2} justify={record ? "between" : "end"} vAlign="center" wrap="wrap">
+          <InlineRow justify={record ? "between" : "end"}>
             {record && <IncidentStateText state={record.state} />}
-            <HStack gap={1} vAlign="center">
+            <Actions align="end">
               <IconButton
                 label="Previous incident"
                 tooltip="Previous incident (K)"
@@ -210,8 +208,8 @@ export default function IncidentPeek({
                   items={menuItems}
                 />
               )}
-            </HStack>
-          </HStack>
+            </Actions>
+          </InlineRow>
         )}
 
         {isError && (
@@ -232,64 +230,63 @@ export default function IncidentPeek({
             description="It may not exist, or it may not be shared with you."
           />
         ) : !record && isLoading ? (
-          <VStack gap={3} aria-busy="true" aria-label="Loading incident preview">
-            <Skeleton width="70%" height="var(--spacing-5)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-            <Skeleton width="85%" height="var(--spacing-5)" />
-          </VStack>
+          <PeekSkeleton label="Loading incident preview" />
         ) : record && (
           <>
-            <MetadataList orientation="vertical">
-              <MetadataListItem label="Severity">
-                <IncidentSeverityText severity={record.severity} settings={settings} />
-              </MetadataListItem>
-              <MetadataListItem label="Owner">
-                <Person person={record.owner} operator={record.ownerActive ? undefined : false} />
-              </MetadataListItem>
-              <MetadataListItem label="Detected">
-                <DateText value={record.detectedAt} withTime />
-              </MetadataListItem>
-              {isBreachKind(record.kind) && (
-                <MetadataListItem label="72-hour deadline">
-                  <BreachClockText breach={breach} />
-                </MetadataListItem>
-              )}
-              <MetadataListItem label="Affected systems">
-                {record.affectedSystemsCount === 0
-                  ? <Text color="secondary">None recorded</Text>
-                  : <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>}
-              </MetadataListItem>
-            </MetadataList>
+            <Facts
+              placement="peek"
+              items={[
+                {
+                  label: "Severity",
+                  value: <IncidentSeverityText severity={record.severity} settings={settings} />,
+                },
+                {
+                  label: "Owner",
+                  value: <Person person={record.owner} operator={record.ownerActive ? undefined : false} />,
+                },
+                {
+                  label: "Detected",
+                  value: <DateText value={record.detectedAt} withTime />,
+                },
+                ...(isBreachKind(record.kind) ? [{
+                  label: "72-hour deadline",
+                  value: <BreachClockText breach={breach} />,
+                }] : []),
+                {
+                  label: "Affected systems",
+                  value: record.affectedSystemsCount === 0
+                    ? <Text color="secondary">None recorded</Text>
+                    : <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
+                },
+              ]}
+            />
 
             <Divider />
 
-            <VStack gap={1}>
-              <Heading level={3} accessibilityLevel={2}>Description</Heading>
+            <PeekBlock title="Description">
               {record.description
                 ? <WrittenText as="p">{record.description}</WrittenText>
                 : <Text color="secondary">No description recorded.</Text>}
-            </VStack>
+            </PeekBlock>
 
             <Divider />
 
-            <VStack gap={1}>
-              <Heading level={3} accessibilityLevel={2}>Record sections</Heading>
-              <List aria-label="Incident sections" hasDividers edge="flush">
+            <PeekBlock title="Record sections">
+              <Rows aria-label="Incident sections">
                 <ListItem
                   label={(
-                    <HStack gap={2} justify="between" vAlign="center">
+                    <InlineRow justify="between">
                       <Link href={incidentDetailHref(record.id, { tab: "timeline", from: returnQuery })} hasUnderline>
                         Timeline
                       </Link>
                       <Text type="supporting" color="secondary" hasTabularNumbers>{record.timelineCount}</Text>
-                    </HStack>
+                    </InlineRow>
                   )}
                 />
                 {isBreachKind(record.kind) && (
                   <ListItem
                     label={(
-                      <HStack gap={2} justify="between" vAlign="center">
+                      <InlineRow justify="between">
                         <Link href={incidentDetailHref(record.id, { tab: "breach", from: returnQuery })} hasUnderline>
                           Breach assessment
                         </Link>
@@ -300,18 +297,18 @@ export default function IncidentPeek({
                               : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
                           </Text>
                         )}
-                      </HStack>
+                      </InlineRow>
                     )}
                   />
                 )}
                 <ListItem
                   label={(
-                    <HStack gap={2} justify="between" vAlign="center">
+                    <InlineRow justify="between">
                       <Link href={incidentDetailHref(record.id, { tab: "details", from: returnQuery })} hasUnderline>
                         Details
                       </Link>
                       <Text type="supporting" color="secondary" hasTabularNumbers>{detailLinksCount}</Text>
-                    </HStack>
+                    </InlineRow>
                   )}
                 />
                 <ListItem
@@ -321,11 +318,11 @@ export default function IncidentPeek({
                     </Link>
                   )}
                 />
-              </List>
-            </VStack>
+              </Rows>
+            </PeekBlock>
           </>
         )}
-      </VStack>
+      </ContentStack>
     </InfoDrawer>
   );
 }

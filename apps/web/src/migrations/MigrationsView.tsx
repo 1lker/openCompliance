@@ -2,20 +2,25 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Fact } from "../ui/Fact";
+import {
+  ContentStack,
+  InlineFacts,
+  ItemLines,
+  MachineText,
+  Page,
+  Region,
+  RegisterTable,
+  TightStack,
+} from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
-import { PageHeader } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
-import { Region } from "../ui/Region";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -29,7 +34,6 @@ import {
 } from "./labels";
 import MigrationRehearsal from "./MigrationRehearsal";
 import MigrationReportView from "./MigrationReportView";
-import { STACKED_QUERY, WIDE_QUERY } from "./MigrationTables";
 import { migrationHref, migrationsSearch, parseMigrationsRoute } from "./route";
 import type { MigrationImportSummary } from "./transport";
 import { useMigrationList } from "./useMigrations";
@@ -41,10 +45,9 @@ function ImportHistoryTable({
   imports: readonly MigrationImportSummary[];
   onOpen: (importId: string) => void;
 }) {
-  const stacked = useMediaQuery(STACKED_QUERY);
-  const wide = useMediaQuery(WIDE_QUERY);
+  const wide = !useIsCompact();
 
-  const columns: TableColumn<MigrationImportSummary>[] = stacked ? [
+  const narrowColumns: TableColumn<MigrationImportSummary>[] = [
     {
       key: "import",
       header: "Migration",
@@ -52,7 +55,7 @@ function ImportHistoryTable({
       renderCell: (item) => {
         const unresolved = totalUnresolved(item.counts);
         return (
-          <VStack gap={1}>
+          <ItemLines>
             <Link
               href={migrationHref({ kind: "report", importId: item.id })}
               hasUnderline
@@ -63,27 +66,31 @@ function ImportHistoryTable({
             >
               {importDisplayTitle(item)}
             </Link>
-            <Text type="supporting" color="secondary" className="oc-facts-line">
-              <Fact>{sourcePlatformLabels[item.sourcePlatform]}</Fact>
-              <Fact><bdi>{item.importedBy ? personName(item.importedBy) : UNKNOWN_MEMBER_LABEL}</bdi></Fact>
-              <Fact><DateText value={item.importedAt} withTime /></Fact>
-            </Text>
+            <InlineFacts
+              items={[
+                sourcePlatformLabels[item.sourcePlatform],
+                <bdi key="importer">{item.importedBy ? personName(item.importedBy) : UNKNOWN_MEMBER_LABEL}</bdi>,
+                <DateText key="date" value={item.importedAt} withTime />,
+              ]}
+            />
             <LifecycleText
               kind="migration"
               state={item.status}
               detail={`${preservedSummary(item.counts)} · ${unresolved} unresolved`}
             />
-          </VStack>
+          </ItemLines>
         );
       },
     },
-  ] : [
+  ];
+
+  const columns: TableColumn<MigrationImportSummary>[] = [
     {
       key: "import",
       header: "Migration",
       width: proportional(3),
       renderCell: (item) => (
-        <VStack gap={0.5}>
+        <ItemLines>
           <Link
             href={migrationHref({ kind: "report", importId: item.id })}
             hasUnderline
@@ -94,12 +101,14 @@ function ImportHistoryTable({
           >
             {importDisplayTitle(item)}
           </Link>
-          <Text type="supporting" color="secondary" className="oc-facts-line">
-            <Fact>{sourcePlatformLabels[item.sourcePlatform]}</Fact>
-            {item.sourceWorkspaceName && <Fact>{item.sourceWorkspaceName}</Fact>}
-            <Fact><span className="oc-machine-text">{truncateMiddle(item.archiveDigest)}</span></Fact>
-          </Text>
-        </VStack>
+          <InlineFacts
+            items={[
+              sourcePlatformLabels[item.sourcePlatform],
+              item.sourceWorkspaceName || false,
+              <MachineText key="digest" type="supporting" color="secondary">{truncateMiddle(item.archiveDigest)}</MachineText>,
+            ]}
+          />
+        </ItemLines>
       ),
     },
     {
@@ -109,12 +118,12 @@ function ImportHistoryTable({
       renderCell: (item) => {
         const unresolved = totalUnresolved(item.counts);
         return (
-          <VStack gap={0.5}>
+          <TightStack>
             <Text>{preservedSummary(item.counts)}</Text>
             <Text type="supporting" color="secondary">
               {unresolved === 1 ? "1 unresolved item" : `${unresolved} unresolved items`}
             </Text>
-          </VStack>
+          </TightStack>
         );
       },
     },
@@ -139,18 +148,15 @@ function ImportHistoryTable({
   ];
 
   return (
-    <VStack className="oc-whole-times">
-      <Table
-        aria-label="Past migrations"
-        data={[...imports]}
-        idKey="id"
-        density="compact"
-        dividers="rows"
-        hasHover
-        verticalAlign="middle"
-        columns={columns}
-      />
-    </VStack>
+    <RegisterTable
+      kind="records"
+      aria-label="Past migrations"
+      data={imports}
+      idKey="id"
+      verticalAlign="middle"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
   );
 }
 
@@ -212,8 +218,7 @@ export default function MigrationsView({
 
   if (list.status === "unavailable") {
     return (
-      <VStack gap={5}>
-        <PageHeader title="Migrations" description={MIGRATIONS_DESCRIPTION} />
+      <Page type="settings" title="Migrations" description={MIGRATIONS_DESCRIPTION}>
         <Banner
           status="warning"
           role="alert"
@@ -221,23 +226,21 @@ export default function MigrationsView({
           description="Could not confirm program management access for this workspace."
           endContent={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
-      </VStack>
+      </Page>
     );
   }
 
   if (!list.imports && list.status === "loading") {
     return (
-      <VStack gap={5}>
-        <PageHeader title="Migrations" description={MIGRATIONS_DESCRIPTION} />
+      <Page type="settings" title="Migrations" description={MIGRATIONS_DESCRIPTION}>
         <WorkspacePending view="migrations" />
-      </VStack>
+      </Page>
     );
   }
 
   if (!list.imports) {
     return (
-      <VStack gap={5}>
-        <PageHeader title="Migrations" description={MIGRATIONS_DESCRIPTION} />
+      <Page type="settings" title="Migrations" description={MIGRATIONS_DESCRIPTION}>
         <Banner
           status="error"
           role="alert"
@@ -245,42 +248,39 @@ export default function MigrationsView({
           description="Try loading the workspace migration history again."
           endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
         />
-      </VStack>
+      </Page>
     );
   }
 
   const imports = list.imports;
   const count = imports.length;
   const storageNotSetUp = list.settings !== undefined && !list.settings.documentStorageAvailable;
+  const notice = list.status === "error" && !list.pagingError ? (
+    <Banner
+      status="warning"
+      role="status"
+      title="Could not refresh migrations. Showing the last loaded list."
+      endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
+    />
+  ) : undefined;
 
   return (
-    <VStack gap={5}>
-      <PageHeader
-        title="Migrations"
-        description={MIGRATIONS_DESCRIPTION}
-        primaryAction={<Button label="New migration" variant="primary" onClick={openNew} />}
-      />
-
-      {list.status === "error" && !list.pagingError && (
-        <Banner
-          status="warning"
-          role="status"
-          title="Could not refresh migrations. Showing the last loaded list."
-          endContent={<Button label="Retry" variant="secondary" onClick={list.retry} />}
-        />
-      )}
-
+    <Page
+      type="settings"
+      title="Migrations"
+      description={MIGRATIONS_DESCRIPTION}
+      primaryAction={<Button label="New migration" variant="primary" onClick={openNew} />}
+      notice={notice}
+    >
       {storageNotSetUp && (
-        <VStack as="section" aria-label="Document storage">
-          <Panel layout="padded">
-            <NotSetUp
-              capability="Document storage"
-              consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still rehearse exports and import controls and policies."
-              access={access}
-              headingLevel={2}
-            />
-          </Panel>
-        </VStack>
+        <ContentStack as="section" aria-label="Document storage">
+          <NotSetUp
+            capability="Document storage"
+            consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still rehearse exports and import controls and policies."
+            access={access}
+            headingLevel={2}
+          />
+        </ContentStack>
       )}
 
       {count > 0 ? (
@@ -297,29 +297,25 @@ export default function MigrationsView({
             />
           ) : undefined}
         >
-          <VStack gap={3}>
-            <ImportHistoryTable imports={imports} onOpen={openReport} />
-            {list.pagingError && (
-              <Banner
-                status="error"
-                role="alert"
-                title="Could not load older migrations."
-                endContent={<Button label="Retry" variant="secondary" onClick={list.loadMore} />}
-              />
-            )}
-          </VStack>
+          <ImportHistoryTable imports={imports} onOpen={openReport} />
+          {list.pagingError && (
+            <Banner
+              status="error"
+              role="alert"
+              title="Could not load older migrations."
+              endContent={<Button label="Retry" variant="secondary" onClick={list.loadMore} />}
+            />
+          )}
         </Region>
       ) : !storageNotSetUp ? (
         <Region title="Past migrations">
-          <Panel layout="padded">
-            <EmptyState
-              headingLevel={3}
-              title="No migrations yet"
-              description="Use New migration to upload a CISO Assistant backup or Drata snapshot, preview what survives, and confirm the import."
-            />
-          </Panel>
+          <EmptyState
+            headingLevel={3}
+            title="No migrations yet"
+            description="Use New migration to upload a CISO Assistant backup or Drata snapshot, preview what survives, and confirm the import."
+          />
         </Region>
       ) : null}
-    </VStack>
+    </Page>
   );
 }

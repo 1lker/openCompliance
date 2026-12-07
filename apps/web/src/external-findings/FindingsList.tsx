@@ -1,18 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
+import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
+import { ContentStack, FilterBar, InlineFacts, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   buildFindingsRouteSearch,
@@ -24,9 +22,6 @@ import {
 } from "./helpers";
 import type { Finding } from "./transport";
 
-/** Below 1024 px drop the lowest-priority Created column so 4 core columns fit at 768 px without clipping (DESIGN.md 4.8). */
-const COMPACT_QUERY = "(width < 64rem)";
-
 export interface FindingsListProps {
   findings: Finding[];
   route: FindingsRoute;
@@ -35,8 +30,6 @@ export interface FindingsListProps {
   nextAfter: string | null;
   pageNumber: number;
   getPageHref: (targetPage: number) => string;
-  onSearchChange: (q: string) => void;
-  onStatusChange: (status: FindingStatus[]) => void;
   onClearFilters: () => void;
 }
 
@@ -44,6 +37,49 @@ function findingCountText(visibleCount: number, totalCount: number, narrowed: bo
   const noun = totalCount === 1 ? "finding" : "findings";
   if (narrowed) return `Showing ${visibleCount} of ${totalCount} ${noun}`;
   return `${totalCount} ${noun}`;
+}
+
+export function FindingsFilterBar({
+  findings,
+  route,
+  onSearchChange,
+  onStatusChange,
+}: {
+  findings: Finding[];
+  route: FindingsRoute;
+  onSearchChange: (q: string) => void;
+  onStatusChange: (status: FindingStatus[]) => void;
+}) {
+  const narrowed = route.q.trim().length > 0 || route.status.length > 0;
+  const visible = filterFindings(findings, route.q, route.status);
+
+  return (
+    <FilterBar
+      count={(
+        <Text type="supporting" color="secondary" hasTabularNumbers aria-live="polite">
+          {findingCountText(visible.length, findings.length, narrowed)}
+        </Text>
+      )}
+    >
+      <TextInput
+        label="Search findings"
+        isLabelHidden
+        placeholder="Search findings"
+        type="search"
+        value={route.q}
+        onChange={onSearchChange}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Any status"
+        hasClear
+        value={route.status}
+        options={FINDING_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+        onChange={(values) => onStatusChange(values as FindingStatus[])}
+      />
+    </FilterBar>
+  );
 }
 
 /** Full-width register table of external findings with URL-persisted filters and Pagination. */
@@ -55,14 +91,10 @@ export function FindingsList({
   nextAfter,
   pageNumber,
   getPageHref,
-  onSearchChange,
-  onStatusChange,
   onClearFilters,
 }: FindingsListProps) {
-  const narrow = useIsNarrow();
-  const compact = useMediaQuery(COMPACT_QUERY);
+  const compact = useIsCompact();
   const people = useMemberPeople(viewer);
-  const narrowed = route.q.trim().length > 0 || route.status.length > 0;
   const visible = filterFindings(findings, route.q, route.status);
 
   const peekHref = (findingId: string) =>
@@ -70,122 +102,88 @@ export function FindingsList({
   const recordHref = (findingId: string) =>
     hrefForViewSearch(buildFindingsRouteSearch({ ...route, peekId: null, findingId, tab: "reports" }));
 
-  const columns: TableColumn<Finding>[] = narrow
-    ? [
-        {
-          key: "title",
-          header: "Finding",
-          width: proportional(1),
-          renderCell: (finding) => (
-            <VStack gap={1}>
-              <Link href={recordHref(finding.id)}>{finding.title}</Link>
-              <HStack gap={1.5} wrap="wrap" vAlign="center">
-                {people(finding.tester ?? finding.testerMemberId, "Tester")}
-                <Text as="span" type="supporting" color="secondary" aria-hidden="true">·</Text>
-                <Text as="span" type="supporting" color="secondary">
-                  <DateText value={finding.createdAt} />
-                </Text>
-              </HStack>
-              <LifecycleText kind="finding" state={findingStatus(finding)} />
-            </VStack>
-          ),
-        },
-      ]
-    : [
-        {
-          key: "title",
-          header: "Finding",
-          width: proportional(3),
-          renderCell: (finding) => {
-            const isCurrent = finding.id === selectedPeekId;
-            return (
-              <Link
-                href={peekHref(finding.id)}
-                aria-current={isCurrent ? "true" : undefined}
-              >
-                {finding.title}
-              </Link>
-            );
+  const narrowColumns: TableColumn<Finding>[] = [
+    {
+      key: "title",
+      header: "Finding",
+      width: proportional(1),
+      renderCell: (finding) => (
+        <TightStack>
+          <Link href={recordHref(finding.id)}>{finding.title}</Link>
+          <InlineFacts
+            items={[
+              people(finding.tester ?? finding.testerMemberId, "Tester"),
+              <DateText value={finding.createdAt} />,
+            ]}
+          />
+          <LifecycleText kind="finding" state={findingStatus(finding)} />
+        </TightStack>
+      ),
+    },
+  ];
+
+  const columns: TableColumn<Finding>[] = [
+    {
+      key: "title",
+      header: "Finding",
+      width: proportional(3),
+      renderCell: (finding) => {
+        const isCurrent = finding.id === selectedPeekId;
+        return (
+          <Link
+            href={peekHref(finding.id)}
+            aria-current={isCurrent ? "true" : undefined}
+          >
+            {finding.title}
+          </Link>
+        );
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(2),
+      renderCell: (finding) => <LifecycleText kind="finding" state={findingStatus(finding)} />,
+    },
+    {
+      key: "tester",
+      header: "Assigned tester",
+      width: proportional(2),
+      renderCell: (finding) => people(finding.tester ?? finding.testerMemberId),
+    },
+    {
+      key: "remediationOwner",
+      header: "Remediation owner",
+      width: proportional(2),
+      renderCell: (finding) => people(finding.remediationOwner ?? finding.remediationOwnerMemberId),
+    },
+    ...(compact
+      ? []
+      : [
+          {
+            key: "createdAt",
+            header: "Created",
+            width: proportional(1.5),
+            renderCell: (finding: Finding) => <DateText value={finding.createdAt} />,
           },
-        },
-        {
-          key: "status",
-          header: "Status",
-          width: proportional(2),
-          renderCell: (finding) => <LifecycleText kind="finding" state={findingStatus(finding)} />,
-        },
-        {
-          key: "tester",
-          header: "Assigned tester",
-          width: proportional(2),
-          renderCell: (finding) => people(finding.tester ?? finding.testerMemberId),
-        },
-        {
-          key: "remediationOwner",
-          header: "Remediation owner",
-          width: proportional(2),
-          renderCell: (finding) => people(finding.remediationOwner ?? finding.remediationOwnerMemberId),
-        },
-        ...(compact
-          ? []
-          : [
-              {
-                key: "createdAt",
-                header: "Created",
-                width: proportional(1.5),
-                renderCell: (finding: Finding) => <DateText value={finding.createdAt} />,
-              },
-            ]),
-      ];
+        ]),
+  ];
 
-  const filterControls = (
-    <>
-      <TextInput
-        label="Search findings"
-        isLabelHidden
-        placeholder="Search findings"
-        type="search"
-        value={route.q}
-        onChange={onSearchChange}
-        width={narrow ? "100%" : "16rem"}
-      />
-      <MultiSelector
-        label="Status"
-        isLabelHidden
-        placeholder="Any status"
-        hasClear
-        width={narrow ? "100%" : undefined}
-        value={route.status}
-        options={FINDING_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-        onChange={(values) => onStatusChange(values as FindingStatus[])}
-      />
-    </>
-  );
+  const pagination = (route.after !== null || nextAfter !== null) ? (
+    <Pagination
+      variant="none"
+      label="External findings pages"
+      page={pageNumber}
+      hasMore={nextAfter !== null}
+      onChange={() => undefined}
+      getPageHref={getPageHref}
+    />
+  ) : undefined;
 
-  const count = (
-    <Text type="supporting" color="secondary" hasTabularNumbers aria-live="polite">
-      {findingCountText(visible.length, findings.length, narrowed)}
-    </Text>
-  );
-
-  return (
-    <VStack gap={4}>
-      {narrow ? (
-        <VStack gap={2}>
-          {filterControls}
-          {count}
-        </VStack>
-      ) : (
-        <HStack gap={3} wrap="wrap" vAlign="center" justify="between">
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            {filterControls}
-          </HStack>
-          {count}
-        </HStack>
-      )}
-
-      {visible.length === 0 ? (
-        route.after !== null && findings.length === 0 ? (
+  if (visible.length === 0) {
+    return (
+      <ContentStack>
+        {route.after !== null && findings.length === 0 ? (
           <EmptyState
             isCompact
             title="No findings on this page"
@@ -201,31 +199,22 @@ export function FindingsList({
             headingLevel={2}
             actions={<Button label="Clear filters" variant="secondary" onClick={onClearFilters} />}
           />
-        )
-      ) : (
-        <Table
-          aria-label="Findings"
-          data={visible}
-          idKey="id"
-          density="compact"
-          dividers="rows"
-          hasHover
-          verticalAlign="middle"
-          emptyState={false}
-          columns={columns}
-        />
-      )}
+        )}
+        {pagination}
+      </ContentStack>
+    );
+  }
 
-      {(route.after !== null || nextAfter !== null) && (
-        <Pagination
-          variant="none"
-          label="External findings pages"
-          page={pageNumber}
-          hasMore={nextAfter !== null}
-          onChange={() => undefined}
-          getPageHref={getPageHref}
-        />
-      )}
-    </VStack>
+  return (
+    <RegisterTable
+      kind="records"
+      aria-label="Findings"
+      data={visible}
+      idKey="id"
+      emptyState={false}
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
   );
 }

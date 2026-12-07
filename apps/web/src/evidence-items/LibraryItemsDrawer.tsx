@@ -1,7 +1,7 @@
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState } from "react";
+import { TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   cadenceText, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, type EvidenceItemLibraryChange,
@@ -42,7 +42,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
           <CheckboxListItem key={change.libraryItemId} value={change.libraryItemId}
             label={<Text as="span" weight="semibold" dir="auto">{change.shipped.name}</Text>}
             description={(
-              <VStack gap={1}>
+              <TightStack>
                 <Text type="supporting">
                   {ITEM_TYPE_LABELS[change.shipped.type]} · {cadenceText(change.shipped)} · {change.shipped.providingRole} · {ITEM_NEED_LABELS[change.shipped.need]}
                 </Text>
@@ -50,7 +50,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
                 {change.change === "changed" && (
                   <Text>Updated in the library. Applying it records the new text as a new revision.</Text>
                 )}
-              </VStack>
+              </TightStack>
             )} />
         ))}
       </CheckboxList>

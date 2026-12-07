@@ -342,7 +342,12 @@ export function SelectionTray({
         )}
       </div>
       {items.length > 0 && (
-        <div id={listId} ref={list} role="list" className={`oc-tray-items oc-tray-${layout}`}>
+        <div
+          id={listId}
+          ref={list}
+          role="list"
+          className={`oc-tray-items ${layout === "list" ? "oc-tray-list" : layout === "folded" ? "oc-tray-folded" : "oc-tray-line"}`}
+        >
           {items.map((item, index) => (
             <HStack
               role="listitem"

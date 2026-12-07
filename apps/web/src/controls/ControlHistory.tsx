@@ -2,13 +2,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { HStack } from "@astryxdesign/core/HStack";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { StackItem } from "@astryxdesign/core/Stack";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
@@ -16,16 +11,23 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
-import { Panel } from "../ui/Panel";
+import {
+  Actions,
+  ContentStack,
+  DividerRows,
+  Facts,
+  InlineRow,
+  MachineText,
+  Region,
+  TightStack,
+} from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { evidenceTypeLabel, INTERVAL_LABELS } from "./evidenceType";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control, ControlFieldChange, ControlRevision } from "./transport";
 import { useControlHistory } from "./useControlHistory";
-
-const STACKED_QUERY = "(width < 40rem)";
 
 interface FieldRow {
   key: string;
@@ -55,7 +57,7 @@ function AutomatedRuleValue({
   includeVersion?: boolean;
 }) {
   const title = entryTitle(entries, rule);
-  if (!title) return <Text className="oc-machine-text">{rule}</Text>;
+  if (!title) return <MachineText>{rule}</MachineText>;
   return <Text>{includeVersion ? `${title} · ${versionLabel(rule)}` : title}</Text>;
 }
 
@@ -307,78 +309,74 @@ function renderedChanges(
 
 function FullRevisionFacts({
   control,
-  stacked,
   entries,
 }: {
   control: Control;
-  stacked: boolean;
   entries: readonly TestCatalogEntry[] | undefined;
 }) {
   const populated = CONTROL_HISTORY_FIELDS.filter((field) => field.read(control) !== null);
   return (
-    <MetadataList aria-label="Full revision" label={stacked ? { position: "top" } : undefined}>
+    <Facts placement="peek" aria-label="Full revision">
       {populated.map((field) => (
         <MetadataListItem key={field.key} label={field.label}>
           {field.show(control, entries)}
         </MetadataListItem>
       ))}
-    </MetadataList>
+    </Facts>
   );
 }
 
 function RevisionEntry({
   revision,
   previous,
-  stacked,
   entries,
 }: {
   revision: ControlRevision;
   previous: Control | undefined;
-  stacked: boolean;
   entries: readonly TestCatalogEntry[] | undefined;
 }) {
   const changes = renderedChanges(revision, previous, entries);
   const compared = revision.changes !== undefined || previous !== undefined;
   return (
-    <li>
-      <VStack gap={2}>
+    <ContentStack>
+      <TightStack>
         <Text weight="semibold">
           Revision {revision.revision}
           {revision.revision === 1 ? " · Created" : ""}
         </Text>
-        <HStack gap={1.5} wrap="wrap" vAlign="center">
+        <InlineRow>
           <MemberPerson person={revision.revisedBy} inline />
           <Text as="span" type="supporting" color="secondary" aria-hidden>·</Text>
           <Text type="supporting" color="secondary">
             <DateText value={revision.revisedAt} withTime />
           </Text>
-        </HStack>
-        {changes.length > 0 && (
-          <MetadataList aria-label="Changed fields" label={stacked ? { position: "top" } : undefined}>
-            {changes.map((change) => (
-              <MetadataListItem key={change.key} label={change.label}>
-                <VStack gap={1}>
-                  <HStack gap={2} vAlign="start">
-                    <Text type="supporting" color="secondary">Was</Text>
-                    <StackItem size="fill">{change.before}</StackItem>
-                  </HStack>
-                  <HStack gap={2} vAlign="start">
-                    <Text type="supporting" color="secondary">Now</Text>
-                    <StackItem size="fill">{change.after}</StackItem>
-                  </HStack>
-                </VStack>
-              </MetadataListItem>
-            ))}
-          </MetadataList>
-        )}
-        {revision.revision > 1 && compared && changes.length === 0 && (
-          <Text as="p" type="supporting" color="secondary">No definition fields changed.</Text>
-        )}
-        <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-          <FullRevisionFacts control={revision} stacked={stacked} entries={entries} />
-        </Collapsible>
-      </VStack>
-    </li>
+        </InlineRow>
+      </TightStack>
+      {changes.length > 0 && (
+        <Facts placement="peek" aria-label="Changed fields">
+          {changes.map((change) => (
+            <MetadataListItem key={change.key} label={change.label}>
+              <TightStack>
+                <InlineRow vAlign="start">
+                  <Text type="supporting" color="secondary">Was</Text>
+                  {change.before}
+                </InlineRow>
+                <InlineRow vAlign="start">
+                  <Text type="supporting" color="secondary">Now</Text>
+                  {change.after}
+                </InlineRow>
+              </TightStack>
+            </MetadataListItem>
+          ))}
+        </Facts>
+      )}
+      {revision.revision > 1 && compared && changes.length === 0 && (
+        <Text as="p" type="supporting" color="secondary">No definition fields changed.</Text>
+      )}
+      <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
+        <FullRevisionFacts control={revision} entries={entries} />
+      </Collapsible>
+    </ContentStack>
   );
 }
 
@@ -393,7 +391,6 @@ export default function ControlHistory({
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const stacked = useMediaQuery(STACKED_QUERY);
   const { state, paging, retry, loadOlder } = useControlHistory(access, controlId, onAccessError);
   const [catalogEntries, setCatalogEntries] = useState<readonly TestCatalogEntry[] | undefined>(undefined);
   useEffect(() => {
@@ -412,15 +409,7 @@ export default function ControlHistory({
         />
       )}
       {state.kind === "loading" && (
-        <Panel layout="rows" aria-busy>
-          {[0, 1].map((row) => (
-            <VStack key={row} gap={1.5}>
-              <Skeleton height="var(--spacing-5)" width="35%" />
-              <Skeleton height="var(--spacing-4)" width="55%" />
-              <Skeleton height="var(--spacing-5)" width="80%" />
-            </VStack>
-          ))}
-        </Panel>
+        <RegionSkeleton label="Loading revision history" rows={2} />
       )}
       {state.kind === "error" && (
         <Banner
@@ -440,17 +429,16 @@ export default function ControlHistory({
               description="Saved revisions appear here after this control is created or updated."
             />
           ) : (
-            <Panel as="ul" layout="rows" aria-label="Control revisions">
+            <DividerRows aria-label="Control revisions">
               {state.revisions.map((revision) => (
                 <RevisionEntry
                   key={revision.revision}
                   revision={revision}
                   previous={state.revisions.find(({ revision: number }) => number === revision.revision - 1)}
-                  stacked={stacked}
                   entries={catalogEntries}
                 />
               ))}
-            </Panel>
+            </DividerRows>
           )}
           {paging === "error" && (
             <Banner
@@ -461,14 +449,14 @@ export default function ControlHistory({
             />
           )}
           {state.nextBefore && paging !== "error" && (
-            <HStack>
+            <Actions>
               <Button
                 label="Load older revisions"
                 variant="secondary"
                 isLoading={paging === "loading"}
                 onClick={() => void loadOlder()}
               />
-            </HStack>
+            </Actions>
           )}
         </>
       )}

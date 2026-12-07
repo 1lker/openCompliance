@@ -1,0 +1,295 @@
+import { Divider } from "@astryxdesign/core/Divider";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { VStack } from "@astryxdesign/core/VStack";
+import type { ReactNode } from "react";
+import { Tile, TileGrid } from "../layout/Grids";
+import { Page, type PageType } from "../layout/Page";
+import { useIsInsidePage } from "../layout/PageContext";
+import "../ui.css";
+
+function Bar({
+  width = "100%",
+  height = 4,
+  radius = 1,
+}: {
+  width?: string;
+  height?: number;
+  radius?: SkeletonRadius;
+}) {
+  return (
+    <Skeleton
+      width={width}
+      height={`var(--spacing-${height})`}
+      radius={radius}
+    />
+  );
+}
+
+function SkeletonRows({ count }: { count: number }) {
+  return (
+    <VStack gap={0}>
+      {Array.from({ length: count }, (_, index) => (
+        <VStack key={index} gap={0}>
+          {index > 0 && <Divider />}
+          <div className="oc-skeleton-row">
+            <VStack gap={1}>
+              <Bar width={index % 2 === 0 ? "min(82%, 15rem)" : "min(68%, 12.5rem)"} />
+              <Bar width={index % 2 === 0 ? "min(58%, 10rem)" : "min(50%, 8.5rem)"} height={3} />
+            </VStack>
+            <Bar width="min(100%, 5.5rem)" height={5} radius="rounded" />
+          </div>
+        </VStack>
+      ))}
+    </VStack>
+  );
+}
+
+/** Companion skeleton for an overview page (counts + recent rows). */
+export function OverviewSkeletonBody() {
+  return (
+    <VStack gap={6}>
+      <VStack gap={4}>
+        <HStack gap={2} justify="between" vAlign="center">
+          <Bar width="min(75%, 9.5rem)" height={6} />
+          <Bar width="min(60%, 10rem)" height={3} />
+        </HStack>
+        <TileGrid>
+          {[0, 1, 2, 3].map((index) => (
+            <Tile key={index}>
+              <Bar width="min(85%, 6.5rem)" height={3} />
+              <Bar width="var(--spacing-10)" height={8} />
+              <Bar width="min(70%, 5.5rem)" height={3} />
+            </Tile>
+          ))}
+        </TileGrid>
+      </VStack>
+      <Divider />
+      <VStack gap={4}>
+        <HStack gap={2} justify="between" vAlign="center">
+          <Bar width="min(75%, 10.5rem)" height={6} />
+          <Bar width="min(45%, 7rem)" height={3} />
+        </HStack>
+        <SkeletonRows count={5} />
+      </VStack>
+    </VStack>
+  );
+}
+
+/** Companion skeleton for a check detail pane inside Evidence split view. */
+export function CheckDetailSkeletonBody() {
+  return (
+    <VStack gap={6}>
+      <VStack gap={2}>
+        <Bar width="min(82%, 17rem)" height={6} />
+        <HStack gap={2}>
+          <Bar width="6.5rem" height={5} radius="rounded" />
+          <Bar width="8rem" height={5} radius={1} />
+        </HStack>
+        <VStack gap={1}>
+          <Bar width="94%" />
+          <Bar width="68%" />
+        </VStack>
+      </VStack>
+      <HStack gap={6} wrap="wrap">
+        <VStack gap={1}>
+          <Bar width="5rem" height={3} />
+          <Bar width="11rem" />
+        </VStack>
+        <VStack gap={1}>
+          <Bar width="4.5rem" height={3} />
+          <Bar width="12rem" />
+        </VStack>
+      </HStack>
+      <Divider />
+      <VStack gap={2}>
+        <Bar width="var(--spacing-12)" height={5} />
+        <Bar width="92%" />
+      </VStack>
+      <Divider />
+      <VStack gap={3}>
+        <Bar width="min(70%, 8.5rem)" height={5} />
+        <SkeletonRows count={2} />
+      </VStack>
+    </VStack>
+  );
+}
+
+/** Companion skeleton for a connection page (facts + tests table + access). */
+export function ConnectionSkeletonBody() {
+  return (
+    <VStack gap={6}>
+      <HStack gap={6} wrap="wrap">
+        {[0, 1, 2, 3].map((index) => (
+          <VStack key={index} gap={1}>
+            <Bar width="5rem" height={3} />
+            <Bar width="9rem" />
+          </VStack>
+        ))}
+      </HStack>
+      <Divider />
+      <VStack gap={4}>
+        <Bar width="min(80%, 10rem)" height={6} />
+        <SkeletonRows count={4} />
+      </VStack>
+    </VStack>
+  );
+}
+
+/** Companion skeleton for a record page (breadcrumbs, title, facts, tabs, region). */
+export function RecordSkeletonBody() {
+  return (
+    <VStack gap={6}>
+      <VStack gap={2}>
+        <Bar width="min(40%, 10rem)" height={3} />
+        <Bar width="min(65%, 22rem)" height={7} />
+        <Bar width="min(85%, 32rem)" height={4} />
+      </VStack>
+      <Divider />
+      <HStack gap={6} wrap="wrap">
+        {[0, 1, 2, 3, 4].map((index) => (
+          <VStack key={index} gap={1}>
+            <Bar width="5rem" height={3} />
+            <Bar width="8rem" />
+          </VStack>
+        ))}
+      </HStack>
+      <Divider />
+      <SkeletonRows count={4} />
+    </VStack>
+  );
+}
+
+/** Companion skeleton inside a peek drawer (`InfoDrawer` / `PeekPanel`). */
+export function PeekSkeleton({ label }: { label: string }) {
+  return (
+    <VStack gap={4} role="status" aria-busy="true" aria-label={label}>
+      <VStack gap={2}>
+        {[0, 1, 2, 3].map((item) => <Bar key={item} height={6} />)}
+      </VStack>
+      <Bar height={12} />
+      <Divider />
+      <VStack gap={2}>
+        {[0, 1, 2, 3, 4].map((item) => <Bar key={item} height={8} />)}
+      </VStack>
+    </VStack>
+  );
+}
+
+/** Inline skeleton for a region or section while its own query loads. */
+export function RegionSkeleton({
+  as = "div",
+  label,
+  rows = 3,
+}: {
+  as?: "div" | "ul" | "ol";
+  label: string;
+  rows?: number;
+}) {
+  if (as === "ul" || as === "ol") {
+    return (
+      <>
+        <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
+        <VStack as={as} gap={2} aria-busy="true" aria-label={label} className="oc-divider-rows">
+          {Array.from({ length: rows }, (_, index) => (
+            <li key={index}><Bar height={10} /></li>
+          ))}
+        </VStack>
+      </>
+    );
+  }
+  return (
+    <VStack gap={2} aria-busy="true" aria-label={label}>
+      <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
+      {Array.from({ length: rows }, (_, index) => (
+        <Bar key={index} height={10} />
+      ))}
+    </VStack>
+  );
+}
+
+/** Single-line inline row skeleton (e.g. a review's remediation item) matching a 28 px (`--spacing-7`) row height. */
+export function InlineRowSkeleton({ label }: { label: string }) {
+  return (
+    <HStack gap={3} vAlign="center" justify="between" aria-busy="true">
+      <VisuallyHidden role="status">{label}</VisuallyHidden>
+      <HStack gap={4} vAlign="center" wrap="wrap" aria-hidden="true">
+        <Bar width="3.5rem" height={6} />
+        <Bar width="9.5rem" height={6} />
+        <Bar width="7rem" height={6} />
+      </HStack>
+      <HStack aria-hidden="true">
+        <Bar width="var(--spacing-7)" height={7} radius={1} />
+      </HStack>
+    </HStack>
+  );
+}
+
+/** Small standalone loading bar (e.g. initial session verification). */
+export function EntryPendingSkeleton({ label }: { label: string }) {
+  return (
+    <PendingBox label={label}>
+      <Bar width="var(--spacing-12)" height={3} radius="rounded" />
+    </PendingBox>
+  );
+}
+
+export function PendingBox({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
+      <div aria-busy="true">
+        <div aria-hidden="true">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "split" | "settings";
+
+/**
+ * Full-page companion skeleton (DESIGN 5.1 `PageSkeleton`).
+ * Automatically wraps itself in a `Page` frame when rendered as a top-level route pending state,
+ * or renders only its body when already inside a `Page`.
+ */
+export function PageSkeleton({
+  kind,
+  label,
+  rows = 5,
+  hideHeader = false,
+}: {
+  kind: PageSkeletonKind;
+  label: string;
+  rows?: number;
+  hideHeader?: boolean;
+}) {
+  const insidePage = useIsInsidePage();
+  const pageType: PageType = kind === "split" ? "register" : kind;
+  const body = (
+    <PendingBox label={label}>
+      {kind === "overview" ? (
+        <OverviewSkeletonBody />
+      ) : kind === "connection" ? (
+        <ConnectionSkeletonBody />
+      ) : kind === "record" ? (
+        <RecordSkeletonBody />
+      ) : kind === "split" ? (
+        <VStack gap={6}>
+          <SkeletonRows count={4} />
+          <Divider />
+          <CheckDetailSkeletonBody />
+        </VStack>
+      ) : (
+        <SkeletonRows count={rows} />
+      )}
+    </PendingBox>
+  );
+
+  if (insidePage) return body;
+  return (
+    <Page type={pageType} hideHeader={hideHeader}>
+      {body}
+    </Page>
+  );
+}

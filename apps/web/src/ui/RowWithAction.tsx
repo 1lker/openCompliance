@@ -1,15 +1,29 @@
+import { HStack } from "@astryxdesign/core/HStack";
+import { StackItem } from "@astryxdesign/core/Stack";
+import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
-import "./ui.css";
+import { useIsNarrow } from "./breakpoints";
+import { Actions } from "./layout/Actions";
 
 /**
- * A list row with one trailing action. From 40rem the action keeps one line at the row's end, flush with the row's
- * padding, and the summary wraps in the room left; below 40rem the action follows the summary on its own line.
+ * A list row with one trailing action (LAYOUT-SPEC §3).
+ * Uses `useIsNarrow()` (640 px) instead of CSS media queries: from 640 px the action sits at the row end
+ * inside `Actions`; below 640 px it stacks under the summary.
  */
 export function RowWithAction({ summary, action }: { summary: ReactNode; action?: ReactNode }) {
+  const narrow = useIsNarrow();
+  if (narrow) {
+    return (
+      <VStack gap={2}>
+        {summary}
+        {action && <Actions stretchBelow="narrow">{action}</Actions>}
+      </VStack>
+    );
+  }
   return (
-    <div className="oc-row-with-action">
-      <div className="oc-row-summary">{summary}</div>
-      {action ? <div className="oc-row-action">{action}</div> : null}
-    </div>
+    <HStack gap={3} justify="between" vAlign="center">
+      <StackItem size="fill">{summary}</StackItem>
+      {action && <Actions align="end">{action}</Actions>}
+    </HStack>
   );
 }

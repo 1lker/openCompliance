@@ -1,11 +1,11 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
+import { TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { reachesSection } from "../workspace-session/capabilities";
 
@@ -19,7 +19,7 @@ export function TaskActor({ person, at, selfVerified = false }: {
   selfVerified?: boolean;
 }) {
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Person person={person} emptyLabel="Former member" />
       {(at || selfVerified) && (
         <Text type="supporting" color="secondary">
@@ -28,7 +28,7 @@ export function TaskActor({ person, at, selfVerified = false }: {
           {selfVerified && "Self-verified"}
         </Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -38,16 +38,16 @@ export type FixDocument = { id: string; version: number; title: string; uploaded
 export function FixDocumentFact({ document, access }: { document: FixDocument; access: WorkspaceAccess }) {
   const opens = access.role === "operator" && access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       {opens ? (
         <Link href={hrefForViewSearch(documentSearch(document.id))} hasUnderline>{document.title}</Link>
       ) : (
-        <Text type="body">{document.title}</Text>
+        <Text>{document.title}</Text>
       )}
       <Text type="supporting" color="secondary" dir="auto">
         Version {document.version}
         {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
       </Text>
-    </VStack>
+    </TightStack>
   );
 }

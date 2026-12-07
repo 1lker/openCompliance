@@ -2,15 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
   DpiaApproverPicker,
   DpiaRisksPicker,
@@ -394,12 +393,7 @@ export function DpiaRecordDrawer({
             )}
           />
         ) : (
-          <VStack gap={4} role="status" aria-busy="true" aria-label="Loading DPIA record">
-            <Skeleton width="85%" height="var(--spacing-5)" />
-            <Skeleton width="100%" height="var(--spacing-12)" />
-            <Skeleton width="100%" height="var(--spacing-12)" />
-            <Skeleton width="100%" height="var(--spacing-10)" />
-          </VStack>
+          <RegionSkeleton label="Loading DPIA record" rows={4} />
         )
       ) : (
         <>
@@ -501,7 +495,6 @@ export function DpiaRecordDrawer({
             label="Decision"
             value={draft.decision}
             isDisabled={busy}
-            width="100%"
             status={errorStatus(errors.decision)}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, decision: value as DpiaDecision }));

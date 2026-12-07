@@ -614,7 +614,7 @@ test("keeps the active tab in the URL across reload, shows a one-sentence header
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
 
-  const header = page.locator("header.oc-page-header");
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText("Checks independent review on every merged pull request.");
   await expect(header).not.toContainText("Dismissed reviews and missing permissions");
 

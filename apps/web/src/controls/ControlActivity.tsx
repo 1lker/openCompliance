@@ -1,24 +1,20 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
 import { controlEventLabels, dueDateChanged } from "../activity/controlEventLabels";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { useNarrowViewport } from "../policies/useNarrowViewport";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { Region } from "../ui/Region";
+import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
@@ -54,8 +50,8 @@ function ActionCell({ event }: { event: ActivityEvent }) {
   }
   if (event.evidenceRequestPrompt !== null) parts.push(event.evidenceRequestPrompt);
   return (
-    <VStack gap={0.5}>
-      <Text type="body">{label}</Text>
+    <TightStack>
+      <Text>{label}</Text>
       {parts.length > 0 && <Text type="supporting" color="secondary">{parts.join(" · ")}</Text>}
       {event.kind === dueDateChanged && event.previousDueOn !== null && event.dueOn !== null && (
         <Text type="supporting" color="secondary">
@@ -63,7 +59,7 @@ function ActionCell({ event }: { event: ActivityEvent }) {
         </Text>
       )}
       {event.dueChangeReason !== null && <WrittenText type="supporting" color="secondary">{event.dueChangeReason}</WrittenText>}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -89,13 +85,13 @@ const STACKED_COLUMNS: TableColumn<ActivityEvent>[] = [
     renderCell: (event) => {
       const actor = actorOf(event);
       return (
-        <VStack gap={1}>
-          <HStack gap={2} wrap="wrap" vAlign="center">
+        <TightStack>
+          <InlineRow>
             <MemberPerson person={typeof actor === "string" ? undefined : actor} />
             <Text type="supporting" color="secondary"><DateText value={event.recordedAt} withTime /></Text>
-          </HStack>
+          </InlineRow>
           <ActionCell event={event} />
-        </VStack>
+        </TightStack>
       );
     },
   },
@@ -109,7 +105,6 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const narrow = useNarrowViewport();
   const [state, setState] = useState<ActivityState>({ kind: "loading" });
   const [paging, setPaging] = useState<PageState>({ page: 1, stack: [null] });
   const [attempt, setAttempt] = useState(0);
@@ -181,14 +176,7 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
       actions={<Link href={workspaceHref("activity")} hasUnderline>All workspace activity</Link>}
     >
       {state.kind === "loading" && (
-        <VStack gap={2} aria-busy="true">
-          <VisuallyHidden role="status">Loading control activity</VisuallyHidden>
-          <VStack gap={2} aria-hidden="true">
-            {["min(80%, 26rem)", "min(70%, 22rem)", "min(75%, 24rem)"].map((width) => (
-              <Skeleton key={width} width={width} height="var(--spacing-4)" radius={1} />
-            ))}
-          </VStack>
-        </VStack>
+        <RegionSkeleton label="Loading control activity" rows={3} />
       )}
       {state.kind === "denied" && (
         <Banner
@@ -224,17 +212,15 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
             />
           )}
           {state.loaded.events.length > 0 ? (
-            <Table
+            <RegisterTable
+              kind="log"
               aria-labelledby="control-activity-heading"
               aria-busy={state.turning}
               data={state.loaded.events}
               idKey="id"
-              density="compact"
-              dividers="rows"
-              hasHover
-              verticalAlign="middle"
               emptyState={false}
-              columns={narrow ? STACKED_COLUMNS : WIDE_COLUMNS}
+              columns={WIDE_COLUMNS}
+              narrowColumns={STACKED_COLUMNS}
             />
           ) : (
             <EmptyState

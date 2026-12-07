@@ -1,24 +1,19 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import {
   proportional,
-  Table,
   TableSelectionToolbar,
   useTableSelection,
   useTableSelectionState,
   type TableColumn,
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -29,10 +24,22 @@ import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import {
+  ContentStack,
+  Facts,
+  FilterBar,
+  InlineRow,
+  Page,
+  RegisterTable,
+  SelectionToolbarFrame,
+  TightStack,
+} from "../ui/layout";
 import { NO_OWNER_LABEL, Person } from "../ui/Person";
 import { personName } from "../ui/personName";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText } from "../ui/status/EvidenceRequestStateText";
 import DueDateDialog from "./DueDateDialog";
@@ -47,9 +54,6 @@ import {
   type RegisterRequest,
   type RequestKey,
 } from "./transport";
-
-/** Below 640 px a register row stacks its facts under the title (DESIGN.md 4.3). */
-const NARROW_QUERY = "(width < 40rem)";
 
 /** Query keys of the evidence register, scoped to the signed-in session. */
 export const evidenceRegisterKeys = {
@@ -69,14 +73,6 @@ function requestCount(count: number) {
   return `${count} ${count === 1 ? "request" : "requests"}`;
 }
 
-function RegisterSkeleton() {
-  return (
-    <VStack gap={3} role="status" aria-busy="true" aria-label="Loading evidence requests">
-      {[0, 1, 2].map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
-    </VStack>
-  );
-}
-
 /** Why a row has no checkbox: a bulk action changes only requests that still wait for evidence (DESIGN.md pattern 10). */
 const NOT_SELECTABLE = "No longer waits for evidence";
 
@@ -90,13 +86,13 @@ function RequestTitle({ request, narrow = false }: { request: RegisterRequest; n
   const owner = narrow ? [request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL] : [];
   const facts = [request.controlTitle, ...requirements, ...owner, ...(request.awaitingSubmission ? [] : [NOT_SELECTABLE])].join(" · ");
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <Link href={evidenceRequestHref(request.controlId, request.id)}>{request.prompt}</Link>
       <Text type="supporting" color="secondary">
         {facts}
         {narrow && request.lastSubmittedAt && <> · Submitted <DateText value={request.lastSubmittedAt} /></>}
       </Text>
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -109,13 +105,13 @@ function LastSubmitted({ request }: { request: RegisterRequest }) {
 /** Below 640 px a row has three layers (DESIGN.md 4.3): the title, its supporting line with the owner, then state and due date. */
 function NarrowRow({ request }: { request: RegisterRequest }) {
   return (
-    <VStack gap={1}>
+    <TightStack>
       <RequestTitle request={request} narrow />
-      <HStack gap={3} vAlign="center" wrap="wrap">
+      <InlineRow>
         <EvidenceRequestStateText state={request.state} />
         <DueText date={request.dueOn} state="none" prefix="Due" />
-      </HStack>
-    </VStack>
+      </InlineRow>
+    </TightStack>
   );
 }
 
@@ -129,7 +125,7 @@ function StateCounts({ page, filters }: { page: RegisterPage; filters: RegisterF
     collected: page.counts.collected,
   };
   return (
-    <MetadataList orientation="horizontal" columns="multi" aria-label="Requests by state">
+    <Facts placement="page" aria-label="Requests by state">
       {REGISTER_STATES.map((state) => (
         <MetadataListItem key={state} label={EVIDENCE_REQUEST_STATE_LABELS[state]}>
           <Link href={hrefForViewSearch(registerSearch({ ...filters, state: [state] }))}
@@ -138,12 +134,12 @@ function StateCounts({ page, filters }: { page: RegisterPage; filters: RegisterF
           </Link>
         </MetadataListItem>
       ))}
-    </MetadataList>
+    </Facts>
   );
 }
 
 /** A bulk dialog and the requests it was opened for: a refetch under it cannot change them. */
-type Dialog = { kind: "reassign" | "due"; requests: RegisterRequest[] } | null;
+type BulkDialog = { kind: "reassign" | "due"; requests: RegisterRequest[] } | null;
 type BulkInput = { assigneeMemberId: string; reason: string } | { dueOn: string; reason: string };
 
 function failureMessage(failure: unknown) {
@@ -159,47 +155,57 @@ function Filters({ page, filters, onFilter }: {
   onFilter: (facet: keyof RegisterFilters, values: string[]) => void;
 }) {
   return (
-    <HStack gap={3} wrap="wrap" vAlign="center" justify="between">
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        <MultiSelector label="State" isLabelHidden placeholder="Any state" hasClear value={filters.state}
-          options={REGISTER_STATES.map((state) => ({ value: state, label: EVIDENCE_REQUEST_STATE_LABELS[state] }))}
-          onChange={(values) => onFilter("state", values)} />
-        <MultiSelector label="Owner" isLabelHidden placeholder="Any owner" hasClear value={filters.owner}
-          options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
-            ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
-              .sort((left, right) => left.label.localeCompare(right.label))]}
-          onChange={(values) => onFilter("owner", values)} />
-        <MultiSelector label="Framework" isLabelHidden placeholder="Any framework" hasClear value={filters.framework}
-          options={page.frameworks.map((framework) => ({ value: framework.id, label: framework.label }))}
-          onChange={(values) => onFilter("framework", values)} />
-        <MultiSelector label="Control" isLabelHidden placeholder="Any control" hasClear value={filters.control}
-          options={page.controls.map((control) => ({ value: control.id, label: control.label }))}
-          onChange={(values) => onFilter("control", values)} />
-      </HStack>
-      <Text type="supporting" color="secondary" aria-live="polite">
-        {`${page.matching} of ${requestCount(page.counts.total)} · earliest due first`}
-      </Text>
-    </HStack>
+    <FilterBar
+      count={(
+        <Text type="supporting" color="secondary" aria-live="polite">
+          {`${page.matching} of ${requestCount(page.counts.total)} · earliest due first`}
+        </Text>
+      )}
+    >
+      <MultiSelector label="State" isLabelHidden placeholder="Any state" hasClear value={filters.state}
+        options={REGISTER_STATES.map((state) => ({ value: state, label: EVIDENCE_REQUEST_STATE_LABELS[state] }))}
+        onChange={(values) => onFilter("state", values)} />
+      <MultiSelector label="Owner" isLabelHidden placeholder="Any owner" hasClear value={filters.owner}
+        options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
+          ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
+            .sort((left, right) => left.label.localeCompare(right.label))]}
+        onChange={(values) => onFilter("owner", values)} />
+      <MultiSelector label="Framework" isLabelHidden placeholder="Any framework" hasClear value={filters.framework}
+        options={page.frameworks.map((framework) => ({ value: framework.id, label: framework.label }))}
+        onChange={(values) => onFilter("framework", values)} />
+      <MultiSelector label="Control" isLabelHidden placeholder="Any control" hasClear value={filters.control}
+        options={page.controls.map((control) => ({ value: control.id, label: control.label }))}
+        onChange={(values) => onFilter("control", values)} />
+    </FilterBar>
   );
 }
 
-function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, onNavigateSearch, onAccessChange }: {
+const EMPTY_REQUESTS: RegisterRequest[] = [];
+
+/** Evidence, Requests: every evidence request of the workspace with its state, owner and due date. */
+export default function EvidenceRegister({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
-  page: RegisterPage;
-  /** The register query this page answers; a new one starts with nothing selected. */
-  query: string;
-  filters: RegisterFilters;
-  /** Whether this page follows a cursor, so an empty page is not an empty register. */
-  onFirstPage: boolean;
-  isFetching: boolean;
-  onNavigateSearch: (search: string) => void;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const narrow = useMediaQuery(NARROW_QUERY);
+  const narrow = useIsNarrow();
+  const route = parseRegisterRoute(search);
+  const query = registerQuery(route).toString();
   const queryClient = useQueryClient();
   const toast = useActionToast();
+  const register = useQuery({
+    queryKey: evidenceRegisterKeys.page(access, query),
+    queryFn: ({ signal }) => listEvidenceRegister(access, route, bounded(signal)),
+    placeholderData: keepPreviousData,
+  });
+  const failure = register.error;
+  useEffect(() => {
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+  }, [failure, onAccessChange]);
+
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialog, setDialog] = useState<BulkDialog>(null);
   const [error, setError] = useState("");
   const [skipped, setSkipped] = useState<Skipped[]>([]);
   // A new filter or page starts with nothing selected and no earlier result, without remounting the filter row.
@@ -213,7 +219,10 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
   const requestId = useRef<{ key: string; id: string } | null>(null);
   const inflight = useRef<AbortController | null>(null);
   useEffect(() => () => inflight.current?.abort(), []);
-  const rows = page.requests;
+
+  const filters: RegisterFilters = { state: route.state, owner: route.owner, framework: route.framework, control: route.control };
+  const page = register.data;
+  const rows = page?.requests ?? EMPTY_REQUESTS;
   const { selectionConfig, selectionState } = useTableSelectionState({
     data: rows,
     idKey: requestKey,
@@ -250,12 +259,12 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
       }
       void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
     },
-    onError: (failure) => {
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessChange(failure);
+    onError: (err) => {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        onAccessChange(err);
         return;
       }
-      setError(failureMessage(failure));
+      setError(failureMessage(err));
     },
   });
 
@@ -273,77 +282,70 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
     setDialog({ kind, requests: chosen });
   }
 
-  const columns: TableColumn<RegisterRequest>[] = narrow
-    ? [{ key: "request", header: "Request", renderCell: (request) => <NarrowRow request={request} /> }]
-    : [
-      { key: "request", header: "Request", width: proportional(3), renderCell: (request) => <RequestTitle request={request} /> },
-      { key: "owner", header: "Owner", width: proportional(2), renderCell: (request) => <Person person={request.assigneeActive ? request.assignee : null} /> },
-      { key: "state", header: "State", width: proportional(2), renderCell: (request) => <EvidenceRequestStateText state={request.state} /> },
-      { key: "dueOn", header: "Due date", width: proportional(2), renderCell: (request) => <DueText date={request.dueOn} state="none" /> },
-      { key: "lastSubmittedAt", header: "Last submitted", width: proportional(2), renderCell: (request) => <LastSubmitted request={request} /> },
-    ];
+  const narrowColumns: TableColumn<RegisterRequest>[] = [
+    { key: "request", header: "Request", renderCell: (request) => <NarrowRow request={request} /> },
+  ];
+  const columns: TableColumn<RegisterRequest>[] = [
+    { key: "request", header: "Request", width: proportional(3), renderCell: (request) => <RequestTitle request={request} /> },
+    { key: "owner", header: "Owner", width: proportional(2), renderCell: (request) => <Person person={request.assigneeActive ? request.assignee : null} /> },
+    { key: "state", header: "State", width: proportional(2), renderCell: (request) => <EvidenceRequestStateText state={request.state} /> },
+    { key: "dueOn", header: "Due date", width: proportional(2), renderCell: (request) => <DueText date={request.dueOn} state="none" /> },
+    { key: "lastSubmittedAt", header: "Last submitted", width: proportional(2), renderCell: (request) => <LastSubmitted request={request} /> },
+  ];
 
   const narrowed = Object.values(filters).some((values) => values.length > 0);
   const toolbar = selectionState.hasSelection && (
-    <TableSelectionToolbar
-      className="oc-selection-toolbar"
-      selection={selectionState}
-      label="Selected requests"
-      clearLabel="Unselect all"
-      renderSelectionLabel={(count) => `${count} selected`}
-      startContent={narrow ? (
-        <>
-          <Button label="Reassign" variant="secondary" onClick={() => open("reassign")} />
-          <MoreMenu label="More actions for the selected requests" items={[{ label: "Change due date", onClick: () => open("due") }]} />
-        </>
-      ) : (
-        <>
-          <Button label="Reassign" variant="secondary" onClick={() => open("reassign")} />
-          <Button label="Change due date" variant="secondary" onClick={() => open("due")} />
-        </>
-      )}
-    />
+    <SelectionToolbarFrame>
+      <TableSelectionToolbar
+        selection={selectionState}
+        label="Selected requests"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => `${count} selected`}
+        startContent={narrow ? (
+          <>
+            <Button label="Reassign" variant="secondary" onClick={() => open("reassign")} />
+            <MoreMenu label="More actions for the selected requests" items={[{ label: "Change due date", onClick: () => open("due") }]} />
+          </>
+        ) : (
+          <>
+            <Button label="Reassign" variant="secondary" onClick={() => open("reassign")} />
+            <Button label="Change due date" variant="secondary" onClick={() => open("due")} />
+          </>
+        )}
+      />
+    </SelectionToolbarFrame>
   );
 
-  return (
-    <VStack gap={4}>
-      <StateCounts page={page} filters={filters} />
+  // The register pages forward by cursor: the page before a later one is reached from the first page.
+  const pageNumber = route.cursor ? 2 : 1;
+  const nextAfter = page?.nextAfter ?? null;
+  const onFirstPage = !route.cursor;
+  const pagination = (route.cursor || nextAfter) ? (
+    <Pagination variant="none" label="Evidence request pages" page={pageNumber} hasMore={nextAfter !== null}
+      onChange={() => undefined}
+      getPageHref={(target) => hrefForViewSearch(target < pageNumber || !nextAfter
+        ? registerSearch(filters)
+        : registerSearch(filters, nextAfter))} />
+  ) : undefined;
+
+  const notice = (register.isError || skipped.length > 0) ? (
+    <ContentStack>
+      {register.isError && (
+        <Banner status="error" role="alert"
+          title={page ? "The evidence requests could not be refreshed." : "The evidence requests could not be loaded."}
+          description={page ? "Showing the last loaded list." : undefined}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void register.refetch()} />} />
+      )}
       {skipped.length > 0 && (
         <Banner status="warning" title={`${requestCount(skipped.length)} left as they were`}
           description={skipped.map(({ prompt, reason }) => `${prompt ?? "A request"}: ${SKIP_REASONS[reason]}`).join(" ")}
           isDismissable onDismiss={() => setSkipped([])} />
       )}
-      {toolbar && !narrow ? toolbar : (
-        <Filters page={page} filters={filters} onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }))} />
-      )}
-      {rows.length === 0 ? (
-        !onFirstPage && page.matching > 0 ? (
-          <EmptyState isCompact title="No requests on this page" headingLevel={2}
-            description="The requests changed since this page was read; they start again on the first page."
-            actions={<Link href={hrefForViewSearch(registerSearch(filters))}>Go to the first page</Link>} />
-        ) : narrowed ? (
-          <EmptyState isCompact title="No requests match" description="Change or clear the filters to see more requests." headingLevel={2}
-            actions={<Button label="Clear filters" variant="secondary"
-              onClick={() => onNavigateSearch(registerSearch({ state: [], owner: [], framework: [], control: [] }))} />} />
-        ) : (
-          <EmptyState isCompact title="No evidence requests yet" headingLevel={2}
-            description="Ask for evidence from a control's Evidence requests; every request then appears here." />
-        )
-      ) : (
-        <Table
-          aria-label="Evidence requests"
-          aria-busy={isFetching}
-          data={rows}
-          idKey={requestKey}
-          columns={columns}
-          plugins={plugins}
-          density="compact"
-          dividers="rows"
-          hasHover
-          verticalAlign="middle"
-        />
-      )}
-      {narrow && toolbar}
+    </ContentStack>
+  ) : undefined;
+
+  const overlays = (
+    <>
       {dialog?.kind === "reassign" && (
         <ReassignEvidenceRequestDialog access={access}
           request={{ controlTitle: subtitle, assigneeMemberId: targets[0]?.assigneeMemberId ?? "",
@@ -357,56 +359,52 @@ function RegisterTable({ access, page, query, filters, onFirstPage, isFetching, 
           onCancel={() => setDialog(null)}
           onConfirm={run} />
       )}
-    </VStack>
+    </>
   );
-}
-
-/** Evidence, Requests: every evidence request of the workspace with its state, owner and due date. */
-export default function EvidenceRegister({ access, search, onNavigateSearch, onAccessChange }: {
-  access: WorkspaceAccess;
-  search: string;
-  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
-  onAccessChange: (error?: ApiError) => void;
-}) {
-  const route = parseRegisterRoute(search);
-  const query = registerQuery(route).toString();
-  const register = useQuery({
-    queryKey: evidenceRegisterKeys.page(access, query),
-    queryFn: ({ signal }) => listEvidenceRegister(access, route, bounded(signal)),
-    placeholderData: keepPreviousData,
-  });
-  const failure = register.error;
-  useEffect(() => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-  }, [failure, onAccessChange]);
-  const filters: RegisterFilters = { state: route.state, owner: route.owner, framework: route.framework, control: route.control };
-  const page = register.data;
-  // The register pages forward by cursor: the page before a later one is reached from the first page.
-  const pageNumber = route.cursor ? 2 : 1;
-  const nextAfter = page?.nextAfter ?? null;
 
   return (
-    <VStack gap={4}>
-      <EvidenceSections current="requests" />
-      {register.isError && (
-        <Banner status="error" role="alert"
-          title={page ? "The evidence requests could not be refreshed." : "The evidence requests could not be loaded."}
-          description={page ? "Showing the last loaded list." : undefined}
-          endContent={<Button label="Retry" variant="secondary" onClick={() => void register.refetch()} />} />
-      )}
+    <Page
+      type="register"
+      tabs={<EvidenceSections current="requests" hasDivider={false} />}
+      notice={notice}
+      facts={page ? <StateCounts page={page} filters={filters} /> : undefined}
+      overlays={overlays}
+    >
       {page ? (
-        <>
-          <RegisterTable access={access} page={page} query={query} filters={filters} onFirstPage={!route.cursor}
-            isFetching={register.isFetching} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
-          {(route.cursor || nextAfter) && (
-            <Pagination variant="none" label="Evidence request pages" page={pageNumber} hasMore={nextAfter !== null}
-              onChange={() => undefined}
-              getPageHref={(target) => hrefForViewSearch(target < pageNumber || !nextAfter
-                ? registerSearch(filters)
-                : registerSearch(filters, nextAfter))} />
+        <ContentStack>
+          {toolbar && !narrow ? toolbar : (
+            <Filters page={page} filters={filters} onFilter={(facet, values) => onNavigateSearch(registerSearch({ ...filters, [facet]: values }))} />
           )}
-        </>
-      ) : !register.isError && <RegisterSkeleton />}
-    </VStack>
+          {rows.length === 0 ? (
+            !onFirstPage && page.matching > 0 ? (
+              <EmptyState isCompact title="No requests on this page" headingLevel={2}
+                description="The requests changed since this page was read; they start again on the first page."
+                actions={<Link href={hrefForViewSearch(registerSearch(filters))}>Go to the first page</Link>} />
+            ) : narrowed ? (
+              <EmptyState isCompact title="No requests match" description="Change or clear the filters to see more requests." headingLevel={2}
+                actions={<Button label="Clear filters" variant="secondary"
+                  onClick={() => onNavigateSearch(registerSearch({ state: [], owner: [], framework: [], control: [] }))} />} />
+            ) : (
+              <EmptyState isCompact title="No evidence requests yet" headingLevel={2}
+                description="Ask for evidence from a control's Evidence requests; every request then appears here." />
+            )
+          ) : (
+            <RegisterTable
+              kind="records"
+              aria-label="Evidence requests"
+              aria-busy={register.isFetching}
+              data={rows}
+              idKey={requestKey}
+              columns={columns}
+              narrowColumns={narrowColumns}
+              plugins={plugins}
+              pagination={pagination}
+            />
+          )}
+          {narrow && toolbar}
+          {rows.length === 0 && pagination}
+        </ContentStack>
+      ) : !register.isError && <PageSkeleton kind="register" label="Loading evidence requests" rows={3} />}
+    </Page>
   );
 }

@@ -2,17 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { SEVERITY_LABEL, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
 import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import type { Classification } from "../evidence-documents/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
 import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
 import {
@@ -26,11 +23,11 @@ import {
   type RemediationTaskRecord,
 } from "../remediation/remediationTransport";
 import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
-import { ActionRegion } from "../ui/ActionRegion";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { ContentStack, Facts, Region, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
-import { Region } from "../ui/Region";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
@@ -68,7 +65,6 @@ export function FindingRemediationSection({
   onAccessChange,
 }: FindingRemediationSectionProps) {
   const toast = useActionToast();
-  const narrow = useIsNarrow();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [assignOpen, setAssignOpen] = useState(false);
   const [fixOpen, setFixOpen] = useState(false);
@@ -316,7 +312,6 @@ export function FindingRemediationSection({
     }
   }
 
-  const actionWidth = narrow ? "100%" : undefined;
   const hasActionButtons = tasks !== undefined && (canVerify || canSendBack || canRecordFix || canAssignButton);
   const sectionActions = hasActionButtons ? (
     <>
@@ -324,7 +319,6 @@ export function FindingRemediationSection({
         <Button
           label="Verify fix"
           variant="secondary"
-          width={actionWidth}
           isLoading={verifying}
           isDisabled={verifying}
           onClick={() => void handleVerify()}
@@ -334,7 +328,6 @@ export function FindingRemediationSection({
         <Button
           label="Send back"
           variant="secondary"
-          width={actionWidth}
           isDisabled={verifying}
           onClick={() => {
             setSendBackError("");
@@ -346,7 +339,6 @@ export function FindingRemediationSection({
         <Button
           label={isFixed ? "Replace fix" : "Record fix"}
           variant="secondary"
-          width={actionWidth}
           isDisabled={verifying}
           onClick={() => {
             setFixError("");
@@ -358,7 +350,6 @@ export function FindingRemediationSection({
         <Button
           label={task ? "Assign owner" : "Assign remediation"}
           variant="secondary"
-          width={actionWidth}
           onClick={() => setAssignOpen(true)}
         />
       )}
@@ -376,8 +367,8 @@ export function FindingRemediationSection({
   ) : undefined;
 
   return (
-    <VStack gap={5}>
-      <ActionRegion
+    <ContentStack>
+      <Region
         title="Remediation"
         description="The assignee records a fix document, and program management verifies it or sends it back with a reason."
         actions={sectionActions}
@@ -386,10 +377,7 @@ export function FindingRemediationSection({
         {actionError && <Banner status="error" role="alert" title={actionError} />}
 
         {state.kind === "loading" && (
-          <VStack gap={2} aria-busy="true" aria-label="Loading remediation">
-            <Skeleton width="40%" height="var(--spacing-5)" radius={1} />
-            <Skeleton width="75%" height="var(--spacing-5)" radius={1} />
-          </VStack>
+          <RegionSkeleton label="Loading remediation" rows={2} />
         )}
 
         {state.kind === "error" && (
@@ -414,23 +402,23 @@ export function FindingRemediationSection({
         )}
 
         {task && (
-          <VStack gap={6} paddingBlockStart={2}>
+          <ContentStack>
             {blockedBySod && (
               <Text color="secondary">
                 You recorded this fix, so another member with program management verifies it.
               </Text>
             )}
 
-            <MetadataList columns="multi" orientation="vertical" label={{ position: "top" }}>
+            <Facts placement="page">
               <MetadataListItem label="Status">
                 <RemediationStatusText status={task.status} />
               </MetadataListItem>
               {isOpen && (
                 <MetadataListItem label="Owner">
-                  <VStack gap={1}>
+                  <TightStack>
                     <Person person={task.owner} operator={!task.unowned} />
                     {task.unowned && task.owner && <LifecycleText kind="remediation" state="needs_owner" />}
-                  </VStack>
+                  </TightStack>
                 </MetadataListItem>
               )}
               {!isOpen && task.fixedAt && (
@@ -445,14 +433,14 @@ export function FindingRemediationSection({
               )}
               {!isVerified && (
                 <MetadataListItem label="Due">
-                  <VStack gap={0.5}>
+                  <TightStack>
                     <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
                     {task.dueReason && task.defaultDueOn && (
                       <Text type="supporting" color="secondary">
                         Default <DateText value={task.defaultDueOn} />. {task.dueReason}
                       </Text>
                     )}
-                  </VStack>
+                  </TightStack>
                 </MetadataListItem>
               )}
               {isOpen && task.severity && (
@@ -465,7 +453,7 @@ export function FindingRemediationSection({
                   <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
                 </MetadataListItem>
               )}
-            </MetadataList>
+            </Facts>
 
             {task.history.length > 0 && (
               <>
@@ -481,9 +469,9 @@ export function FindingRemediationSection({
                 </Region>
               </>
             )}
-          </VStack>
+          </ContentStack>
         )}
-      </ActionRegion>
+      </Region>
 
       {canAssign && (
         <AssignTaskDrawer
@@ -519,6 +507,6 @@ export function FindingRemediationSection({
           onClose={() => setSendBackOpen(false)}
         />
       )}
-    </VStack>
+    </ContentStack>
   );
 }

@@ -1,18 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, type ReactNode } from "react";
-import { ConnectionFacts } from "../connectors/ConnectionFacts";
+import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
+import { SettingCode, Facts, InlineRow, Page, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Region } from "../ui/Region";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import "../ui/icons";
@@ -20,7 +15,6 @@ import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
 import type { SetupCheckState } from "./useSetupCheck";
-import "./setup-check.css";
 import { workspaceHref } from "../routes/paths";
 
 const probeLabels: Record<ProbeId, string> = {
@@ -95,19 +89,11 @@ const connectorHealth: Record<ProbeStatus, ConnectionHealthState> = {
 
 const settingName = /([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)/;
 
-// A setting name is code that moves to the next line as a whole. Only a name wider than the screen breaks, and then at an underscore.
+// A setting name is code that moves to the next line as a whole.
 function withSettingNames(text: string): ReactNode[] {
   return text.split(settingName).map((part, index) => (index % 2 === 0
     ? part
-    : (
-      <Code key={index} className="setup-check-setting">
-        <bdi>
-          {part.split("_").map((word, position) => (
-            <Fragment key={position}>{position > 0 && <>_<wbr /></>}{word}</Fragment>
-          ))}
-        </bdi>
-      </Code>
-    )));
+    : <SettingCode key={index} value={part} />));
 }
 
 function Measurement({ probe }: { probe: SetupProbe }) {
@@ -137,10 +123,10 @@ function ProbeRow({ probe }: { probe: SetupProbe }) {
     <ListItem
       label={markId ? <Mark kind="connector" id={markId} inline>{label}</Mark> : label}
       description={(
-        <VStack gap={1} className="setup-check-detail">
+        <TightStack>
           <ProbeStatusText probe={probe} detail={measured ? <Measurement probe={probe} /> : undefined} />
           {probe.hint && <Text type="supporting">{withSettingNames(probe.hint)}</Text>}
-        </VStack>
+        </TightStack>
       )}
     />
   );
@@ -179,7 +165,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
           <Text>Everything this workspace needs is working. Capture a pull request to record your first check.</Text>
-          <HStack><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></HStack>
+          <InlineRow><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></InlineRow>
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (
@@ -188,7 +174,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       {!fixFirst && result.nextStep === "open_evidence" && (
         <>
           <Text>This workspace already has recorded checks.</Text>
-          <HStack><Link href={views.evidence.href} hasUnderline>Open evidence</Link></HStack>
+          <InlineRow><Link href={views.evidence.href} hasUnderline>Open evidence</Link></InlineRow>
         </>
       )}
     </Region>
@@ -198,14 +184,6 @@ function NextStep({ result }: { result: SetupCheckResult }) {
 function Results({ result }: { result: SetupCheckResult }) {
   return (
     <>
-      <ConnectionFacts>
-        <MetadataListItem label="Tested live">
-          <DateText value={result.checkedAt} withTime />
-        </MetadataListItem>
-        <MetadataListItem label="Result">
-          <Text>{summary(result.probes)}</Text>
-        </MetadataListItem>
-      </ConnectionFacts>
       {groups.map((group) => {
         const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));
         if (probes.length === 0) return null;
@@ -217,9 +195,9 @@ function Results({ result }: { result: SetupCheckResult }) {
               ? <Link href={views.connectors.href} hasUnderline>Manage connectors</Link>
               : undefined}
           >
-            <List aria-label={`${group.title} items`} hasDividers edge="flush">
+            <Rows aria-label={`${group.title} items`}>
               {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
-            </List>
+            </Rows>
           </Region>
         );
       })}
@@ -232,34 +210,67 @@ export function SetupCheckAction({ state, onRerun }: { state: SetupCheckState; o
   return <Button label="Run again" variant="primary" isLoading={state.kind === "loading"} onClick={onRerun} />;
 }
 
-export default function SetupCheck({ state, onRerun }: { state: SetupCheckState; onRerun: () => void }) {
+export default function SetupCheck({
+  state,
+  onRerun,
+  children,
+}: {
+  state: SetupCheckState;
+  onRerun: () => void;
+  children?: ReactNode;
+}) {
   if (state.kind === "unavailable") {
     return (
-      <EmptyState
-        title="Setup check unavailable"
-        description="Only operators of a private workspace can run the setup check."
-        headingLevel={2}
-      />
+      <Page type="settings">
+        <EmptyState
+          title="Setup check unavailable"
+          description="Only operators of a private workspace can run the setup check."
+          headingLevel={2}
+        />
+        {children}
+      </Page>
     );
   }
   const shown = state.kind === "ready" ? state.result : state.last;
   if (!shown) {
-    return state.kind === "error"
-      ? <Banner status="error" role="alert" title="Could not run the setup check" endContent={<Button label="Retry" onClick={onRerun} />} />
-      : <WorkspacePending view="setup-check" />;
+    return (
+      <Page type="settings" isBusy={state.kind === "loading"}>
+        {state.kind === "error" ? (
+          <Banner
+            status="error"
+            role="alert"
+            title="Could not run the setup check"
+            endContent={<Button label="Retry" onClick={onRerun} />}
+          />
+        ) : (
+          <WorkspacePending view="setup-check" />
+        )}
+        {children}
+      </Page>
+    );
   }
+  const notice = state.kind === "error" ? (
+    <Banner
+      status="warning"
+      role="status"
+      title="The setup check could not be refreshed"
+      description={<>Showing the result from <DateText value={shown.checkedAt} withTime />.</>}
+      endContent={<Button label="Retry" onClick={onRerun} />}
+    />
+  ) : undefined;
+  const facts = (
+    <Facts
+      placement="page"
+      items={[
+        { label: "Tested live", value: <DateText value={shown.checkedAt} withTime /> },
+        { label: "Result", value: <Text>{summary(shown.probes)}</Text> },
+      ]}
+    />
+  );
   return (
-    <VStack as="section" gap={5} aria-label="Setup check results" aria-busy={state.kind === "loading"}>
-      {state.kind === "error" && (
-        <Banner
-          status="warning"
-          role="status"
-          title="The setup check could not be refreshed"
-          description={<>Showing the result from <DateText value={shown.checkedAt} withTime />.</>}
-          endContent={<Button label="Retry" onClick={onRerun} />}
-        />
-      )}
+    <Page type="settings" isBusy={state.kind === "loading"} notice={notice} facts={facts}>
       <Results result={shown} />
-    </VStack>
+      {children}
+    </Page>
   );
 }

@@ -1,4 +1,3 @@
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import type { ApiError, Overview, WorkspaceAccess } from "../api";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
@@ -6,8 +5,8 @@ import GitHubSchedule from "../GitHubSchedule";
 import OverdueEvidenceRequests from "../overdue-evidence/OverdueEvidenceRequests";
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
+import { Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
-import { PageHeaderDescription } from "../ui/PageHeader";
 import { reachesSection } from "../workspace-session/capabilities";
 import HomeCounts from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
@@ -36,47 +35,51 @@ export default function OperatorHome({
   const submitted = useCallback(() => setSubmissions((count) => count + 1), []);
   return (
     <HomeReads>
-    <PageHeaderDescription>
-      {isDemoWorkspace
-        ? "Check coverage and recent checks for this workspace."
-        : "What needs attention, program coverage and recent checks."}
-    </PageHeaderDescription>
-    <VStack gap={6} className="operator-overview-root">
-      <HomeReadsBanner />
-      {!isDemoWorkspace && (
-        <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />
-      )}
-      {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
-        <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-      )}
-      <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
-      {overview && overview.total > 0 && <RecentChecks overview={overview} />}
-      {reachesSection(access, "githubRemediations") && (
-        <OverviewRemediationSection
-          key={`remediation:${sessionKey}`}
-          access={access}
-          checks={overview?.recentChecks ?? []}
-          onAccessChange={onAccessChange}
-        />
-      )}
-      {!isDemoWorkspace && (
-        <>
-          {reachesSection(access, "overdueEvidenceRequests") && (
-            <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange}
-              refreshKey={submissions} />
-          )}
-          {reachesSection(access, "scopedControlEvidence") && (
-            <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-          )}
-          {reachesSection(access, "githubCoverage") && (
-            <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-          )}
-        </>
-      )}
-      {reachesSection(access, "githubSchedule") && (
-        <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-      )}
-    </VStack>
+      <Page
+        type="overview"
+        description={isDemoWorkspace
+          ? "Check coverage and recent checks for this workspace."
+          : "What needs attention, program coverage and recent checks."}
+        notice={<HomeReadsBanner />}
+      >
+        {!isDemoWorkspace && (
+          <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} onSubmitted={submitted} />
+        )}
+        {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
+          <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+        )}
+        <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
+        {overview && overview.total > 0 && <RecentChecks overview={overview} />}
+        {reachesSection(access, "githubRemediations") && (
+          <OverviewRemediationSection
+            key={`remediation:${sessionKey}`}
+            access={access}
+            checks={overview?.recentChecks ?? []}
+            onAccessChange={onAccessChange}
+          />
+        )}
+        {!isDemoWorkspace && (
+          <>
+            {reachesSection(access, "overdueEvidenceRequests") && (
+              <OverdueEvidenceRequests
+                key={`overdue:${sessionKey}`}
+                access={access}
+                onAccessChange={onAccessChange}
+                refreshKey={submissions}
+              />
+            )}
+            {reachesSection(access, "scopedControlEvidence") && (
+              <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+            )}
+            {reachesSection(access, "githubCoverage") && (
+              <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+            )}
+          </>
+        )}
+        {reachesSection(access, "githubSchedule") && (
+          <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+        )}
+      </Page>
     </HomeReads>
   );
 }

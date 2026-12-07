@@ -2,21 +2,19 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
 import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
 import { SendBackFixDialog } from "../remediation/SendBackFixDialog";
 import { DateText } from "../ui/DateText";
+import { Actions, ContentStack, Facts, InlineRow, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
@@ -29,16 +27,16 @@ import { useConnectorRemediation } from "./useConnectorRemediation";
 function Closure({ task }: { task: RemediationTask }) {
   if (task.closedBy === "run" && task.proofCheckId) {
     return (
-      <VStack gap={0.5}>
+      <TightStack>
         <Link href={evidenceHref(task.proofCheckId)} hasUnderline>Later complete run passed</Link>
         {task.proofCheckedAt && <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>}
-      </VStack>
+      </TightStack>
     );
   }
   if (task.closedBy === "evidence") {
     return <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />;
   }
-  return <Text type="body" color="secondary">Not available</Text>;
+  return <Text color="secondary">Not available</Text>;
 }
 
 /** The sources whose task closes when program management verifies the fix its assignee recorded. */
@@ -65,7 +63,6 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
-  const narrow = useIsNarrow();
 
   useEffect(() => {
     setSendBackOpen(false);
@@ -126,14 +123,14 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
     <>
       {showAssign && (
         <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
-          width={narrow ? "100%" : undefined} onClick={() => setDrawerOpen(true)} />
+          onClick={() => setDrawerOpen(true)} />
       )}
       {mayVerify && task && (
-        <Button label="Verify fix" variant="secondary" width={narrow ? "100%" : undefined}
+        <Button label="Verify fix" variant="secondary"
           isLoading={verifying} isDisabled={verifying || sendingBack} onClick={() => void verify(task.id)} />
       )}
       {maySendBack && task && (
-        <Button label="Send back" variant="secondary" width={narrow ? "100%" : undefined}
+        <Button label="Send back" variant="secondary"
           isDisabled={verifying || sendingBack}
           onClick={() => { setSendBackError(""); setSendBackOpen(true); }} />
       )}
@@ -141,19 +138,16 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   );
 
   return (
-    <VStack as="section" gap={4} aria-labelledby="connector-remediation-heading">
+    <ContentStack as="section" aria-labelledby="connector-remediation-heading">
       <Divider />
-      {narrow ? (
-        <VStack gap={2}>
-          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
-          {hasActions && <VStack gap={2}>{actionControls}</VStack>}
-        </VStack>
-      ) : (
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
-          {hasActions && <HStack gap={2} wrap="wrap" vAlign="center">{actionControls}</HStack>}
-        </HStack>
-      )}
+      <InlineRow justify="between">
+        <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
+        {hasActions && (
+          <Actions align="end" stretchBelow="narrow">
+            {actionControls}
+          </Actions>
+        )}
+      </InlineRow>
       <Text as="p" type="supporting" color="secondary">
         {byFix
           ? "The failed result stays recorded. The task closes when program management verifies the fix its assignee records."
@@ -166,10 +160,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
       )}
 
       {state.phase === "loading" && (
-        <VStack gap={2} aria-busy="true" aria-label="Loading remediation">
-          <Skeleton width="40%" height={20} />
-          <Skeleton width="70%" height={20} />
-        </VStack>
+        <RegionSkeleton label="Loading remediation" rows={2} />
       )}
 
       {(task === null || failedAgain) && (
@@ -181,29 +172,29 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
       )}
 
       {task && !failedAgain && (
-        <MetadataList label={{ position: "top" }} orientation="horizontal">
+        <Facts placement="page">
           <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           {!fixFacts && (
             <MetadataListItem label="Owner">
-              <VStack gap={1}>
+              <TightStack>
                 <Person person={task.owner} operator={!task.unowned} />
                 {task.unowned && task.owner && open && <LifecycleText kind="remediation" state="needs_owner" />}
-              </VStack>
+              </TightStack>
             </MetadataListItem>
           )}
           {task.severity && (
-            <MetadataListItem label="Severity"><Text type="body">{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
+            <MetadataListItem label="Severity"><Text>{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
           )}
           {!closed && (
             <MetadataListItem label="Due">
-              <VStack gap={0.5}>
+              <TightStack>
                 <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
                 {task.dueReason && task.defaultDueOn && (
                   <Text type="supporting" color="secondary">
                     Default <DateText value={task.defaultDueOn} />. {task.dueReason}
                   </Text>
                 )}
-              </VStack>
+              </TightStack>
             </MetadataListItem>
           )}
           {!fixFacts && (
@@ -216,19 +207,19 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
             <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
           {task.status === "verified" && <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>}
-        </MetadataList>
+        </Facts>
       )}
 
       {history.length > 0 && (
-        <VStack as="section" gap={2} aria-labelledby="connector-remediation-history-heading">
+        <ContentStack as="section" aria-labelledby="connector-remediation-history-heading">
           <Heading level={4} id="connector-remediation-history-heading">Task history</Heading>
           <RemediationHistoryList
             history={history}
             access={access}
             ariaLabelledBy="connector-remediation-history-heading"
-            density="compact"
+            kind="log"
           />
-        </VStack>
+        </ContentStack>
       )}
 
       {mayAssign && (
@@ -252,6 +243,6 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           onClose={closeSendBack}
         />
       )}
-    </VStack>
+    </ContentStack>
   );
 }

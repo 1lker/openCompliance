@@ -1,17 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import { useIsNarrow } from "../my-work/useIsNarrow";
 import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { findRemediationForCheck } from "../remediation/transport";
+import { Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { RetestCandidate } from "./transport";
@@ -34,7 +33,6 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
   const [state, setState] = useState<Lookup>({ kind: "loading" });
   const lifetime = useRef<AbortController | null>(null);
   const pending = useRef(false);
-  const narrow = useIsNarrow();
   const { workspaceId, memberId, role } = access;
 
   const load = useCallback(async (before?: string) => {
@@ -100,27 +98,27 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       {state.kind === "absent" && <Text as="p" type="supporting">No verified scheduled retest was found for this check.</Text>}
       {state.kind === "incomplete" && (
         <Banner status="info" title="Remediation lookup incomplete"
-          endContent={<Button type="button" label="Search older remediations" variant="secondary" className="exception-action exception-banner-action"
+          endContent={<Button type="button" label="Search older remediations" variant="secondary"
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
       {state.kind === "error" && (
         <Banner status="error" role="alert" title="Could not find the verified retest"
-          endContent={<Button type="button" label="Retry" variant="secondary" className="exception-action"
+          endContent={<Button type="button" label="Retry" variant="secondary"
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
       {state.kind === "ready" && (
-        <MetadataList label={{ position: narrow ? "top" : "start" }} orientation="vertical">
+        <Facts placement="peek">
           <MetadataListItem label="Remediation"><Code>{state.candidate.id}</Code></MetadataListItem>
           <MetadataListItem label="Proof check"><Code>{state.candidate.proof.checkId}</Code></MetadataListItem>
           <MetadataListItem label="Scheduled run"><Code>{state.candidate.proof.runId}</Code></MetadataListItem>
           <MetadataListItem label="Observed"><CheckTimestamp value={state.candidate.proof.observedAt} /></MetadataListItem>
           <MetadataListItem label="Verified by">
-            <VStack gap={0.5}>
+            <TightStack>
               <MemberPerson person={state.candidate.proof.verifiedByPerson} inline />
               <Text type="supporting" color="secondary"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></Text>
-            </VStack>
+            </TightStack>
           </MetadataListItem>
-        </MetadataList>
+        </Facts>
       )}
     </FormDrawer>
   );

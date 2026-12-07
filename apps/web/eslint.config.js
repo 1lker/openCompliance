@@ -1,92 +1,26 @@
 import tsParser from "@typescript-eslint/parser";
 import { posix } from "node:path";
 
-// Design-language guardrails. Run with `pnpm --dir apps/web lint`; no workflow runs it.
+// Design-language and layout guardrails (DESIGN.md §0, LAYOUT-SPEC §7).
 //
-// Open Compliance has one design language built on Astryx (DESIGN.md, "Design language"). Components
-// come from Astryx or from a wrapper in src/ui, and CSS lives in the shared layer. These rules freeze
-// the module CSS and inline styles that exist today so that nothing new arrives while each family
-// moves to the shared layer.
+// Open Compliance has one design language built on Astryx. Every page frame, spacing step,
+// container, dialog, drawer and stylesheet lives in src/ui. Screens compose wrappers from
+// src/ui/layout and src/ui/overlay and own no layout of their own.
 //
-// What it stops, in every script file under src (js, jsx, mjs, cjs, ts, tsx, mts, cts; nothing under
-// src is ignored) except src/ui and src/main.tsx:
-//   - importing a stylesheet (css, pcss, postcss, sss, scss, sass, less, styl, stylus, with or without a
-//     query) other than the allowlisted pairs below, by import, export-from, `import x = require()`,
-//     import() or import.meta.glob;
-//   - a `style` JSX attribute, a `style` property in an object literal (so `{...{ style }}`, a props
-//     object and createElement are seen), and a `style` passed to createElement or cloneElement;
-//   - importing from @astryxdesign/core/Toast, or useToast, Toast or ToastViewport from @astryxdesign/core,
-//     including with import().
-//     A screen confirms an action with useActionToast from src/ui/feedback.ts, and LayerProvider in App.tsx
-//     mounts the one toast viewport;
-//   - importing Astryx's Drawer (`@astryxdesign/core/Drawer`, or Drawer and DrawerHeader from
-//     `@astryxdesign/core`, including with import() and export-from) anywhere but src/ui/overlay. A form drawer is
-//     FormDrawer (DESIGN.md 1.6), which builds the one footer, and a read-only side panel is InfoDrawer, both in
-//     src/ui/overlay. It is an import rule, so an alias, a constant, a computed prop or a spread cannot get past it;
-//     a form in a Dialog is not a drawer and is not covered;
-//   - role="alert" on any element but a `Banner` (a bare error paragraph), as an attribute in any spelling
-//     or as a `role` property in an object literal, and status="success" on any element (a success banner).
-//     A failed field shows the input's `status`, a failed form or page an error `Banner`, and a success a
-//     toast. tests/lint-rules.spec.ts runs ESLint over tests/lint-fixtures to keep these selectors honest.
-//
-// What it does not stop. A reviewer has to read the diff for these:
-//   - growth of the allowlist below or of eslint-suppressions.json. Both are plain files in the diff,
-//     and `eslint --suppress-rule` can add to the second. A reviewer refuses any diff that adds to them;
-//     a swap (one `style` removed, another added in the same file) hides in the same count.
-//   - editing an allowlisted CSS file. "Frozen" means the set of files and of their importers, not their
-//     content. tests/design-language.spec.ts rejects an `@import` inside any CSS file under src.
-//   - a toast hook re-exported from a file in src/ui and imported by a screen: src/ui is not linted, and nor is a
-//     Drawer re-exported from a file in src/ui/overlay.
-//   - another Astryx surface (BottomSheet, Dialog, Popover) used as a form container of the screen's own.
-//   - a `role` or `status` that reaches an element through an object the rule cannot see written out, as
-//     for `style` below.
-//   - a `style` that reaches an element through an object the rule cannot see written out (`<div {...props} />`
-//     where `props` is a parameter or comes from a call), `<style>{css}</style>`, `element.style.x = ...`,
-//     an import path computed at run time, a stylesheet linked from index.html, and `import.meta.glob` of a
-//     pattern that names no stylesheet extension.
+// `oc-layout/screen-owns-no-layout` runs in its own namespace so eslint-suppressions.json
+// cannot hide violations under `no-restricted-syntax`. `tests/layout-guard.spec.ts` asserts
+// zero violations across `src`, zero `oc-layout/*` suppressions, and zero CSS files outside
+// `src/ui`.
 
-/**
- * Module CSS that exists today, and the only files that may import it. Delete a line when its family
- * moves to the shared layer. Do not add a line to make a new import pass; use an Astryx component or
- * a wrapper in src/ui instead. Nothing here stops an added line, so a diff that adds one is refused.
- */
-const moduleCss = {
-  "src/audit-engagements/audit-engagements.css": ["src/AuditEngagements.tsx"],
-  "src/auditor-review/auditor-review.css": ["src/auditor-review/AuditorReview.tsx"],
-  "src/check-drafts/check-drafts.css": ["src/check-drafts/FollowUpDraft.tsx"],
-  "src/check-exceptions/check-exceptions.css": ["src/check-exceptions/ExceptionGovernance.tsx"],
-  "src/framework-packs/framework-packs.css": [
-    "src/framework-packs/FrameworkPacks.tsx",
-    "src/framework-packs/GapView.tsx",
-  ],
-  "src/google-workspace/google-workspace.css": ["src/google-workspace/GoogleWorkspaceConnector.tsx"],
-  "src/login.css": ["src/WorkspaceFeedback.tsx", "src/WorkspaceSignIn.tsx"],
-  "src/members/members.css": ["src/members/MembersView.tsx"],
-  "src/my-work/my-work.css": ["src/my-work/MyWork.tsx"],
-  "src/notifications/notifications.css": ["src/notifications/NotificationsView.tsx"],
-  "src/policies/policies.css": ["src/policies/PolicyLibrary.tsx"],
-  "src/remediation/remediation.css": [
-    "src/remediation/EvidenceRemediationWorkflow.tsx",
-    "src/remediation/OverviewRemediationSection.tsx",
-  ],
-  "src/setup-check/setup-check.css": ["src/setup-check/SetupCheck.tsx"],
-  "src/starter-controls/starter-controls.css": ["src/starter-controls/StarterControlsDrawer.tsx"],
-  "src/test-catalog/test-catalog.css": ["src/test-catalog/TestCatalog.tsx"],
-  "src/workspace-feedback.css": ["src/WorkspaceFeedback.tsx"],
-  "src/workspace-overview.css": ["src/WorkspaceOverview.tsx"],
-  "src/workspace-shell.css": ["src/WorkspaceShell.tsx"],
-};
+/** Module CSS allowlist: empty as of IAN-473 — zero stylesheets exist outside src/ui. */
+const moduleCss = {};
 
-// Every extension Vite compiles as a stylesheet without a further dependency, plus the preprocessor ones.
 const stylesheetExtensions = ["css", "pcss", "postcss", "sss", "scss", "sass", "less", "styl", "stylus"];
 const stylesheetGroups = stylesheetExtensions.flatMap((extension) => [`**/*.${extension}`, `**/*.${extension}?*`]);
 const stylesheetPath = `\\.(${stylesheetExtensions.join("|")})(\\?.*)?$`;
-// A glob pattern names a stylesheet by an extension that ends it, ends a query or sits in a brace list.
 const stylesheetGlob = `(^|[.{,])(${stylesheetExtensions.join("|")})($|[?,}])`;
 
-const cssMessage = "Module CSS is frozen. Build from an Astryx component or a wrapper in src/ui; CSS belongs "
-  + "to the shared layer in src/ui. The existing files are allowlisted in eslint.config.js: do not add to that "
-  + "list, a reviewer refuses a diff that does.";
+const cssMessage = "Module CSS is forbidden outside src/ui (LAYOUT-SPEC §7). Build from an Astryx component or a wrapper in src/ui.";
 
 const styleMessage = "No inline styles in new code. Use an Astryx prop, an Astryx component or a wrapper in src/ui. "
   + "Existing uses are recorded in eslint-suppressions.json: do not add to it, a reviewer refuses a diff that "
@@ -107,10 +41,178 @@ const drawerImports = [
   { name: "@astryxdesign/core", importNames: ["Drawer", "DrawerHeader"], message: drawerMessage },
 ];
 
-// no-restricted-imports does not see import(). The root package is refused outright for a screen (the toast rule
-// below); a file in src/ui also loses it, because it could take Drawer from the namespace.
 const lazyDrawerImport = "ImportExpression[source.value=/^@astryxdesign\\/core\\/Drawer$/]";
 const lazyDrawerOrRootImport = "ImportExpression[source.value=/^@astryxdesign\\/core(\\/Drawer)?$/]";
+
+// LAYOUT-SPEC §7: oc-layout/screen-owns-no-layout
+const LAYOUT_PROP_PATTERN = /^(gap|columnGap|rowGap|padding|paddingInline|paddingInlineStart|paddingInlineEnd|paddingBlock|paddingBlockStart|paddingBlockEnd|margin\w*|width|minWidth|maxWidth|height|contentWidth|density|className|xstyle)$/;
+
+const RAW_LAYOUT_ELEMENTS = new Set([
+  "div", "span", "section", "header", "footer", "main", "aside", "nav", "article",
+  "ul", "ol", "li", "dl", "dt", "dd", "p",
+  "table", "thead", "tbody", "tr", "td", "th",
+  "br", "hr",
+  "h1", "h2", "h3", "h4", "h5", "h6",
+]);
+
+const FORBIDDEN_LAYOUT_IMPORTS = new Set([
+  "VStack", "HStack", "Stack", "StackItem",
+  "Grid", "GridSpan", "Center",
+  "Section", "Card",
+  "Layout", "LayoutHeader", "LayoutContent", "LayoutFooter", "LayoutPanel",
+  "Toolbar", "Dialog", "AlertDialog",
+]);
+
+const FORBIDDEN_LAYOUT_SUBPATHS = new Set([
+  "@astryxdesign/core/VStack",
+  "@astryxdesign/core/HStack",
+  "@astryxdesign/core/Stack",
+  "@astryxdesign/core/Grid",
+  "@astryxdesign/core/Center",
+  "@astryxdesign/core/Section",
+  "@astryxdesign/core/Card",
+  "@astryxdesign/core/Layout",
+  "@astryxdesign/core/Toolbar",
+  "@astryxdesign/core/Dialog",
+  "@astryxdesign/core/AlertDialog",
+]);
+
+function stringLiteralValue(node) {
+  if (!node) return null;
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node.type === "JSXExpressionContainer") {
+    const expr = node.expression;
+    if (expr.type === "Literal" && typeof expr.value === "string") return expr.value;
+    if (expr.type === "TemplateLiteral" && expr.expressions.length === 0 && expr.quasis.length === 1) {
+      return expr.quasis[0].value.cooked ?? null;
+    }
+  }
+  return null;
+}
+
+function isAstryxCoreSource(source) {
+  return source === "@astryxdesign/core" || source.startsWith("@astryxdesign/core/");
+}
+
+const ocLayoutPlugin = {
+  rules: {
+    "screen-owns-no-layout": {
+      meta: {
+        type: "problem",
+        docs: {
+          description: "Forbids screen-level layout props, raw layout elements, layout imports and Text size props outside src/ui (LAYOUT-SPEC §7).",
+        },
+        schema: [],
+      },
+      create(context) {
+        const textNames = new Set(["Text"]);
+
+        function checkSourceAndSpecifiers(node, source, specifiers) {
+          if (typeof source !== "string" || !isAstryxCoreSource(source)) return;
+          if (!specifiers || specifiers.length === 0) {
+            if (FORBIDDEN_LAYOUT_SUBPATHS.has(source) || source === "@astryxdesign/core") {
+              context.report({
+                node,
+                message: `Do not import layout component from '${source}' outside src/ui; compose wrappers from src/ui/layout or src/ui/overlay.`,
+              });
+            }
+            return;
+          }
+          for (const spec of specifiers) {
+            if (spec.type === "ImportSpecifier") {
+              const importedName = spec.imported?.name;
+              if (importedName === "Text" && spec.local?.name) {
+                textNames.add(spec.local.name);
+              }
+              if (importedName && FORBIDDEN_LAYOUT_IMPORTS.has(importedName)) {
+                context.report({
+                  node: spec,
+                  message: `Do not import '${importedName}' outside src/ui; compose wrappers from src/ui/layout or src/ui/overlay.`,
+                });
+              }
+            } else if (spec.type === "ExportSpecifier") {
+              const exportedName = spec.local?.name ?? spec.exported?.name;
+              if (exportedName && FORBIDDEN_LAYOUT_IMPORTS.has(exportedName)) {
+                context.report({
+                  node: spec,
+                  message: `Do not re-export '${exportedName}' outside src/ui; compose wrappers from src/ui/layout or src/ui/overlay.`,
+                });
+              }
+            } else if (spec.type === "ImportNamespaceSpecifier" || spec.type === "ImportDefaultSpecifier") {
+              if (source === "@astryxdesign/core" || FORBIDDEN_LAYOUT_SUBPATHS.has(source)) {
+                context.report({
+                  node: spec,
+                  message: `Do not import layout namespace from '${source}' outside src/ui; compose wrappers from src/ui/layout or src/ui/overlay.`,
+                });
+              }
+            }
+          }
+        }
+
+        return {
+          ImportDeclaration(node) {
+            checkSourceAndSpecifiers(node, node.source?.value, node.specifiers);
+          },
+          ExportNamedDeclaration(node) {
+            if (node.source) checkSourceAndSpecifiers(node, node.source.value, node.specifiers);
+          },
+          ExportAllDeclaration(node) {
+            if (node.source && (node.source.value === "@astryxdesign/core" || FORBIDDEN_LAYOUT_SUBPATHS.has(node.source.value))) {
+              context.report({
+                node,
+                message: `Do not re-export layout module '${node.source.value}' outside src/ui.`,
+              });
+            }
+          },
+          ImportExpression(node) {
+            const source = stringLiteralValue(node.source);
+            if (source && (source === "@astryxdesign/core" || FORBIDDEN_LAYOUT_SUBPATHS.has(source))) {
+              context.report({
+                node,
+                message: `Do not dynamically import layout module '${source}' outside src/ui.`,
+              });
+            }
+          },
+          JSXAttribute(node) {
+            if (node.name?.type === "JSXIdentifier" && LAYOUT_PROP_PATTERN.test(node.name.name)) {
+              context.report({
+                node,
+                message: `Screens own no layout: remove '${node.name.name}' prop and use a wrapper in src/ui/layout.`,
+              });
+            }
+          },
+          JSXOpeningElement(node) {
+            if (node.name?.type !== "JSXIdentifier") return;
+            const tagName = node.name.name;
+            if (RAW_LAYOUT_ELEMENTS.has(tagName)) {
+              context.report({
+                node: node.name,
+                message: `Do not render raw layout element <${tagName}> outside src/ui; use an Astryx component or src/ui/layout wrapper.`,
+              });
+              return;
+            }
+            if (textNames.has(tagName)) {
+              for (const attr of node.attributes) {
+                if (attr.type !== "JSXAttribute" || attr.name?.type !== "JSXIdentifier") continue;
+                if (attr.name.name === "size") {
+                  context.report({
+                    node: attr,
+                    message: "Do not pass 'size' to Text (LAYOUT-SPEC §4); use plain <Text>, color=\"secondary\", or type=\"supporting\" for metadata.",
+                  });
+                } else if (attr.name.name === "type" && stringLiteralValue(attr.value) === "body") {
+                  context.report({
+                    node: attr,
+                    message: "Do not pass type=\"body\" to Text (LAYOUT-SPEC §4); body text is plain <Text> with no type prop.",
+                  });
+                }
+              }
+            }
+          },
+        };
+      },
+    },
+  },
+};
 
 function cssImports(allowed = []) {
   return {
@@ -154,34 +256,30 @@ export default [
     },
   },
   {
-    // The shared layer (src/ui) owns CSS, and src/main.tsx loads the theme and the global stylesheet.
+    // The shared layer (src/ui) owns CSS and layout, and src/main.tsx loads the theme and the global stylesheet.
     files: scriptFiles,
     ignores: ["src/ui/**", "src/main.tsx"],
+    plugins: {
+      "oc-layout": ocLayoutPlugin,
+    },
     rules: {
+      "oc-layout/screen-owns-no-layout": "error",
       "no-restricted-imports": ["error", cssImports()],
       "no-restricted-syntax": [
         "error",
         { selector: "JSXAttribute[name.name='style']", message: styleMessage },
-        // A style handed over in an object literal: a spread, a props object or createElement.
         { selector: "ObjectExpression > Property[key.name='style'], ObjectExpression > Property[key.value='style']", message: styleMessage },
-        // A bare alert paragraph under any element name (an aliased Text too), written as a string, an
-        // expression or a template literal, or handed over in an object (a spread, a props object, createElement).
         {
           selector: "JSXOpeningElement:not([name.name='Banner']) > JSXAttribute[name.name='role']"
             + ":matches([value.value='alert'], [value.expression.value='alert'], [value.expression.quasis.0.value.cooked='alert'])",
           message: feedbackMessage,
         },
         { selector: "ObjectExpression > Property[key.name='role']:matches([value.value='alert'], [value.expression.value='alert'])", message: feedbackMessage },
-        // A success banner under any element name (an aliased Banner too).
         { selector: "JSXAttribute[name.name='status']:matches([value.value='success'], [value.expression.value='success'])", message: feedbackMessage },
-        // no-restricted-imports does not see import(); a lazy toast import is still a toast of its own.
         { selector: "ImportExpression[source.value=/^@astryxdesign\\/core(\\/Toast)?$/]", message: toastMessage },
-        // Astryx's Drawer by import() is still a Drawer of the screen's own.
         { selector: lazyDrawerImport, message: drawerMessage },
-        // no-restricted-imports does not see import(); a lazy stylesheet import is still a stylesheet import.
         { selector: `ImportExpression[source.value=/${stylesheetPath}/]`, message: cssMessage },
         { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=/${stylesheetPath}/]`, message: cssMessage },
-        // import.meta.glob loads whatever it matches; a pattern that names a stylesheet loads stylesheets.
         {
           selector: "CallExpression[callee.object.type='MetaProperty'][callee.property.name=/^glob(Eager)?$/]"
             + `:has(Literal[value=/${stylesheetGlob}/], TemplateElement[value.raw=/${stylesheetGlob}/])`,

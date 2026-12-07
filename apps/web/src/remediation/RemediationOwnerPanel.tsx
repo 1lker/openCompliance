@@ -1,17 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { Actions, ContentStack, Facts, InlineRow } from "../ui/layout";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RemediationPerson, RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import type { ActionFeedback, RemediationTask } from "./types";
@@ -46,16 +43,21 @@ export function RemediationOwnerPanel({
   const ownerRemoved = task !== null && !task.ownerMemberId;
   const canChangeOwner = task !== null && canAssign && !isVerified;
   const showFirstAssignment = task === null && canAssign;
+  const headingId = useId();
   const [selectedOwner, setSelectedOwner] = useState(task?.ownerMemberId ?? "");
 
   useEffect(() => {
     setSelectedOwner(task?.ownerMemberId ?? "");
   }, [task?.ownerMemberId, editing]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submitOwner() {
     if (!selectedOwner || busy) return;
     onAssign(selectedOwner);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    submitOwner();
   }
 
   const ownerSelector = (
@@ -69,116 +71,97 @@ export function RemediationOwnerPanel({
       onChange={setSelectedOwner}
       onAuthFailure={onAuthFailure}
       isDisabled={busy}
-      width="100%"
       knownPeople={task?.owner ? [task.owner] : undefined}
     />
   );
 
   return (
-    <Card className="remediation-card" padding={4}>
-      <VStack gap={4}>
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Heading level={4}>Ownership</Heading>
-          {canChangeOwner && (ownerRemoved ? (
+    <ContentStack as="section" aria-labelledby={headingId}>
+      <InlineRow justify="between">
+        <Heading level={4} id={headingId}>Ownership</Heading>
+        {canChangeOwner && (ownerRemoved ? (
+          <Actions stretchBelow="narrow">
             <Button
               label="Assign new owner"
               variant="secondary"
               size="sm"
-              className="remediation-action-button"
               isDisabled={busy}
               onClick={onStartEdit}
             />
-          ) : (
-            <MoreMenu
-              label="Ownership actions"
-              alignment="end"
-              isDisabled={busy}
-              items={[{ label: "Reassign owner", onClick: onStartEdit }]}
-            />
-          ))}
-        </HStack>
+          </Actions>
+        ) : (
+          <MoreMenu
+            label="Ownership actions"
+            alignment="end"
+            isDisabled={busy}
+            items={[{ label: "Reassign owner", onClick: onStartEdit }]}
+          />
+        ))}
+      </InlineRow>
 
-        {task && (
-          <VStack gap={3}>
-            <MetadataList label={{ position: "top" }} orientation="horizontal">
-              <MetadataListItem label="Owner">
-                <RemediationPerson person={task.owner ?? null} viewer={access} />
-              </MetadataListItem>
-              <MetadataListItem label="Remediation status">
-                <RemediationStatusText status={isVerified ? "verified" : "open"} />
-              </MetadataListItem>
-              <MetadataListItem label="Assigned">
-                <TabularTimestamp value={task.assignedAt} />
-              </MetadataListItem>
-            </MetadataList>
+      {task && (
+        <ContentStack>
+          <Facts placement="page">
+            <MetadataListItem label="Owner">
+              <RemediationPerson person={task.owner ?? null} viewer={access} />
+            </MetadataListItem>
+            <MetadataListItem label="Remediation status">
+              <RemediationStatusText status={isVerified ? "verified" : "open"} />
+            </MetadataListItem>
+            <MetadataListItem label="Assigned">
+              <TabularTimestamp value={task.assignedAt} />
+            </MetadataListItem>
+          </Facts>
 
-            {ownerRemoved && (
-              <Text as="p" type="supporting" color="secondary" className="remediation-plan-text">
-                The previous owner no longer owns this task. Recorded assignment history, timestamps, and verification proof remain preserved.
-              </Text>
-            )}
-          </VStack>
-        )}
+          {ownerRemoved && (
+            <Text as="p" type="supporting" color="secondary">
+              The previous owner no longer owns this task. Recorded assignment history, timestamps, and verification proof remain preserved.
+            </Text>
+          )}
+        </ContentStack>
+      )}
 
-        {showFirstAssignment && (
-          <form
-            aria-label="Remediation ownership"
-            className="remediation-form"
-            onSubmit={handleSubmit}
-          >
-            <VStack gap={3}>
-              <Text as="p" type="supporting" color="secondary">
-                Assign a workspace operator to track remediation for this failed scheduled run. Retries reuse a stable request ID and idempotent repeats never append duplicate history entries.
-              </Text>
+      {showFirstAssignment && (
+        <form
+          aria-label="Remediation ownership"
+          onSubmit={handleSubmit}
+        >
+          <ContentStack>
+            <Text as="p" type="supporting" color="secondary">
+              Assign a workspace operator to track remediation for this failed scheduled run. Retries reuse a stable request ID and idempotent repeats never append duplicate history entries.
+            </Text>
 
-              <FormLayout defaultOptionality="required">{ownerSelector}</FormLayout>
+            <FormLayout defaultOptionality="required">{ownerSelector}</FormLayout>
 
-              <HStack gap={2} wrap="wrap">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  className="remediation-action-button"
-                  label="Assign owner"
-                  isLoading={busy}
-                  isDisabled={!selectedOwner || busy}
-                />
-              </HStack>
-            </VStack>
-          </form>
-        )}
-      </VStack>
+            <Actions stretchBelow="narrow">
+              <Button
+                type="submit"
+                variant="primary"
+                label="Assign owner"
+                isLoading={busy}
+                isDisabled={!selectedOwner || busy}
+              />
+            </Actions>
+          </ContentStack>
+        </form>
+      )}
 
       {canChangeOwner && editing && (
-        <Dialog
+        <FormDialog
           isOpen
-          onOpenChange={(open) => { if (!open && !busy) onCancelEdit(); }}
-          purpose="form"
+          title={ownerRemoved ? "Assign new owner" : "Reassign owner"}
+          onClose={onCancelEdit}
+          onSubmit={submitOwner}
+          submitLabel="Save owner"
+          isSubmitting={busy}
+          isSubmitDisabled={!selectedOwner || busy}
         >
-          <form aria-label="Remediation ownership" noValidate onSubmit={handleSubmit}>
-            <Layout
-              header={<DialogHeader title={ownerRemoved ? "Assign new owner" : "Reassign owner"} />}
-              content={(
-                <LayoutContent>
-                  <FormLayout defaultOptionality="required">
-                    {feedback && (
-                      <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
-                    )}
-                    {ownerSelector}
-                  </FormLayout>
-                </LayoutContent>
-              )}
-              footer={(
-                <LayoutFooter hasDivider>
-                  <HStack gap={2} justify="end" wrap="wrap">
-                    <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancelEdit} />
-                    <Button type="submit" variant="primary" label="Save owner" isLoading={busy} isDisabled={!selectedOwner || busy} />
-                  </HStack>
-                </LayoutFooter>
-              )}
-            />
-          </form>
-        </Dialog>
+          {feedback && (
+            <Banner status={feedback.status} role="alert" title={feedback.title} description={feedback.description} />
+          )}
+          {ownerSelector}
+        </FormDialog>
       )}
-    </Card>
+    </ContentStack>
   );
 }

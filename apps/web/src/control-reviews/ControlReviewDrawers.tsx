@@ -1,19 +1,14 @@
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { severities, type Severity } from "../connector-remediation/transport";
 import { isControlDate, type Control } from "../controls/transport";
 import { DateField } from "../ui/DateField";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
@@ -105,7 +100,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       {needsWork && (
         <>
           <PersonPicker access={access} role="operator" label="Fix owner" value={owner}
-            onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%"
+            onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={control.owner ? [control.owner] : undefined} />
           <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy}
             description="Sets the due date of the remediation item."
@@ -132,40 +127,25 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, onClo
       : months > max ? `Enter up to ${max.toLocaleString("en-GB")} months, so the next review falls due by 31 Dec 9999.`
         : undefined;
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function submit() {
     if (!busy && !invalid) onSubmit(months);
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form">
-      <form noValidate onSubmit={submit}>
-        <Layout
-          header={(
-            <DialogHeader title="Set review interval" subtitle={control.title}
-              onOpenChange={(open) => { if (!open && !busy) onClose(); }} />
-          )}
-          content={(
-            <LayoutContent>
-              <FormLayout>
-                {error && <Banner status="error" role="alert" title={error} />}
-                <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
-                  description="The next review is due this long after the latest one. Leave empty to let each review decide when the next one is due."
-                  hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
-                  status={invalid ? { type: "error", message: invalid } : undefined} />
-              </FormLayout>
-            </LayoutContent>
-          )}
-          footer={(
-            <LayoutFooter hasDivider>
-              <HStack gap={2} wrap="wrap" justify="end">
-                <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-                <Button type="submit" label="Save interval" variant="primary" isLoading={busy} isDisabled={busy || Boolean(invalid)} />
-              </HStack>
-            </LayoutFooter>
-          )}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title="Set review interval"
+      subtitle={control.title}
+      onClose={onClose}
+      onSubmit={submit}
+      submitLabel="Save interval"
+      isSubmitting={busy}
+      isSubmitDisabled={Boolean(invalid)}
+      error={error || undefined}
+    >
+      <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
+        description="The next review is due this long after the latest one. Leave empty to let each review decide when the next one is due."
+        hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
+        status={invalid ? { type: "error", message: invalid } : undefined} />
+    </FormDialog>
   );
 }

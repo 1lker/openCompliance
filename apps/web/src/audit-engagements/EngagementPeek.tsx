@@ -1,16 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -18,9 +12,12 @@ import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { withRequestTimeout } from "../requestTimeout";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
+import { Facts, InlineRow, Rows } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { assuranceLabel, isAuditTypeStated, NO_AUDIT_TYPE } from "./assurance";
 import { AccessWindowText, teamSummary } from "./EngagementList";
 import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
@@ -170,109 +167,99 @@ export function EngagementPeek({
           </>
         ) : undefined}
       >
-        <VStack gap={5}>
-          {load.status === "missing" ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="Engagement unavailable"
-              description="This engagement could not be found or is no longer active in your scope."
-            />
-          ) : (
-            <>
-              {engagement && (
-                <>
-                  <HStack gap={3} wrap="wrap" vAlign="center">
-                    <EngagementLifecycleState engagement={engagement} />
-                    <EngagementPeriodState
-                      state={engagement.periodState}
-                      periodUntil={engagement.periodUntil}
-                      asOfOn={engagement.asOfOn ?? undefined}
-                    />
-                  </HStack>
+        {load.status === "missing" ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="Engagement unavailable"
+            description="This engagement could not be found or is no longer active in your scope."
+          />
+        ) : (
+          <>
+            {engagement && (
+              <PeekBlock>
+                <InlineRow>
+                  <EngagementLifecycleState engagement={engagement} />
+                  <EngagementPeriodState
+                    state={engagement.periodState}
+                    periodUntil={engagement.periodUntil}
+                    asOfOn={engagement.asOfOn ?? undefined}
+                  />
+                </InlineRow>
 
-                  <MetadataList label={{ position: "top" }}>
-                    <MetadataListItem label="Audit type">
-                      {isAuditTypeStated(engagement.assuranceType)
-                        ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
-                        : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+                <Facts placement="peek">
+                  <MetadataListItem label="Audit type">
+                    {isAuditTypeStated(engagement.assuranceType)
+                      ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
+                      : <Text color="secondary">{NO_AUDIT_TYPE}</Text>}
+                  </MetadataListItem>
+                  {engagement.asOfOn ? (
+                    <MetadataListItem label="As of (UTC)">
+                      <DateText value={engagement.asOfOn} />
                     </MetadataListItem>
-                    {engagement.asOfOn ? (
-                      <MetadataListItem label="As of (UTC)">
-                        <DateText value={engagement.asOfOn} />
-                      </MetadataListItem>
-                    ) : (
-                      <MetadataListItem label="Period (UTC)">
-                        <Text hasTabularNumbers>
-                          <DateText value={engagement.periodFrom} /> – <DateText value={engagement.periodUntil} />
-                        </Text>
-                      </MetadataListItem>
-                    )}
-                    <MetadataListItem label="Access">
-                      <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
+                  ) : (
+                    <MetadataListItem label="Period (UTC)">
+                      <Text hasTabularNumbers>
+                        <DateText value={engagement.periodFrom} /> – <DateText value={engagement.periodUntil} />
+                      </Text>
                     </MetadataListItem>
-                    {access.role === "operator" && (
-                      <MetadataListItem label="Audit team">
-                        <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
-                      </MetadataListItem>
-                    )}
-                    {engagement.frameworkPack ? (
-                      <MetadataListItem label="Framework">
-                        <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-                          <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
-                        </Mark>
-                      </MetadataListItem>
-                    ) : engagement.auditorFirm ? (
-                      <MetadataListItem label="Auditor firm">
-                        <Text>{engagement.auditorFirm}</Text>
-                      </MetadataListItem>
-                    ) : null}
-                  </MetadataList>
+                  )}
+                  <MetadataListItem label="Access">
+                    <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
+                  </MetadataListItem>
+                  {access.role === "operator" && (
+                    <MetadataListItem label="Audit team">
+                      <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
+                    </MetadataListItem>
+                  )}
+                  {engagement.frameworkPack ? (
+                    <MetadataListItem label="Framework">
+                      <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
+                        <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+                      </Mark>
+                    </MetadataListItem>
+                  ) : engagement.auditorFirm ? (
+                    <MetadataListItem label="Auditor firm">
+                      <Text>{engagement.auditorFirm}</Text>
+                    </MetadataListItem>
+                  ) : null}
+                </Facts>
+              </PeekBlock>
+            )}
+
+            <PeekBlock title="Included in this engagement">
+              {load.status === "loading" && (
+                <RegionSkeleton label="Loading engagement summary" rows={3} />
+              )}
+              {load.status === "error" && (
+                <Banner
+                  status="error"
+                  role="alert"
+                  title={load.message}
+                  endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />}
+                />
+              )}
+              {detail && (
+                <>
+                  {detail.selections.length > 0 && detail.reviewSummary && (
+                    <Text type="supporting" color="secondary" hasTabularNumbers>
+                      Accepted {detail.reviewSummary.accepted} · Waiting for review {detail.reviewSummary.waitingForReview} · Flagged {detail.reviewSummary.flagged}
+                    </Text>
+                  )}
+                  <Rows aria-label="Engagement sections">
+                    {sections.map((section) => (
+                      <ListItem
+                        key={section.label}
+                        label={<Link href={fullRecordHref} onClick={openFullRecord}>{section.label}</Link>}
+                        endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>}
+                      />
+                    ))}
+                  </Rows>
                 </>
               )}
-
-              <Divider />
-
-              <VStack gap={3}>
-                <Heading level={3} accessibilityLevel={2}>Included in this engagement</Heading>
-                {load.status === "loading" && (
-                  <VStack gap={2} aria-busy="true">
-                    <VisuallyHidden role="status">Loading engagement summary</VisuallyHidden>
-                    <Skeleton width="72%" height="var(--spacing-4)" radius={1} />
-                    <Skeleton width="56%" height="var(--spacing-4)" radius={1} />
-                    <Skeleton width="64%" height="var(--spacing-4)" radius={1} />
-                  </VStack>
-                )}
-                {load.status === "error" && (
-                  <Banner
-                    status="error"
-                    role="alert"
-                    title={load.message}
-                    endContent={<Button label="Retry" variant="secondary" onClick={() => setAttempt((value) => value + 1)} />}
-                  />
-                )}
-                {detail && (
-                  <>
-                    {detail.selections.length > 0 && detail.reviewSummary && (
-                      <Text type="supporting" color="secondary" hasTabularNumbers>
-                        Accepted {detail.reviewSummary.accepted} · Waiting for review {detail.reviewSummary.waitingForReview} · Flagged {detail.reviewSummary.flagged}
-                      </Text>
-                    )}
-                    <List hasDividers edge="flush" aria-label="Engagement sections">
-                      {sections.map((section) => (
-                        <ListItem
-                          key={section.label}
-                          label={<Link href={fullRecordHref} onClick={openFullRecord}>{section.label}</Link>}
-                          endContent={<Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>}
-                        />
-                      ))}
-                    </List>
-                  </>
-                )}
-              </VStack>
-            </>
-          )}
-        </VStack>
+            </PeekBlock>
+          </>
+        )}
       </InfoDrawer>
 
       <HandoffExportPanel

@@ -1,6 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { DateText } from "../ui/DateText";
+import { TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import {
@@ -79,17 +79,17 @@ export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnera
   if (vulnerability.status === "accepted") {
     const expiresOn = vulnerability.acceptance?.expiresOn ?? null;
     return (
-      <VStack gap={0.5}>
+      <TightStack>
         <DueText date={expiresOn} state={expiresOn ? "expiring" : "none"} noDateText="Accepted" />
         <Text type="supporting" color="secondary">
           Due <DateText value={vulnerability.dueDate} />
         </Text>
-      </VStack>
+      </TightStack>
     );
   }
   if (vulnerability.status === "false_positive") {
     return (
-      <Text type="body" color="secondary">
+      <Text color="secondary">
         Due <DateText value={vulnerability.dueDate} />
       </Text>
     );
@@ -100,12 +100,12 @@ export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnera
       ? "due_soon"
       : "none";
   return (
-    <VStack gap={0.5}>
+    <TightStack>
       <DueText date={vulnerability.dueDate} state={timeState} prefix={timeState === "none" ? "Due" : undefined} />
       {vulnerability.everClosedLate && (
         <Text type="supporting" color="secondary">Previously closed late</Text>
       )}
-    </VStack>
+    </TightStack>
   );
 }
 
@@ -126,10 +126,10 @@ export function VulnerabilitySeverityText({
       ? severityScaleLabels[vulnerability.severityScale]
       : null;
   return (
-    <VStack gap={0.5}>
-      <Text type="body">{severityLabels[vulnerability.severity]}</Text>
+    <TightStack>
+      <Text>{severityLabels[vulnerability.severity]}</Text>
       {scorePart && <Text type="supporting" color="secondary">{scorePart}</Text>}
-    </VStack>
+    </TightStack>
   );
 }
 

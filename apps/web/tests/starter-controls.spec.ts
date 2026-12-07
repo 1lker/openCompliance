@@ -107,6 +107,8 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: false });
 }
 
+const pageHeader = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+
 test("adopts the previewed starter set for the active frameworks with one owner", { tag: "@matrix" }, async ({ page }) => {
   await mockWorkspace(page);
   const writes: Record<string, unknown>[] = [];
@@ -117,7 +119,7 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   });
 
   await page.goto("/?view=frameworks");
-  const header = page.locator("header.oc-page-header");
+  const header = pageHeader(page);
   await expect(header.getByRole("button", { name: "Import custom pack" })).toBeVisible();
   await shot(page, "frameworks");
   const opener = header.getByRole("button", { name: "Add starter controls" });
@@ -207,7 +209,7 @@ test("names the owner as an unknown member, never by ID, when no member list nam
     return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
-  await page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -228,7 +230,7 @@ test("keeps the same request ID when creation is retried after a failure", async
     return route.fulfill({ status: 200, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
-  await page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -250,7 +252,7 @@ test("imports a control list and lists row problems when it is malformed", async
     ] },
   }));
   await page.goto("/?view=frameworks");
-  await page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("radio", { name: "Import a list" }).click();
   await expect(drawer.getByText("Choose a file to import.")).toBeVisible();
@@ -282,7 +284,7 @@ test("offers the mappings of a framework activated after adoption as a new revis
     return route.fulfill({ status: 201, json: { access: operator, controlId, revision: Number(body.expectedRevision) + 1, libraryVersion: 1 } });
   });
   await page.goto("/?view=frameworks");
-  await page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await expect(drawer.getByText("2 controls already in this workspace can also be mapped to ISO/IEC 27001.")).toBeVisible();
   await drawer.getByRole("button", { name: "Review mappings" }).click();
@@ -321,7 +323,7 @@ test("reloads the starter set and starts a new request when the selection is out
     return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
-  await page.locator("header.oc-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
   await drawer.getByRole("button", { name: "Continue" }).click();
