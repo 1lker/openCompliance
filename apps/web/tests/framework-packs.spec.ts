@@ -2693,6 +2693,10 @@ test("FedRAMP role, risk class and applies-from pickers combine without splittin
   await expect(page).toHaveURL(/role=Providers/);
   await expect(count).toHaveText("2 of 3 requirements");
 
+  await chooseFacet(page, "Risk class", "20x MUST: B,C,D; MAY: A");
+  await expect(count).toHaveText("1 of 3 requirements");
+  await expect(page.getByRole("treeitem", { name: /^KSI-IAM-MFA / })).toBeVisible();
+
   await chooseFacet(page, "Risk class", "20x/Rev5 (B,C,D)");
   await expect(page).toHaveURL(/riskClass=20x%2FRev5/);
   await expect(count).toHaveText("1 of 3 requirements");
@@ -2957,4 +2961,92 @@ test("US pack activation handles 409 retry with the same requestId and closes on
   await page.getByRole("alertdialog", { name: `Activate ${pack.name}?` }).getByRole("button", { name: "Activate framework" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Sign in/i }).first()).toBeVisible();
+});
+
+test("EU AI Act and CRA split snake_case role and risk-class CSV lists into individual token options and match by token membership", async ({ page }) => {
+  const aiAct = shippedGaps("eu-ai-act-2024-1689-2026-07-27.json");
+  const aiActView: Gaps = {
+    access: operator,
+    pack: { ...aiAct.pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt } },
+    counts: { noControl: aiAct.noControl, mapped: 0 },
+    requirements: aiAct.requirements,
+    unmappedCitations: [],
+  };
+  await mockUsGapPack(page, aiAct.pack.framework, aiAct.pack.edition, () => aiActView);
+
+  await page.goto(`/frameworks?pack=shipped%2F${encodeURIComponent(aiAct.pack.framework)}%2F${encodeURIComponent(aiAct.pack.edition)}`);
+  await expectFacetPickers(page, ["Role", "Risk class", "Applies from"]);
+  const count = page.getByRole("status").filter({ hasText: /requirements$/ });
+  await expect(count).toHaveText(`${aiAct.noControl} requirements`);
+
+  // Role picker lists only individual tokens (no combined CSV options like "Provider, Deployer").
+  const roleCombo = requirementsRegion(page).getByRole("combobox", { name: /^Role/ });
+  await roleCombo.click();
+  await expect(page.getByRole("option")).toHaveCount(7);
+  await expect(page.getByRole("option", { name: "Provider, Deployer", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Deployer", exact: true }).click();
+  await expect(page).toHaveURL(/role=deployer(&|$)/);
+  // 24 deployer-only + 23 multi-role requirements containing deployer = 47 matches.
+  await expect(count).toHaveText(`47 of ${aiAct.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-4\(1\) AI literacy/ })).toBeVisible();
+
+  await page.getByRole("treeitem", { name: /^ART-4\(1\) AI literacy/ }).click();
+  const aiDetail = page.getByRole("region", { name: /ART-4\(1\) AI literacy/ });
+  await expect(aiDetail.getByLabel("Requirement levels")).toContainText("Provider, Deployer");
+
+  await page.reload();
+  await expect(page).toHaveURL(/role=deployer(&|$)/);
+  await expect(count).toHaveText(`47 of ${aiAct.noControl} requirements`);
+  await expect(aiDetail).toBeVisible();
+
+  // Provider matches all 117 requirements containing provider (91 provider-only + 26 multi-role).
+  await chooseFacet(page, "Role", "Provider");
+  await expect(page).toHaveURL(/role=provider(&|$)/);
+  await expect(count).toHaveText(`117 of ${aiAct.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-4\(1\) AI literacy/ })).toBeVisible();
+
+  // Cyber Resilience Act splits both role and riskClass CSV lists and exposes standalone Authorized representative.
+  const cra = shippedGaps("eu-cra-2024-2847.json");
+  const craView: Gaps = {
+    access: operator,
+    pack: { ...cra.pack, active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt } },
+    counts: { noControl: cra.noControl, mapped: 0 },
+    requirements: cra.requirements,
+    unmappedCitations: [],
+  };
+  await mockUsGapPack(page, cra.pack.framework, cra.pack.edition, () => craView);
+
+  await page.goto(`/frameworks?pack=shipped%2F${encodeURIComponent(cra.pack.framework)}%2F${encodeURIComponent(cra.pack.edition)}`);
+  await expectFacetPickers(page, ["Role", "Risk class", "Applies from"]);
+  await expect(count).toHaveText(`${cra.noControl} requirements`);
+
+  await requirementsRegion(page).getByRole("combobox", { name: /^Role/ }).click();
+  await expect(page.getByRole("option")).toHaveCount(6);
+  await expect(page.getByRole("option", { name: "Manufacturer, Importer, Distributor", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Authorized representative", exact: true }).click();
+  await expect(page).toHaveURL(/role=authorized_representative(&|$)/);
+  await expect(count).toHaveText(`1 of ${cra.noControl} requirements`);
+
+  await chooseFacet(page, "Role", "Manufacturer");
+  await expect(count).toHaveText(`99 of ${cra.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-6 / })).toBeVisible();
+
+  // Clear Role and verify Risk class splits composite lists ("important_class_i,important_class_ii", etc.).
+  await page.getByRole("textbox", { name: "Search requirements" }).fill("no-match");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(count).toHaveText(`${cra.noControl} requirements`);
+
+  await requirementsRegion(page).getByRole("combobox", { name: /^Risk class/ }).click();
+  await expect(page.getByRole("option")).toHaveCount(5);
+  await expect(page.getByRole("option", { name: "Important class I, Important class II", exact: true })).toHaveCount(0);
+  await page.getByRole("option", { name: "Important class I", exact: true }).click();
+  await expect(page).toHaveURL(/riskClass=important_class_i(&|$)/);
+  await expect(count).toHaveText(`7 of ${cra.noControl} requirements`);
+  await expect(page.getByRole("treeitem", { name: /^ART-7\(1\) / })).toBeVisible();
+
+  await chooseFacet(page, "Risk class", "Important class II");
+  await expect(count).toHaveText(`6 of ${cra.noControl} requirements`);
+
+  await chooseFacet(page, "Risk class", "Critical");
+  await expect(count).toHaveText(`5 of ${cra.noControl} requirements`);
 });

@@ -30,6 +30,7 @@ export type RequirementFacetControl = {
 
 const BASELINE_ORDER = ["low", "moderate", "high", "privacy"] as const;
 const SPECIFICATION_TYPE_ORDER = ["required", "addressable"] as const;
+const SNAKE_CASE_CSV_LIST = /^[a-z0-9_]+(?:,[a-z0-9_]+)+$/;
 
 const TOKEN_LABELS: Record<string, string> = {
   low: "Low",
@@ -90,6 +91,19 @@ function cleanCsvTokens(value: unknown): string[] {
     .filter(Boolean);
 }
 
+function facetTokens(value: string | null): string[] {
+  if (!value) return [];
+  if (!SNAKE_CASE_CSV_LIST.test(value)) return [value];
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const part of value.split(",")) {
+    if (seen.has(part)) continue;
+    seen.add(part);
+    tokens.push(part);
+  }
+  return tokens;
+}
+
 function formatSnakeToken(token: string): string {
   const mapped = Object.hasOwn(TOKEN_LABELS, token) ? TOKEN_LABELS[token] : undefined;
   if (mapped) return mapped;
@@ -108,7 +122,7 @@ export function formatDetailValue(raw: string): string {
   if (!trimmed) return "";
   const mapped = Object.hasOwn(TOKEN_LABELS, trimmed) ? TOKEN_LABELS[trimmed] : undefined;
   if (mapped) return mapped;
-  if (/^[a-z0-9_]+(?:,[a-z0-9_]+)+$/.test(trimmed)) {
+  if (SNAKE_CASE_CSV_LIST.test(trimmed)) {
     return trimmed.split(",").map((part) => formatSnakeToken(part)).join(", ");
   }
   return formatSnakeToken(trimmed);
@@ -138,8 +152,16 @@ export function requirementRiskClass(requirement: Pick<Requirement, "details">):
   return cleanString(detailsRecord(requirement).riskClass);
 }
 
+export function requirementRiskClassTokens(requirement: Pick<Requirement, "details">): string[] {
+  return facetTokens(requirementRiskClass(requirement));
+}
+
 export function requirementRole(requirement: Pick<Requirement, "details">): string | null {
   return cleanString(detailsRecord(requirement).role);
+}
+
+export function requirementRoleTokens(requirement: Pick<Requirement, "details">): string[] {
+  return facetTokens(requirementRole(requirement));
 }
 
 export function requirementAppliesFrom(requirement: Pick<Requirement, "details">): string | null {
@@ -187,10 +209,8 @@ export function deriveRequirementFacets(requirements: readonly Requirement[]): R
     for (const baseline of requirementBaselines(requirement)) baselines.add(baseline);
     const level = requirementLevel(requirement);
     if (level) levels.add(level);
-    const role = requirementRole(requirement);
-    if (role) roles.add(role);
-    const riskClass = requirementRiskClass(requirement);
-    if (riskClass) riskClasses.add(riskClass);
+    for (const role of requirementRoleTokens(requirement)) roles.add(role);
+    for (const riskClass of requirementRiskClassTokens(requirement)) riskClasses.add(riskClass);
     const specificationType = requirementSpecificationType(requirement);
     if (specificationType) specificationTypes.add(specificationType);
     const appliesFrom = requirementAppliesFrom(requirement);
@@ -274,8 +294,8 @@ export function matchesFacetFilters(
 ): boolean {
   if (filters.baseline && !requirementBaselines(requirement).includes(filters.baseline)) return false;
   if (filters.level && requirementLevel(requirement) !== filters.level) return false;
-  if (filters.role && requirementRole(requirement) !== filters.role) return false;
-  if (filters.riskClass && requirementRiskClass(requirement) !== filters.riskClass) return false;
+  if (filters.role && !requirementRoleTokens(requirement).includes(filters.role)) return false;
+  if (filters.riskClass && !requirementRiskClassTokens(requirement).includes(filters.riskClass)) return false;
   if (filters.specificationType && requirementSpecificationType(requirement) !== filters.specificationType) return false;
   if (filters.appliesFrom && requirementAppliesFrom(requirement) !== filters.appliesFrom) return false;
   return true;
