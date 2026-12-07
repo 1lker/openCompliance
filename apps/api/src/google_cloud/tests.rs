@@ -1233,6 +1233,104 @@ async fn the_organization_walk_reads_projects_in_folders_across_pages() {
 }
 
 #[tokio::test]
+async fn the_organization_walk_rejects_malformed_names_and_breaks_folder_cycles() {
+    // PO Decision 4: malformed folder names and invalid project IDs fail closed without ever
+    // being interpolated into follow-up URLs.
+    let mut malformed = Recorded::default();
+    malformed.set(
+        format!("{RM}/projects?parent=organizations/1234"),
+        Ok(json!({ "projects": [
+            { "projectId": PROJECT, "displayName": "Northwind production", "state": "ACTIVE" },
+            { "projectId": "../evil-project", "state": "ACTIVE" },
+            { "projectId": "bad?query=1", "state": "ACTIVE" }
+        ] })),
+    );
+    malformed.set(
+        format!("{RM}/folders?parent=organizations/1234"),
+        Ok(json!({ "folders": [
+            { "name": "folders/77", "state": "ACTIVE" },
+            { "name": "folders/../organizations/999", "state": "ACTIVE" },
+            { "name": "folders/77&extra=1", "state": "ACTIVE" },
+            { "name": "organizations/999", "state": "ACTIVE" },
+            { "name": "folders/bad", "state": "ACTIVE" }
+        ] })),
+    );
+    malformed.set(
+        format!("{RM}/projects?parent=folders/77"),
+        Ok(json!({ "projects": [
+            { "projectId": "northwind-ops-1", "displayName": "Ops", "state": "ACTIVE" }
+        ] })),
+    );
+    malformed.set(format!("{RM}/folders?parent=folders/77"), Ok(json!({})));
+
+    let listed = collect::projects(&malformed, &Scope::Organization("1234".into())).await;
+    assert!(
+        listed.gaps.contains(&SourceError::Unavailable),
+        "malformed folder names and project IDs must record a gap: {listed:?}"
+    );
+    let ids: Vec<&str> = listed.projects.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, vec!["northwind-ops-1", PROJECT]);
+    let sent = malformed.sent();
+    for bad in [
+        "../",
+        "organizations/999",
+        "extra=1",
+        "folders/bad",
+        "evil-project",
+        "bad?query=1",
+    ] {
+        assert!(
+            !sent.iter().any(|req| req.url().contains(bad)),
+            "org walk must never interpolate untrusted segment {bad}: {sent:?}"
+        );
+    }
+
+    // PO Decision 4: a folder cycle (folders/77 -> folders/88 -> folders/77) and self-loop
+    // terminate cleanly, query each folder once, and record a gap rather than looping.
+    let mut cyclic = Recorded::default();
+    cyclic.set(
+        format!("{RM}/projects?parent=organizations/1234"),
+        Ok(json!({})),
+    );
+    cyclic.set(
+        format!("{RM}/folders?parent=organizations/1234"),
+        Ok(json!({ "folders": [{ "name": "folders/77", "state": "ACTIVE" }] })),
+    );
+    cyclic.set(
+        format!("{RM}/projects?parent=folders/77"),
+        Ok(json!({ "projects": [{ "projectId": PROJECT, "state": "ACTIVE" }] })),
+    );
+    cyclic.set(
+        format!("{RM}/folders?parent=folders/77"),
+        Ok(json!({ "folders": [{ "name": "folders/88", "state": "ACTIVE" }] })),
+    );
+    cyclic.set(format!("{RM}/projects?parent=folders/88"), Ok(json!({})));
+    cyclic.set(
+        format!("{RM}/folders?parent=folders/88"),
+        Ok(json!({ "folders": [
+            { "name": "folders/77", "state": "ACTIVE" },
+            { "name": "folders/88", "state": "ACTIVE" }
+        ] })),
+    );
+
+    let cyclic_listed = collect::projects(&cyclic, &Scope::Organization("1234".into())).await;
+    assert!(
+        cyclic_listed.gaps.contains(&SourceError::Unavailable),
+        "folder cycle must record a gap and fail closed: {cyclic_listed:?}"
+    );
+    let cyclic_ids: Vec<&str> = cyclic_listed.projects.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(cyclic_ids, vec![PROJECT]);
+    for folder in ["folders/77", "folders/88"] {
+        let count = cyclic
+            .sent()
+            .iter()
+            .filter(|req| req.url() == format!("{RM}/folders?parent={folder}"))
+            .count();
+        assert_eq!(count, 1, "folder {folder} must be visited at most once");
+    }
+}
+
+#[tokio::test]
 async fn a_basic_role_on_a_middle_folder_of_a_nested_chain_fails_and_names_that_folder() {
     let mut source = compliant();
     source.set(
@@ -2712,6 +2810,32 @@ async fn critical_fw_no_public_all_ports_conditions_exemptions_and_gaps() {
             .any(|(_, detail)| detail.contains("gke-managed-open"))
     );
 
+    // 313-15: Compute Engine named IP protocols (esp/50, ah/51, ipip/4, icmpv6/58) match their
+    // IANA protocol numbers when allowed by operator configuration, and fail otherwise.
+    for (name, number) in [("esp", "50"), ("ah", "51"), ("ipip", "4"), ("icmpv6", "58")] {
+        let proto_source = firewall(json!({
+            "name": format!("allow-{name}"),
+            "direction": "INGRESS",
+            "sourceRanges": ["0.0.0.0/0"],
+            "allowed": [{ "IPProtocol": number }]
+        }));
+        assert!(
+            failed(
+                &run(&proto_source, &Parameters::default()).await,
+                rules::FW_NO_PUBLIC_ALL_PORTS
+            ),
+            "protocol {number} ({name}) must fail when not allowed"
+        );
+        let allow_proto = Parameters {
+            allowed_public_protocol_ports: vec![name.to_owned()],
+            ..Parameters::default()
+        };
+        assert!(
+            passed(&run(&proto_source, &allow_proto).await, rules::FW_NO_PUBLIC_ALL_PORTS),
+            "allowing {name} must match firewall IPProtocol {number}"
+        );
+    }
+
     // Insufficient evidence when Compute API is disabled, denied, or rate-limited.
     for (error, reason) in [
         (SourceError::ApiDisabled, CoverageReason::SourceUnavailable),
@@ -2899,6 +3023,66 @@ async fn critical_run_no_public_invoker_pass_fail_warnings_unspecified_and_gaps(
         observed(&results, rules::RUN_NO_PUBLIC_INVOKER)
             .iter()
             .any(|(_, detail)| detail.contains(&svc_name))
+    );
+
+    // 313-14: duplicate locations and duplicate services (including project-ID + project-number
+    // equivalents across pages) are deduplicated so services.list and getIamPolicy are each called
+    // once per unique location/service.
+    let num_svc_name = format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}/services/api-svc");
+    let mut dup_run = compliant();
+    dup_run.set(
+        format!("{CLOUD_FUNCTIONS}/projects/{PROJECT}/locations/-/functions"),
+        Ok(json!({ "functions": [] })),
+    );
+    dup_run.set(
+        format!("{CLOUD_RUN_V1}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [
+            { "locationId": LOCATION },
+            { "name": format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}") }
+        ] })),
+    );
+    dup_run.set(
+        services_url.as_str(),
+        Ok(json!({
+            "services": [{
+                "name": svc_name,
+                "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+                "invokerIamDisabled": false
+            }],
+            "nextPageToken": "p2"
+        })),
+    );
+    dup_run.set(
+        format!("{services_url}?pageToken=p2"),
+        Ok(json!({
+            "services": [
+                {
+                    "name": svc_name,
+                    "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+                    "invokerIamDisabled": false
+                },
+                {
+                    "name": num_svc_name,
+                    "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
+                    "invokerIamDisabled": false
+                }
+            ]
+        })),
+    );
+    assert!(passed(
+        &run(&dup_run, &Parameters::default()).await,
+        rules::RUN_NO_PUBLIC_INVOKER
+    ));
+    let sent = dup_run.sent();
+    assert_eq!(
+        sent.iter().filter(|req| req.url() == services_url.as_str()).count(),
+        1,
+        "duplicate Cloud Run locations must list services only once"
+    );
+    assert_eq!(
+        sent.iter().filter(|req| req.url().contains("services/api-svc:getIamPolicy")).count(),
+        1,
+        "duplicate Cloud Run services must call getIamPolicy only once"
     );
 }
 
@@ -3550,9 +3734,10 @@ async fn critical_functions_no_public_invoker_gen1_gen2_crosscheck_and_gaps() {
 
 #[tokio::test]
 async fn critical_sql_automated_backups_pass_fail_retention_replica_and_gaps() {
-    // Pass when primary has automated backups enabled and read replica with backups off is skipped.
-    let mut with_replica = compliant();
-    with_replica.set(
+    // Pass when primary has automated backups enabled and read replica, read pool, and on-premises
+    // source representation instances with backups off are skipped (313-11).
+    let mut with_non_primary = compliant();
+    with_non_primary.set(
         url("sql"),
         Ok(json!({ "items": [
             {
@@ -3564,7 +3749,7 @@ async fn critical_sql_automated_backups_pass_fail_retention_replica_and_gaps() {
                         "startTime": "03:00",
                         "backupRetentionSettings": {
                             "retentionUnit": "COUNT",
-                            "retainedBackups": 7
+                            "retainedBackups": 14
                         }
                     }
                 }
@@ -3575,11 +3760,31 @@ async fn critical_sql_automated_backups_pass_fail_retention_replica_and_gaps() {
                 "settings": {
                     "backupConfiguration": { "enabled": false }
                 }
+            },
+            {
+                "name": "orders-read-pool",
+                "instanceType": "READ_POOL_INSTANCE",
+                "settings": {
+                    "backupConfiguration": { "enabled": false }
+                }
+            },
+            {
+                "name": "orders-external-source",
+                "instanceType": "ON_PREMISES_INSTANCE",
+                "settings": {}
             }
         ] })),
     );
     assert!(passed(
-        &run(&with_replica, &Parameters::default()).await,
+        &run(&with_non_primary, &Parameters::default()).await,
+        rules::SQL_AUTOMATED_BACKUPS
+    ));
+    let require_14 = Parameters {
+        min_retained_sql_backups: Some(14),
+        ..Parameters::default()
+    };
+    assert!(passed(
+        &run(&with_non_primary, &require_14).await,
         rules::SQL_AUTOMATED_BACKUPS
     ));
 
@@ -3600,10 +3805,6 @@ async fn critical_sql_automated_backups_pass_fail_retention_replica_and_gaps() {
 
     // With min_retained_sql_backups set: fail below threshold, pass at threshold, insufficient when
     // retainedBackups is missing.
-    let require_14 = Parameters {
-        min_retained_sql_backups: Some(14),
-        ..Parameters::default()
-    };
     assert!(failed(
         &run(&compliant(), &require_14).await,
         rules::SQL_AUTOMATED_BACKUPS
@@ -3763,6 +3964,73 @@ async fn critical_kms_key_not_public_pass_fail_keyring_and_gaps() {
         observed(&ck_gap_results, rules::KMS_KEY_NOT_PUBLIC)
             .iter()
             .any(|(_, detail)| detail.contains(&crypto_key))
+    );
+
+    // 313-14: duplicate KMS locations, key rings, and crypto keys (including project-ID +
+    // project-number equivalents) are deduplicated before keyRings.list / cryptoKeys.list /
+    // getIamPolicy calls.
+    let num_ring = format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}/keyRings/prod-ring");
+    let num_key = format!("{num_ring}/cryptoKeys/prod-key");
+    let rings_url = format!("{CLOUD_KMS}/projects/{PROJECT}/locations/{LOCATION}/keyRings");
+    let keys_url = format!("{CLOUD_KMS}/{key_ring}/cryptoKeys");
+    let mut dup_kms = compliant();
+    dup_kms.set(
+        format!("{CLOUD_KMS}/projects/{PROJECT}/locations"),
+        Ok(json!({ "locations": [
+            { "locationId": LOCATION },
+            { "name": format!("projects/{PROJECT_NUMBER}/locations/{LOCATION}") }
+        ] })),
+    );
+    dup_kms.set(
+        rings_url.as_str(),
+        Ok(json!({
+            "keyRings": [{ "name": key_ring }],
+            "nextPageToken": "r2"
+        })),
+    );
+    dup_kms.set(
+        format!("{rings_url}?pageToken=r2"),
+        Ok(json!({
+            "keyRings": [{ "name": key_ring }, { "name": num_ring }]
+        })),
+    );
+    dup_kms.set(
+        keys_url.as_str(),
+        Ok(json!({
+            "cryptoKeys": [{ "name": crypto_key }, { "name": num_key }]
+        })),
+    );
+    assert!(passed(
+        &run(&dup_kms, &Parameters::default()).await,
+        rules::KMS_KEY_NOT_PUBLIC
+    ));
+    let kms_sent = dup_kms.sent();
+    assert_eq!(
+        kms_sent.iter().filter(|req| req.url() == rings_url.as_str()).count(),
+        1,
+        "duplicate KMS locations must list key rings only once"
+    );
+    assert_eq!(
+        kms_sent.iter().filter(|req| req.url().contains("keyRings/prod-ring:getIamPolicy")).count(),
+        1,
+        "duplicate KMS key rings must call getIamPolicy only once"
+    );
+    assert_eq!(
+        kms_sent
+            .iter()
+            .filter(|req| req.url().contains("keyRings/prod-ring/cryptoKeys"))
+            .filter(|req| !req.url().contains(":getIamPolicy"))
+            .count(),
+        1,
+        "duplicate KMS key rings must list crypto keys only once"
+    );
+    assert_eq!(
+        kms_sent
+            .iter()
+            .filter(|req| req.url().contains("cryptoKeys/prod-key:getIamPolicy"))
+            .count(),
+        1,
+        "duplicate KMS crypto keys must call getIamPolicy only once"
     );
 }
 
@@ -4389,7 +4657,7 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
         ),
         (
             "ALLOWED_PUBLIC_PROTOCOL_PORTS",
-            "ICMP, 6:443, tcp:80-81, 17:53",
+            "ICMP, 6:443, tcp:80-81, 17:53, 50, 51, 4, 58, 132:22",
         ),
         (
             "EXEMPT_FIREWALL_RULES",
@@ -4420,7 +4688,7 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
     );
     assert_eq!(
         parsed.parameters.allowed_public_protocol_ports,
-        ["icmp", "tcp:443", "tcp:80-81", "udp:53"]
+        ["ah", "esp", "icmp", "icmpv6", "ipip", "sctp:22", "tcp:443", "tcp:80-81", "udp:53"]
     );
     assert_eq!(
         parsed.parameters.exempt_firewall_rules,
@@ -4491,6 +4759,16 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
         ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "tcp:99999"),
         ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "tcp:500-400"),
         ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "-bad:80"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "all:443"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "all:80-443"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "icmp:8"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "1:8"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "esp:500"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "50:500"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "ah:1"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "ipip:4"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "58:128"),
+        ("ALLOWED_PUBLIC_PROTOCOL_PORTS", "icmpv6:128"),
         (
             "CLOUD_RUN_NON_PUBLIC_INGRESS",
             "INGRESS_TRAFFIC_UNSPECIFIED",

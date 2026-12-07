@@ -71,7 +71,11 @@ fn extract_project_number(value: &Value) -> Option<String> {
 }
 
 fn project(value: &Value) -> Option<Project> {
-    let id = value["projectId"].as_str()?.to_owned();
+    let id = value["projectId"].as_str()?.trim();
+    if !super::valid_project_id(id) {
+        return None;
+    }
+    let id = id.to_owned();
     let name = value["displayName"]
         .as_str()
         .filter(|name| !name.trim().is_empty())
@@ -83,6 +87,16 @@ fn project(value: &Value) -> Option<Project> {
         number: extract_project_number(value),
         ancestors: None,
     })
+}
+
+/// Validates a Cloud Resource Manager v3 `Folder.name` (`"folders/{folder_id}"` with a numeric
+/// folder ID) before interpolating it into follow-up `?parent=...`, `:getIamPolicy`, or
+/// `:testIamPermissions` URLs:
+/// https://cloud.google.com/resource-manager/reference/rest/v3/folders#Folder
+fn valid_folder_name(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    let folder_id = trimmed.strip_prefix("folders/")?;
+    (!folder_id.is_empty() && folder_id.bytes().all(|b| b.is_ascii_digit())).then_some(trimmed)
 }
 
 /// The configured projects with the name Google shows for each (the ID when the project
@@ -124,6 +138,7 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
         }
         Scope::Organization(organization) => {
             let root = format!("organizations/{organization}");
+            let mut visited_folders: BTreeSet<String> = BTreeSet::from([root.clone()]);
             let mut parents = vec![(root.clone(), vec![root])];
             while let Some((parent, chain)) = parents.pop() {
                 let projects = list_all(
@@ -134,17 +149,23 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                 )
                 .await;
                 result.gaps.extend(projects.gaps);
-                result.projects.extend(
-                    projects
-                        .items
-                        .iter()
-                        .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
-                        .filter_map(project)
-                        .map(|project| Project {
+                for item in projects
+                    .items
+                    .iter()
+                    .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
+                {
+                    match project(item) {
+                        Some(project) => result.projects.push(Project {
                             ancestors: Some(chain.clone()),
                             ..project
                         }),
-                );
+                        None => {
+                            if !result.gaps.contains(&SourceError::Unavailable) {
+                                result.gaps.push(SourceError::Unavailable);
+                            }
+                        }
+                    }
+                }
                 let folders = list_all(
                     fetch,
                     &format!("{RESOURCE_MANAGER}/folders?parent={parent}"),
@@ -153,18 +174,33 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                 )
                 .await;
                 result.gaps.extend(folders.gaps);
-                parents.extend(
-                    folders
-                        .items
-                        .iter()
-                        .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
-                        .filter_map(|item| item["name"].as_str())
-                        .map(|folder| {
-                            let mut above = vec![folder.to_owned()];
-                            above.extend(chain.iter().cloned());
-                            (folder.to_owned(), above)
-                        }),
-                );
+                let mut seen_children = BTreeSet::new();
+                for item in folders
+                    .items
+                    .iter()
+                    .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
+                {
+                    let Some(folder) = item["name"].as_str().and_then(valid_folder_name) else {
+                        if !result.gaps.contains(&SourceError::Unavailable) {
+                            result.gaps.push(SourceError::Unavailable);
+                        }
+                        continue;
+                    };
+                    if !seen_children.insert(folder.to_owned()) {
+                        continue;
+                    }
+                    if !visited_folders.insert(folder.to_owned()) {
+                        // A folder cycle or duplicate parent edge violates the Resource Manager
+                        // tree hierarchy; record a gap and fail closed rather than looping.
+                        if !result.gaps.contains(&SourceError::Unavailable) {
+                            result.gaps.push(SourceError::Unavailable);
+                        }
+                        continue;
+                    }
+                    let mut above = vec![folder.to_owned()];
+                    above.extend(chain.iter().cloned());
+                    parents.push((folder.to_owned(), above));
+                }
             }
             result.projects.sort_by(|a, b| a.id.cmp(&b.id));
             result.projects.dedup_by(|a, b| a.id == b.id);
@@ -375,7 +411,7 @@ impl ProjectRef<'_> {
 
     /// Strips `projects/{id}/` or `projects/{number}/` from a resource name belonging to this
     /// project so project-ID and project-number forms of the same resource compare equal.
-    fn relative_resource_path<'a>(self, resource: &'a str) -> Option<&'a str> {
+    fn relative_resource_path(self, resource: &str) -> Option<&str> {
         let rest = resource.trim().strip_prefix("projects/")?;
         let (project, path) = rest.split_once('/')?;
         self.matches_project(project).then_some(path)
@@ -498,6 +534,7 @@ async fn collect_cloud_run(fetch: &impl Fetch, project: ProjectRef<'_>) -> Cloud
     .await;
     let mut services = Listing::default();
     let mut location_gaps = Vec::new();
+    let mut seen_locations = BTreeSet::new();
     for location in &locations.items {
         let Some(loc) = valid_location_id(location, project) else {
             location_gaps.push(ResourceGap {
@@ -507,6 +544,9 @@ async fn collect_cloud_run(fetch: &impl Fetch, project: ProjectRef<'_>) -> Cloud
             extend_listing(&mut services, Listing::failed(SourceError::Unavailable));
             continue;
         };
+        if !seen_locations.insert(loc.clone()) {
+            continue;
+        }
         let listed = list_all(
             fetch,
             &format!("{CLOUD_RUN_V2}/projects/{id}/locations/{loc}/services"),
@@ -523,6 +563,7 @@ async fn collect_cloud_run(fetch: &impl Fetch, project: ProjectRef<'_>) -> Cloud
         extend_listing(&mut services, listed);
     }
     let mut service_policies = Vec::new();
+    let mut seen_services = BTreeSet::new();
     for service in &services.items {
         let raw_name = service["name"].as_str().unwrap_or_default();
         let Some(name) = valid_nested_resource(raw_name, project, &["locations", "services"]) else {
@@ -532,6 +573,10 @@ async fn collect_cloud_run(fetch: &impl Fetch, project: ProjectRef<'_>) -> Cloud
             });
             continue;
         };
+        let dedup_key = project.relative_resource_path(name).unwrap_or(name);
+        if !seen_services.insert(dedup_key.to_owned()) {
+            continue;
+        }
         let policy = fetch
             .fetch(Request::Get {
                 url: format!(
@@ -775,6 +820,7 @@ async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
     .await;
     let mut key_rings = Listing::default();
     let mut key_ring_gaps = Vec::new();
+    let mut seen_locations = BTreeSet::new();
     for location in &locations.items {
         let Some(loc) = valid_location_id(location, project) else {
             key_ring_gaps.push(ResourceGap {
@@ -784,6 +830,9 @@ async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
             extend_listing(&mut key_rings, Listing::failed(SourceError::Unavailable));
             continue;
         };
+        if !seen_locations.insert(loc.clone()) {
+            continue;
+        }
         let listed = list_all(
             fetch,
             &format!("{CLOUD_KMS}/projects/{id}/locations/{loc}/keyRings"),
@@ -802,6 +851,7 @@ async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
     let mut key_ring_policies = Vec::new();
     let mut crypto_keys = Listing::default();
     let mut crypto_key_gaps = Vec::new();
+    let mut seen_key_rings = BTreeSet::new();
     for key_ring in &key_rings.items {
         let raw_name = key_ring["name"].as_str().unwrap_or_default();
         let Some(kr_name) = valid_nested_resource(raw_name, project, &["locations", "keyRings"])
@@ -817,6 +867,10 @@ async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
             extend_listing(&mut crypto_keys, Listing::failed(SourceError::Unavailable));
             continue;
         };
+        let dedup_key = project.relative_resource_path(kr_name).unwrap_or(kr_name);
+        if !seen_key_rings.insert(dedup_key.to_owned()) {
+            continue;
+        }
         let policy = fetch
             .fetch(Request::Get {
                 url: format!(
@@ -845,6 +899,7 @@ async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
         extend_listing(&mut crypto_keys, listed);
     }
     let mut crypto_key_policies = Vec::new();
+    let mut seen_crypto_keys = BTreeSet::new();
     for crypto_key in &crypto_keys.items {
         let raw_name = crypto_key["name"].as_str().unwrap_or_default();
         let Some(ck_name) =
@@ -856,6 +911,10 @@ async fn collect_kms(fetch: &impl Fetch, project: ProjectRef<'_>) -> KmsData {
             });
             continue;
         };
+        let dedup_key = project.relative_resource_path(ck_name).unwrap_or(ck_name);
+        if !seen_crypto_keys.insert(dedup_key.to_owned()) {
+            continue;
+        }
         let policy = fetch
             .fetch(Request::Get {
                 url: format!(
@@ -1896,5 +1955,31 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn valid_folder_name_accepts_numeric_folders_and_rejects_malformed() {
+        assert_eq!(valid_folder_name("folders/77"), Some("folders/77"));
+        assert_eq!(
+            valid_folder_name("  folders/123456789012  "),
+            Some("folders/123456789012")
+        );
+        for bad in [
+            "",
+            "folders/",
+            "folders/abc",
+            "folders/77/sub",
+            "folders/../organizations/1234",
+            "folders/77&extra=1",
+            "folders/77?x=1",
+            "folders/77#frag",
+            "organizations/1234",
+        ] {
+            assert_eq!(
+                valid_folder_name(bad),
+                None,
+                "expected malformed folder name {bad:?} to be rejected"
+            );
+        }
     }
 }

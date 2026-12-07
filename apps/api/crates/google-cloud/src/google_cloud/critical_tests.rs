@@ -14,11 +14,12 @@ use std::{
 use serde_json::Value;
 
 use super::{
-    Parameters,
+    PORT_BEARING_FIREWALL_PROTOCOLS, Parameters,
     collect::{InheritedPolicy, Project, ResourceGap, ResourcePolicy, Snapshot},
     essential_eight_constants::{
         normalize_enum_upper, normalize_list_lower, normalize_token_lower, resource_location,
     },
+    normalize_firewall_protocol,
     rules::{
         Evaluation, FOLDER_POLICY_PERMISSION, Fact, ORGANIZATION_POLICY_PERMISSION, coverage,
         listed, rule,
@@ -118,7 +119,7 @@ pub const SQL_AUTOMATED_BACKUPS: RuleIdentity = rule(
     &["cloudsql.instances.list"],
     "gcp-sql-automated-backups",
     "Cloud SQL instances take automated backups",
-    "Every non-replica Cloud SQL instance in the project has automated backups enabled and meets any operator-configured minimum retained backup count.",
+    "Every Cloud SQL primary instance in the project has automated backups enabled and meets any operator-configured minimum retained backup count.",
 );
 
 pub const KMS_KEY_NOT_PUBLIC: RuleIdentity = rule(
@@ -216,13 +217,13 @@ pub const CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
 
 pub const CATALOG_SQL_AUTOMATED_BACKUPS: CatalogRule = CatalogRule {
     rule: SQL_AUTOMATED_BACKUPS,
-    resource_scope: "Non-replica Cloud SQL instances in each Google Cloud project the connector reads.",
+    resource_scope: "Cloud SQL primary instances in each Google Cloud project the connector reads (read replicas, read pools, and on-premises source representations are skipped).",
     how_to_fix: "Enable automated backups on every primary Cloud SQL instance and configure retained backup counts to meet your recovery policy. When evidence is insufficient, enable the Cloud SQL Admin API or grant the connector's service account Security Reviewer on the project and run the tests again.",
     versions: &[RuleVersion {
         version: SQL_AUTOMATED_BACKUPS.version,
-        checks: "Reads settings.backupConfiguration for every non-replica Cloud SQL instance in the project (read replicas are skipped) to verify automated backups are enabled and, when configured, that retainedBackups meets the operator minimum.",
-        passes_when: "Every non-replica Cloud SQL instance has automated backups enabled and meets any configured minimum retained backup count, or the project has no non-replica instances.",
-        fails_when: "At least one non-replica Cloud SQL instance has automated backups disabled, or retains fewer backups than the operator-configured minimum.",
+        checks: "Reads settings.backupConfiguration for every Cloud SQL primary instance in the project (READ_REPLICA_INSTANCE, READ_POOL_INSTANCE, and ON_PREMISES_INSTANCE are skipped) to verify automated backups are enabled and, when configured, that retainedBackups meets the operator minimum.",
+        passes_when: "Every evaluated Cloud SQL primary instance has automated backups enabled and meets any configured minimum retained backup count, or the project has no evaluated primary instances.",
+        fails_when: "At least one evaluated Cloud SQL primary instance has automated backups disabled, or retains fewer backups than the operator-configured minimum.",
         insufficient_when: "The Cloud SQL Admin API is not enabled, the service account lacks cloudsql.instances.list, Google marked the instance listing incomplete, or retainedBackups is unreadable when a minimum count is configured.",
     }],
 };
@@ -387,16 +388,6 @@ fn normalize_list_upper(items: &[String]) -> Vec<String> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
-}
-
-fn find_resource_policy<'a>(
-    policies: &'a [ResourcePolicy],
-    resource: &str,
-) -> Option<&'a Result<Value, SourceError>> {
-    policies
-        .iter()
-        .find(|entry| entry.resource.trim() == resource)
-        .map(|entry| &entry.policy)
 }
 
 /// Rewrites `projects/{project.number}/...` to `projects/{project.id}/...` when the prefix
@@ -1207,17 +1198,6 @@ fn is_private_cidr(raw: &str) -> bool {
     false
 }
 
-fn normalize_firewall_protocol(raw: &str) -> Option<String> {
-    let token = normalize_token_lower(raw)?;
-    Some(match token.as_str() {
-        "1" => "icmp".to_owned(),
-        "6" => "tcp".to_owned(),
-        "17" => "udp".to_owned(),
-        "132" => "sctp".to_owned(),
-        _ => token,
-    })
-}
-
 fn parse_port_spec(spec: &str) -> Option<(u16, u16)> {
     let trimmed = spec.trim();
     if trimmed.is_empty() {
@@ -1278,6 +1258,9 @@ impl AllowedPublicSpecs {
                 let Some(proto) = normalize_firewall_protocol(proto_raw) else {
                     continue;
                 };
+                if !PORT_BEARING_FIREWALL_PROTOCOLS.contains(&proto.as_str()) {
+                    continue;
+                }
                 let Some(range) = parse_port_spec(port_raw) else {
                     continue;
                 };
@@ -1596,7 +1579,11 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
         let mut policy_read = false;
         let mut policy_etag: Option<&str> = None;
         let mut public_bindings = Vec::new();
-        match find_resource_policy(&snapshot.cloud_run_service_policies, name) {
+        match find_project_resource_policy(
+            &snapshot.cloud_run_service_policies,
+            name,
+            &snapshot.project,
+        ) {
             Some(Ok(policy)) => {
                 policy_read = true;
                 policy_etag = policy["etag"]
@@ -2141,6 +2128,18 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
 // Rule 6: google-cloud.sql-automated-backups
 // =========================================================================
 
+/// Cloud SQL Admin API v1 `SqlInstanceType` values not judged for Cloud SQL automated backups:
+/// - `READ_REPLICA_INSTANCE`: read replica (backups configured on primary)
+/// - `READ_POOL_INSTANCE`: Enterprise Plus read pool (backups managed on primary)
+/// - `ON_PREMISES_INSTANCE`: external on-premises source representation not managed by Cloud SQL
+///
+/// https://cloud.google.com/sql/docs/mysql/admin-api/rest/v1/instances#SqlInstanceType
+const SKIPPED_SQL_INSTANCE_TYPES: &[&str] = &[
+    "READ_REPLICA_INSTANCE",
+    "READ_POOL_INSTANCE",
+    "ON_PREMISES_INSTANCE",
+];
+
 fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     let mut gaps = snapshot.sql_instances.gaps.clone();
     let mut facts = listing_gap_facts("sql-instances", SQL_SOURCE, &snapshot.sql_instances.gaps);
@@ -2161,8 +2160,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
         if instance["instanceType"]
             .as_str()
             .and_then(normalize_enum_upper)
-            .as_deref()
-            == Some("READ_REPLICA_INSTANCE")
+            .is_some_and(|kind| SKIPPED_SQL_INSTANCE_TYPES.contains(&kind.as_str()))
         {
             continue;
         }
@@ -2344,7 +2342,11 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
             });
             continue;
         };
-        match find_resource_policy(&snapshot.kms_key_ring_policies, name) {
+        match find_project_resource_policy(
+            &snapshot.kms_key_ring_policies,
+            name,
+            &snapshot.project,
+        ) {
             Some(Ok(policy)) => {
                 let public = extract_public_bindings(policy);
                 if !public.is_empty() {
@@ -2399,7 +2401,11 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
             });
             continue;
         };
-        match find_resource_policy(&snapshot.kms_crypto_key_policies, name) {
+        match find_project_resource_policy(
+            &snapshot.kms_crypto_key_policies,
+            name,
+            &snapshot.project,
+        ) {
             Some(Ok(policy)) => {
                 let public = extract_public_bindings(policy);
                 if !public.is_empty() {
@@ -2626,8 +2632,9 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AllowedPublicSpecs, CRITICAL_TESTS_CATALOG, allows_all_tcp_or_udp_ports, canonical_range,
-        is_admin_role, is_google_managed_service_agent, is_private_cidr, is_user_created_sa,
+        AllowedPublicSpecs, CRITICAL_TESTS_CATALOG, Project, ResourcePolicy, SourceError,
+        allows_all_tcp_or_udp_ports, canonical_range, find_project_resource_policy, is_admin_role,
+        is_google_managed_service_agent, is_private_cidr, is_user_created_sa,
         matches_named_resource, merge_port_ranges, merged_covers_range,
         normalize_firewall_protocol, parse_port_spec,
     };
@@ -2764,9 +2771,98 @@ mod tests {
         assert!(!specs.allows_entry(&json!({ "IPProtocol": "tcp", "ports": ["443-22"] })));
 
         assert_eq!(normalize_firewall_protocol("1").as_deref(), Some("icmp"));
+        assert_eq!(normalize_firewall_protocol("4").as_deref(), Some("ipip"));
         assert_eq!(normalize_firewall_protocol("6").as_deref(), Some("tcp"));
         assert_eq!(normalize_firewall_protocol("17").as_deref(), Some("udp"));
+        assert_eq!(normalize_firewall_protocol("50").as_deref(), Some("esp"));
+        assert_eq!(normalize_firewall_protocol("51").as_deref(), Some("ah"));
+        assert_eq!(normalize_firewall_protocol("58").as_deref(), Some("icmpv6"));
         assert_eq!(normalize_firewall_protocol("132").as_deref(), Some("sctp"));
+
+        // Compute Engine named IP protocols match their IANA numbers, and ports on `all` or
+        // non-port protocols are ignored even if passed directly to AllowedPublicSpecs::parse.
+        let extra_specs = AllowedPublicSpecs::parse(&[
+            "esp".to_owned(),
+            "ah".to_owned(),
+            "ipip".to_owned(),
+            "icmpv6".to_owned(),
+            "all:443".to_owned(),
+            "icmp:8".to_owned(),
+        ]);
+        assert!(extra_specs.allows_entry(&json!({ "IPProtocol": "50" })));
+        assert!(extra_specs.allows_entry(&json!({ "IPProtocol": "esp" })));
+        assert!(extra_specs.allows_entry(&json!({ "IPProtocol": "51" })));
+        assert!(extra_specs.allows_entry(&json!({ "IPProtocol": "4" })));
+        assert!(extra_specs.allows_entry(&json!({ "IPProtocol": "58" })));
+        assert!(!extra_specs.allows_entry(&json!({ "IPProtocol": "all" })));
+        assert!(!extra_specs.allows_entry(&json!({ "IPProtocol": "tcp", "ports": ["443"] })));
+        assert!(!extra_specs.allows_entry(&json!({ "IPProtocol": "icmp" })));
+    }
+
+    #[test]
+    fn find_project_resource_policy_prefers_errors_over_earlier_ok_entries() {
+        let project = Project {
+            id: "northwind-prod-421".to_owned(),
+            name: "Northwind production".to_owned(),
+            number: Some("415104041262".to_owned()),
+            ancestors: None,
+        };
+        let by_id = "projects/northwind-prod-421/locations/us-central1/services/api-svc";
+        let by_num = "projects/415104041262/locations/us-central1/services/api-svc";
+
+        // Duplicate entries where Ok precedes Err must never shadow the Err.
+        let ok_then_err = vec![
+            ResourcePolicy {
+                resource: by_id.to_owned(),
+                policy: Ok(json!({ "bindings": [] })),
+            },
+            ResourcePolicy {
+                resource: by_id.to_owned(),
+                policy: Err(SourceError::RateLimited),
+            },
+        ];
+        assert_eq!(
+            find_project_resource_policy(&ok_then_err, by_id, &project),
+            Some(&Err(SourceError::RateLimited))
+        );
+
+        // Project-ID Ok must not shadow a project-number Err for the same resource.
+        let id_ok_then_num_err = vec![
+            ResourcePolicy {
+                resource: by_id.to_owned(),
+                policy: Ok(json!({ "bindings": [] })),
+            },
+            ResourcePolicy {
+                resource: by_num.to_owned(),
+                policy: Err(SourceError::PermissionDenied),
+            },
+        ];
+        assert_eq!(
+            find_project_resource_policy(&id_ok_then_num_err, by_id, &project),
+            Some(&Err(SourceError::PermissionDenied))
+        );
+        assert_eq!(
+            find_project_resource_policy(&id_ok_then_num_err, by_num, &project),
+            Some(&Err(SourceError::PermissionDenied))
+        );
+
+        // Single Ok under project ID resolves when looked up by project number, and foreign
+        // resources return None.
+        let only_ok = vec![ResourcePolicy {
+            resource: by_id.to_owned(),
+            policy: Ok(json!({ "etag": "e1", "bindings": [] })),
+        }];
+        assert!(
+            find_project_resource_policy(&only_ok, by_num, &project).is_some_and(Result::is_ok)
+        );
+        assert_eq!(
+            find_project_resource_policy(
+                &only_ok,
+                "projects/999999999999/locations/us-central1/services/api-svc",
+                &project
+            ),
+            None
+        );
     }
 
     #[test]

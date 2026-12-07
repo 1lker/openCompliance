@@ -31,7 +31,7 @@ pub use super::essential_eight::{
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
     collect::{InheritedPolicy, Snapshot},
-    critical_tests, essential_eight,
+    critical_tests, essential_eight, normalize_firewall_protocol,
     source::{Listing, SourceError},
 };
 use crate::connector_contract::{
@@ -537,16 +537,6 @@ fn no_default_network(snapshot: &Snapshot) -> Evaluation {
     }
 }
 
-/// The protocol of an allow entry in lowercase words; Google also accepts IANA numbers.
-fn protocol(value: &str) -> String {
-    match value {
-        "6" => "tcp".to_owned(),
-        "17" => "udp".to_owned(),
-        "132" => "sctp".to_owned(),
-        other => other.to_ascii_lowercase(),
-    }
-}
-
 fn port_covered(spec: &str, port: u16) -> bool {
     match spec.split_once('-') {
         Some((low, high)) => match (low.trim().parse::<u16>(), high.trim().parse::<u16>()) {
@@ -566,7 +556,10 @@ fn allows(entry: &Value, protocol_port: &str) -> bool {
     let Ok(port) = port.parse::<u16>() else {
         return false;
     };
-    let Some(listed) = entry["IPProtocol"].as_str().map(protocol) else {
+    let Some(listed) = entry["IPProtocol"]
+        .as_str()
+        .and_then(normalize_firewall_protocol)
+    else {
         return false;
     };
     if listed != "all" && listed != wanted.to_ascii_lowercase() {

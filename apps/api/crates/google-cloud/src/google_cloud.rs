@@ -242,15 +242,33 @@ fn non_empty_enum_list(value: &str, key: &str, allowed: &[&str]) -> io::Result<V
     Ok(items)
 }
 
-fn normalize_iana_protocol(proto: &str) -> &str {
-    match proto {
-        "1" => "icmp",
-        "6" => "tcp",
-        "17" => "udp",
-        "132" => "sctp",
-        other => other,
-    }
+/// Normalizes a Compute Engine firewall `IPProtocol` token (trimmed, lowercase) by mapping
+/// documented IANA protocol numbers to their canonical names.
+///
+/// Compute Engine VPC firewall named IP protocols and IANA protocol numbers:
+/// - https://cloud.google.com/firewall/docs/firewalls#protocols_and_ports
+/// - https://cloud.google.com/compute/docs/reference/rest/v1/firewalls
+/// - https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml
+pub(crate) fn normalize_firewall_protocol(raw: &str) -> Option<String> {
+    let token = essential_eight_constants::normalize_token_lower(raw)?;
+    Some(match token.as_str() {
+        "1" => "icmp".to_owned(),
+        "4" => "ipip".to_owned(),
+        "6" => "tcp".to_owned(),
+        "17" => "udp".to_owned(),
+        "50" => "esp".to_owned(),
+        "51" => "ah".to_owned(),
+        "58" => "icmpv6".to_owned(),
+        "132" => "sctp".to_owned(),
+        _ => token,
+    })
 }
+
+/// Protocols that accept destination ports in Compute Engine firewall rules and Security Health
+/// Analytics `OPEN_FIREWALL` / `OPEN_SSH_PORT` / `OPEN_RDP_PORT` specs (`tcp`, `udp`, `sctp`).
+/// `all` and non-port protocols (`icmp`, `ipip`, `esp`, `ah`, `icmpv6`, etc.) do not take ports:
+/// https://cloud.google.com/firewall/docs/firewalls#protocols_and_ports
+pub(crate) const PORT_BEARING_FIREWALL_PROTOCOLS: &[&str] = &["tcp", "udp", "sctp"];
 
 fn is_valid_protocol_name(proto: &str) -> bool {
     !proto.is_empty()
@@ -269,15 +287,18 @@ fn parse_port_u16(raw: &str) -> Option<u16> {
 }
 
 fn parse_protocol_port_entry(raw: &str) -> Option<String> {
-    let lower = raw.trim().to_ascii_lowercase();
-    match lower.split_once(':') {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+        return None;
+    }
+    match trimmed.split_once(':') {
         None => {
-            let proto = normalize_iana_protocol(&lower);
-            is_valid_protocol_name(proto).then(|| proto.to_owned())
+            let proto = normalize_firewall_protocol(trimmed)?;
+            is_valid_protocol_name(&proto).then_some(proto)
         }
         Some((raw_proto, raw_ports)) => {
-            let proto = normalize_iana_protocol(raw_proto);
-            if !is_valid_protocol_name(proto) {
+            let proto = normalize_firewall_protocol(raw_proto)?;
+            if !PORT_BEARING_FIREWALL_PROTOCOLS.contains(&proto.as_str()) {
                 return None;
             }
             if let Some((low, high)) = raw_ports.split_once('-') {
