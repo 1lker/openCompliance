@@ -26,8 +26,10 @@ import {
   dpiaStatusLabels,
   formatReviewInterval,
   legalBasisLabels,
+  matchingCurrentDpia,
   processingRoleArticleLabels,
   type ProcessingActivity,
+  type ProcessingActivityDetail,
 } from "./types";
 
 export type PeekAction =
@@ -75,7 +77,7 @@ export default function ProcessingActivityPeek({
   onPrevious: () => void;
   onNext: () => void;
   onClose: () => void;
-  onAction: (action: PeekAction, activity: ProcessingActivity) => void;
+  onAction: (action: PeekAction, activity: ProcessingActivity, detail?: ProcessingActivityDetail) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { detail, notFound, isLoading, isError, refetch } = useProcessingActivityDetailQuery(
@@ -118,11 +120,11 @@ export default function ProcessingActivityPeek({
               { label: "Mark reviewed", onClick: () => onAction("review", activity) },
               { label: "Change owner", onClick: () => onAction("owner", activity) },
               { label: "Change review interval", onClick: () => onAction("interval", activity) },
-              { label: "Screen for DPIA", onClick: () => onAction("screen", activity) },
+              { label: "Screen for DPIA", onClick: () => onAction("screen", activity, detail) },
               ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
                 ? [{
                     label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
-                    onClick: () => onAction("dpia", activity),
+                    onClick: () => onAction("dpia", activity, detail),
                   }]
                 : []),
               { type: "divider" as const },
@@ -132,6 +134,7 @@ export default function ProcessingActivityPeek({
       ]
     : [];
 
+  const currentDpia = detail ? matchingCurrentDpia(detail.latestScreening, detail.latestDpia) : null;
   const title = activity?.name ?? (notFound ? "Processing activity not found" : "Processing activity");
   const subtitle = activity
     ? `Revision ${activity.revision} · ${processingRoleArticleLabels[activity.role]}`
@@ -254,8 +257,8 @@ export default function ProcessingActivityPeek({
                   label={<Link href={dpiaTabHref}>DPIA</Link>}
                   endContent={(
                     <Text type="supporting" color="secondary">
-                      {detail?.latestDpia && detail?.latestScreening && detail.latestDpia.screeningId === detail.latestScreening.id
-                        ? `Version ${detail.latestDpia.version}`
+                      {currentDpia
+                        ? `Version ${currentDpia.version}`
                         : dpiaStatusLabels[activity.dpiaStatus]}
                     </Text>
                   )}

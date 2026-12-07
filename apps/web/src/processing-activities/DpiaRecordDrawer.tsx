@@ -1,7 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { createRequestId } from "../audit-engagements/helpers";
@@ -13,7 +17,7 @@ import {
   type DpiaApproverEligibility,
   type LinkedRecordOption,
 } from "./ProcessingActivityLinksPicker";
-import { useCreateDpiaRecordMutation } from "./queries";
+import { useCreateDpiaRecordMutation, useProcessingActivityDetailQuery } from "./queries";
 import {
   DPIA_DECISIONS,
   DpiaApproverRefusal,
@@ -21,6 +25,7 @@ import {
   POLICY_CONTENT_MAX,
   ProcessingActivityApiError,
   dpiaDecisionLabels,
+  matchingCurrentDpia,
   processingActivityErrorMessage,
   processingActivityErrorMessages,
   type CreateDpiaRecordInput,
@@ -150,9 +155,38 @@ export function DpiaRecordDrawer({
 }) {
   const toast = useActionToast();
   const recordMutation = useCreateDpiaRecordMutation(access, onAccessChange);
+  const needsDetail = latestDpia === undefined;
+  const detailQuery = useProcessingActivityDetailQuery(
+    access,
+    isOpen && needsDetail ? activity.id : null,
+    onAccessChange,
+  );
 
-  const [opened, setOpened] = useState<DpiaRecordDraft>(() => initialDraft(latestDpia, access.memberId));
-  const [draft, setDraft] = useState<DpiaRecordDraft>(opened);
+  const detailReady = !needsDetail || detailQuery.detail !== undefined;
+  const resolvedActivity = detailQuery.detail?.activity ?? activity;
+  const resolvedDpia = useMemo<DpiaRecord | null>(
+    () => (
+      latestDpia !== undefined
+        ? latestDpia
+        : detailQuery.detail
+          ? matchingCurrentDpia(detailQuery.detail.latestScreening, detailQuery.detail.latestDpia)
+          : null
+    ),
+    [detailQuery.detail, latestDpia],
+  );
+
+  const formResetKey = isOpen && detailReady
+    ? `${resolvedActivity.id}:${resolvedDpia?.id ?? "new"}:${resolvedDpia?.version ?? 0}:${access.memberId}`
+    : null;
+
+  const [draftState, setDraftState] = useState<{
+    key: string | null;
+    opened: DpiaRecordDraft;
+    draft: DpiaRecordDraft;
+  }>(() => {
+    const init = initialDraft(resolvedDpia, access.memberId);
+    return { key: formResetKey, opened: init, draft: init };
+  });
   const [errors, setErrors] = useState<DpiaRecordErrors>({});
   const [serverError, setServerError] = useState("");
   const [focusInvalidCount, setFocusInvalidCount] = useState(0);
@@ -165,19 +199,51 @@ export function DpiaRecordDrawer({
   const requestTracker = useRef<{ key: string; id: string } | null>(null);
   const submitController = useRef<AbortController | null>(null);
 
-  const resetKey = `${activity.id}:${latestDpia?.id ?? "new"}:${latestDpia?.version ?? 0}:${access.memberId}`;
+  const shouldSyncDraft =
+    formResetKey !== null
+    && draftState.key !== formResetKey
+    && (draftState.key === null || !isDraftDirty(draftState.draft, draftState.opened));
+
+  const opened = shouldSyncDraft ? initialDraft(resolvedDpia, access.memberId) : draftState.opened;
+  const draft = shouldSyncDraft ? opened : draftState.draft;
+
+  function setDraft(updater: (current: DpiaRecordDraft) => DpiaRecordDraft) {
+    setDraftState((current) => {
+      const syncing =
+        formResetKey !== null
+        && current.key !== formResetKey
+        && (current.key === null || !isDraftDirty(current.draft, current.opened));
+      const baseOpened = syncing ? initialDraft(resolvedDpia, access.memberId) : current.opened;
+      const baseDraft = syncing ? baseOpened : current.draft;
+      return {
+        key: formResetKey ?? current.key,
+        opened: baseOpened,
+        draft: updater(baseDraft),
+      };
+    });
+  }
+
   useEffect(() => {
-    if (!isOpen) return;
-    const next = initialDraft(latestDpia, access.memberId);
-    setOpened(next);
-    setDraft(next);
-    setErrors({});
-    setServerError("");
-    requestTracker.current = null;
-    return () => {
+    if (!isOpen) {
       submitController.current?.abort();
-    };
-  }, [isOpen, resetKey]);
+      setDraftState((current) => (current.key === null ? current : { ...current, key: null }));
+      setErrors({});
+      setServerError("");
+      requestTracker.current = null;
+      return;
+    }
+    if (shouldSyncDraft) {
+      const next = initialDraft(resolvedDpia, access.memberId);
+      setDraftState({ key: formResetKey, opened: next, draft: next });
+      setErrors({});
+      setServerError("");
+      requestTracker.current = null;
+    }
+  }, [access.memberId, formResetKey, isOpen, resolvedDpia, shouldSyncDraft]);
+
+  useEffect(() => () => {
+    submitController.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (!focusInvalidCount) return;
@@ -189,13 +255,14 @@ export function DpiaRecordDrawer({
   }, [focusInvalidCount]);
 
   const knownRisks = useMemo<LinkedRecordOption[] | undefined>(
-    () => latestDpia?.risks.map((risk) => ({ id: risk.id, label: risk.title })),
-    [latestDpia],
+    () => resolvedDpia?.risks.map((risk) => ({ id: risk.id, label: risk.title })),
+    [resolvedDpia],
   );
 
-  const singleOperatorBlocked = eligibility.ready && !eligibility.hasOtherOperators;
+  const isUpdatingExisting = resolvedDpia !== null || (!detailReady && activity.dpiaStatus === "completed");
+  const singleOperatorBlocked = detailReady && eligibility.ready && !eligibility.hasOtherOperators;
   const busy = recordMutation.isPending;
-  const dirty = isDraftDirty(draft, opened);
+  const dirty = detailReady && isDraftDirty(draft, opened);
 
   function clearError(field: DpiaRecordField) {
     setErrors((current) => {
@@ -215,7 +282,7 @@ export function DpiaRecordDrawer({
   }
 
   async function submit() {
-    if (busy || singleOperatorBlocked) return;
+    if (busy || !detailReady || singleOperatorBlocked) return;
     const found = validateRecord(draft, access.memberId);
     if (Object.keys(found).length > 0 || !draft.decision) {
       setErrors(found);
@@ -236,7 +303,7 @@ export function DpiaRecordDrawer({
       approverMemberId: draft.approverMemberId.trim(),
     };
 
-    const payloadKey = JSON.stringify({ activityId: activity.id, input });
+    const payloadKey = JSON.stringify({ activityId: resolvedActivity.id, input });
     if (requestTracker.current?.key !== payloadKey) {
       requestTracker.current = { key: payloadKey, id: createRequestId("dpia-record") };
     }
@@ -246,7 +313,7 @@ export function DpiaRecordDrawer({
 
     try {
       const result = await recordMutation.mutateAsync({
-        activityId: activity.id,
+        activityId: resolvedActivity.id,
         input,
         requestId: requestTracker.current.id,
         signal: controller.signal,
@@ -278,150 +345,208 @@ export function DpiaRecordDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={latestDpia ? "Update DPIA record" : "Record DPIA"}
-      subtitle={latestDpia ? `${activity.name} · Saves DPIA version ${latestDpia.version + 1}` : activity.name}
+      title={isUpdatingExisting ? "Update DPIA record" : "Record DPIA"}
+      subtitle={
+        resolvedDpia
+          ? `${resolvedActivity.name} · Saves DPIA version ${resolvedDpia.version + 1}`
+          : resolvedActivity.name
+      }
       size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Save DPIA record"
       isSubmitting={busy}
-      isSubmitDisabled={singleOperatorBlocked}
+      isSubmitDisabled={!detailReady || singleOperatorBlocked}
       disabledReason={
         singleOperatorBlocked
           ? "Another active operator is required to approve a DPIA record. Add one in Members before saving."
           : undefined
       }
       isDirty={dirty}
-      error={serverError || undefined}
+      error={detailReady ? (serverError || undefined) : undefined}
       onFormChange={() => {
         if (serverError) setServerError("");
       }}
       formRef={formRef}
     >
-      <Text as="p" color="secondary">
-        Record the GDPR Article 35(7) assessment of processing operations, necessity and proportionality, risks, safeguards, DPO advice and approval.
-      </Text>
-
-      <TextArea
-        label="Description of processing"
-        value={draft.description}
-        rows={4}
-        isDisabled={busy}
-        description="Systematic description of the envisaged processing operations, data flows and purposes."
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, description: value }));
-          clearError("description");
-        }}
-        onBlur={() => validateFieldOnBlur("description", draft.description.trim().length > 0)}
-        status={errorStatus(errors.description)}
-      />
-
-      <TextArea
-        label="Necessity and proportionality"
-        value={draft.necessityAndProportionality}
-        rows={4}
-        isDisabled={busy}
-        description="Why this processing is necessary and proportionate to the stated purposes, including data minimisation."
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, necessityAndProportionality: value }));
-          clearError("necessityAndProportionality");
-        }}
-        onBlur={() => validateFieldOnBlur("necessityAndProportionality", draft.necessityAndProportionality.trim().length > 0)}
-        status={errorStatus(errors.necessityAndProportionality)}
-      />
-
-      <DpiaRisksPicker
-        access={access}
-        value={draft.riskIds}
-        onChange={(ids) => {
-          setDraft((prev) => ({ ...prev, riskIds: ids }));
-          clearError("riskIds");
-        }}
-        knownRecords={knownRisks}
-        onAuthFailure={onAccessChange}
-        enabled={isOpen}
-        isOptional
-        isDisabled={busy}
-        status={errorStatus(errors.riskIds)}
-      />
-
-      <TextArea
-        label="Measures to address risks"
-        value={draft.measures}
-        rows={4}
-        isDisabled={busy}
-        description="Safeguards, security measures and mechanisms to protect personal data and demonstrate compliance."
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, measures: value }));
-          clearError("measures");
-        }}
-        onBlur={() => validateFieldOnBlur("measures", draft.measures.trim().length > 0)}
-        status={errorStatus(errors.measures)}
-      />
-
-      <TextArea
-        label="DPO advice"
-        isOptional
-        value={draft.dpoAdvice}
-        rows={3}
-        isDisabled={busy}
-        description="Advice provided by the Data Protection Officer under GDPR Art. 35(2), where appointed."
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, dpoAdvice: value }));
-          clearError("dpoAdvice");
-        }}
-        onBlur={() => validateFieldOnBlur("dpoAdvice", draft.dpoAdvice.trim().length > 0)}
-        status={errorStatus(errors.dpoAdvice)}
-      />
-
-      <RadioList
-        label="Decision"
-        value={draft.decision}
-        isDisabled={busy}
-        width="100%"
-        status={errorStatus(errors.decision)}
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, decision: value as DpiaDecision }));
-          clearError("decision");
-        }}
-      >
-        {DPIA_DECISIONS.map((decision) => (
-          <RadioListItem
-            key={decision}
-            value={decision}
-            label={dpiaDecisionLabels[decision]}
-            description={DECISION_DESCRIPTIONS[decision]}
-            align="first-line"
+      {!detailReady ? (
+        detailQuery.notFound ? (
+          <EmptyState
+            isCompact
+            headingLevel={2}
+            title="Processing activity not found"
+            description="It may not exist in this workspace or may have been removed from view."
           />
-        ))}
-      </RadioList>
+        ) : detailQuery.isError ? (
+          <Banner
+            status="error"
+            role="alert"
+            collapsible={false}
+            title="Could not load the current DPIA record."
+            description="Try again before recording or updating the DPIA."
+            endContent={(
+              <Button
+                label="Retry"
+                variant="secondary"
+                isLoading={detailQuery.isFetching}
+                onClick={detailQuery.refetch}
+              />
+            )}
+          />
+        ) : (
+          <VStack gap={4} role="status" aria-busy="true" aria-label="Loading DPIA record">
+            <Skeleton width="85%" height="var(--spacing-5)" />
+            <Skeleton width="100%" height="var(--spacing-12)" />
+            <Skeleton width="100%" height="var(--spacing-12)" />
+            <Skeleton width="100%" height="var(--spacing-10)" />
+          </VStack>
+        )
+      ) : (
+        <>
+          {needsDetail && detailQuery.isError && (
+            <Banner
+              status="error"
+              role="alert"
+              collapsible={false}
+              title="Could not refresh the current DPIA record."
+              description="Showing the last loaded DPIA."
+              endContent={(
+                <Button
+                  label="Retry"
+                  variant="secondary"
+                  isLoading={detailQuery.isFetching}
+                  onClick={detailQuery.refetch}
+                />
+              )}
+            />
+          )}
 
-      {singleOperatorBlocked && (
-        <Banner
-          status="warning"
-          collapsible={false}
-          title="Another active operator is required to approve this DPIA"
-          description="You cannot approve your own submission. Add another active operator in Members before saving."
-        />
+          <Text as="p" color="secondary">
+            Record the GDPR Article 35(7) assessment of processing operations, necessity and proportionality, risks, safeguards, DPO advice and approval.
+          </Text>
+
+          <TextArea
+            label="Description of processing"
+            value={draft.description}
+            rows={4}
+            isDisabled={busy}
+            description="Systematic description of the envisaged processing operations, data flows and purposes."
+            onChange={(value) => {
+              setDraft((prev) => ({ ...prev, description: value }));
+              clearError("description");
+            }}
+            onBlur={() => validateFieldOnBlur("description", draft.description.trim().length > 0)}
+            status={errorStatus(errors.description)}
+          />
+
+          <TextArea
+            label="Necessity and proportionality"
+            value={draft.necessityAndProportionality}
+            rows={4}
+            isDisabled={busy}
+            description="Why this processing is necessary and proportionate to the stated purposes, including data minimisation."
+            onChange={(value) => {
+              setDraft((prev) => ({ ...prev, necessityAndProportionality: value }));
+              clearError("necessityAndProportionality");
+            }}
+            onBlur={() => validateFieldOnBlur("necessityAndProportionality", draft.necessityAndProportionality.trim().length > 0)}
+            status={errorStatus(errors.necessityAndProportionality)}
+          />
+
+          <DpiaRisksPicker
+            access={access}
+            value={draft.riskIds}
+            onChange={(ids) => {
+              setDraft((prev) => ({ ...prev, riskIds: ids }));
+              clearError("riskIds");
+            }}
+            knownRecords={knownRisks}
+            onAuthFailure={onAccessChange}
+            enabled={isOpen && detailReady}
+            isOptional
+            isDisabled={busy}
+            status={errorStatus(errors.riskIds)}
+          />
+
+          <TextArea
+            label="Measures to address risks"
+            value={draft.measures}
+            rows={4}
+            isDisabled={busy}
+            description="Safeguards, security measures and mechanisms to protect personal data and demonstrate compliance."
+            onChange={(value) => {
+              setDraft((prev) => ({ ...prev, measures: value }));
+              clearError("measures");
+            }}
+            onBlur={() => validateFieldOnBlur("measures", draft.measures.trim().length > 0)}
+            status={errorStatus(errors.measures)}
+          />
+
+          <TextArea
+            label="DPO advice"
+            isOptional
+            value={draft.dpoAdvice}
+            rows={3}
+            isDisabled={busy}
+            description="Advice provided by the Data Protection Officer under GDPR Art. 35(2), where appointed."
+            onChange={(value) => {
+              setDraft((prev) => ({ ...prev, dpoAdvice: value }));
+              clearError("dpoAdvice");
+            }}
+            onBlur={() => validateFieldOnBlur("dpoAdvice", draft.dpoAdvice.trim().length > 0)}
+            status={errorStatus(errors.dpoAdvice)}
+          />
+
+          <RadioList
+            label="Decision"
+            value={draft.decision}
+            isDisabled={busy}
+            width="100%"
+            status={errorStatus(errors.decision)}
+            onChange={(value) => {
+              setDraft((prev) => ({ ...prev, decision: value as DpiaDecision }));
+              clearError("decision");
+            }}
+          >
+            {DPIA_DECISIONS.map((decision) => (
+              <RadioListItem
+                key={decision}
+                value={decision}
+                label={dpiaDecisionLabels[decision]}
+                description={DECISION_DESCRIPTIONS[decision]}
+                align="first-line"
+              />
+            ))}
+          </RadioList>
+
+          {singleOperatorBlocked && (
+            <Banner
+              status="warning"
+              collapsible={false}
+              title="Another active operator is required to approve this DPIA"
+              description="You cannot approve your own submission. Add another active operator in Members before saving."
+            />
+          )}
+
+          <DpiaApproverPicker
+            access={access}
+            label="Approver"
+            description="Another active operator signing off on this DPIA decision."
+            value={draft.approverMemberId}
+            onChange={(memberId) => {
+              setDraft((prev) => ({ ...prev, approverMemberId: memberId }));
+              clearError("approverMemberId");
+            }}
+            onAuthFailure={onAccessChange}
+            onEligibilityChange={setEligibility}
+            knownPeople={resolvedDpia && resolvedDpia.approver.id !== access.memberId ? [resolvedDpia.approver] : undefined}
+            enabled={isOpen && detailReady}
+            isRequired
+            isDisabled={busy}
+            status={errorStatus(errors.approverMemberId)}
+          />
+        </>
       )}
-
-      <DpiaApproverPicker
-        access={access}
-        label="Approver"
-        description="Another active operator signing off on this DPIA decision."
-        value={draft.approverMemberId}
-        onChange={(memberId) => {
-          setDraft((prev) => ({ ...prev, approverMemberId: memberId }));
-          clearError("approverMemberId");
-        }}
-        onAuthFailure={onAccessChange}
-        onEligibilityChange={setEligibility}
-        knownPeople={latestDpia && latestDpia.approver.id !== access.memberId ? [latestDpia.approver] : undefined}
-        enabled={isOpen}
-        isRequired
-        isDisabled={busy}
-        status={errorStatus(errors.approverMemberId)}
-      />
     </FormDrawer>
   );
 }

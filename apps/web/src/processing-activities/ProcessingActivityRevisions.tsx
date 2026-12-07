@@ -216,7 +216,7 @@ export default function ProcessingActivityRevisions({
 }) {
   const narrow = useIsNarrow();
   const { revisions, hasLoaded, status, isFetching, page, hasMore, settled, goTo, retry } =
-    useProcessingActivityRevisionsPageQuery(access, activityId, onAccessChange);
+    useProcessingActivityRevisionsPageQuery(access, activityId);
 
   if (status === "unavailable") {
     return (

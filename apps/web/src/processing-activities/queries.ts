@@ -8,7 +8,7 @@ import {
 import { useCallback, useLayoutEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../data/queryClient";
-import { isAuthFailure, useCursorPagedQuery } from "../data/useCursorPagedQuery";
+import { useCursorPagedQuery } from "../data/useCursorPagedQuery";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
@@ -220,7 +220,6 @@ export function useProcessingActivityDetailQuery(
 export function useProcessingActivityRevisionsPageQuery(
   access: WorkspaceAccess,
   activityId: string,
-  onAccessError: (error?: ApiError) => void,
 ) {
   const family = useMemo(
     () => processingActivityKeys.revisions(access, activityId),
@@ -233,13 +232,6 @@ export function useProcessingActivityRevisionsPageQuery(
     read: (before, signal) => listProcessingActivityRevisions(access, activityId, before, signal),
     getNextCursor: (page) => page.nextBefore,
   });
-
-  const authFailure = paged.failure;
-  useLayoutEffect(() => {
-    if (authFailure && isAuthFailure(authFailure)) {
-      onAccessError(authFailure);
-    }
-  }, [authFailure, onAccessError]);
 
   const revisions = useMemo(
     () => [...(paged.data?.revisions ?? [])].sort((left, right) => right.revision - left.revision),
@@ -469,14 +461,23 @@ function syncActivityCaches(
   },
 ) {
   updateActivityInCachedLists(queryClient, access, saved, options?.insertIfMissing === true);
-  queryClient.setQueryData<ProcessingActivityDetail>(
-    processingActivityKeys.detail(access, saved.id),
-    (current) => ({
+  const detailKey = processingActivityKeys.detail(access, saved.id);
+  const existingDetail = queryClient.getQueryData<ProcessingActivityDetail>(detailKey);
+  if (existingDetail) {
+    queryClient.setQueryData<ProcessingActivityDetail>(detailKey, {
       activity: saved,
-      latestScreening: options?.latestScreening !== undefined ? options.latestScreening : (current?.latestScreening ?? null),
-      latestDpia: options?.latestDpia !== undefined ? options.latestDpia : (current?.latestDpia ?? null),
-    }),
-  );
+      latestScreening: options?.latestScreening !== undefined ? options.latestScreening : existingDetail.latestScreening,
+      latestDpia: options?.latestDpia !== undefined ? options.latestDpia : existingDetail.latestDpia,
+    });
+  } else if (options?.insertIfMissing || options?.latestScreening !== undefined) {
+    queryClient.setQueryData<ProcessingActivityDetail>(detailKey, {
+      activity: saved,
+      latestScreening: options?.latestScreening ?? null,
+      latestDpia: options?.latestDpia ?? null,
+    });
+  } else if (options?.latestDpia !== undefined) {
+    void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
+  }
   // Refresh server-derived list counts and filters without discarding cached data.
   void queryClient.invalidateQueries({ queryKey: processingActivityKeys.lists(access) });
   if (options?.invalidateRevisions) {

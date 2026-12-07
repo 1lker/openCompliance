@@ -335,3 +335,13 @@ export function processingActivityErrorMessage(failure: unknown, fallback: strin
 export function formatReviewInterval(days: number): string {
   return days === 1 ? "Every day" : `Every ${days.toLocaleString("en")} days`;
 }
+
+export function matchingCurrentDpia(
+  screening: DpiaScreening | null,
+  latestDpia: DpiaRecord | null,
+  records: readonly DpiaRecord[] = [],
+): DpiaRecord | null {
+  if (!screening) return null;
+  if (latestDpia && latestDpia.screeningId === screening.id) return latestDpia;
+  return records.find((record) => record.screeningId === screening.id) ?? null;
+}

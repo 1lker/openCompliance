@@ -68,6 +68,7 @@ import {
   dpiaScreeningQuestionLabels,
   formatReviewInterval,
   legalBasisLabels,
+  matchingCurrentDpia,
   processingActivityChangeLabel,
   processingActivityErrorMessage,
   processingRoleArticleLabels,
@@ -86,16 +87,6 @@ type RecordOverlay =
   | "retire"
   | "reactivate"
   | null;
-
-function matchingCurrentDpia(
-  screening: DpiaScreening | null,
-  latestDpia: DpiaRecord | null,
-  records: readonly DpiaRecord[] = [],
-): DpiaRecord | null {
-  if (!screening) return null;
-  if (latestDpia && latestDpia.screeningId === screening.id) return latestDpia;
-  return records.find((record) => record.screeningId === screening.id) ?? null;
-}
 
 function DetailsTab({ activity, narrow }: { activity: ProcessingActivity; narrow: boolean }) {
   const labelConfig = narrow ? { position: "top" as const } : undefined;

@@ -47,11 +47,13 @@ import {
   REVIEW_STATES,
   dpiaStatusLabels,
   legalBasisLabels,
+  matchingCurrentDpia,
   processingActivityErrorMessage,
   processingRoleLabels,
   reviewStateLabels,
   type DpiaStatus,
   type ProcessingActivity,
+  type ProcessingActivityDetail,
   type ProcessingActivityStatusFilter,
   type ProcessingActivitySummary,
   type ProcessingRole,
@@ -61,8 +63,8 @@ import {
 type ActiveOverlay =
   | { kind: "create" }
   | { kind: "edit"; activity: ProcessingActivity }
-  | { kind: "screen"; activity: ProcessingActivity }
-  | { kind: "dpia"; activity: ProcessingActivity }
+  | { kind: "screen"; activity: ProcessingActivity; detail?: ProcessingActivityDetail }
+  | { kind: "dpia"; activity: ProcessingActivity; detail?: ProcessingActivityDetail }
   | { kind: "review"; activity: ProcessingActivity }
   | { kind: "owner"; activity: ProcessingActivity }
   | { kind: "interval"; activity: ProcessingActivity }
@@ -181,17 +183,17 @@ export default function ProcessingActivitiesPage({
     navigateRoute({ peekId: null }, { replace: true, settled: true });
   }
 
-  function handleAction(action: PeekAction, activity: ProcessingActivity) {
+  function handleAction(action: PeekAction, activity: ProcessingActivity, detail?: ProcessingActivityDetail) {
     setStatusError("");
     switch (action) {
       case "edit":
         setOverlay({ kind: "edit", activity });
         break;
       case "screen":
-        setOverlay({ kind: "screen", activity });
+        setOverlay({ kind: "screen", activity, detail });
         break;
       case "dpia":
-        setOverlay({ kind: "dpia", activity });
+        setOverlay({ kind: "dpia", activity, detail });
         break;
       case "review":
         setOverlay({ kind: "review", activity });
@@ -582,7 +584,8 @@ export default function ProcessingActivitiesPage({
       {overlay?.kind === "screen" && (
         <DpiaScreeningDrawer
           access={access}
-          activity={overlay.activity}
+          activity={overlay.detail?.activity ?? overlay.activity}
+          latestScreening={overlay.detail ? overlay.detail.latestScreening : undefined}
           onClose={() => setOverlay(null)}
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
@@ -592,7 +595,12 @@ export default function ProcessingActivitiesPage({
       {overlay?.kind === "dpia" && (
         <DpiaRecordDrawer
           access={access}
-          activity={overlay.activity}
+          activity={overlay.detail?.activity ?? overlay.activity}
+          latestDpia={
+            overlay.detail
+              ? matchingCurrentDpia(overlay.detail.latestScreening, overlay.detail.latestDpia)
+              : undefined
+          }
           onClose={() => setOverlay(null)}
           onSaved={() => setOverlay(null)}
           onAccessChange={onAccessChange}
