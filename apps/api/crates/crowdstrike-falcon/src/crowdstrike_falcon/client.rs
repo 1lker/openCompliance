@@ -225,12 +225,18 @@ where
             deserializer.deserialize_any(self)
         }
 
-        fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
+        fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+        where
+            E: de::Error,
+        {
             let trimmed = value.trim();
             Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
         }
 
-        fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
+        fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
+        where
+            E: de::Error,
+        {
             self.visit_str(&value)
         }
 

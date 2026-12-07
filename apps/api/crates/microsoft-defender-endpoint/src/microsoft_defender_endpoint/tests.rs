@@ -255,8 +255,10 @@ fn parameters_use_microsoft_seven_day_default_and_unset_exclusions() {
         Fixed::Days(DEFAULT_MAX_DAYS_SINCE_LAST_SEEN)
     );
     assert_eq!(days_default.version, DEFAULT_MAX_DAYS_URL);
-    assert!(EXCLUDED_DEVICE_NAMES.default.is_none());
-    assert!(EXCLUDED_DEVICE_NAMES.ignore_case);
+    const {
+        assert!(EXCLUDED_DEVICE_NAMES.default.is_none());
+        assert!(EXCLUDED_DEVICE_NAMES.ignore_case);
+    }
 }
 
 #[tokio::test]
