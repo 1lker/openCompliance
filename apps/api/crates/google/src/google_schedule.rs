@@ -133,6 +133,9 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
     {
         return Ok(false);
     }
+    if open_compliance_core::installation_identity::is_paused_held(&mut claim_tx).await? {
+        return Ok(false);
+    }
     // Checked under the claim: a disconnect waits for it, then stops later runs.
     if connector_inventory::collection_state(
         &mut claim_tx,
