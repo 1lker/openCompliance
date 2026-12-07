@@ -78,7 +78,7 @@ function isSessionFailure(error: unknown): boolean {
 
 function connectErrorMessage(error: unknown): string {
   if (error instanceof ControlApiError) {
-    if (error.status === 503 && error.code === "collection_paused") {
+    if (error.code === "collection_paused") {
       return "Collection is paused for this workspace.";
     }
     if (error.status === 502) return "JumpCloud could not be reached. Try again.";
@@ -106,7 +106,7 @@ function connectErrorMessage(error: unknown): string {
 function verifyErrorMessage(error: unknown): string {
   if (error instanceof ControlApiError) {
     if (error.status === 404) return "JumpCloud is not connected.";
-    if (error.status === 503 && error.code === "collection_paused") {
+    if (error.code === "collection_paused") {
       return "Collection is paused for this workspace.";
     }
     if (error.status === 502) return "JumpCloud could not be reached. Try again.";
@@ -315,7 +315,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
             refresh();
             return;
           }
-          if (error.status === 503 && error.code === "collection_paused") {
+          if (error.code === "collection_paused") {
             toast.failed("Collection is paused for this workspace.");
             return;
           }
@@ -372,7 +372,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           refresh();
           return;
         }
-        if (error instanceof ControlApiError && error.status === 503 && error.code === "collection_paused") {
+        if (error instanceof ControlApiError && error.code === "collection_paused") {
           setDisconnectError("Collection is paused for this workspace.");
           return;
         }

@@ -10563,7 +10563,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required)",
+            "description": "The connector is disconnected in the inventory (connector_disconnected), API key file is unreadable (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing without orgId (jumpcloud_missing_scope), organisation was not found (jumpcloud_organization_not_found), or orgId is required for a multi-organisation administrator (jumpcloud_org_id_required); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10643,6 +10643,16 @@
               }
             }
           },
+          "409": {
+            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The connection could not be disconnected",
             "content": {
@@ -10705,7 +10715,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress (jumpcloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)",
+            "description": "A run is already in progress (jumpcloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10867,7 +10877,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected in the inventory (connector_disconnected), sealed API key could not be opened (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing (jumpcloud_missing_scope), or the organisation was not found (jumpcloud_organization_not_found)",
+            "description": "The connector is disconnected in the inventory (connector_disconnected), sealed API key could not be opened (jumpcloud_api_key_unreadable), API key was refused (jumpcloud_api_key_refused), organizations.readonly scope is missing (jumpcloud_missing_scope), or the organisation was not found (jumpcloud_organization_not_found); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -57049,6 +57059,7 @@
           "invalid_github_population",
           "invalid_github_window_sample",
           "invalid_google_consent",
+          "invalid_jumpcloud_connection",
           "invalid_observation",
           "invalid_pack",
           "invalid_pause_date",
@@ -57073,6 +57084,15 @@
           "invalid_state_transition",
           "invalid_test_setting",
           "invalid_timestamp_order",
+          "jumpcloud_api_key_refused",
+          "jumpcloud_api_key_unreadable",
+          "jumpcloud_missing_scope",
+          "jumpcloud_org_id_required",
+          "jumpcloud_organization_not_found",
+          "jumpcloud_run_in_progress",
+          "jumpcloud_run_unavailable",
+          "jumpcloud_seal_unavailable",
+          "jumpcloud_unavailable",
           "last_operator",
           "lead_reviewer_required",
           "library_changed",

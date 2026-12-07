@@ -366,8 +366,8 @@ pub async fn connect(
     payload: Result<Json<ConnectRequest>, JsonRejection>,
 ) -> Result<Json<Connection>, AppError> {
     let (member, config) = operator(&state, jumpcloud, &headers).await?;
-    let Json(payload) = payload
-        .map_err(|_| errors::invalid_code(ErrorCode::InvalidJumpcloudConnection))?;
+    let Json(payload) =
+        payload.map_err(|_| errors::invalid_code(ErrorCode::InvalidJumpcloudConnection))?;
     let requested_org_id = normalized_optional_id(payload.org_id)?;
     let provider_id = normalized_optional_id(payload.provider_id)?;
     if let Some(hours) = payload.interval_hours
@@ -455,9 +455,7 @@ pub async fn connect(
                     SourceError::Authentication => {
                         errors::conflict(ErrorCode::JumpcloudApiKeyRefused)
                     }
-                    SourceError::ScopeDenied => {
-                        errors::conflict(ErrorCode::JumpcloudMissingScope)
-                    }
+                    SourceError::ScopeDenied => errors::conflict(ErrorCode::JumpcloudMissingScope),
                     _ => AppError::bad_gateway(ErrorCode::JumpcloudUnavailable),
                 })?;
             match orgs.as_slice() {
@@ -744,8 +742,8 @@ pub async fn configure_schedule(
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let config = configured_for(&jumpcloud, &member.workspace_id).ok_or_else(errors::not_found)?;
-    let Json(payload) = payload
-        .map_err(|_| errors::invalid_code(ErrorCode::InvalidJumpcloudConnection))?;
+    let Json(payload) =
+        payload.map_err(|_| errors::invalid_code(ErrorCode::InvalidJumpcloudConnection))?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }
